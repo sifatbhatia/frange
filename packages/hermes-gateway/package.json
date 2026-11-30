@@ -1,0 +1,20 @@
+{
+  "name": "@hermes-companion/gateway",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./client": "./src/node/gateway-client.ts",
+    "./contract": "./src/gateway-contract.generated.ts",
+    "./events": "./src/gateway-events.ts",
+    "./types": "./src/gateway-types.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.0",
+    "@types/node": "^22.10.0"
+  }
+}

@@ -1,0 +1,8 @@
+node_modules/
+dist/
+web-build/
+.expo/
+*.log
+.env
+.env.local
+.DS_Store
