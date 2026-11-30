@@ -19,6 +19,7 @@ import { useAgent } from '@copilotkit/react-native/headless'
 import { colors, spacing, typography, radii } from '../../lib/theme'
 import { ToolCallCard } from './ToolCallCard'
 import { GenerativeUIActivityView } from './GenerativeUIActivityView'
+import { ApprovalCard } from './ApprovalCard'
 
 interface ChatScreenProps {
   threadId: string
@@ -125,7 +126,14 @@ export function ChatScreen({ threadId }: ChatScreenProps) {
             <Text style={styles.reasoningText} numberOfLines={6}>{item.text}</Text>
           </View>
         )
-      case 'tool':
+      case 'tool': {
+        if (item.toolName === 'hermes_approval' || item.toolName === 'hermes_clarify') {
+          let args: Record<string, any> = {}
+          try { args = JSON.parse(item.toolArgs ?? '{}') } catch { /* partial */ }
+          if (args.promptId || args.prompt_id || args.request_id) {
+            return <ApprovalCard kind={item.toolName === 'hermes_approval' ? 'approval' : 'clarify'} args={args} />
+          }
+        }
         return (
           <ToolCallCard
             name={item.toolName ?? 'tool'}
@@ -134,6 +142,7 @@ export function ChatScreen({ threadId }: ChatScreenProps) {
             status={item.toolStatus ?? 'running'}
           />
         )
+      }
       case 'activity':
         return <GenerativeUIActivityView activityType={item.activityType ?? ''} content={item.activityContent ?? {}} />
       default:
