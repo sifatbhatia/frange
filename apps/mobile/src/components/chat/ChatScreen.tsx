@@ -38,7 +38,7 @@ interface Row {
 }
 
 export function ChatScreen({ threadId }: ChatScreenProps) {
-  const { agent } = useAgent({ agentId: 'hermes' })
+  const { agent } = useAgent({ agentId: `hermes-chat-${threadId}`, threadId, runtimeAgentId: 'hermes' })
   const [input, setInput] = useState('')
   const listRef = useRef<FlatList<Row>>(null)
   const isRunning = (agent as any)?.isRunning ?? false
@@ -94,15 +94,8 @@ export function ChatScreen({ threadId }: ChatScreenProps) {
     const text = input.trim()
     if (!text || isRunning) return
     setInput('')
-    ;(agent as any)?.runAgent?.({
-      input: {
-        threadId,
-        messages: [
-          ...(((agent as any)?.messages ?? []) as any[]),
-          { id: `user-${Date.now()}`, role: 'user', content: text },
-        ],
-      },
-    })?.catch?.((e: Error) => console.warn('run failed', e))
+    ;(agent as any)?.addMessage?.({ id: `user-${Date.now()}`, role: 'user', content: text })
+    ;(agent as any)?.runAgent?.()?.catch?.((e: Error) => console.warn('run failed', e))
   }, [agent, input, isRunning, threadId])
 
   useEffect(() => {
