@@ -47,6 +47,9 @@ export function startServer(config: BridgeConfig) {
   } as never)
 
   const server = createServer(async (req, res) => {
+    // The web build is served from a different origin — every response carries CORS.
+    // Bearer-token auth means cookies/credentials are not in play, so '*' is safe here.
+    res.setHeader('access-control-allow-origin', '*')
     const url = new URL(req.url ?? '/', `http://${req.headers.host ?? 'localhost'}`)
     const path = url.pathname
 
