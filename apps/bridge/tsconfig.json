@@ -1,0 +1,13 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2022", "DOM"],
+    "types": ["node"],
+    "noEmit": true,
+    "paths": {
+      "@hermes-companion/gateway": ["../../packages/hermes-gateway/src/index.ts"],
+      "@hermes-companion/gateway/client": ["../../packages/hermes-gateway/src/node/gateway-client.ts"]
+    }
+  },
+  "include": ["src", "../../packages/hermes-gateway/src"]
+}

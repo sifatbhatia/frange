@@ -1,0 +1,247 @@
+== ActivitySnapshotEvent ==
+{
+  type: EventType.ACTIVITY_SNAPSHOT;
+  timestamp?: number;
+  rawEvent?: any;
+  metadata?: Metadata;
+  subagentRunId?: SubagentRunId;
+  messageId: string;
+  activityType: string;
+  content: Record<string, any>;
+  replace?: boolean;
+}
+
+== ActivityDeltaEvent ==
+{
+  type: EventType.ACTIVITY_DELTA;
+  timestamp?: number;
+  rawEvent?: any;
+  metadata?: Metadata;
+  subagentRunId?: SubagentRunId;
+  messageId: string;
+  activityType: string;
+  patch: JsonPatch;
+}
+
+== ToolCallStartEvent ==
+{
+  type: EventType.TOOL_CALL_START;
+  timestamp?: number;
+  rawEvent?: any;
+  metadata?: Metadata;
+  subagentRunId?: SubagentRunId;
+  toolCallId: string;
+  toolCallName: string;
+  parentMessageId?: string;
+}
+
+== ToolCallArgsEvent ==
+{
+  type: EventType.TOOL_CALL_ARGS;
+  timestamp?: number;
+  rawEvent?: any;
+  metadata?: Metadata;
+  subagentRunId?: SubagentRunId;
+  toolCallId: string;
+  delta: string;
+}
+
+== ToolCallEndEvent ==
+{
+  type: EventType.TOOL_CALL_END;
+  timestamp?: number;
+  rawEvent?: any;
+  metadata?: Metadata;
+  subagentRunId?: SubagentRunId;
+  toolCallId: string;
+}
+
+== ToolCallResultEvent ==
+{
+  type: EventType.TOOL_CALL_RESULT;
+  timestamp?: number;
+  rawEvent?: any;
+  metadata?: Metadata;
+  subagentRunId?: SubagentRunId;
+  messageId: string;
+  toolCallId: string;
+  content: string | ContentPart[];
+  role?: "tool";
+}
+
+== TextMessageStartEvent ==
+{
+  type: EventType.TEXT_MESSAGE_START;
+  timestamp?: number;
+  rawEvent?: any;
+  metadata?: Metadata;
+  subagentRunId?: SubagentRunId;
+  messageId: string;
+  role?: TextMessageRole;
+  name?: string;
+}
+
+== TextMessageContentEvent ==
+{
+  type: EventType.TEXT_MESSAGE_CONTENT;
+  timestamp?: number;
+  rawEvent?: any;
+  metadata?: Metadata;
+  subagentRunId?: SubagentRunId;
+  messageId: string;
+  delta: string;
+}
+
+== TextMessageEndEvent ==
+{
+  type: EventType.TEXT_MESSAGE_END;
+  timestamp?: number;
+  rawEvent?: any;
+  metadata?: Metadata;
+  subagentRunId?: SubagentRunId;
+  messageId: string;
+}
+
+== RunStartedEvent ==
+{
+  type: EventType.RUN_STARTED;
+  timestamp?: number;
+  rawEvent?: any;
+  metadata?: Metadata;
+  threadId: string;
+  runId: string;
+  protocolVersion?: string;
+  parentRunId?: string;
+  input?: RunAgentInput;
+}
+
+== RunFinishedEvent ==
+{
+  type: EventType.RUN_FINISHED;
+  timestamp?: number;
+  rawEvent?: any;
+  metadata?: Metadata;
+  threadId: string;
+  runId: string;
+  result?: any;
+  outcome?: RunFinishedOutcome;
+  usage?: TokenUsage[];
+}
+
+== RunErrorEvent ==
+{
+  type: EventType.RUN_ERROR;
+  timestamp?: number;
+  rawEvent?: any;
+  metadata?: Metadata;
+  message: string;
+  code?: string;
+  usage?: TokenUsage[];
+}
+
+== CustomEvent ==
+{
+  type: EventType.CUSTOM;
+  timestamp?: number;
+  rawEvent?: any;
+  metadata?: Metadata;
+  subagentRunId?: SubagentRunId;
+  name: string;
+  value: any;
+}
+
+== StepStartedEvent ==
+{
+  type: EventType.STEP_STARTED;
+  timestamp?: number;
+  rawEvent?: any;
+  metadata?: Metadata;
+  subagentRunId?: SubagentRunId;
+  stepName: string;
+}
+
+== StepFinishedEvent ==
+{
+  type: EventType.STEP_FINISHED;
+  timestamp?: number;
+  rawEvent?: any;
+  metadata?: Metadata;
+  subagentRunId?: SubagentRunId;
+  stepName: string;
+}
+
+== MessagesSnapshotEvent ==
+{
+  type: EventType.MESSAGES_SNAPSHOT;
+  timestamp?: number;
+  rawEvent?: any;
+  metadata?: Metadata;
+  messages: Message[];
+}
+
+== StateSnapshotEvent ==
+{
+  type: EventType.STATE_SNAPSHOT;
+  timestamp?: number;
+  rawEvent?: any;
+  metadata?: Metadata;
+  subagentRunId?: SubagentRunId;
+  snapshot: State;
+}
+
+== SubagentStartedEvent ==
+{
+  type: EventType.SUBAGENT_STARTED;
+  timestamp?: number;
+  rawEvent?: any;
+  metadata?: Metadata;
+  subagentRunId: SubagentRunId;
+  name: string;
+  description?: string;
+  parentSubagentRunId?: SubagentRunId;
+  parentToolCallId?: string;
+  parentMessageId?: string;
+}
+
+== SubagentFinishedEvent ==
+{
+  type: EventType.SUBAGENT_FINISHED;
+  timestamp?: number;
+  rawEvent?: any;
+  metadata?: Metadata;
+  subagentRunId: SubagentRunId;
+  result?: any;
+  outcome?: SubagentFinishedOutcome;
+}
+
+== ReasoningMessageStartEvent ==
+{
+  type: EventType.REASONING_MESSAGE_START;
+  timestamp?: number;
+  rawEvent?: any;
+  metadata?: Metadata;
+  subagentRunId?: SubagentRunId;
+  messageId: string;
+  role: "reasoning";
+}
+
+== ReasoningMessageContentEvent ==
+{
+  type: EventType.REASONING_MESSAGE_CONTENT;
+  timestamp?: number;
+  rawEvent?: any;
+  metadata?: Metadata;
+  subagentRunId?: SubagentRunId;
+  messageId: string;
+  delta: string;
+}
+
+== ReasoningMessageEndEvent ==
+{
+  type: EventType.REASONING_MESSAGE_END;
+  timestamp?: number;
+  rawEvent?: any;
+  metadata?: Metadata;
+  subagentRunId?: SubagentRunId;
+  messageId: string;
+}

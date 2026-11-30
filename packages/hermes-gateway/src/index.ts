@@ -4,7 +4,27 @@
  * `gateway-contract.generated.ts` is the TypeScript rendering of the canonical protocol.
  */
 export * from './gateway-events.js'
-export type * from './gateway-types.js'
+export type {
+  SessionInfo,
+  SlashCategory,
+  GatewaySkin,
+  CanonicalSharedPrompt,
+  CanonicalApprovalPrompt,
+  CanonicalClarifyPrompt,
+  CanonicalGatewayEventMap,
+  AnyGatewayEventMap,
+  AnyGatewayEventName,
+  AnyGatewayEvent,
+  GatewayCompletionItem,
+  CommandsCatalogResponse,
+  CompletionResponse,
+  SlashExecResponse,
+  ConfigDisplayConfig,
+  ConfigVoiceConfig,
+  ConfigApprovalsConfig,
+  ConfigFullResponse,
+  ConfigMtimeResponse,
+} from './gateway-types.js'
 export * from './json-rpc-channel.js'
 export * from './gateway-canonical.js'
 export { CircularBuffer } from './circular-buffer.js'

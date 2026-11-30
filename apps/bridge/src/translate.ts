@@ -1,0 +1,254 @@
+/**
+ * Hermes gateway events → AG-UI events, per turn.
+ *
+ * Correlation: every event of a turn carries the admission_id prompt.submit returned;
+ * the turn ends at `message.complete` for that admission. Text streams through the
+ * ui-spec parser so generative-UI blocks leave the visible text and become
+ * `open-generative-ui` activity snapshots instead.
+ */
+import { EventType, type BaseEvent } from '@ag-ui/client'
+import type { GatewayEvent } from '@hermes-companion/gateway'
+import { UiSpecParser } from './ui-spec.js'
+
+export interface TurnTranslateState {
+  /** AG-UI messageId of the in-progress assistant message. */
+  messageId: string
+  textOpen: boolean
+  reasoningOpen: boolean
+  uiParser: UiSpecParser
+  /** tool_id → args already emitted (hermes sends full args on tool.start). */
+  toolArgsSent: Set<string>
+  usage?: unknown
+}
+
+export function newTurnState(rng: () => string): TurnTranslateState {
+  return {
+    messageId: rng(),
+    textOpen: false,
+    reasoningOpen: false,
+    uiParser: new UiSpecParser(),
+    toolArgsSent: new Set(),
+  }
+}
+
+interface Emit {
+  (ev: BaseEvent): void
+}
+
+const now = () => Date.now()
+
+/**
+ * Translate one gateway event into zero or more AG-UI events for the turn.
+ * `done` is set true when the turn's message.complete arrived.
+ */
+export function translateGatewayEvent(
+  ev: GatewayEvent,
+  state: TurnTranslateState,
+  emit: Emit,
+  ctx: { admissionId: string },
+): { done: boolean; failed?: string } {
+  const payload = (ev.payload ?? {}) as Record<string, any>
+  // Canonical execution events (agent.step…) ride the wire outside the generated
+  // legacy contract, so compare stringly rather than against the typed union.
+  const type = ev.type as string
+
+  // Only the turn's own admission. admission-less events (session.info) are skipped for the run.
+  if (ctx.admissionId && ev.admission_id && ev.admission_id !== ctx.admissionId) return { done: false }
+
+  switch (type) {
+    case 'message.start': {
+      if (!state.textOpen) {
+        state.textOpen = true
+        emit({ type: EventType.TEXT_MESSAGE_START, messageId: state.messageId, role: 'assistant', timestamp: now() } as BaseEvent)
+      }
+      return { done: false }
+    }
+
+    case 'message.delta': {
+      const text = payload.text
+      if (typeof text !== 'string' || text.length === 0) return { done: false }
+      if (!state.textOpen) {
+        state.textOpen = true
+        emit({ type: EventType.TEXT_MESSAGE_START, messageId: state.messageId, role: 'assistant', timestamp: now() } as BaseEvent)
+      }
+      // The ui-spec parser strips generative-UI blocks out of the visible text
+      // and surfaces them as activity events.
+      for (const piece of state.uiParser.feed(text)) {
+        if (piece.kind === 'text' && piece.text) {
+          emit({ type: EventType.TEXT_MESSAGE_CONTENT, messageId: state.messageId, delta: piece.text, timestamp: now() } as BaseEvent)
+        } else if (piece.kind === 'activity') {
+          emit({
+            type: EventType.ACTIVITY_SNAPSHOT,
+            messageId: `${state.messageId}-ui-${piece.index}`,
+            activityType: 'open-generative-ui',
+            content: piece.content,
+            timestamp: now(),
+          } as BaseEvent)
+        }
+      }
+      return { done: false }
+    }
+
+    case 'reasoning.delta':
+    case 'reasoning.available': {
+      const text = payload.text
+      if (typeof text !== 'string' || text.length === 0) return { done: false }
+      if (!state.reasoningOpen) {
+        state.reasoningOpen = true
+        emit({ type: EventType.REASONING_MESSAGE_START, messageId: `${state.messageId}-reasoning`, timestamp: now() } as BaseEvent)
+      }
+      emit({ type: EventType.REASONING_MESSAGE_CONTENT, messageId: `${state.messageId}-reasoning`, delta: text, timestamp: now() } as BaseEvent)
+      return { done: false }
+    }
+
+    case 'tool.start': {
+      const toolId = String(payload.tool_id ?? '')
+      const name = String(payload.name ?? 'tool')
+      if (!toolId) return { done: false }
+      emit({ type: EventType.TOOL_CALL_START, toolCallId: toolId, toolCallName: `hermes_${name}`, parentMessageId: state.messageId, timestamp: now() } as BaseEvent)
+      const args = payload.args ?? null
+      const argsText = typeof payload.args_text === 'string' ? payload.args_text : args ? JSON.stringify(args) : ''
+      if (argsText && !state.toolArgsSent.has(toolId)) {
+        state.toolArgsSent.add(toolId)
+        emit({ type: EventType.TOOL_CALL_ARGS, toolCallId: toolId, delta: argsText, timestamp: now() } as BaseEvent)
+      }
+      emit({ type: EventType.TOOL_CALL_END, toolCallId: toolId, timestamp: now() } as BaseEvent)
+      return { done: false }
+    }
+
+    case 'tool.generating': {
+      // The model is still emitting arguments — surface as args deltas when present.
+      const toolId = String(payload.tool_id ?? '')
+      const delta = typeof payload.args_text === 'string' ? payload.args_text : typeof payload.delta === 'string' ? payload.delta : ''
+      if (toolId && delta && !state.toolArgsSent.has(toolId)) {
+        emit({ type: EventType.TOOL_CALL_ARGS, toolCallId: toolId, delta, timestamp: now() } as BaseEvent)
+      }
+      return { done: false }
+    }
+
+    case 'tool.complete': {
+      const toolId = String(payload.tool_id ?? '')
+      if (!toolId) return { done: false }
+      const content = typeof payload.result_text === 'string' && payload.result_text
+        ? payload.result_text
+        : typeof payload.summary === 'string' && payload.summary
+          ? payload.summary
+          : payload.result != null
+            ? JSON.stringify(payload.result)
+            : ''
+      emit({
+        type: EventType.TOOL_CALL_RESULT,
+        messageId: state.messageId,
+        toolCallId: toolId,
+        content: content.slice(0, 100_000),
+        timestamp: now(),
+      } as BaseEvent)
+      // Rich structured data for native renderers rides as a custom event so the
+      // app can render diffs/images without parsing result_text.
+      if (payload.inline_diff || payload.image_path || payload.todos) {
+        emit({
+          type: EventType.CUSTOM,
+          name: 'hermes.tool.extras',
+          value: { toolId, inlineDiff: payload.inline_diff ?? null, imagePath: payload.image_path ?? null, todos: payload.todos ?? null },
+          timestamp: now(),
+        } as BaseEvent)
+      }
+      return { done: false }
+    }
+
+    case 'agent.step': {
+      const iteration = payload.iteration
+      if (typeof iteration === 'number') {
+        emit({ type: EventType.STEP_STARTED, stepName: `iteration-${iteration}`, timestamp: now() } as BaseEvent)
+      }
+      return { done: false }
+    }
+
+    case 'session.usage': {
+      state.usage = payload.usage ?? state.usage
+      return { done: false }
+    }
+
+    case 'status.update': {
+      emit({
+        type: EventType.CUSTOM,
+        name: 'hermes.status',
+        value: { text: payload.text ?? payload.status ?? '', kind: payload.kind ?? 'status' },
+        timestamp: now(),
+      } as BaseEvent)
+      return { done: false }
+    }
+
+    case 'todo.updated': {
+      emit({ type: EventType.CUSTOM, name: 'hermes.todos', value: { todos: payload.todos ?? payload }, timestamp: now() } as BaseEvent)
+      return { done: false }
+    }
+
+    case 'message.complete': {
+      // Flush anything the ui-spec parser still holds (an unterminated block renders as text).
+      for (const piece of state.uiParser.flush()) {
+        if (piece.kind === 'text' && piece.text) {
+          if (!state.textOpen) {
+            state.textOpen = true
+            emit({ type: EventType.TEXT_MESSAGE_START, messageId: state.messageId, role: 'assistant', timestamp: now() } as BaseEvent)
+          }
+          emit({ type: EventType.TEXT_MESSAGE_CONTENT, messageId: state.messageId, delta: piece.text, timestamp: now() } as BaseEvent)
+        } else if (piece.kind === 'activity') {
+          emit({
+            type: EventType.ACTIVITY_SNAPSHOT,
+            messageId: `${state.messageId}-ui-${piece.index}`,
+            activityType: 'open-generative-ui',
+            content: piece.content,
+            timestamp: now(),
+          } as BaseEvent)
+        }
+      }
+      if (state.reasoningOpen) {
+        state.reasoningOpen = false
+        emit({ type: EventType.REASONING_MESSAGE_END, messageId: `${state.messageId}-reasoning`, timestamp: now() } as BaseEvent)
+      }
+      if (state.textOpen) {
+        state.textOpen = false
+        emit({ type: EventType.TEXT_MESSAGE_END, messageId: state.messageId, timestamp: now() } as BaseEvent)
+      }
+      const failure = typeof payload.error === 'string' && payload.error ? payload.error : undefined
+      return { done: true, failed: failure }
+    }
+
+    case 'approval.request':
+    case 'clarify.request': {
+      // Canonical HITL rides the event stream (never a server→client frame): surface
+      // it as an inline tool call the app renders; the answer goes back over the
+      // control API as approval.respond / clarify.respond with this prompt_id.
+      const kind = type === 'approval.request' ? 'approval' : 'clarify'
+      const promptId = String(payload.prompt_id ?? '')
+      if (!promptId) return { done: false }
+      const toolCallId = `canonical-${promptId}`
+      const args = JSON.stringify({ ...payload, promptId, canonical: true })
+      emit({ type: EventType.TOOL_CALL_START, toolCallId, toolCallName: `hermes_${kind}`, parentMessageId: state.messageId, timestamp: now() } as BaseEvent)
+      emit({ type: EventType.TOOL_CALL_ARGS, toolCallId, delta: args, timestamp: now() } as BaseEvent)
+      emit({ type: EventType.TOOL_CALL_END, toolCallId, timestamp: now() } as BaseEvent)
+      return { done: false }
+    }
+
+    case 'approval.settled':
+    case 'clarify.settled': {
+      // Another surface answered — the app dismisses any open card for this prompt.
+      emit({
+        type: EventType.CUSTOM,
+        name: 'hermes.request.settled',
+        value: { promptId: payload.prompt_id ?? null },
+        timestamp: now(),
+      } as BaseEvent)
+      return { done: false }
+    }
+
+    case 'error': {
+      const message = typeof payload.message === 'string' ? payload.message : typeof payload.error === 'string' ? payload.error : 'session error'
+      return { done: true, failed: message }
+    }
+
+    default:
+      return { done: false }
+  }
+}
