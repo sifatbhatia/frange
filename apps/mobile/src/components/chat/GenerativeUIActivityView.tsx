@@ -5,7 +5,7 @@
  *
  * Native: react-native-webview with postMessage bridge. Web: iframe with srcdoc.
  */
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { View, Text, StyleSheet, Platform, ActivityIndicator, Linking } from 'react-native'
 import { colors, spacing, typography, radii } from '../../lib/theme'
 import { useChatActions } from './chat-context'
@@ -67,23 +67,35 @@ export function GenerativeUIActivityView({ activityType, content }: Props) {
 
   const doc = useMemo(() => (ready ? buildDocument(content) : ''), [ready, content])
   const frameRef = useRef<any>(null)
-  const handleRef = useRef<(raw: unknown) => void>(() => {})
+
+  const handle = useCallback((raw: unknown) => {
+    try {
+      const data = typeof raw === 'string' ? JSON.parse(raw) : (raw as any) ?? {}
+      if (data.type === 'resize' && typeof data.height === 'number') {
+        setHeight(Math.max(80, Math.min(data.height + 8, 1600)))
+      } else if (data.type === 'openLink' && typeof data.url === 'string' && data.url.startsWith('https://')) {
+        Linking.openURL(data.url)
+      } else if (data.type === 'sendPrompt') {
+        if (typeof data.text === 'string' && data.text.trim()) sendPrompt(data.text.trim().slice(0, 2000))
+      }
+    } catch { /* malformed frame */ }
+  }, [sendPrompt])
 
   useEffect(() => {
     if (Platform.OS !== 'web') return
     const listener = (e: MessageEvent) => {
-      if (e.source && e.source === frameRef.current?.contentWindow) handleRef.current(e.data)
+      if (e.source && e.source === frameRef.current?.contentWindow) handle(e.data)
     }
     window.addEventListener('message', listener)
     return () => window.removeEventListener('message', listener)
-  }, [])
+  }, [handle])
 
   if (activityType !== 'open-generative-ui') return null
 
   if (errored) {
     return (
       <View style={styles.frame}>
-        <Text style={styles.errorText}>generative UI failed to parse — the agent's answer continues in text</Text>
+        <Text style={styles.errorText}>generative UI failed to parse — the agent’s answer continues in text</Text>
       </View>
     )
   }
@@ -97,20 +109,6 @@ export function GenerativeUIActivityView({ activityType, content }: Props) {
     )
   }
 
-  const handle = (raw: unknown) => {
-    try {
-      const data = typeof raw === 'string' ? JSON.parse(raw) : (raw as any) ?? {}
-      if (data.type === 'resize' && typeof data.height === 'number') {
-        setHeight(Math.max(80, Math.min(data.height + 8, 1600)))
-      } else if (data.type === 'openLink' && typeof data.url === 'string' && /^https:\/\//.test(data.url)) {
-        Linking.openURL(data.url)
-      } else if (data.type === 'sendPrompt') {
-        if (typeof data.text === 'string' && data.text.trim()) sendPrompt(data.text.trim().slice(0, 2000))
-      }
-    } catch { /* malformed frame */ }
-  }
-
-  handleRef.current = handle
   const onMessage = (event: any) => handle(event.nativeEvent?.data)
 
   if (Platform.OS === 'web') {
@@ -128,6 +126,7 @@ export function GenerativeUIActivityView({ activityType, content }: Props) {
     )
   }
 
+  // eslint-disable-next-line @typescript-eslint/no-require-imports -- native-only; must not load on web
   const WebView = require('react-native-webview').WebView
   return (
     <View style={[styles.frame, { height }]}>

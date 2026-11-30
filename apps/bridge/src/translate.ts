@@ -11,6 +11,11 @@ import type { GatewayEvent } from '@hermes-companion/gateway'
 import { UiSpecParser } from './ui-spec.js'
 
 export interface TurnTranslateState {
+  /** Turn-unique prefix; text and tool messages are numbered segments of it. */
+  base: string
+  /** Segment counter: text goes in `m<seg>`, the tool calls that follow in `t<seg>`. */
+  seg: number
+  toolsOpenInSeg: boolean
   /** AG-UI messageId of the in-progress assistant message. */
   messageId: string
   textOpen: boolean
@@ -24,8 +29,12 @@ export interface TurnTranslateState {
 }
 
 export function newTurnState(rng: () => string): TurnTranslateState {
+  const base = rng()
   return {
-    messageId: rng(),
+    base,
+    seg: 0,
+    toolsOpenInSeg: false,
+    messageId: `${base}-m0`,
     textOpen: false,
     reasoningOpen: false,
     uiParser: new UiSpecParser(),
@@ -39,6 +48,37 @@ interface Emit {
 }
 
 const now = () => Date.now()
+
+/** Text or reasoning starting after tool calls opens the next message segment. */
+function advanceSegment(state: TurnTranslateState) {
+  if (!state.toolsOpenInSeg) return
+  state.toolsOpenInSeg = false
+  state.seg += 1
+  state.messageId = `${state.base}-m${state.seg}`
+}
+
+/** A tool call (or prompt) is starting: end any open text/reasoning so order is preserved. */
+function beginTools(state: TurnTranslateState, emit: Emit): string {
+  for (const piece of state.uiParser.flush()) {
+    if (piece.kind === 'text' && piece.text) {
+      if (!state.textOpen) {
+        state.textOpen = true
+        emit({ type: EventType.TEXT_MESSAGE_START, messageId: state.messageId, role: 'assistant', timestamp: now() } as BaseEvent)
+      }
+      emit({ type: EventType.TEXT_MESSAGE_CONTENT, messageId: state.messageId, delta: piece.text, timestamp: now() } as BaseEvent)
+    }
+  }
+  if (state.reasoningOpen) {
+    state.reasoningOpen = false
+    emit({ type: EventType.REASONING_MESSAGE_END, messageId: `${state.messageId}-reasoning`, timestamp: now() } as BaseEvent)
+  }
+  if (state.textOpen) {
+    state.textOpen = false
+    emit({ type: EventType.TEXT_MESSAGE_END, messageId: state.messageId, timestamp: now() } as BaseEvent)
+  }
+  state.toolsOpenInSeg = true
+  return `${state.base}-t${state.seg}`
+}
 
 /**
  * Translate one gateway event into zero or more AG-UI events for the turn.
@@ -60,6 +100,7 @@ export function translateGatewayEvent(
 
   switch (type) {
     case 'message.start': {
+      advanceSegment(state)
       if (!state.textOpen) {
         state.textOpen = true
         emit({ type: EventType.TEXT_MESSAGE_START, messageId: state.messageId, role: 'assistant', timestamp: now() } as BaseEvent)
@@ -70,6 +111,7 @@ export function translateGatewayEvent(
     case 'message.delta': {
       const text = payload.text
       if (typeof text !== 'string' || text.length === 0) return { done: false }
+      advanceSegment(state)
       if (!state.textOpen) {
         state.textOpen = true
         emit({ type: EventType.TEXT_MESSAGE_START, messageId: state.messageId, role: 'assistant', timestamp: now() } as BaseEvent)
@@ -96,6 +138,7 @@ export function translateGatewayEvent(
     case 'reasoning.available': {
       const text = payload.text
       if (typeof text !== 'string' || text.length === 0) return { done: false }
+      advanceSegment(state)
       if (!state.reasoningOpen) {
         state.reasoningOpen = true
         emit({ type: EventType.REASONING_MESSAGE_START, messageId: `${state.messageId}-reasoning`, role: 'reasoning', timestamp: now() } as BaseEvent)
@@ -108,7 +151,8 @@ export function translateGatewayEvent(
       const toolId = String(payload.tool_id ?? '')
       const name = String(payload.name ?? 'tool')
       if (!toolId) return { done: false }
-      emit({ type: EventType.TOOL_CALL_START, toolCallId: toolId, toolCallName: `hermes_${name}`, parentMessageId: state.messageId, timestamp: now() } as BaseEvent)
+      const parent = beginTools(state, emit)
+      emit({ type: EventType.TOOL_CALL_START, toolCallId: toolId, toolCallName: `hermes_${name}`, parentMessageId: parent, timestamp: now() } as BaseEvent)
       const args = payload.args ?? null
       const argsText = typeof payload.args_text === 'string' ? payload.args_text : args ? JSON.stringify(args) : ''
       if (argsText && !state.toolArgsSent.has(toolId)) {
@@ -141,7 +185,7 @@ export function translateGatewayEvent(
             : ''
       emit({
         type: EventType.TOOL_CALL_RESULT,
-        messageId: state.messageId,
+        messageId: `res-${toolId}`,
         toolCallId: toolId,
         content: content.slice(0, 100_000),
         timestamp: now(),
@@ -236,7 +280,8 @@ export function translateGatewayEvent(
       if (!promptId) return { done: false }
       const toolCallId = `canonical-${promptId}`
       const args = JSON.stringify({ ...payload, promptId, canonical: true })
-      emit({ type: EventType.TOOL_CALL_START, toolCallId, toolCallName: `hermes_${kind}`, parentMessageId: state.messageId, timestamp: now() } as BaseEvent)
+      const parent = beginTools(state, emit)
+      emit({ type: EventType.TOOL_CALL_START, toolCallId, toolCallName: `hermes_prompt_${kind}`, parentMessageId: parent, timestamp: now() } as BaseEvent)
       emit({ type: EventType.TOOL_CALL_ARGS, toolCallId, delta: args, timestamp: now() } as BaseEvent)
       emit({ type: EventType.TOOL_CALL_END, toolCallId, timestamp: now() } as BaseEvent)
       return { done: false }

@@ -60,6 +60,7 @@ function buildRows(messages: any[], notes: { id: string; text: string }[]): Row[
       const text = partText(m.content)
       if (text.trim()) flat.push({ id: m.id, kind: 'assistant', text })
       for (const tc of m.toolCalls ?? []) {
+        if (tc.function?.name === 'hermes_clarify') continue
         flat.push({ id: `${m.id}:${tc.id}`, kind: 'tool', callId: tc.id, name: tc.function?.name ?? 'tool', args: tc.function?.arguments ?? '', done: false })
       }
     } else if (m.role === 'reasoning') {
@@ -79,7 +80,7 @@ function buildRows(messages: any[], notes: { id: string; text: string }[]): Row[
   for (const n of notes) flat.push({ id: n.id, kind: 'note', text: n.text })
 
   // Fold runs of 3+ plain tool calls into one quiet line; approvals always stand alone.
-  const isPlain = (r: Row): r is Extract<Row, { kind: 'tool' }> => r.kind === 'tool' && !/^hermes_(approval|clarify)$/.test(r.name)
+  const isPlain = (r: Row): r is Extract<Row, { kind: 'tool' }> => r.kind === 'tool' && !/^hermes_prompt_(approval|clarify)$/.test(r.name)
   const out: Row[] = []
   for (let i = 0; i < flat.length; ) {
     if (!isPlain(flat[i])) { out.push(flat[i++]); continue }
@@ -149,6 +150,7 @@ export function ChatScreen({ threadId, isDraft, onActivity, onNewChat, onOpenHis
   const isRunning: boolean = a?.isRunning ?? false
 
   const [exists, setExists] = useState(!isDraft)
+  const [uploading, setUploading] = useState(false)
   const [loadState, setLoadState] = useState<'idle' | 'loading' | 'error'>(isDraft ? 'idle' : 'loading')
   const [loadError, setLoadError] = useState<string | null>(null)
   const [runError, setRunError] = useState<string | null>(null)
@@ -165,13 +167,11 @@ export function ChatScreen({ threadId, isDraft, onActivity, onNewChat, onOpenHis
 
   const listRef = useRef<FlatList<Row>>(null)
   const stick = useRef(true)
-  const lastUserText = useRef<{ text: string; attachments: Attachment[] } | null>(null)
 
   // Resume a stored session: pull its transcript into the agent.
   useEffect(() => {
     if (isDraft || !pairing || !agent || isReady === false) return
     let cancelled = false
-    setLoadState('loading')
     bridge.openThread(pairing, threadId)
       .then(opened => {
         if (cancelled) return
@@ -230,9 +230,10 @@ export function ChatScreen({ threadId, isDraft, onActivity, onNewChat, onOpenHis
       },
     })
     return () => sub?.unsubscribe?.()
-  }, [agent])
+  }, [a, agent])
 
-  const rows = useMemo(() => buildRows(a?.messages ?? [], notes), [a?.messages, notes])
+  const messages: any[] | undefined = a?.messages
+  const rows = useMemo(() => buildRows(messages ?? [], notes), [messages, notes])
   const lastKind = rows[rows.length - 1]?.kind
 
   const note = useCallback((text: string) => setNotes(n => [...n, { id: `note-${Date.now()}-${n.length}`, text }]), [])
@@ -240,7 +241,6 @@ export function ChatScreen({ threadId, isDraft, onActivity, onNewChat, onOpenHis
   const submit = useCallback(async (text: string, attachments: Attachment[]) => {
     if (!agent || !pairing) return
     setRunError(null)
-    lastUserText.current = { text, attachments }
     stick.current = true
     try {
       if (pendingModel) {
@@ -248,7 +248,16 @@ export function ChatScreen({ threadId, isDraft, onActivity, onNewChat, onOpenHis
         setModel({ model: pendingModel.model, provider: pendingModel.provider })
         setPendingModel(null)
       }
-      a.addMessage({ id: `user-${Date.now()}`, role: 'user', content: toContent(text, attachments) })
+      let ids: string[] = []
+      if (attachments.length) {
+        setUploading(true)
+        try {
+          ids = await Promise.all(attachments.map(f => bridge.upload(pairing, { name: f.name, mimeType: f.mimeType, base64: f.base64 }).then(r => r.id)))
+        } finally {
+          setUploading(false)
+        }
+      }
+      a.addMessage({ id: `user-${Date.now()}`, role: 'user', content: toContent(text, attachments, ids) })
       setExists(true)
       await a.runAgent()
     } catch (e) {
@@ -256,35 +265,7 @@ export function ChatScreen({ threadId, isDraft, onActivity, onNewChat, onOpenHis
     } finally {
       onActivity()
     }
-  }, [agent, pairing, pendingModel, threadId, onActivity])
-
-  const runSlash = useCallback(async (text: string) => {
-    if (!pairing) return
-    const [name, ...rest] = text.slice(1).split(/\s+/)
-    if (name === 'new' || name === 'clear') return onNewChat()
-    if (name === 'model' && rest.length === 0) return void openPicker()
-    try {
-      const res = await bridge.slash(pairing, threadId, text)
-      if (res.type === 'skill' && res.message) return void submit(res.message, [])
-      const out = res.output ?? res.message ?? res.notice ?? res.warning ?? res.display
-      note(out ? String(out) : `${text} ran.`)
-    } catch (e) {
-      note(`${text} — ${(e as Error).message}`)
-    } finally {
-      onActivity()
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pairing, threadId, submit, note, onNewChat, onActivity])
-
-  const onSend = useCallback((text: string, attachments: Attachment[]) => {
-    if (text.startsWith('/') && attachments.length === 0) void runSlash(text)
-    else void submit(text, attachments)
-  }, [runSlash, submit])
-
-  const stop = useCallback(() => {
-    a?.abortRun?.()
-    if (pairing) bridge.interrupt(pairing, threadId).catch(() => {})
-  }, [agent, pairing, threadId])
+  }, [a, agent, pairing, pendingModel, threadId, onActivity])
 
   const openPicker = useCallback(async () => {
     setPickerOpen(true)
@@ -302,6 +283,39 @@ export function ChatScreen({ threadId, isDraft, onActivity, onNewChat, onOpenHis
       setOptionsLoading(false)
     }
   }, [pairing, exists, threadId])
+
+  const runSlash = useCallback(async (text: string) => {
+    if (!pairing) return
+    const [name, ...rest] = text.slice(1).split(/\s+/)
+    if (name === 'new' || name === 'clear') return onNewChat()
+    if (name === 'model' && rest.length === 0) return void openPicker()
+    try {
+      const res = await bridge.slash(pairing, threadId, text)
+      if (res.type === 'skill' && res.message) return void submit(res.message, [])
+      const out = res.output ?? res.message ?? res.notice ?? res.warning ?? res.display
+      note(out ? String(out) : `${text} ran.`)
+    } catch (e) {
+      note(`${text} — ${(e as Error).message}`)
+    } finally {
+      onActivity()
+    }
+  }, [pairing, threadId, submit, note, onNewChat, onActivity, openPicker])
+
+  const retry = useCallback(() => {
+    setRunError(null)
+    stick.current = true
+    a.runAgent().catch((e: Error) => setRunError(e.message || 'The run failed.')).finally(onActivity)
+  }, [a, onActivity])
+
+  const onSend = useCallback((text: string, attachments: Attachment[]) => {
+    if (text.startsWith('/') && attachments.length === 0) void runSlash(text)
+    else void submit(text, attachments)
+  }, [runSlash, submit])
+
+  const stop = useCallback(() => {
+    a?.abortRun?.()
+    if (pairing) bridge.interrupt(pairing, threadId).catch(() => {})
+  }, [a, pairing, threadId])
 
   const pick = useCallback(async (m: string, provider: string) => {
     setPickerOpen(false)
@@ -346,11 +360,11 @@ export function ChatScreen({ threadId, isDraft, onActivity, onNewChat, onOpenHis
       case 'reasoning':
         return <Thinking text={item.text} live={isRunning && index === rows.length - 1} />
       case 'tool': {
-        if (item.name === 'hermes_approval' || item.name === 'hermes_clarify') {
+        if (item.name === 'hermes_prompt_approval' || item.name === 'hermes_prompt_clarify') {
           let args: Record<string, any> = {}
           try { args = JSON.parse(item.args || '{}') } catch { /* still streaming */ }
           const promptId = String(args.promptId ?? args.prompt_id ?? args.request_id ?? '')
-          if (promptId) return <ApprovalCard kind={item.name === 'hermes_approval' ? 'approval' : 'clarify'} args={args} settled={settled.has(promptId)} />
+          if (promptId) return <ApprovalCard kind={item.name === 'hermes_prompt_approval' ? 'approval' : 'clarify'} threadId={threadId} args={args} settled={settled.has(promptId)} />
         }
         return <ToolCallCard name={item.name} args={item.args} result={item.result} status={item.done ? 'complete' : 'running'} />
       }
@@ -359,7 +373,7 @@ export function ChatScreen({ threadId, isDraft, onActivity, onNewChat, onOpenHis
       case 'activity':
         return <GenerativeUIActivityView activityType={item.activityType} content={item.content} />
       case 'note':
-        return <Text selectable style={styles.note}>{item.text}</Text>
+        return <View style={styles.noteBox}><Markdown>{item.text}</Markdown></View>
     }
   }
 
@@ -405,12 +419,12 @@ export function ChatScreen({ threadId, isDraft, onActivity, onNewChat, onOpenHis
               ListEmptyComponent={empty ? <View style={styles.empty}><Text style={styles.emptyText}>What are we working on?</Text></View> : undefined}
               ListFooterComponent={
                 <View>
-                  {isRunning && lastKind !== 'assistant' && <Text style={styles.working}>…</Text>}
+                  {(uploading || (isRunning && lastKind !== 'assistant')) && <Text style={styles.working}>{uploading ? 'uploading…' : '…'}</Text>}
                   {!!runError && (
                     <View style={styles.error}>
                       <Text style={styles.errorText}>{runError}</Text>
-                      {lastUserText.current && !isRunning && (
-                        <Pressable onPress={() => { const l = lastUserText.current!; setRunError(null); void submit(l.text, l.attachments) }}>
+                      {!isRunning && (
+                        <Pressable onPress={retry}>
                           <Text style={styles.retry}>retry</Text>
                         </Pressable>
                       )}
@@ -422,8 +436,7 @@ export function ChatScreen({ threadId, isDraft, onActivity, onNewChat, onOpenHis
           )}
           <View style={{ paddingBottom: Math.max(insets.bottom - 8, 0), backgroundColor: colors.bg }}>
             <Composer
-              resetKey={threadId}
-              running={isRunning}
+              running={isRunning || uploading}
               onSend={onSend}
               onStop={stop}
               placeholder={isDraft ? 'Message Hermes' : 'Reply'}
@@ -479,6 +492,7 @@ const styles = StyleSheet.create({
   foldBody: { gap: spacing.xs, marginTop: spacing.xs },
   reasoning: { ...typography.small, color: colors.textDim, fontStyle: 'italic', marginTop: spacing.xs, borderLeftWidth: 1, borderLeftColor: colors.border, paddingLeft: spacing.md },
   note: { ...typography.small, color: colors.textDim, fontFamily: Platform.OS === 'web' ? 'ui-monospace, Menlo, monospace' : undefined },
+  noteBox: { alignSelf: 'stretch', opacity: 0.85 },
   working: { ...typography.body, color: colors.textFaint },
   error: { flexDirection: 'row', gap: spacing.md, alignItems: 'baseline' },
   errorText: { ...typography.small, color: colors.error, flexShrink: 1 },

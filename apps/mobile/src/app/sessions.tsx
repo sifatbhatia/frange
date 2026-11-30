@@ -15,8 +15,8 @@ export default function SessionsScreen() {
         <View style={{ width: 32 }} />
       </View>
       <HistoryList
-        onSelect={id => router.replace({ pathname: '/', params: { t: id } })}
-        onNew={() => router.replace('/')}
+        onSelect={id => router.dismissTo({ pathname: '/', params: { t: id } })}
+        onNew={() => router.dismissTo('/')}
       />
     </View>
   )

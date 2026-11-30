@@ -3,7 +3,7 @@ import { StatusBar, View, ActivityIndicator, StyleSheet } from 'react-native'
 import { Stack, useRouter, useSegments } from 'expo-router'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { CopilotKitProvider } from '@copilotkit/react-native/headless'
-import { loadPairing, type Pairing } from '../lib/pairing'
+import { loadPairing, savePairing, webAutoPair, type Pairing } from '../lib/pairing'
 import { runtimeUrl, authHeaders } from '../lib/bridge'
 import { colors } from '../lib/theme'
 import { PairingContext } from '../lib/pairing-context'
@@ -15,18 +15,20 @@ export default function RootLayout() {
   const segments = useSegments()
 
   useEffect(() => {
-    loadPairing().then(p => {
-      setPairing(p)
+    ;(async () => {
+      const auto = webAutoPair()
+      if (auto) await savePairing(auto)
+      setPairing(auto ?? (await loadPairing()))
       setLoaded(true)
-    })
+    })()
   }, [])
 
   useEffect(() => {
     if (!loaded) return
-    const onConnect = segments[0] === 'connect'
-    if (!pairing && !onConnect) router.replace('/connect')
-    else if (pairing && onConnect) router.replace('/')
-  }, [loaded, pairing, segments])
+    const open = segments[0] === 'connect' || segments[0] === 'scan' || segments[0] === 'pair'
+    if (!pairing && !open) router.replace('/connect')
+    else if (pairing && segments[0] === 'connect') router.replace('/')
+  }, [loaded, pairing, segments, router])
 
   if (!loaded) {
     return (

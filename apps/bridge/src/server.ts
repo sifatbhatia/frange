@@ -8,16 +8,26 @@
  * QR the bridge prints or by entering host:port + token manually.
  */
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
+import { timingSafeEqual } from 'node:crypto'
+import { existsSync } from 'node:fs'
 import { CopilotRuntime } from '@copilotkit/runtime/v2'
 import { createCopilotNodeListener } from '@copilotkit/runtime/v2/node'
 import type { BridgeConfig } from './config.js'
 import { BridgeCore } from './core.js'
 import { HermesAgent } from './agent.js'
+import { findWebRoot, serveStatic } from './static.js'
+import { printBanner } from './pairing.js'
 
-function readBody(req: IncomingMessage): Promise<string> {
+function tokenMatches(header: string | undefined, token: string): boolean {
+  const given = Buffer.from(header ?? '')
+  const want = Buffer.from(`Bearer ${token}`)
+  return given.length === want.length && timingSafeEqual(given, want)
+}
+
+function readBody(req: IncomingMessage, maxBytes = 10 * 1024 * 1024): Promise<string> {
   return new Promise((resolve, reject) => {
     let data = ''
-    req.on('data', c => { data += c; if (data.length > 10 * 1024 * 1024) reject(new Error('body too large')) })
+    req.on('data', c => { data += c; if (data.length > maxBytes) { reject(new Error('body too large')); req.destroy() } })
     req.on('end', () => resolve(data))
     req.on('error', reject)
   })
@@ -46,6 +56,10 @@ export function startServer(config: BridgeConfig) {
     basePath: '/copilotkit',
   } as never)
 
+  // Resolved per request (and cached once found) so rebuilding the web app never needs a restart.
+  let cachedRoot: string | null = null
+  const getWebRoot = () => (cachedRoot && existsSync(cachedRoot) ? cachedRoot : (cachedRoot = findWebRoot()))
+
   const server = createServer(async (req, res) => {
     // The web build is served from a different origin — every response carries CORS.
     // Bearer-token auth means cookies/credentials are not in play, so '*' is safe here.
@@ -70,9 +84,12 @@ export function startServer(config: BridgeConfig) {
       return
     }
 
+    // The web app itself carries no secrets: serve it before auth.
+    const webRoot = getWebRoot()
+    if (webRoot && !path.startsWith('/api/') && !path.startsWith('/copilotkit') && serveStatic(webRoot, req, res, path)) return
+
     // Everything else requires the bearer token.
-    const auth = req.headers.authorization ?? ''
-    if (auth !== `Bearer ${config.token}`) {
+    if (!tokenMatches(req.headers.authorization, config.token)) {
       json(res, 401, { error: 'unauthorized' })
       return
     }
@@ -111,12 +128,32 @@ export function startServer(config: BridgeConfig) {
       return
     }
 
-    // Stored hermes sessions, newest first — the sessions every Hermes surface shares.
+    // Attachment upload: JSON {name, mimeType, base64}; returns the id the message references.
+    if (path === '/api/uploads' && req.method === 'POST') {
+      try {
+        const body = JSON.parse(await readBody(req, 40 * 1024 * 1024))
+        const bytes = Buffer.from(String(body.base64 ?? ''), 'base64')
+        if (bytes.length === 0) throw new Error('empty upload')
+        if (bytes.length > 25 * 1024 * 1024) throw new Error('file is over the 25 MB limit')
+        const id = await core.uploads.put(bytes, { name: String(body.name ?? 'file').slice(0, 200), mimeType: String(body.mimeType ?? 'application/octet-stream').slice(0, 120) })
+        json(res, 200, { id, size: bytes.length })
+      } catch (e) {
+        json(res, 400, { error: (e as Error).message })
+      }
+      return
+    }
+
+    // Stored hermes sessions (all surfaces), most recently active first; cursor-paged, searchable.
     if (path === '/api/sessions' && req.method === 'GET') {
       try {
-        const limit = Number(url.searchParams.get('limit') ?? 60)
-        const result = await core.gateway.rpc<{ sessions: unknown[] }>('session.list', { limit })
-        json(res, 200, { sessions: result.sessions ?? [] })
+        const limit = Math.min(200, Math.max(1, Number(url.searchParams.get('limit') ?? 40)))
+        const params: Record<string, unknown> = { scope: 'stored', picker: true, limit }
+        const query = url.searchParams.get('query')
+        const cursor = url.searchParams.get('cursor')
+        if (query) params.query = query.slice(0, 200)
+        if (cursor) params.cursor = cursor
+        const result = await core.gateway.rpc<{ sessions: unknown[]; next_cursor?: string | null }>('session.list', params)
+        json(res, 200, { sessions: result.sessions ?? [], next_cursor: result.next_cursor ?? null })
       } catch (e) {
         json(res, 502, { error: (e as Error).message })
       }
@@ -139,6 +176,19 @@ export function startServer(config: BridgeConfig) {
         const body = JSON.parse(await readBody(req))
         await core.threads.interrupt(String(body.threadId ?? ''))
         json(res, 200, { ok: true })
+      } catch (e) {
+        json(res, 502, { error: (e as Error).message })
+      }
+      return
+    }
+
+    // Answer a canonical approval / clarify prompt (the card knows only thread + prompt ids).
+    if (path === '/api/prompts/respond' && req.method === 'POST') {
+      try {
+        const b = JSON.parse(await readBody(req))
+        const kind = b.kind === 'approval' ? 'approval' : 'clarify'
+        const out = await core.threads.respondPrompt(String(b.threadId ?? ''), kind, String(b.promptId ?? ''), String(b.value ?? ''), typeof b.generation === 'number' ? b.generation : undefined)
+        json(res, 200, out)
       } catch (e) {
         json(res, 502, { error: (e as Error).message })
       }
@@ -209,9 +259,7 @@ export function startServer(config: BridgeConfig) {
   })
 
   server.listen(config.port, config.host, () => {
-    console.log(`[bridge] listening on http://${config.host}:${config.port}`)
-    console.log(`[bridge] copilotkit runtime at /copilotkit — pair the app with token:`)
-    console.log(`[bridge]   ${config.token}`)
+    printBanner({ port: config.port, token: config.token, hasWeb: !!getWebRoot() })
   })
 
   return { server, core }

@@ -39,6 +39,7 @@ export interface SessionRow {
   title?: string
   preview?: string
   started_at?: number
+  last_active_at?: number
   message_count?: number
   source?: string
   model?: string
@@ -94,8 +95,12 @@ export const bridge = {
   rpc: <T = any>(pairing: Pairing, method: string, params: Record<string, any> = {}, opts: { threadId?: string; timeoutMs?: number } = {}) =>
     post<{ result: T }>(pairing, '/api/rpc', { method, params, ...opts }).then(r => r.result),
 
-  sessions: (pairing: Pairing, limit = 80) =>
-    request<{ sessions: SessionRow[] }>(pairing, `/api/sessions?limit=${limit}`).then(r => r.sessions),
+  sessions: (pairing: Pairing, opts: { limit?: number; cursor?: string | null; query?: string } = {}) => {
+    const q = new URLSearchParams({ limit: String(opts.limit ?? 40) })
+    if (opts.cursor) q.set('cursor', opts.cursor)
+    if (opts.query) q.set('query', opts.query)
+    return request<{ sessions: SessionRow[]; next_cursor: string | null }>(pairing, `/api/sessions?${q}`)
+  },
 
   openThread: (pairing: Pairing, sessionId: string) => post<OpenedThread>(pairing, '/api/threads/open', { sessionId }),
 
@@ -108,6 +113,13 @@ export const bridge = {
 
   setModel: (pairing: Pairing, threadId: string, model: string, provider?: string) =>
     post<{ model?: string; provider?: string }>(pairing, '/api/threads/model', { threadId, model, provider }),
+
+  /** Stage a file out-of-band; the chat message then carries only the returned id. */
+  upload: (pairing: Pairing, file: { name: string; mimeType: string; base64: string }) =>
+    post<{ id: string; size: number }>(pairing, '/api/uploads', file),
+
+  respondPrompt: (pairing: Pairing, threadId: string, kind: 'approval' | 'clarify', promptId: string, value: string, generation?: number) =>
+    post<Record<string, unknown>>(pairing, '/api/prompts/respond', { threadId, kind, promptId, value, generation }),
 
   slash: (pairing: Pairing, threadId: string, command: string) =>
     bridge.rpc<SlashResult>(pairing, 'slash.exec', { command }, { threadId, timeoutMs: 60_000 }),

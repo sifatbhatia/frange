@@ -149,6 +149,23 @@ export class ThreadService {
     }
   }
 
+  /** Answer an approval or clarify prompt at the generation it was asked in. */
+  async respondPrompt(threadId: string, kind: 'approval' | 'clarify', promptId: string, value: string, generation?: number): Promise<Record<string, unknown>> {
+    return this.withSession(threadId, async sessionId => {
+      const field = kind === 'approval' ? 'choice' : 'answer'
+      const attempt = (gen: number) =>
+        this.gateway.rpc<Record<string, unknown>>(`${kind}.respond`, { session_id: sessionId, execution_generation: gen, prompt_id: promptId, [field]: value })
+      try {
+        return await attempt(generation ?? this.fences.get(sessionId)?.generation ?? 0)
+      } catch (e) {
+        const data = (e as { data?: Record<string, unknown> }).data
+        // A refusal naming the current generation means the prompt is from an older turn: do not guess.
+        if (typeof data?.execution_generation === 'number') this.learnFences(sessionId, data)
+        throw e
+      }
+    })
+  }
+
   /** Fenced `session.mutate`: one retry at the fences the gateway names in a stale refusal. */
   async mutate(threadId: string, operation: string, payload: Record<string, unknown>): Promise<Record<string, unknown>> {
     return this.withSession(threadId, async sessionId => {

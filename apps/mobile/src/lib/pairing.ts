@@ -72,18 +72,28 @@ export function normalizeBaseUrl(input: string): string | null {
   }
 }
 
-/** Parse a `hc://pair?...` payload (QR pairing). */
+/** Parse a pairing link: hermescompanion://pair?host=<host:port>&token=<token> (QR code). */
 export function parsePairingPayload(text: string): { baseUrl: string; token: string } | null {
-  const trimmed = text.trim()
-  if (!trimmed.startsWith('hc://pair')) return null
-  try {
-    const url = new URL(trimmed.replace('hc://', 'https://'))
-    const baseUrl = url.searchParams.get('host')
-    const token = url.searchParams.get('token')
-    if (!baseUrl || !token) return null
-    const normalized = normalizeBaseUrl(baseUrl)
-    return normalized ? { baseUrl: normalized, token } : null
-  } catch {
-    return null
-  }
+  const m = text.trim().match(/^(?:hermescompanion|hc):\/\/pair\?(.+)$/)
+  if (!m) return null
+  const params = new URLSearchParams(m[1])
+  const host = params.get('host')
+  const token = params.get('token')
+  const baseUrl = host ? normalizeBaseUrl(host) : null
+  return baseUrl && token ? { baseUrl, token } : null
+}
+
+/**
+ * Web only: the bridge serves this app, so its origin is the bridge. A `#pair=<token>` fragment
+ * (printed in the bridge banner) pairs without typing; `boot-pair` already lifted it out of the URL.
+ */
+export function webAutoPair(): Pairing | null {
+  const boot = globalThis.__HERMES_BOOT_PAIR__
+  if (Platform.OS !== 'web' || !boot) return null
+  return { baseUrl: boot.origin, token: boot.token, pairedAt: Date.now() }
+}
+
+/** Web only: the origin this page was served from, to prefill the bridge address. */
+export function webOrigin(): string {
+  return Platform.OS === 'web' && typeof window !== 'undefined' && /^https?:/.test(window.location.origin) ? window.location.origin : ''
 }

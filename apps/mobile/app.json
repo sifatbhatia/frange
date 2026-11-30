@@ -1,33 +1,55 @@
 {
   "expo": {
-    "name": "Hermes Companion",
+    "name": "Hermes",
     "slug": "hermes-companion",
     "version": "1.0.0",
-    "orientation": "portrait",
+    "orientation": "default",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.hermescompanion.app"
+      "bundleIdentifier": "com.hermescompanion.app",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#100F0F",
         "foregroundImage": "./assets/android-icon-foreground.png",
-        "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
       "package": "com.hermescompanion.app"
     },
     "web": {
-      "favicon": "./assets/favicon.png"
+      "favicon": "./assets/favicon.png",
+      "bundler": "metro",
+      "output": "single",
+      "name": "Hermes",
+      "shortName": "Hermes",
+      "themeColor": "#100F0F",
+      "backgroundColor": "#100F0F"
     },
     "plugins": [
       "expo-router",
-      "expo-secure-store"
+      "expo-secure-store",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Hermes uses the camera to scan the pairing code and to attach photos you take.",
+          "recordAudioAndroid": false
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Hermes attaches the photos you choose to your messages.",
+          "cameraPermission": "Hermes uses the camera to attach photos you take."
+        }
+      ]
     ],
     "scheme": "hermescompanion",
-    "backgroundColor": "#0c0a09"
+    "backgroundColor": "#100F0F"
   }
 }

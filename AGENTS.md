@@ -87,12 +87,19 @@ IN PROGRESS: apps/mobile (Expo SDK 58, RN 0.88, npm NOT pnpm — Metro/pnpm inco
 
 TODO after app boots: hermes-ui skill (teach agent ui-spec blocks), approval cards wired to /api/rpc approval.respond, control center screens (cron/skills/memory/subagents — all via /api/rpc generic proxy), desktop via Tauri wrap of web build.
 
-## Checkpoint 2 (2026-11-30 late)
+## Current state (verified live against a real Hermes gateway)
 
-PROVEN END-TO-END:
-- Generative UI pipeline: hermes-ui skill (installed at %LOCALAPPDATA%/hermes/skills/hermes-ui) → agent emits ```ui-spec fenced JSON → UiSpecParser strips from text → ACTIVITY_SNAPSHOT open-generative-ui (status ready, full html/css/jsFunctions/jsExpressions). Verified live with a payment-calculator prompt.
-- AG-UI client roundtrip via @ag-ui/client HttpAgent: URL is /copilotkit/agent/hermes/run (NOT bare /copilotkit — the runtime is multi-route). RN CopilotKitProvider handles this internally from runtimeUrl.
-- Approval contract: approval.respond {session_id, choice: once|session|always|deny, request_id}; clarify.respond {session_id, execution_generation, prompt_id, answer}. Both go through bridge /api/rpc generic proxy. Events carry session_id in payload (pass-through in tool args).
-- useAgent({agentId: LOCAL-UNIQUE-NAME, threadId, runtimeAgentId:'hermes'}) — agentId must be unique per hook; send via agent.addMessage() + agent.runAgent(); abortRun() exists; pendingInterrupts for HITL.
+Run: `pnpm build:web && pnpm desktop` (bridge + app window) or `pnpm start` (bridge, QR). Test: `pnpm test:e2e`.
 
-APP STATE: typecheck clean, web export bundles. Components: ChatScreen, ToolCallCard, ApprovalCard (approval+clarify), GenerativeUIActivityView (WebView native / iframe web, importmap three+echarts+chart.js, sendPrompt/openLink/resize postMessage), sessions screen, connect screen.
+Gateway facts that bit us (all verified):
+- `session.list` defaults to *live* sessions only; history needs `{scope:'stored', picker:true}` (cursor + `query` supported).
+- Model changes, rename, branch go through fenced `session.mutate` (`expected_revision` + `expected_generation`); `config.set` model is refused. `session.interrupt` and `approval/clarify.respond` need `execution_generation` — ThreadService learns it from RPC results, event payloads, and stale refusals.
+- `prompt.submit` needs `submission_id`. `GatewayClient.drain()` must be called or no events flow.
+- Real approval/clarify events carry `prompt_id`, `execution_generation`, `question`/`choices` (no `session_id`); we emit them as `hermes_prompt_approval|clarify` tool calls, answered via `POST /api/prompts/respond`.
+- Files: images → `image.attach_bytes` (vision), everything else → `file.attach` (returns an `@file:` ref to put in the prompt). Hermes appends an `--- Attached Context ---` block to stored user messages; the app folds it into chips.
+- The agent believes it is in Desktop (emits `::preview`, writes HTML). The bridge appends a one-time `[Companion app]…` note to a thread's first prompt; the app strips it from display.
+- AG-UI user parts: `{type:'image'|'document', source:{type:'url'|'data', value, mimeType}, metadata:{filename}}`. The CopilotKit runtime echoes the full run input in `RUN_STARTED`, so files are uploaded out-of-band (`POST /api/uploads`) and referenced as `upload:<id>`.
+- Translator splits assistant output into text/tool segments (`m<n>`/`t<n>`) so tool calls and prompts keep their order.
+- `session.delete`, `archive`, `set_hidden` do not exist on this backend; test sessions cannot be removed over the gateway.
+
+Mobile: Expo SDK 58, npm (not pnpm). `npx expo lint`, `npx tsc --noEmit`, `npx expo-doctor` all clean. Android + iOS bundles compile (`expo export`). Not yet exercised on a device.

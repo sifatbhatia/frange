@@ -1,231 +1,155 @@
 /**
- * Interactive cards for hermes_approval / hermes_clarify inline tool calls.
- * Answers go through the bridge's generic RPC proxy: approval.respond /
- * clarify.respond — the payload pass-through carries session_id, request_id,
- * execution_generation and prompt_id, so the app never needs the thread mapping.
+ * Inline cards for the two things Hermes can stop and ask: approve an action, or answer a
+ * question. Quiet by design — a hairline rule, plain words, text-button choices — because
+ * they block the agent and need no extra shouting to be noticed.
  */
 import { useState } from 'react'
-import { View, Text, TextInput, TouchableOpacity, StyleSheet, ActivityIndicator } from 'react-native'
-import { colors, spacing, typography, radii } from '../../lib/theme'
+import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
+import { colors, spacing, typography } from '../../lib/theme'
 import { bridge } from '../../lib/bridge'
 import { usePairing } from '../../lib/pairing-context'
 
-interface ApprovalCardProps {
+interface Props {
   kind: 'approval' | 'clarify'
+  threadId: string
   args: Record<string, any>
   /** Answered from another Hermes surface. */
   settled?: boolean
 }
 
-type AnswerState = 'open' | 'sending' | 'answered' | 'error'
+type Phase = 'open' | 'sending' | 'done' | 'error'
 
-const CHOICE_LABELS: Record<string, string> = {
+const CHOICE_LABEL: Record<string, string> = {
   once: 'Allow once',
-  session: 'Allow this session',
+  session: 'Allow for this session',
   always: 'Always allow',
   deny: 'Deny',
 }
+const ORDER = ['once', 'session', 'always', 'deny']
+const mono = Platform.select({ ios: 'Menlo', android: 'monospace', default: 'ui-monospace, Menlo, Consolas, monospace' })
 
-export function ApprovalCard({ kind, args, settled }: ApprovalCardProps) {
+export function ApprovalCard({ kind, threadId, args, settled }: Props) {
   const { pairing } = usePairing()
-  const [state, setState] = useState<AnswerState>('open')
-  const [answered, setAnswered] = useState<string | null>(null)
-  const [clarifyText, setClarifyText] = useState('')
+  const [phase, setPhase] = useState<Phase>('open')
+  const [answer, setAnswer] = useState<string | null>(null)
+  const [picked, setPicked] = useState<string[]>([])
+  const [text, setText] = useState('')
+  const [error, setError] = useState<string | null>(null)
 
-  if (settled && state !== 'answered') {
-    return <Text style={{ ...typography.small, color: colors.textFaint }}>{kind === 'approval' ? 'approval handled elsewhere' : 'question answered elsewhere'}</Text>
+  const promptId = String(args.promptId ?? args.prompt_id ?? args.request_id ?? '')
+  const generation = typeof args.execution_generation === 'number' ? args.execution_generation : undefined
+
+  if (settled && phase !== 'done') {
+    return <Text style={styles.quiet}>{kind === 'approval' ? 'handled on another device' : 'answered on another device'}</Text>
   }
 
-  if (kind === 'approval') return <ApprovalCardInner args={args} state={state} setState={setState} answered={answered} setAnswered={setAnswered} pairing={pairing} />
-  return <ClarifyCardInner args={args} state={state} setState={setState} answered={answered} setAnswered={setAnswered} pairing={pairing} text={clarifyText} setText={setClarifyText} />
-}
-
-function ApprovalCardInner({ args, state, setState, answered, setAnswered, pairing }: any) {
-  const command = args.command as string | undefined
-  const description = args.description as string | undefined
-  const risk = args.risk as string | undefined
-  const toolName = args.tool_name as string | undefined
-  const choices: string[] = Array.isArray(args.choices) && args.choices.length ? args.choices : ['once', 'deny']
-  const ordered = ['once', 'session', 'always', 'deny'].filter(c => choices.includes(c))
-
-  const respond = async (choice: string) => {
-    if (!pairing) return
-    setState('sending')
+  const submit = async (value: string, label = value) => {
+    if (!pairing || !promptId) return
+    setPhase('sending')
+    setError(null)
     try {
-      await bridge.rpc(pairing, 'approval.respond', {
-        session_id: args.session_id,
-        choice,
-        request_id: args.request_id ?? args.prompt_id ?? undefined,
-        profile: null,
-      })
-      setAnswered(choice)
-      setState('answered')
+      await bridge.respondPrompt(pairing, threadId, kind, promptId, value, generation)
+      setAnswer(label)
+      setPhase('done')
     } catch (e) {
-      console.warn('approval.respond failed', e)
-      setState('error')
+      setError(/stale|unavailable|expired|not.?found/i.test((e as Error).message) ? 'This request has expired.' : (e as Error).message)
+      setPhase('error')
     }
   }
 
-  return (
-    <View style={styles.card}>
-      <View style={styles.headerRow}>
-        <Text style={styles.shield}>⛨</Text>
-        <Text style={styles.title}>approval needed{toolName ? ` — ${toolName}` : ''}</Text>
-        {!!risk && <Text style={[styles.risk, risk === 'high' && styles.riskHigh]}>{risk}</Text>}
-      </View>
-      {!!description && <Text style={styles.description}>{description}</Text>}
-      {!!command && (
-        <View style={styles.commandBox}>
-          <Text style={styles.command} numberOfLines={6}>{command}</Text>
-        </View>
-      )}
-      {state === 'answered' ? (
-        <Text style={styles.answered}>{answered === 'deny' ? 'denied' : CHOICE_LABELS[answered ?? ''] ?? answered}</Text>
-      ) : (
-        <View style={styles.buttonRow}>
-          {ordered.map(choice => (
-            <TouchableOpacity
-              key={choice}
-              style={[styles.button, choice === 'deny' ? styles.denyButton : styles.allowButton]}
-              disabled={state === 'sending'}
-              onPress={() => respond(choice)}
-            >
-              {state === 'sending' ? (
-                <ActivityIndicator size="small" color={choice === 'deny' ? colors.error : colors.bg} />
-              ) : (
-                <Text style={[styles.buttonText, choice === 'deny' && styles.denyText]}>{CHOICE_LABELS[choice] ?? choice}</Text>
-              )}
-            </TouchableOpacity>
+  if (phase === 'done') {
+    return <Text style={styles.quiet}>{kind === 'approval' ? (answer === 'Deny' ? 'denied' : `approved — ${String(answer).toLowerCase()}`) : `answered — ${answer}`}</Text>
+  }
+
+  const busy = phase === 'sending'
+
+  if (kind === 'approval') {
+    const choices: string[] = Array.isArray(args.choices) && args.choices.length ? args.choices : ['once', 'deny']
+    const options = ORDER.filter(c => choices.includes(c))
+    const what = args.command ?? args.path ?? args.host ?? args.label
+    return (
+      <View style={styles.card}>
+        <Text style={styles.title}>{args.description || 'Hermes wants to run something'}</Text>
+        {!!what && <Text selectable style={styles.mono}>{String(what)}</Text>}
+        <View style={styles.row}>
+          {options.map(c => (
+            <Pressable key={c} disabled={busy} onPress={() => submit(c, CHOICE_LABEL[c] ?? c)} hitSlop={6}>
+              <Text style={[styles.choice, c === 'deny' && styles.deny, busy && styles.dim]}>{CHOICE_LABEL[c] ?? c}</Text>
+            </Pressable>
           ))}
+          {busy && <ActivityIndicator size="small" color={colors.textDim} />}
         </View>
-      )}
-      {state === 'error' && <Text style={styles.error}>answer failed — the request may have expired</Text>}
-    </View>
-  )
-}
-
-function ClarifyCardInner({ args, state, setState, answered, setAnswered, pairing, text, setText }: any) {
-  const questions: any[] = Array.isArray(args.questions) ? args.questions : []
-  const [answers, setAnswers] = useState<Record<string, string>>({})
-
-  const submit = async () => {
-    if (!pairing) return
-    setState('sending')
-    try {
-      // one answer per question; single-question flow uses the text field directly
-      const first = questions[0]
-      const answer = questions.length === 1 ? (answers[first.qid] ?? text) : JSON.stringify(answers)
-      await bridge.rpc(pairing, 'clarify.respond', {
-        session_id: args.session_id,
-        execution_generation: args.execution_generation,
-        prompt_id: args.prompt_id ?? args.request_id,
-        answer,
-      })
-      setAnswered(answer)
-      setState('answered')
-    } catch (e) {
-      console.warn('clarify.respond failed', e)
-      setState('error')
-    }
+        {!!error && <Text style={styles.error}>{error}</Text>}
+      </View>
+    )
   }
+
+  // clarify: a question, optionally with choices; always allow a free-form answer.
+  const questions: { question: string; choices: string[]; multi: boolean }[] = Array.isArray(args.questions) && args.questions.length
+    ? args.questions.map((q: any) => ({ question: q.question, choices: q.choices ?? [], multi: !!q.multi_select }))
+    : [{ question: args.question ?? 'Hermes has a question', choices: args.choices ?? [], multi: !!args.multi_select }]
+  const q = questions[0]
+  const toggle = (c: string) => setPicked(p => (p.includes(c) ? p.filter(x => x !== c) : [...p, c]))
 
   return (
     <View style={styles.card}>
-      <View style={styles.headerRow}>
-        <Text style={styles.shield}>?</Text>
-        <Text style={styles.title}>the agent is asking</Text>
-      </View>
-      {questions.map((q: any) => (
-        <View key={q.qid} style={{ gap: spacing.sm }}>
-          <Text style={styles.description}>{q.question}</Text>
-          {Array.isArray(q.choices) && q.choices.length > 0 && (
-            <View style={styles.buttonRow}>
-              {q.choices.map((c: string) => (
-                <TouchableOpacity
-                  key={c}
-                  style={[styles.button, answers[q.qid] === c ? styles.allowButton : styles.chipButton]}
-                  onPress={() => setAnswers(a => ({ ...a, [q.qid]: c }))}
-                >
-                  <Text style={[styles.buttonText, answers[q.qid] !== c && { color: colors.text }]}>{c}</Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-          )}
+      <Text style={styles.title}>{q.question}</Text>
+      {q.choices.length > 0 && (
+        <View style={styles.col}>
+          {q.choices.map(c => {
+            const on = picked.includes(c)
+            return (
+              <Pressable key={c} disabled={busy} onPress={() => (q.multi ? toggle(c) : submit(c))} hitSlop={4}>
+                <Text style={[styles.choice, on && styles.on, busy && styles.dim]}>{q.multi ? `${on ? '◉' : '○'}  ${c}` : c}</Text>
+              </Pressable>
+            )
+          })}
         </View>
-      ))}
-      {state === 'answered' ? (
-        <Text style={styles.answered}>answered: {answered}</Text>
-      ) : (
-        <>
-          {(questions.length === 0 || questions.some((q: any) => !q.choices?.length)) && (
-            <TextInput
-              style={styles.input}
-              value={text}
-              onChangeText={setText}
-              placeholder="your answer…"
-              placeholderTextColor={colors.textFaint}
-              multiline
-            />
-          )}
-          <View style={styles.buttonRow}>
-            <TouchableOpacity style={[styles.button, styles.allowButton]} disabled={state === 'sending'} onPress={submit}>
-              {state === 'sending' ? <ActivityIndicator size="small" color={colors.bg} /> : <Text style={styles.buttonText}>Send answer</Text>}
-            </TouchableOpacity>
-          </View>
-        </>
       )}
-      {state === 'error' && <Text style={styles.error}>answer failed — the request may have expired</Text>}
+      <View style={styles.inputRow}>
+        <TextInput
+          style={styles.input}
+          value={text}
+          onChangeText={setText}
+          placeholder={q.choices.length ? 'Or write your own' : 'Your answer'}
+          placeholderTextColor={colors.textFaint}
+          editable={!busy}
+          onSubmitEditing={() => text.trim() && submit(text.trim())}
+        />
+        <Pressable
+          disabled={busy || (!text.trim() && picked.length === 0)}
+          onPress={() => submit(text.trim() || picked.join(', '))}
+          hitSlop={8}
+        >
+          <Text style={[styles.choice, (busy || (!text.trim() && picked.length === 0)) && styles.dim]}>Send</Text>
+        </Pressable>
+      </View>
+      {!!error && <Text style={styles.error}>{error}</Text>}
     </View>
   )
 }
 
 const styles = StyleSheet.create({
-  card: {
-    backgroundColor: colors.bgRaised,
-    borderWidth: 1,
-    borderColor: colors.borderStrong,
-    borderRadius: 4,
-    padding: spacing.md,
-    gap: spacing.sm,
-    alignSelf: 'stretch',
-  },
-  headerRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  shield: { color: colors.textDim, fontSize: 14 },
-  title: { ...typography.heading, color: colors.text, flex: 1, fontSize: 14, fontWeight: '500' },
-  risk: { ...typography.small, color: colors.warn, fontSize: 11 },
-  riskHigh: { color: colors.error },
-  description: { ...typography.body, color: colors.text, fontSize: 14 },
-  commandBox: {
-    backgroundColor: colors.bgRaised,
-    borderRadius: radii.sm,
-    padding: spacing.sm,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  command: { ...typography.mono, color: colors.textDim, fontSize: 12 },
-  buttonRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.xs },
-  button: {
-    borderRadius: 4,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    minWidth: 72,
-    alignItems: 'center',
-  },
-  allowButton: { backgroundColor: colors.action },
-  denyButton: { backgroundColor: 'transparent', borderWidth: 1, borderColor: colors.error },
-  chipButton: { backgroundColor: colors.bgOverlay, borderWidth: 1, borderColor: colors.border },
-  buttonText: { color: colors.bg, fontWeight: '600', fontSize: 13 },
-  denyText: { color: colors.error },
-  answered: { ...typography.small, color: colors.ok },
+  card: { alignSelf: 'stretch', gap: spacing.sm, borderLeftWidth: 1, borderLeftColor: colors.action, paddingLeft: spacing.md },
+  title: { ...typography.body, color: colors.textBright },
+  mono: { fontFamily: mono, fontSize: 13, lineHeight: 19, color: colors.textDim },
+  row: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.lg, alignItems: 'center' },
+  col: { gap: spacing.sm },
+  choice: { ...typography.small, fontSize: 15, color: colors.action },
+  on: { color: colors.textBright },
+  deny: { color: colors.textDim },
+  dim: { opacity: 0.4 },
+  quiet: { ...typography.small, color: colors.textFaint },
   error: { ...typography.small, color: colors.error },
+  inputRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   input: {
-    backgroundColor: colors.bgOverlay,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radii.sm,
-    color: colors.text,
-    padding: spacing.sm,
-    fontSize: 14,
-    minHeight: 40,
+    flex: 1,
+    ...typography.small,
+    fontSize: 15,
+    color: colors.textBright,
+    paddingVertical: 4,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+    ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null),
   },
 })

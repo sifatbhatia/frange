@@ -43,24 +43,22 @@ export default function SettingsScreen() {
   const [skills, setSkills] = useState<Record<string, string[]> | null>(null)
   const [openGroup, setOpenGroup] = useState<string | null>(null)
 
-  const loadJobs = useCallback(async () => {
-    if (!pairing) return
-    try {
-      const r = await bridge.rpc<{ jobs?: CronJob[] }>(pairing, 'cron.manage', { action: 'list', include_disabled: true })
-      setJobs(r.jobs ?? [])
-      setJobsError(null)
-    } catch (e) {
-      setJobsError((e as Error).message)
-    }
+  const loadJobs = useCallback((live: () => boolean = () => true) => {
+    if (!pairing) return Promise.resolve()
+    return bridge.rpc<{ jobs?: CronJob[] }>(pairing, 'cron.manage', { action: 'list', include_disabled: true })
+      .then(r => { if (live()) { setJobs(r.jobs ?? []); setJobsError(null) } })
+      .catch(e => { if (live()) setJobsError((e as Error).message) })
   }, [pairing])
 
   useEffect(() => {
     if (!pairing) return
-    bridge.health(pairing).then(h => setHealth(h)).catch(() => setHealth('down'))
-    void loadJobs()
+    let alive = true
+    bridge.health(pairing).then(h => alive && setHealth(h)).catch(() => alive && setHealth('down'))
+    void loadJobs(() => alive)
     bridge.rpc<{ skills?: Record<string, string[]> }>(pairing, 'skills.manage', { action: 'list' })
-      .then(r => setSkills(r.skills ?? {}))
-      .catch(() => setSkills({}))
+      .then(r => alive && setSkills(r.skills ?? {}))
+      .catch(() => alive && setSkills({}))
+    return () => { alive = false }
   }, [pairing, loadJobs])
 
   const toggle = async (job: CronJob) => {

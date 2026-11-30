@@ -4,7 +4,6 @@ import { useLocalSearchParams, useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ChatScreen } from '../components/chat/ChatScreen'
 import { HistoryList } from '../components/HistoryList'
-import { bridge } from '../lib/bridge'
 import { usePairing } from '../lib/pairing-context'
 import { colors, spacing, typography } from '../lib/theme'
 

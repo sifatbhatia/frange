@@ -1,56 +1,58 @@
 import { useState } from 'react'
-import { View, Text, TextInput, TouchableOpacity, StyleSheet, ActivityIndicator, ScrollView } from 'react-native'
+import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import { useRouter } from 'expo-router'
-import { colors, spacing, typography, radii } from '../lib/theme'
-import { normalizeBaseUrl, savePairing, parsePairingPayload } from '../lib/pairing'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { colors, measure, radii, spacing, typography } from '../lib/theme'
+import { normalizeBaseUrl, parsePairingPayload, savePairing, webOrigin } from '../lib/pairing'
 import { bridge } from '../lib/bridge'
 import { usePairing } from '../lib/pairing-context'
 
-type Status = { kind: 'idle' } | { kind: 'testing' } | { kind: 'error'; message: string }
-
 export default function ConnectScreen() {
   const router = useRouter()
+  const insets = useSafeAreaInsets()
   const { setPairing } = usePairing()
-  const [host, setHost] = useState('')
+  const [host, setHost] = useState(webOrigin())
   const [token, setToken] = useState('')
-  const [status, setStatus] = useState<Status>({ kind: 'idle' })
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
 
   const connect = async () => {
-    // QR payload paste supported in the host field.
-    const qr = parsePairingPayload(host)
-    const baseUrl = qr?.baseUrl ?? normalizeBaseUrl(host)
-    const tok = qr?.token ?? token.trim()
-    if (!baseUrl) {
-      setStatus({ kind: 'error', message: 'Enter the bridge address, e.g. 192.168.1.20:8787' })
-      return
-    }
-    if (!tok) {
-      setStatus({ kind: 'error', message: 'Enter the token the bridge printed on startup' })
-      return
-    }
-    setStatus({ kind: 'testing' })
+    // A pasted pairing link (hermescompanion://pair?…) fills both fields at once.
+    const link = parsePairingPayload(host)
+    const baseUrl = link?.baseUrl ?? normalizeBaseUrl(host)
+    const tok = link?.token ?? token.trim()
+    if (!baseUrl) return setError('Enter the bridge address, like 192.168.1.20:8787.')
+    if (!tok) return setError('Enter the token the bridge printed.')
+    setBusy(true)
+    setError(null)
     const pairing = { baseUrl, token: tok, pairedAt: Date.now() }
     try {
-      const health = await bridge.health(pairing)
-      if (!health.ok) throw new Error('bridge not healthy')
+      await bridge.health(pairing)
+      // /health is open; prove the token against an authenticated route before saving.
+      await bridge.sessions(pairing, { limit: 1 })
       await savePairing(pairing)
       setPairing(pairing)
       router.replace('/')
     } catch (e) {
-      setStatus({ kind: 'error', message: `Could not reach the bridge: ${(e as Error).message}` })
+      const status = (e as { status?: number }).status
+      setError(status === 401 ? 'That token isn’t right.' : `Couldn’t reach ${baseUrl}. Check the address and that the bridge is running.`)
+    } finally {
+      setBusy(false)
     }
   }
 
   return (
-    <ScrollView style={styles.scroll} contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
-      <Text style={styles.title}>Connect to your bridge</Text>
-      <Text style={styles.blurb}>
-        The bridge runs beside your Hermes gateway and pairs this app to it. Start it with{' '}
-        <Text style={styles.mono}>pnpm --filter @hermes-companion/bridge start</Text> on the machine
-        running Hermes, then enter the address and token it prints.
-      </Text>
+    <ScrollView style={styles.scroll} contentContainerStyle={[styles.container, { paddingTop: insets.top + spacing.xxl }]} keyboardShouldPersistTaps="handled">
+      <Text style={styles.title}>Hermes</Text>
+      <Text style={styles.blurb}>Connect to the bridge running next to your Hermes gateway.</Text>
 
-      <Text style={styles.label}>Bridge address</Text>
+      {Platform.OS !== 'web' && (
+        <Pressable onPress={() => router.push('/scan')} style={styles.scan}>
+          <Text style={styles.action}>Scan the QR code</Text>
+        </Pressable>
+      )}
+
+      <Text style={styles.label}>Address</Text>
       <TextInput
         style={styles.input}
         value={host}
@@ -67,26 +69,24 @@ export default function ConnectScreen() {
         style={styles.input}
         value={token}
         onChangeText={setToken}
-        placeholder="paste the pairing token"
+        placeholder="printed by the bridge"
         placeholderTextColor={colors.textFaint}
         autoCapitalize="none"
         autoCorrect={false}
         secureTextEntry
+        onSubmitEditing={connect}
       />
 
-      {status.kind === 'error' && <Text style={styles.error}>{status.message}</Text>}
+      {!!error && <Text style={styles.error}>{error}</Text>}
 
-      <TouchableOpacity style={styles.button} onPress={connect} disabled={status.kind === 'testing'}>
-        {status.kind === 'testing' ? (
-          <ActivityIndicator color={colors.bg} />
-        ) : (
-          <Text style={styles.buttonText}>Connect</Text>
-        )}
-      </TouchableOpacity>
+      <View style={styles.row}>
+        <Pressable onPress={connect} disabled={busy} hitSlop={8}>
+          {busy ? <ActivityIndicator color={colors.textDim} /> : <Text style={styles.action}>Connect</Text>}
+        </Pressable>
+      </View>
 
       <Text style={styles.hint}>
-        Same network: use the machine's LAN IP. Remote gateway: run the bridge on the gateway host
-        and use its public address or tunnel.
+        On the machine running Hermes: <Text style={styles.mono}>pnpm start</Text>. Away from home, reach it over Tailscale or a tunnel — the token is the only lock.
       </Text>
     </ScrollView>
   )
@@ -94,29 +94,23 @@ export default function ConnectScreen() {
 
 const styles = StyleSheet.create({
   scroll: { flex: 1, backgroundColor: colors.bg },
-  container: { padding: spacing.xl, gap: spacing.md, maxWidth: 520, width: '100%', alignSelf: 'center' },
-  title: { ...typography.title, color: colors.text, marginTop: spacing.xl },
-  blurb: { ...typography.small, color: colors.textDim, lineHeight: 20 },
-  mono: { fontFamily: 'monospace', color: colors.action },
-  label: { ...typography.small, color: colors.textDim, marginTop: spacing.sm },
+  container: { padding: spacing.xl, gap: spacing.md, maxWidth: measure, width: '100%', alignSelf: 'center' },
+  title: { ...typography.title, fontSize: 28, color: colors.text },
+  blurb: { ...typography.body, color: colors.textDim, marginBottom: spacing.lg },
+  scan: { paddingVertical: spacing.sm },
+  label: { ...typography.small, color: colors.textFaint, marginTop: spacing.sm },
   input: {
-    backgroundColor: colors.bgRaised,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 4,
-    color: colors.text,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.md,
-    fontSize: 16,
+    ...typography.body,
+    color: colors.textBright,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.borderStrong,
+    paddingVertical: spacing.sm,
+    borderRadius: radii.sm,
+    ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null),
   },
-  error: { color: colors.error, ...typography.small },
-  button: {
-    backgroundColor: colors.action,
-    borderRadius: 4,
-    paddingVertical: spacing.md,
-    alignItems: 'center',
-    marginTop: spacing.md,
-  },
-  buttonText: { color: colors.bg, fontWeight: '700', fontSize: 16 },
-  hint: { ...typography.small, color: colors.textFaint, marginTop: spacing.lg },
+  error: { ...typography.small, color: colors.error },
+  row: { flexDirection: 'row', paddingTop: spacing.lg },
+  action: { ...typography.body, color: colors.action },
+  hint: { ...typography.small, color: colors.textFaint, marginTop: spacing.xl, lineHeight: 21 },
+  mono: { fontFamily: Platform.select({ ios: 'Menlo', android: 'monospace', default: 'ui-monospace, Menlo, monospace' }), color: colors.textDim },
 })

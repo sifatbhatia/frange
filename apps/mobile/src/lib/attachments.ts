@@ -100,15 +100,18 @@ function assetsToAttachments(result: import('expo-image-picker').ImagePickerResu
   })
 }
 
-/** AG-UI user-message content: the typed text plus one part per attachment. */
-export function toContent(text: string, attachments: Attachment[]): string | Record<string, unknown>[] {
+/**
+ * AG-UI user-message content: the typed text plus one part per attachment. Each part references
+ * a file already uploaded to the bridge (`upload:<id>`), so the message itself stays small.
+ */
+export function toContent(text: string, attachments: Attachment[], uploadIds: string[]): string | Record<string, unknown>[] {
   if (!attachments.length) return text
   return [
     { type: 'text', text },
-    ...attachments.map(a => ({
+    ...attachments.map((a, i) => ({
       type: a.kind === 'image' ? 'image' : 'document',
-      source: { type: 'data', value: a.base64, mimeType: a.mimeType },
-      metadata: { filename: a.name },
+      source: { type: 'url', value: `upload:${uploadIds[i]}`, mimeType: a.mimeType },
+      metadata: { filename: a.name, size: a.size },
     })),
   ]
 }
@@ -132,7 +135,7 @@ export function splitAttachmentRefs(text: string): { body: string; names: string
   const marker = text.search(/\n*---\s*Attached Context\s*---/)
   const head = marker >= 0 ? text.slice(0, marker) : text
   if (marker >= 0) {
-    for (const m of text.slice(marker).matchAll(/@file:(\S[^\n]*)/g)) names.push(nameOf(m[1]))
+    for (const m of text.slice(marker).matchAll(/@file:(.+?)(?:\s+[(—]|$)/gm)) names.push(nameOf(m[1]))
   }
   const kept: string[] = []
   for (const line of head.split('\n')) {

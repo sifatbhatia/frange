@@ -104,7 +104,7 @@ export class HermesAgent extends AbstractAgent {
 
       const approvalToToolCall = (req: PendingServerRequest) => {
         // HITL as inline tool calls: the app registers renderers for these names.
-        const toolName = req.method === 'approval' ? 'hermes_approval' : req.method === 'clarify' ? 'hermes_clarify' : `hermes_request_${req.method.replace(/\./g, '_')}`
+        const toolName = `hermes_request_${req.method.replace(/\./g, '_')}`
         const toolCallId = req.id
         const args = JSON.stringify({ ...req.params, requestId: req.id })
         emit({ type: EventType.TOOL_CALL_START, toolCallId, toolCallName: toolName, parentMessageId: state.messageId, timestamp: Date.now() } as BaseEvent)
@@ -119,7 +119,7 @@ export class HermesAgent extends AbstractAgent {
 
         // 2. Stage attachments and build the prompt from the last user message.
         const last = [...input.messages].reverse().find(m => m.role === 'user')
-        const staged = await stagePrompt(core.gateway, sessionId, last?.content)
+        const staged = await stagePrompt(core.gateway, sessionId, last?.content, core.uploads)
         let text = staged.text
         if (!text.trim()) {
           finish('empty prompt')

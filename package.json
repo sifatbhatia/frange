@@ -7,12 +7,17 @@
     "node": ">=22"
   },
   "scripts": {
+    "start": "pnpm --filter @hermes-companion/bridge start",
+    "desktop": "pnpm --filter @hermes-companion/bridge desktop",
+    "build:web": "npm --prefix apps/mobile run build:web",
     "build": "turbo run build",
     "dev": "turbo run dev",
     "typecheck": "turbo run typecheck",
-    "lint": "turbo run lint"
+    "lint": "turbo run lint",
+    "test:e2e": "node e2e/smoke.mjs"
   },
   "devDependencies": {
+    "playwright-core": "^1.65.1",
     "turbo": "^2.5.0",
     "typescript": "^5.7.0"
   },

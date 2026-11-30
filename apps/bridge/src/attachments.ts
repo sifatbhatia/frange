@@ -7,6 +7,7 @@
  * `@file:` reference the prompt carries so the agent's file tools can open it.
  */
 import type { HermesGateway } from './hermes.js'
+import type { UploadStore } from './uploads.js'
 
 interface PartSource {
   type?: string
@@ -42,6 +43,7 @@ export async function stagePrompt(
   gateway: HermesGateway,
   sessionId: string,
   content: unknown,
+  uploads: UploadStore,
 ): Promise<StagedPrompt> {
   if (typeof content === 'string') return { text: content, failed: [] }
   if (!Array.isArray(content)) return { text: '', failed: [] }
@@ -53,8 +55,16 @@ export async function stagePrompt(
 
   for (const [i, part] of typed.entries()) {
     if (!part || part.type === 'text') continue
-    const name = nameOf(part, i)
-    const src = part.source
+    let name = nameOf(part, i)
+    let src = part.source
+    // Uploaded out-of-band (POST /api/uploads); the message only carries `upload:<id>`.
+    if (src?.type === 'url' && typeof src.value === 'string' && src.value.startsWith('upload:')) {
+      const taken = await uploads.take(src.value.slice(7))
+      if (taken) {
+        name = (part.metadata?.filename as string | undefined) || taken.meta.name || name
+        src = { type: 'data', value: taken.bytes.toString('base64'), mimeType: taken.meta.mimeType }
+      }
+    }
     if (src?.type !== 'data' || !src.value) {
       failed.push(name)
       continue

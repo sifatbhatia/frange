@@ -23,8 +23,6 @@ interface ComposerProps {
   running: boolean
   onSend: (text: string, attachments: Attachment[]) => void
   onStop: () => void
-  /** Draft key: switching chats clears the composer. */
-  resetKey: string
   placeholder?: string
 }
 
@@ -34,7 +32,7 @@ interface Suggestion {
   meta?: string
 }
 
-export function Composer({ running, onSend, onStop, resetKey, placeholder }: ComposerProps) {
+export function Composer({ running, onSend, onStop, placeholder }: ComposerProps) {
   const { pairing } = usePairing()
   const [text, setText] = useState('')
   const [attachments, setAttachments] = useState<Attachment[]>([])
@@ -44,12 +42,6 @@ export function Composer({ running, onSend, onStop, resetKey, placeholder }: Com
   const [suggestions, setSuggestions] = useState<Suggestion[]>([])
   const inputRef = useRef<ComponentRef<typeof TextInput>>(null)
   const [nativeHeight, setNativeHeight] = useState(32)
-
-  useEffect(() => {
-    setText('')
-    setAttachments([])
-    setNotice(null)
-  }, [resetKey])
 
   const add = useCallback(async (job: () => Promise<Attachment[]>) => {
     setMenu(false)
@@ -103,10 +95,7 @@ export function Composer({ running, onSend, onStop, resetKey, placeholder }: Com
 
   // Slash completions: `/mo…` → the gateway's own completer.
   useEffect(() => {
-    if (!pairing || !text.startsWith('/') || text.includes('\n')) {
-      setSuggestions([])
-      return
-    }
+    if (!pairing || !text.startsWith('/') || text.includes('\n')) return
     let stale = false
     const timer = setTimeout(() => {
       bridge.completeSlash(pairing, text)
@@ -114,7 +103,7 @@ export function Composer({ running, onSend, onStop, resetKey, placeholder }: Com
           if (stale) return
           setSuggestions((r.items ?? []).slice(0, 6).map(i => ({ text: i.text ?? '', display: i.display ?? i.text ?? '', meta: i.meta })))
         })
-        .catch(() => !stale && setSuggestions([]))
+        .catch(() => { if (!stale) setSuggestions([]) })
     }, 140)
     return () => { stale = true; clearTimeout(timer) }
   }, [pairing, text])
@@ -127,6 +116,8 @@ export function Composer({ running, onSend, onStop, resetKey, placeholder }: Com
     el.style.height = 'auto'
     el.style.height = `${Math.min(Math.max(el.scrollHeight, 32), 160)}px`
   }, [text])
+
+  const shown = text.startsWith('/') && !text.includes('\n') ? suggestions : []
 
   const canSend = !running && (text.trim().length > 0 || attachments.length > 0)
 
@@ -155,9 +146,9 @@ export function Composer({ running, onSend, onStop, resetKey, placeholder }: Com
           <Text style={styles.dropText}>Drop to attach</Text>
         </View>
       )}
-      {suggestions.length > 0 && (
+      {shown.length > 0 && (
         <View style={styles.suggest}>
-          {suggestions.map(s => (
+          {shown.map(s => (
             <Pressable key={s.text + s.display} onPress={() => applySuggestion(s)} style={styles.suggestRow}>
               <Text style={styles.suggestText}>{s.display}</Text>
               {!!s.meta && <Text style={styles.suggestMeta} numberOfLines={1}>{s.meta}</Text>}
