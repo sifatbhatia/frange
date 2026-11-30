@@ -18,6 +18,8 @@ export interface TurnTranslateState {
   uiParser: UiSpecParser
   /** tool_id → args already emitted (hermes sends full args on tool.start). */
   toolArgsSent: Set<string>
+  /** The iteration step currently open (agent.step has no explicit end event). */
+  openStep: string | null
   usage?: unknown
 }
 
@@ -28,6 +30,7 @@ export function newTurnState(rng: () => string): TurnTranslateState {
     reasoningOpen: false,
     uiParser: new UiSpecParser(),
     toolArgsSent: new Set(),
+    openStep: null,
   }
 }
 
@@ -95,7 +98,7 @@ export function translateGatewayEvent(
       if (typeof text !== 'string' || text.length === 0) return { done: false }
       if (!state.reasoningOpen) {
         state.reasoningOpen = true
-        emit({ type: EventType.REASONING_MESSAGE_START, messageId: `${state.messageId}-reasoning`, timestamp: now() } as BaseEvent)
+        emit({ type: EventType.REASONING_MESSAGE_START, messageId: `${state.messageId}-reasoning`, role: 'reasoning', timestamp: now() } as BaseEvent)
       }
       emit({ type: EventType.REASONING_MESSAGE_CONTENT, messageId: `${state.messageId}-reasoning`, delta: text, timestamp: now() } as BaseEvent)
       return { done: false }
@@ -159,7 +162,11 @@ export function translateGatewayEvent(
     case 'agent.step': {
       const iteration = payload.iteration
       if (typeof iteration === 'number') {
-        emit({ type: EventType.STEP_STARTED, stepName: `iteration-${iteration}`, timestamp: now() } as BaseEvent)
+        if (state.openStep) {
+          emit({ type: EventType.STEP_FINISHED, stepName: state.openStep, timestamp: now() } as BaseEvent)
+        }
+        state.openStep = `iteration-${iteration}`
+        emit({ type: EventType.STEP_STARTED, stepName: state.openStep, timestamp: now() } as BaseEvent)
       }
       return { done: false }
     }
@@ -202,6 +209,10 @@ export function translateGatewayEvent(
             timestamp: now(),
           } as BaseEvent)
         }
+      }
+      if (state.openStep) {
+        emit({ type: EventType.STEP_FINISHED, stepName: state.openStep, timestamp: now() } as BaseEvent)
+        state.openStep = null
       }
       if (state.reasoningOpen) {
         state.reasoningOpen = false

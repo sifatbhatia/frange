@@ -35,7 +35,10 @@ export function startServer(config: BridgeConfig) {
 
   const runtime = new CopilotRuntime({
     agents: { hermes: new HermesAgent(core) as never },
-  })
+    // Single-user personal bridge behind a bearer token: threads are shared, and the
+    // app's thread list comes from the control API (hermes owns sessions server-side).
+    threads: { access: 'open' },
+  } as never)
 
   // The CopilotKit handler owns everything under /copilotkit (agent runs, info…).
   const copilotListener = createCopilotNodeListener({
