@@ -86,3 +86,13 @@ IN PROGRESS: apps/mobile (Expo SDK 58, RN 0.88, npm NOT pnpm — Metro/pnpm inco
 - useAgent({agentId:'hermes'}) → agent.messages/isRunning/runAgent({input:{threadId,messages}})/abortRun
 
 TODO after app boots: hermes-ui skill (teach agent ui-spec blocks), approval cards wired to /api/rpc approval.respond, control center screens (cron/skills/memory/subagents — all via /api/rpc generic proxy), desktop via Tauri wrap of web build.
+
+## Checkpoint 2 (2026-11-30 late)
+
+PROVEN END-TO-END:
+- Generative UI pipeline: hermes-ui skill (installed at %LOCALAPPDATA%/hermes/skills/hermes-ui) → agent emits ```ui-spec fenced JSON → UiSpecParser strips from text → ACTIVITY_SNAPSHOT open-generative-ui (status ready, full html/css/jsFunctions/jsExpressions). Verified live with a payment-calculator prompt.
+- AG-UI client roundtrip via @ag-ui/client HttpAgent: URL is /copilotkit/agent/hermes/run (NOT bare /copilotkit — the runtime is multi-route). RN CopilotKitProvider handles this internally from runtimeUrl.
+- Approval contract: approval.respond {session_id, choice: once|session|always|deny, request_id}; clarify.respond {session_id, execution_generation, prompt_id, answer}. Both go through bridge /api/rpc generic proxy. Events carry session_id in payload (pass-through in tool args).
+- useAgent({agentId: LOCAL-UNIQUE-NAME, threadId, runtimeAgentId:'hermes'}) — agentId must be unique per hook; send via agent.addMessage() + agent.runAgent(); abortRun() exists; pendingInterrupts for HITL.
+
+APP STATE: typecheck clean, web export bundles. Components: ChatScreen, ToolCallCard, ApprovalCard (approval+clarify), GenerativeUIActivityView (WebView native / iframe web, importmap three+echarts+chart.js, sendPrompt/openLink/resize postMessage), sessions screen, connect screen.
