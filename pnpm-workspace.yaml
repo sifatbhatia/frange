@@ -3,5 +3,8 @@ packages:
   - "packages/*"
   # apps/mobile is intentionally excluded: Metro bundler resolution is unreliable
   # under pnpm's symlinked store — the Expo app uses npm with its own lockfile.
+allowBuilds:
+  '@scarf/scarf': set this to true or false
+  esbuild: set this to true or false
 onlyBuiltDependencies:
   - esbuild

@@ -16,7 +16,7 @@ import {
   ActivityIndicator,
 } from 'react-native'
 import { useAgent } from '@copilotkit/react-native/headless'
-import { colors, spacing, typography, radii } from '../../lib/theme'
+import { colors, spacing, typography, radii, measure } from '../../lib/theme'
 import { ToolCallCard } from './ToolCallCard'
 import { GenerativeUIActivityView } from './GenerativeUIActivityView'
 import { ApprovalCard } from './ApprovalCard'
@@ -109,13 +109,13 @@ export function ChatScreen({ threadId }: ChatScreenProps) {
     switch (item.kind) {
       case 'user':
         return (
-          <View style={[styles.bubble, styles.userBubble]}>
+          <View style={styles.turn}>
             <Text style={styles.userText}>{item.text}</Text>
           </View>
         )
       case 'assistant':
         return (
-          <View style={[styles.bubble, styles.assistantBubble]}>
+          <View style={styles.turn}>
             <Text style={styles.assistantText}>{item.text}</Text>
           </View>
         )
@@ -171,7 +171,7 @@ export function ChatScreen({ threadId }: ChatScreenProps) {
                 <GenerativeUIActivityView key={a.id ?? i} activityType={a.activityType ?? a.type ?? ''} content={a.content ?? {}} />
               ))
             : isRunning
-              ? <ActivityIndicator color={colors.accent} style={styles.spinner} />
+              ? <ActivityIndicator color={colors.action} style={styles.spinner} />
               : null}
             </>
         )}
@@ -202,63 +202,45 @@ export function ChatScreen({ threadId }: ChatScreenProps) {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
-  list: { padding: spacing.lg, gap: spacing.md, maxWidth: 760, width: '100%', alignSelf: 'center' },
-  bubble: { borderRadius: radii.lg, paddingHorizontal: spacing.lg, paddingVertical: spacing.md, maxWidth: '88%' },
-  userBubble: { backgroundColor: colors.userBubble, alignSelf: 'flex-end', borderBottomRightRadius: radii.sm },
-  assistantBubble: { alignSelf: 'flex-start', maxWidth: '100%' },
-  userText: { ...typography.body, color: colors.text },
+  list: { padding: spacing.lg, paddingTop: spacing.xxl, gap: spacing.lg, maxWidth: measure, width: '100%', alignSelf: 'center' },
+  turn: { alignSelf: 'stretch' },
+  userText: { ...typography.body, color: colors.textBright },
   assistantText: { ...typography.body, color: colors.text },
   reasoning: {
-    borderLeftWidth: 2,
-    borderLeftColor: colors.accentDim,
+    borderLeftWidth: 1,
+    borderLeftColor: colors.border,
     paddingLeft: spacing.md,
-    opacity: 0.75,
   },
-  reasoningLabel: { ...typography.small, color: colors.accentDim, marginBottom: 2 },
+  reasoningLabel: { ...typography.small, color: colors.textFaint, marginBottom: 2, fontSize: 12 },
   reasoningText: { ...typography.small, color: colors.textDim, fontStyle: 'italic' },
-  empty: { alignItems: 'center', paddingTop: 120, gap: spacing.md, paddingHorizontal: spacing.xl },
-  emptyTitle: { ...typography.title, color: colors.accent, fontSize: 28 },
-  emptyHint: { ...typography.small, color: colors.textDim, textAlign: 'center', lineHeight: 20 },
+  empty: { alignItems: 'flex-start', paddingTop: 140, gap: spacing.md, alignSelf: 'stretch' },
+  emptyTitle: { ...typography.title, color: colors.text, fontSize: 26, fontWeight: '500' },
+  emptyHint: { ...typography.small, color: colors.textDim, lineHeight: 21, maxWidth: 420 },
   spinner: { marginVertical: spacing.lg },
   composer: {
     flexDirection: 'row',
     alignItems: 'flex-end',
-    padding: spacing.md,
-    gap: spacing.sm,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+    gap: spacing.md,
     borderTopWidth: 1,
     borderTopColor: colors.border,
-    backgroundColor: colors.bgRaised,
+    maxWidth: measure + spacing.lg * 2,
+    width: '100%',
+    alignSelf: 'center',
   },
   input: {
     flex: 1,
     ...typography.body,
-    color: colors.text,
-    backgroundColor: colors.bgOverlay,
-    borderRadius: radii.lg,
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.md,
-    paddingBottom: spacing.md,
+    color: colors.textBright,
+    paddingHorizontal: 0,
+    paddingTop: 4,
+    paddingBottom: 4,
     maxHeight: 140,
   },
-  sendButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: colors.accent,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  sendDisabled: { opacity: 0.35 },
-  sendText: { color: colors.bg, fontSize: 20, fontWeight: '700' },
-  stopButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: colors.bgOverlay,
-    borderWidth: 1,
-    borderColor: colors.borderStrong,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  stopText: { color: colors.error, fontSize: 14 },
+  sendButton: { paddingVertical: 4, paddingHorizontal: 2 },
+  sendDisabled: { opacity: 0.25 },
+  sendText: { color: colors.action, fontSize: 20, fontWeight: '400' },
+  stopButton: { paddingVertical: 4, paddingHorizontal: 2 },
+  stopText: { color: colors.error, fontSize: 13 },
 })

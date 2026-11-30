@@ -27,7 +27,7 @@ export default function SessionsScreen() {
       .finally(() => setLoading(false))
   }, [pairing])
 
-  if (loading) return <View style={styles.center}><ActivityIndicator color={colors.accent} size="large" /></View>
+  if (loading) return <View style={styles.center}><ActivityIndicator color={colors.action} size="large" /></View>
   if (error) return <View style={styles.center}><Text style={styles.error}>{error}</Text></View>
 
   return (
@@ -58,13 +58,11 @@ const styles = StyleSheet.create({
   center: { flex: 1, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center', padding: spacing.xl },
   error: { color: colors.error, ...typography.small },
   empty: { color: colors.textDim, ...typography.small, textAlign: 'center', lineHeight: 20 },
-  list: { padding: spacing.lg, gap: spacing.sm },
+  list: { padding: spacing.lg, maxWidth: 640, width: '100%', alignSelf: 'center' },
   row: {
-    backgroundColor: colors.bgRaised,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radii.md,
-    padding: spacing.md,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+    paddingVertical: spacing.md,
     gap: 2,
   },
   title: { ...typography.heading, color: colors.text },

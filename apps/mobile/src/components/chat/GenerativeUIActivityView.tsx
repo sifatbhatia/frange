@@ -39,7 +39,7 @@ function buildDocument(content: Record<string, any>): string {
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <script type="importmap">${JSON.stringify(IMPORTMAP)}</script>
 <style>
-  html,body{margin:0;padding:0;background:#141210;color:#f5f0e8;font-family:ui-sans-serif,system-ui,sans-serif}
+  html,body{margin:0;padding:0;background:transparent;color:#CECDC3;font-family:ui-sans-serif,system-ui,sans-serif}
   *{box-sizing:border-box}
   ${css}
 </style>
@@ -78,7 +78,7 @@ export function GenerativeUIActivityView({ activityType, content }: Props) {
   if (!ready) {
     return (
       <View style={[styles.frame, { height: Math.min(height, 200) }, styles.center]}>
-        <ActivityIndicator color={colors.accent} />
+        <ActivityIndicator color={colors.action} />
         <Text style={styles.placeholder}>{content.placeholderMessages?.[0] ?? 'building interactive answer…'}</Text>
       </View>
     )
@@ -105,7 +105,7 @@ export function GenerativeUIActivityView({ activityType, content }: Props) {
           title="generative-ui"
           sandbox="allow-scripts"
           srcDoc={doc}
-          style={{ width: '100%', height: '100%', border: 'none', borderRadius: radii.md, background: '#141210' }}
+          style={{ width: '100%', height: '100%', border: 'none', borderRadius: 4, background: 'transparent' }}
           onLoad={() => {}}
         />
       </View>
@@ -138,7 +138,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     borderWidth: 1,
     borderColor: colors.border,
-    backgroundColor: '#141210',
+    backgroundColor: 'transparent',
     alignSelf: 'stretch',
     marginVertical: spacing.xs,
   },

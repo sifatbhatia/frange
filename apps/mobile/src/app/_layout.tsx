@@ -34,7 +34,7 @@ export default function RootLayout() {
   if (!loaded) {
     return (
       <View style={styles.boot}>
-        <ActivityIndicator color={colors.accent} size="large" />
+        <ActivityIndicator color={colors.action} size="large" />
       </View>
     )
   }
@@ -46,7 +46,7 @@ export default function RootLayout() {
         screenOptions={{
           headerStyle: { backgroundColor: colors.bg },
           headerTintColor: colors.text,
-          headerTitleStyle: { fontWeight: '600' },
+          headerTitleStyle: { fontWeight: '500' }, headerShadowVisible: false,
           contentStyle: { backgroundColor: colors.bg },
         }}
       >
