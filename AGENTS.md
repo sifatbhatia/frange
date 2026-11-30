@@ -68,3 +68,21 @@ it by copying; update by re-copying the same file set and re-running typecheck.
 - TypeScript strict everywhere; `interface` for props/shared shapes; table-driven dispatch.
 - pnpm workspaces + turbo; Node 22+; no floating dep versions.
 - Windows dev machine: iOS builds via EAS (cloud); Android/web local.
+
+## Build state (checkpoint 2026-11-30)
+
+WORKING, verified live against the user's gateway:
+- Bridge (`apps/bridge`): `npx tsx src/index.ts` in apps/bridge — port 8787, token in ~/.hermes-companion/bridge.json
+- Full AG-UI round trip verified via curl: RUN_STARTED → reasoning → text → RUN_FINISHED
+- `prompt.submit` REQUIRES `submission_id` (uuid) on canonical wire; sessions create without `hidden`/`close_on_disconnect` (not in contract)
+- GatewayClient consumers MUST call `.drain()` after `.start()` or no events flow
+- REASONING_MESSAGE_START requires literal `role:'reasoning'`; steps must close before RUN_FINISHED
+- HITL: canonical approvals arrive as `approval.request`/`clarify.request` EVENTS (not frames); answer via `approval.respond` RPC with {session_id, execution_generation, prompt_id, choice}. Legacy frame path also handled in core.ts.
+
+IN PROGRESS: apps/mobile (Expo SDK 58, RN 0.88, npm NOT pnpm — Metro/pnpm incompatible; excluded from workspace)
+- Written: theme, pairing, bridge client, pairing-context, _layout, connect, ChatScreen, ToolCallCard
+- TODO next: GenerativeUIActivityView (WebView sandbox for open-generative-ui), index route, sessions screen, then verify `npx expo start --web`
+- Polyfills: index.ts imports react-native-get-random-values FIRST then @copilotkit/react-native/polyfills then expo-router/entry — order is load-bearing
+- useAgent({agentId:'hermes'}) → agent.messages/isRunning/runAgent({input:{threadId,messages}})/abortRun
+
+TODO after app boots: hermes-ui skill (teach agent ui-spec blocks), approval cards wired to /api/rpc approval.respond, control center screens (cron/skills/memory/subagents — all via /api/rpc generic proxy), desktop via Tauri wrap of web build.
