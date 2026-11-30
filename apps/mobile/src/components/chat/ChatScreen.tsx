@@ -162,15 +162,17 @@ export function ChatScreen({ threadId }: ChatScreenProps) {
             <Text style={styles.emptyHint}>Ask anything. The agent can render interactive answers — charts, calculators, diagrams — right here.</Text>
           </View>
         }
-        ListFooterComponent={
-          activities.length
+        ListFooterComponent={() => (
+            <>
+          {activities.length
             ? activities.map((a: any, i: number) => (
                 <GenerativeUIActivityView key={a.id ?? i} activityType={a.activityType ?? a.type ?? ''} content={a.content ?? {}} />
               ))
             : isRunning
               ? <ActivityIndicator color={colors.accent} style={styles.spinner} />
-              : null
-        }
+              : null}
+            </>
+        )}
       />
       <View style={styles.composer}>
         <TextInput

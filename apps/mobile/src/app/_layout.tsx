@@ -41,7 +41,7 @@ export default function RootLayout() {
 
   const inner = (
     <PairingContext.Provider value={{ pairing, setPairing }}>
-      <StatusBar barStyle="light-content" backgroundColor={colors.bg} />
+      <StatusBar barStyle="light-content" />
       <Stack
         screenOptions={{
           headerStyle: { backgroundColor: colors.bg },
