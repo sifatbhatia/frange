@@ -10,6 +10,8 @@ export interface ThreadRecord {
   sessionId: string
   createdAt: number
   title?: string
+  /** The agent has been told which surface it is on. */
+  told?: boolean
 }
 
 export class SessionRegistry {

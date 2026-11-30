@@ -1,0 +1,203 @@
+/**
+ * ThreadService: everything the app does to a conversation outside a streamed run.
+ *
+ * A thread is the app's handle; a hermes session is the gateway's. For a chat the app
+ * starts, the thread id is minted client-side and the session is created lazily on first
+ * use (first prompt, model pick, slash command). For a past session the app opens, the
+ * thread id IS the stored session id. The gateway owns durable state; this class only
+ * keeps the mapping, the per-session mutation fences, and a process-lifetime "attached"
+ * set so a restarted bridge re-attaches before touching a session.
+ */
+import { randomUUID } from 'node:crypto'
+import type { HermesGateway } from './hermes.js'
+import type { SessionRegistry, ThreadRecord } from './sessions.js'
+
+interface Fences {
+  revision: number
+  generation: number
+}
+
+interface TranscriptRow {
+  role: string
+  text?: string | null
+  content?: unknown
+  tool_call_id?: string | null
+  row_id?: number | null
+  name?: string | null
+  args?: Record<string, unknown> | null
+  context?: string | null
+  reasoning?: string | null
+  display_kind?: string | null
+}
+
+export interface AguiHistoryMessage {
+  id: string
+  role: 'user' | 'assistant' | 'reasoning' | 'tool'
+  content?: string
+  toolCalls?: { id: string; type: 'function'; function: { name: string; arguments: string } }[]
+  toolCallId?: string
+}
+
+export interface OpenedThread {
+  threadId: string
+  sessionId: string
+  messages: AguiHistoryMessage[]
+  running: boolean
+  info: Record<string, unknown>
+}
+
+const num = (v: unknown, fallback = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : fallback)
+
+export class ThreadService {
+  private readonly fences = new Map<string, Fences>()
+  private readonly attached = new Set<string>()
+
+  constructor(
+    private readonly gateway: HermesGateway,
+    private readonly registry: SessionRegistry,
+  ) {}
+
+  /** Adopt newer fences from any gateway result, event or refusal; they never move backwards. */
+  private learnFences(sessionId: string, src: Record<string, unknown> | null | undefined) {
+    if (!src) return
+    const prev = this.fences.get(sessionId) ?? { revision: 0, generation: 0 }
+    const revision = typeof src.revision === 'number' ? Math.max(prev.revision, src.revision) : prev.revision
+    const generation = typeof src.execution_generation === 'number' ? Math.max(prev.generation, src.execution_generation) : prev.generation
+    this.fences.set(sessionId, { revision, generation })
+  }
+
+  /** Public so run paths can feed receipts (prompt.submit) back in. */
+  adopt(sessionId: string, src: unknown) {
+    if (src && typeof src === 'object') this.learnFences(sessionId, src as Record<string, unknown>)
+  }
+
+  private observe(ev: { session_id?: string; execution_generation?: unknown; payload?: unknown }) {
+    if (!ev.session_id) return
+    const payload = (ev.payload && typeof ev.payload === 'object' ? ev.payload : {}) as Record<string, unknown>
+    const generation = ev.execution_generation ?? payload.execution_generation
+    if (typeof generation === 'number') this.learnFences(ev.session_id, { execution_generation: generation })
+    if (typeof payload.revision === 'number') this.learnFences(ev.session_id, { revision: payload.revision })
+  }
+
+  /** The thread's live hermes session, creating or re-attaching it when needed. */
+  async ensure(threadId: string): Promise<ThreadRecord> {
+    let record = this.registry.get(threadId)
+    if (!record) {
+      const created = await this.gateway.rpc<Record<string, unknown> & { session_id: string }>('session.create', {})
+      record = { threadId, sessionId: created.session_id, createdAt: Date.now() }
+      this.registry.put(record)
+      this.attached.add(record.sessionId)
+      this.learnFences(record.sessionId, created)
+      return record
+    }
+    if (!this.attached.has(record.sessionId)) await this.attach(record.sessionId)
+    return record
+  }
+
+  private async attach(sessionId: string) {
+    const resumed = await this.gateway.rpc<Record<string, unknown>>('session.resume', { session_id: sessionId, omit_messages: true }, 60_000)
+    this.attached.add(sessionId)
+    this.learnFences(sessionId, resumed)
+  }
+
+  /** Run an RPC against the thread's session, re-attaching once if the gateway lost it. */
+  async withSession<T>(threadId: string, fn: (sessionId: string) => Promise<T>): Promise<T> {
+    const record = await this.ensure(threadId)
+    try {
+      return await fn(record.sessionId)
+    } catch (e) {
+      if (!/not.?found|unknown session|no such session|not attached|expired/i.test((e as Error).message)) throw e
+      this.attached.delete(record.sessionId)
+      await this.attach(record.sessionId)
+      return fn(record.sessionId)
+    }
+  }
+
+  /** Open a stored hermes session as a thread and return its history as AG-UI messages. */
+  async open(storedSessionId: string): Promise<OpenedThread> {
+    const resumed = await this.gateway.rpc<Record<string, unknown> & { session_id: string; messages?: TranscriptRow[] }>(
+      'session.resume',
+      { session_id: storedSessionId },
+      60_000,
+    )
+    const sessionId = resumed.session_id
+    this.attached.add(sessionId)
+    this.learnFences(sessionId, resumed)
+    this.registry.put({ threadId: storedSessionId, sessionId, createdAt: Date.now() })
+    return {
+      threadId: storedSessionId,
+      sessionId,
+      messages: toAguiMessages(resumed.messages ?? []),
+      running: resumed.running === true,
+      info: (resumed.info as Record<string, unknown>) ?? {},
+    }
+  }
+
+  async interrupt(threadId: string): Promise<void> {
+    const record = this.registry.get(threadId)
+    if (!record) return
+    const sessionId = record.sessionId
+    const attempt = () =>
+      this.gateway.rpc('session.interrupt', { session_id: sessionId, execution_generation: this.fences.get(sessionId)?.generation ?? 0 })
+    try {
+      this.adopt(sessionId, await attempt())
+    } catch (e) {
+      const data = (e as { data?: Record<string, unknown> }).data
+      if (typeof data?.execution_generation !== 'number') throw e
+      this.learnFences(sessionId, data)
+      this.adopt(sessionId, await attempt())
+    }
+  }
+
+  /** Fenced `session.mutate`: one retry at the fences the gateway names in a stale refusal. */
+  async mutate(threadId: string, operation: string, payload: Record<string, unknown>): Promise<Record<string, unknown>> {
+    return this.withSession(threadId, async sessionId => {
+      const attempt = (fences: Fences) =>
+        this.gateway.rpc<Record<string, unknown>>('session.mutate', {
+          session_id: sessionId,
+          request_id: randomUUID(),
+          expected_revision: fences.revision,
+          expected_generation: fences.generation,
+          operation,
+          payload,
+        })
+      let result: Record<string, unknown>
+      try {
+        result = await attempt(this.fences.get(sessionId) ?? { revision: 0, generation: 0 })
+      } catch (e) {
+        const data = (e as { data?: Record<string, unknown> }).data
+        if (!data || (typeof data.revision !== 'number' && typeof data.execution_generation !== 'number')) throw e
+        this.learnFences(sessionId, data)
+        result = await attempt(this.fences.get(sessionId)!)
+      }
+      this.learnFences(sessionId, result)
+      return result
+    })
+  }
+
+}
+
+/** Hermes transcript rows → AG-UI messages the app renders with its normal pipeline. */
+export function toAguiMessages(rows: TranscriptRow[]): AguiHistoryMessage[] {
+  const out: AguiHistoryMessage[] = []
+  rows.forEach((row, i) => {
+    const id = `h-${row.row_id ?? i}`
+    const text = typeof row.text === 'string' ? row.text : typeof row.content === 'string' ? row.content : ''
+    if (row.role === 'user') {
+      if (text.trim()) out.push({ id, role: 'user', content: text })
+    } else if (row.role === 'assistant') {
+      if (row.reasoning?.trim()) out.push({ id: `${id}-r`, role: 'reasoning', content: row.reasoning })
+      if (text.trim()) out.push({ id, role: 'assistant', content: text })
+    } else if (row.role === 'tool') {
+      const callId = row.tool_call_id || `${id}-t`
+      const args = row.args ?? (row.context ? { context: row.context } : {})
+      out.push({
+        id,
+        role: 'assistant',
+        toolCalls: [{ id: callId, type: 'function', function: { name: row.name ?? 'tool', arguments: JSON.stringify(args) } }],
+      })
+      out.push({ id: `${id}-res`, role: 'tool', toolCallId: callId, content: '' })
+    }
+  })
+  return out
+}

@@ -5,9 +5,10 @@
  *
  * Native: react-native-webview with postMessage bridge. Web: iframe with srcdoc.
  */
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { View, Text, StyleSheet, Platform, ActivityIndicator, Linking } from 'react-native'
 import { colors, spacing, typography, radii } from '../../lib/theme'
+import { useChatActions } from './chat-context'
 
 interface Props {
   activityType: string
@@ -60,10 +61,22 @@ ${exprs}
 export function GenerativeUIActivityView({ activityType, content }: Props) {
   const [height, setHeight] = useState<number>(typeof content.initialHeight === 'number' ? content.initialHeight : 240)
   const webviewRef = useRef<any>(null)
+  const { sendPrompt } = useChatActions()
   const ready = content.status === 'ready' && (content.html || content.css)
   const errored = content.status === 'error'
 
   const doc = useMemo(() => (ready ? buildDocument(content) : ''), [ready, content])
+  const frameRef = useRef<any>(null)
+  const handleRef = useRef<(raw: unknown) => void>(() => {})
+
+  useEffect(() => {
+    if (Platform.OS !== 'web') return
+    const listener = (e: MessageEvent) => {
+      if (e.source && e.source === frameRef.current?.contentWindow) handleRef.current(e.data)
+    }
+    window.addEventListener('message', listener)
+    return () => window.removeEventListener('message', listener)
+  }, [])
 
   if (activityType !== 'open-generative-ui') return null
 
@@ -84,24 +97,27 @@ export function GenerativeUIActivityView({ activityType, content }: Props) {
     )
   }
 
-  const onMessage = (event: any) => {
+  const handle = (raw: unknown) => {
     try {
-      const data = JSON.parse(event.nativeEvent?.data ?? event.data ?? '{}')
+      const data = typeof raw === 'string' ? JSON.parse(raw) : (raw as any) ?? {}
       if (data.type === 'resize' && typeof data.height === 'number') {
         setHeight(Math.max(80, Math.min(data.height + 8, 1600)))
       } else if (data.type === 'openLink' && typeof data.url === 'string' && /^https:\/\//.test(data.url)) {
         Linking.openURL(data.url)
       } else if (data.type === 'sendPrompt') {
-        // v1: surfaces in the composer of the active chat — wiring lands with the chat controller.
-        console.log('[generative-ui] sendPrompt', data.text)
+        if (typeof data.text === 'string' && data.text.trim()) sendPrompt(data.text.trim().slice(0, 2000))
       }
     } catch { /* malformed frame */ }
   }
+
+  handleRef.current = handle
+  const onMessage = (event: any) => handle(event.nativeEvent?.data)
 
   if (Platform.OS === 'web') {
     return (
       <View style={[styles.frame, { height }]}>
         <iframe
+          ref={frameRef}
           title="generative-ui"
           sandbox="allow-scripts"
           srcDoc={doc}

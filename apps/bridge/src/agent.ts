@@ -16,6 +16,16 @@ import { Observable } from 'rxjs'
 import type { GatewayEvent } from '@hermes-companion/gateway'
 import type { BridgeCore, PendingServerRequest } from './core.js'
 import { newTurnState, translateGatewayEvent } from './translate.js'
+import { stagePrompt } from './attachments.js'
+
+/**
+ * Hermes tells its agent it is inside the Desktop app (write HTML, emit ::preview). Say otherwise,
+ * once per thread. It trails the message so previews and titles stay clean; the app strips it from display.
+ */
+const SURFACE_NOTE =
+  '[Companion app] This chat renders in the Hermes Companion app, not Desktop: do not write HTML files or emit ::preview. ' +
+  'To show an interactive visual answer, put one ```ui-spec block (skill: hermes-ui) directly in your reply — never build UI with tools or verify it in a browser. ' +
+  'Otherwise answer normally in markdown.'
 
 export class HermesAgent extends AbstractAgent {
   private readonly core: BridgeCore
@@ -103,28 +113,23 @@ export class HermesAgent extends AbstractAgent {
       }
 
       const work = async () => {
-        // 1. Resolve the thread's session, creating one for new threads.
-        let record = core.registry.get(threadId)
-        if (!record) {
-          const created = await core.gateway.rpc<{ session_id: string }>('session.create', {
-            title: 'companion chat',
-          })
-          record = { threadId, sessionId: created.session_id, createdAt: Date.now() }
-          core.registry.put(record)
-        }
+        // 1. Resolve the thread's live session (created lazily, re-attached after restarts).
+        const record = await core.threads.ensure(threadId)
         const sessionId = record.sessionId
 
-        // 2. Extract the last user message text.
+        // 2. Stage attachments and build the prompt from the last user message.
         const last = [...input.messages].reverse().find(m => m.role === 'user')
-        const content = last?.content
-        const text = typeof content === 'string'
-          ? content
-          : Array.isArray(content)
-            ? content.map((p: any) => (typeof p === 'string' ? p : p?.type === 'text' ? p.text : '')).join('')
-            : ''
+        const staged = await stagePrompt(core.gateway, sessionId, last?.content)
+        let text = staged.text
         if (!text.trim()) {
           finish('empty prompt')
           return
+        }
+
+        if (!record.told) {
+          text = `${text}\n\n${SURFACE_NOTE}`
+          record.told = true
+          core.registry.put(record)
         }
 
         // 3. Subscribe BEFORE submitting so no turn event is missed; also surface

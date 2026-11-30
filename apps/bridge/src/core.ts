@@ -8,6 +8,7 @@
  */
 import { HermesGateway } from './hermes.js'
 import { SessionRegistry } from './sessions.js'
+import { ThreadService } from './threads.js'
 
 export interface PendingServerRequest {
   /** Bridge-local id the control API references. */
@@ -24,6 +25,7 @@ type RequestListener = (req: PendingServerRequest) => void
 export class BridgeCore {
   readonly gateway = new HermesGateway()
   readonly registry: SessionRegistry
+  readonly threads: ThreadService
   /** Open server requests by bridge id. */
   readonly pendingRequests = new Map<string, PendingServerRequest>()
   private listeners = new Set<RequestListener>()
@@ -31,6 +33,7 @@ export class BridgeCore {
 
   constructor(dataDir: string) {
     this.registry = new SessionRegistry(dataDir)
+    this.threads = new ThreadService(this.gateway, this.registry)
     this.gateway.onServerRequest(req => this.handleServerRequest(req))
   }
 

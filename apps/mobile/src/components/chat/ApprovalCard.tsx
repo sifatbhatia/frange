@@ -13,6 +13,8 @@ import { usePairing } from '../../lib/pairing-context'
 interface ApprovalCardProps {
   kind: 'approval' | 'clarify'
   args: Record<string, any>
+  /** Answered from another Hermes surface. */
+  settled?: boolean
 }
 
 type AnswerState = 'open' | 'sending' | 'answered' | 'error'
@@ -24,11 +26,15 @@ const CHOICE_LABELS: Record<string, string> = {
   deny: 'Deny',
 }
 
-export function ApprovalCard({ kind, args }: ApprovalCardProps) {
+export function ApprovalCard({ kind, args, settled }: ApprovalCardProps) {
   const { pairing } = usePairing()
   const [state, setState] = useState<AnswerState>('open')
   const [answered, setAnswered] = useState<string | null>(null)
   const [clarifyText, setClarifyText] = useState('')
+
+  if (settled && state !== 'answered') {
+    return <Text style={{ ...typography.small, color: colors.textFaint }}>{kind === 'approval' ? 'approval handled elsewhere' : 'question answered elsewhere'}</Text>
+  }
 
   if (kind === 'approval') return <ApprovalCardInner args={args} state={state} setState={setState} answered={answered} setAnswered={setAnswered} pairing={pairing} />
   return <ClarifyCardInner args={args} state={state} setState={setState} answered={answered} setAnswered={setAnswered} pairing={pairing} text={clarifyText} setText={setClarifyText} />

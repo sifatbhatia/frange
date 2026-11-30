@@ -1,70 +1,30 @@
-import { useEffect, useState } from 'react'
-import { View, Text, FlatList, TouchableOpacity, StyleSheet, ActivityIndicator } from 'react-native'
-import { colors, spacing, typography, radii } from '../lib/theme'
-import { bridge } from '../lib/bridge'
-import { usePairing } from '../lib/pairing-context'
-
-interface SessionRow {
-  session_id: string
-  title?: string
-  preview?: string
-  last_active_at?: number
-  cwd?: string
-}
+import { StyleSheet, Text, Pressable, View } from 'react-native'
+import { useRouter } from 'expo-router'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { HistoryList } from '../components/HistoryList'
+import { colors, spacing, typography } from '../lib/theme'
 
 export default function SessionsScreen() {
-  const { pairing } = usePairing()
-  const [rows, setRows] = useState<SessionRow[]>([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
-
-  useEffect(() => {
-    if (!pairing) return
-    bridge
-      .rpc<{ sessions: SessionRow[] }>(pairing, 'session.list', { picker: true })
-      .then(r => setRows(r.sessions ?? []))
-      .catch(e => setError((e as Error).message))
-      .finally(() => setLoading(false))
-  }, [pairing])
-
-  if (loading) return <View style={styles.center}><ActivityIndicator color={colors.action} size="large" /></View>
-  if (error) return <View style={styles.center}><Text style={styles.error}>{error}</Text></View>
-
+  const router = useRouter()
+  const insets = useSafeAreaInsets()
   return (
-    <FlatList
-      style={{ backgroundColor: colors.bg }}
-      contentContainerStyle={styles.list}
-      data={rows}
-      keyExtractor={r => r.session_id}
-      ListEmptyComponent={
-        <View style={styles.center}>
-          <Text style={styles.empty}>No sessions yet — start chatting and they appear here, including ones from Desktop, TUI and CLI.</Text>
-        </View>
-      }
-      renderItem={({ item }) => (
-        <TouchableOpacity style={styles.row}>
-          <Text style={styles.title} numberOfLines={1}>{item.title ?? item.preview ?? 'untitled'}</Text>
-          {!!item.last_active_at && (
-            <Text style={styles.meta}>{new Date(item.last_active_at * 1000).toLocaleString()}</Text>
-          )}
-          {!!item.cwd && <Text style={styles.meta} numberOfLines={1}>{item.cwd}</Text>}
-        </TouchableOpacity>
-      )}
-    />
+    <View style={[styles.root, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
+      <View style={styles.top}>
+        <Pressable onPress={() => router.back()} hitSlop={10}><Text style={styles.back}>Back</Text></Pressable>
+        <Text style={styles.title}>History</Text>
+        <View style={{ width: 32 }} />
+      </View>
+      <HistoryList
+        onSelect={id => router.replace({ pathname: '/', params: { t: id } })}
+        onNew={() => router.replace('/')}
+      />
+    </View>
   )
 }
 
 const styles = StyleSheet.create({
-  center: { flex: 1, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center', padding: spacing.xl },
-  error: { color: colors.error, ...typography.small },
-  empty: { color: colors.textDim, ...typography.small, textAlign: 'center', lineHeight: 20 },
-  list: { padding: spacing.lg, maxWidth: 640, width: '100%', alignSelf: 'center' },
-  row: {
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-    paddingVertical: spacing.md,
-    gap: 2,
-  },
-  title: { ...typography.heading, color: colors.text },
-  meta: { ...typography.small, color: colors.textFaint },
+  root: { flex: 1, backgroundColor: colors.bg },
+  top: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: spacing.lg, paddingVertical: spacing.md },
+  back: { ...typography.small, color: colors.textDim },
+  title: { ...typography.heading, color: colors.textDim },
 })

@@ -85,17 +85,83 @@ export function startServer(config: BridgeConfig) {
 
     // ── Control API ──────────────────────────────────────────────────────────
 
-    // Generic RPC proxy: the full hermes-gateway-v1 method catalog.
+    // Generic RPC proxy: the full hermes-gateway-v1 method catalog. `threadId` is
+    // resolved to the live hermes session so the app never handles runtime session ids.
     if (path === '/api/rpc' && req.method === 'POST') {
       try {
         const body = JSON.parse(await readBody(req))
-        const { method, params, timeoutMs } = body ?? {}
+        const { method, params, timeoutMs, threadId } = body ?? {}
         if (typeof method !== 'string' || !/^[a-z][a-z0-9_.]*$/.test(method)) {
           json(res, 400, { error: 'invalid method' })
           return
         }
-        const result = await core.gateway.rpc(method, params ?? {}, typeof timeoutMs === 'number' ? timeoutMs : undefined)
+        const call = (extra: Record<string, unknown>) =>
+          core.gateway.rpc(method, { ...(params ?? {}), ...extra }, typeof timeoutMs === 'number' ? timeoutMs : undefined)
+        const result = typeof threadId === 'string' && threadId
+          ? await core.threads.withSession(threadId, async sessionId => {
+              const r = await call({ session_id: sessionId })
+              core.threads.adopt(sessionId, r)
+              return r
+            })
+          : await call({})
         json(res, 200, { result })
+      } catch (e) {
+        json(res, 502, { error: (e as Error).message })
+      }
+      return
+    }
+
+    // Stored hermes sessions, newest first — the sessions every Hermes surface shares.
+    if (path === '/api/sessions' && req.method === 'GET') {
+      try {
+        const limit = Number(url.searchParams.get('limit') ?? 60)
+        const result = await core.gateway.rpc<{ sessions: unknown[] }>('session.list', { limit })
+        json(res, 200, { sessions: result.sessions ?? [] })
+      } catch (e) {
+        json(res, 502, { error: (e as Error).message })
+      }
+      return
+    }
+
+    // Open a stored session as a thread: resumes it and returns its history.
+    if (path === '/api/threads/open' && req.method === 'POST') {
+      try {
+        const body = JSON.parse(await readBody(req))
+        json(res, 200, await core.threads.open(String(body.sessionId ?? '')))
+      } catch (e) {
+        json(res, 502, { error: (e as Error).message })
+      }
+      return
+    }
+
+    if (path === '/api/threads/interrupt' && req.method === 'POST') {
+      try {
+        const body = JSON.parse(await readBody(req))
+        await core.threads.interrupt(String(body.threadId ?? ''))
+        json(res, 200, { ok: true })
+      } catch (e) {
+        json(res, 502, { error: (e as Error).message })
+      }
+      return
+    }
+
+    // Model picker data + the fenced switch, both addressed by thread.
+    if (path === '/api/threads/model' && req.method === 'GET') {
+      try {
+        const threadId = url.searchParams.get('threadId') ?? ''
+        json(res, 200, await core.threads.withSession(threadId, sessionId => core.gateway.rpc('model.options', { session_id: sessionId }, 60_000)))
+      } catch (e) {
+        json(res, 502, { error: (e as Error).message })
+      }
+      return
+    }
+
+    if (path === '/api/threads/model' && req.method === 'POST') {
+      try {
+        const body = JSON.parse(await readBody(req))
+        const payload: Record<string, unknown> = { model: String(body.model ?? '') }
+        if (body.provider) payload.provider = String(body.provider)
+        json(res, 200, await core.threads.mutate(String(body.threadId ?? ''), 'model', payload))
       } catch (e) {
         json(res, 502, { error: (e as Error).message })
       }

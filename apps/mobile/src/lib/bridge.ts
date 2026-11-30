@@ -1,6 +1,7 @@
 /**
- * Control-API client for the bridge: everything that is not an agent run —
- * the generic hermes RPC proxy, thread list, and HITL answers.
+ * Control-API client for the bridge: everything that is not a streamed agent run.
+ * Calls addressed by `threadId` are resolved to the live Hermes session bridge-side,
+ * so the app never handles runtime session ids.
  */
 import type { Pairing } from './pairing'
 
@@ -12,9 +13,10 @@ export class BridgeError extends Error {
   }
 }
 
-async function request<T>(pairing: Pairing, path: string, init?: RequestInit): Promise<T> {
+async function request<T>(pairing: Pairing, path: string, init?: RequestInit, signal?: AbortSignal): Promise<T> {
   const res = await fetch(`${pairing.baseUrl}${path}`, {
     ...init,
+    signal,
     headers: {
       'content-type': 'application/json',
       authorization: `Bearer ${pairing.token}`,
@@ -28,40 +30,93 @@ async function request<T>(pairing: Pairing, path: string, init?: RequestInit): P
   return body as T
 }
 
-export interface ThreadRecord {
-  threadId: string
-  sessionId: string
-  createdAt: number
+const post = <T>(pairing: Pairing, path: string, body: unknown) =>
+  request<T>(pairing, path, { method: 'POST', body: JSON.stringify(body) })
+
+export interface SessionRow {
+  id: string
+  session_id?: string
   title?: string
+  preview?: string
+  started_at?: number
+  message_count?: number
+  source?: string
+  model?: string
+  running?: boolean
 }
 
-export interface PendingRequest {
+export interface HistoryMessage {
   id: string
-  method: string
+  role: 'user' | 'assistant' | 'reasoning' | 'tool'
+  content?: string
+  toolCalls?: { id: string; type: 'function'; function: { name: string; arguments: string } }[]
+  toolCallId?: string
+}
+
+export interface OpenedThread {
+  threadId: string
   sessionId: string
-  params: Record<string, any>
-  createdAt: number
+  messages: HistoryMessage[]
+  running: boolean
+  info: { model?: string; provider?: string; [k: string]: unknown }
+}
+
+export interface ModelProvider {
+  slug: string
+  name: string
+  models?: string[]
+  is_current?: boolean | null
+  authenticated?: boolean | null
+  featured_models?: string[] | null
+  warning?: string | null
+}
+
+export interface ModelOptions {
+  providers: ModelProvider[]
+  model?: string
+  provider?: string
+}
+
+export interface SlashResult {
+  output?: string | null
+  warning?: string | null
+  type?: string | null
+  message?: string | null
+  notice?: string | null
+  display?: string | null
 }
 
 export const bridge = {
-  health: (pairing: Pairing) => request<{ ok: boolean; gateway: boolean }>(pairing, '/health'),
+  health: (pairing: Pairing, signal?: AbortSignal) =>
+    request<{ ok: boolean; gateway: boolean; version?: string }>(pairing, '/health', undefined, signal),
 
-  rpc: <T = any>(pairing: Pairing, method: string, params: Record<string, any> = {}) =>
-    request<{ result: T }>(pairing, '/api/rpc', {
-      method: 'POST',
-      body: JSON.stringify({ method, params }),
-    }).then(r => r.result),
+  /** Any hermes-gateway-v1 method; pass `threadId` to target a conversation's session. */
+  rpc: <T = any>(pairing: Pairing, method: string, params: Record<string, any> = {}, opts: { threadId?: string; timeoutMs?: number } = {}) =>
+    post<{ result: T }>(pairing, '/api/rpc', { method, params, ...opts }).then(r => r.result),
 
-  threads: (pairing: Pairing) => request<{ threads: ThreadRecord[] }>(pairing, '/api/threads').then(r => r.threads),
+  sessions: (pairing: Pairing, limit = 80) =>
+    request<{ sessions: SessionRow[] }>(pairing, `/api/sessions?limit=${limit}`).then(r => r.sessions),
 
-  deleteThread: (pairing: Pairing, threadId: string) =>
-    request(pairing, '/api/threads', { method: 'DELETE', body: JSON.stringify({ threadId }) }),
+  openThread: (pairing: Pairing, sessionId: string) => post<OpenedThread>(pairing, '/api/threads/open', { sessionId }),
 
-  pendingRequests: (pairing: Pairing, sessionId?: string) =>
-    request<{ requests: PendingRequest[] }>(pairing, `/api/requests${sessionId ? `?session_id=${encodeURIComponent(sessionId)}` : ''}`).then(r => r.requests),
+  interrupt: (pairing: Pairing, threadId: string) => post<{ ok: boolean }>(pairing, '/api/threads/interrupt', { threadId }),
 
-  answerRequest: (pairing: Pairing, id: string, result: Record<string, any>) =>
-    request(pairing, '/api/requests/answer', { method: 'POST', body: JSON.stringify({ id, result }) }),
+  modelOptions: (pairing: Pairing, threadId?: string) =>
+    threadId
+      ? request<ModelOptions>(pairing, `/api/threads/model?threadId=${encodeURIComponent(threadId)}`)
+      : bridge.rpc<ModelOptions>(pairing, 'model.options', {}, { timeoutMs: 60_000 }),
+
+  setModel: (pairing: Pairing, threadId: string, model: string, provider?: string) =>
+    post<{ model?: string; provider?: string }>(pairing, '/api/threads/model', { threadId, model, provider }),
+
+  slash: (pairing: Pairing, threadId: string, command: string) =>
+    bridge.rpc<SlashResult>(pairing, 'slash.exec', { command }, { threadId, timeoutMs: 60_000 }),
+
+  dispatch: (pairing: Pairing, threadId: string, name: string, arg: string) =>
+    bridge.rpc<SlashResult>(pairing, 'command.dispatch', { name, arg }, { threadId, timeoutMs: 60_000 }),
+
+  completeSlash: (pairing: Pairing, text: string) =>
+    bridge.rpc<{ items?: { text?: string; display?: string; meta?: string }[]; replace_from?: number | null }>(pairing, 'complete.slash', { text }),
 }
 
 /** CopilotKit runtime URL for a pairing (the provider's runtimeUrl prop). */
