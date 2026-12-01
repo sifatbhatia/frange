@@ -27,6 +27,25 @@
             <SolidColorBrush x:Key="HermesLink" Color="#8DB8E8" />
             <SolidColorBrush x:Key="HermesError" Color="#E07B6A" />
 
+            <!-- Replace the Windows accent (burgundy on this machine) with the app's sky blue for every control that reads it:
+                 switches, focus rings, selection, default buttons. -->
+            <Color x:Key="SystemAccentColor">#8DB8E8</Color>
+            <Color x:Key="SystemAccentColorLight1">#A5C8EE</Color>
+            <Color x:Key="SystemAccentColorLight2">#BDD6F3</Color>
+            <Color x:Key="SystemAccentColorLight3">#D5E4F7</Color>
+            <Color x:Key="SystemAccentColorDark1">#6F9BC9</Color>
+            <Color x:Key="SystemAccentColorDark2">#5F87B0</Color>
+            <Color x:Key="SystemAccentColorDark3">#4A6D90</Color>
+            <SolidColorBrush x:Key="ToggleSwitchFillOn" Color="#8DB8E8" />
+            <SolidColorBrush x:Key="ToggleSwitchFillOnPointerOver" Color="#A5C8EE" />
+            <SolidColorBrush x:Key="ToggleSwitchFillOnPressed" Color="#6F9BC9" />
+            <SolidColorBrush x:Key="ToggleSwitchStrokeOn" Color="#8DB8E8" />
+            <SolidColorBrush x:Key="ToggleSwitchStrokeOnPointerOver" Color="#A5C8EE" />
+            <SolidColorBrush x:Key="ToggleSwitchStrokeOnPressed" Color="#6F9BC9" />
+            <SolidColorBrush x:Key="ToggleSwitchKnobFillOn" Color="#1A1918" />
+            <SolidColorBrush x:Key="ToggleSwitchKnobFillOnPointerOver" Color="#1A1918" />
+            <SolidColorBrush x:Key="ToggleSwitchKnobFillOnPressed" Color="#1A1918" />
+
             <!-- Keep the Windows system accent out of the UI: focus rings use the app's soft blue. -->
             <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="#8DB8E8" />
             <SolidColorBrush x:Key="TextControlSelectionHighlightColor" Color="#5F87B0" />
