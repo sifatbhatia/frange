@@ -25,6 +25,15 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
     public string ThreadId { get; private set; } = NewId();
     public ObservableCollection<ChatItem> Items { get; } = [];
     public ObservableCollection<AttachmentItem> Attachments { get; } = [];
+    public ObservableCollection<SlashSuggestion> Suggestions { get; } = [];
+    public bool HasSuggestions => Suggestions.Count > 0;
+    private int _slashVersion;
+
+    /// <summary>Raised after a suggestion rewrites the draft so the page can put the caret at the end.</summary>
+    public event Action? DraftReplaced;
+
+    /// <summary>"/model" with no argument asks the page to open the model picker.</summary>
+    public event Action? ModelPickerRequested;
 
     /// <summary>The gateway only knows a thread once it has had a message or been opened from history.</summary>
     public bool Exists { get; private set; }
@@ -71,6 +80,7 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
 
     partial void OnDraftChanged(string value)
     {
+        _ = UpdateSuggestionsAsync(value);
         OnPropertyChanged(nameof(CanSend));
         OnPropertyChanged(nameof(ShowStop));
         OnPropertyChanged(nameof(CanRedirect));
@@ -97,6 +107,7 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
     public async Task InitAsync()
     {
         Items.CollectionChanged += (_, _) => OnPropertyChanged(nameof(IsEmpty));
+        Suggestions.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasSuggestions));
         Attachments.CollectionChanged += (_, _) =>
         {
             OnPropertyChanged(nameof(CanSend));
@@ -222,6 +233,12 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
             await SteerAsync(text);
             return;
         }
+        if (files.Count == 0 && text.StartsWith('/'))
+        {
+            Draft = "";
+            await RunSlashAsync(text);
+            return;
+        }
         Draft = "";
         Error = null;
         Attachments.Clear();
@@ -264,6 +281,83 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
         Exists = true;
         EnsureWork();
         await RunAsync(content);
+    }
+
+    /// <summary>Slash completions come from the gateway's own completer, so they match the CLI and Desktop.</summary>
+    private async Task UpdateSuggestionsAsync(string text)
+    {
+        var version = ++_slashVersion;
+        if (!text.StartsWith('/') || text.Contains('\n'))
+        {
+            if (Suggestions.Count > 0) Suggestions.Clear();
+            return;
+        }
+        await Task.Delay(140);
+        if (version != _slashVersion) return;
+        try
+        {
+            var result = await Bridge.RpcAsync("complete.slash", new JsonObject { ["text"] = text });
+            if (version != _slashVersion) return;
+            Suggestions.Clear();
+            foreach (var item in (result["items"] as JsonArray ?? []).Take(6))
+            {
+                var completion = item?["text"]?.GetValue<string>() ?? "";
+                if (completion.Length == 0) continue;
+                Suggestions.Add(new SlashSuggestion(completion, item?["display"]?.GetValue<string>() ?? completion, item?["meta"]?.GetValue<string>(), ApplySuggestion));
+            }
+        }
+        catch
+        {
+            if (version == _slashVersion) Suggestions.Clear();
+        }
+    }
+
+    public void ApplySuggestion(SlashSuggestion suggestion)
+    {
+        var cut = Draft.LastIndexOf(' ') + 1;
+        var next = Draft.StartsWith('/') && !Draft.Contains(' ') ? suggestion.Text : Draft[..cut] + suggestion.Text;
+        Draft = next.EndsWith(' ') ? next : next + " ";
+        DraftReplaced?.Invoke();
+    }
+
+    private async Task RunSlashAsync(string text)
+    {
+        Error = null;
+        Items.Add(new UserItem { Text = text });
+        Updated?.Invoke();
+        var name = text[1..].Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault()?.ToLowerInvariant() ?? "";
+        var hasArguments = text.Trim().Contains(' ');
+        if (name is "new" or "clear")
+        {
+            NewChat();
+            return;
+        }
+        if (name == "model" && !hasArguments)
+        {
+            ModelPickerRequested?.Invoke();
+            return;
+        }
+        try
+        {
+            var result = await Bridge.RpcAsync("slash.exec", new JsonObject { ["command"] = text }, ThreadId);
+            Exists = true;
+            if (result["type"]?.GetValue<string>() == "skill" && result["message"]?.GetValue<string>() is { Length: > 0 } skill)
+            {
+                // A skill command expands into an ordinary prompt.
+                Draft = skill;
+                await SendAsync();
+                return;
+            }
+            var output = new[] { "output", "message", "notice", "warning", "display" }
+                .Select(key => result[key]?.ToString())
+                .FirstOrDefault(value => !string.IsNullOrWhiteSpace(value));
+            Items.Add(new NoteItem { Text = output ?? $"{text} ran." });
+        }
+        catch (Exception e)
+        {
+            Items.Add(new NoteItem { Text = $"{text} — {Errors.Friendly(e, Bridge)}" });
+        }
+        Updated?.Invoke();
     }
 
     /// <summary>Enter while a reply runs: hand the text to the running turn without interrupting it.</summary>

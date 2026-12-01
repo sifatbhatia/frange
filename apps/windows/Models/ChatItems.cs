@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using Windows.ApplicationModel.DataTransfer;
 using System.Windows.Input;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -25,6 +26,41 @@ public sealed partial class AssistantItem : ChatItem
 
     [ObservableProperty]
     public partial string Text { get; set; } = "";
+
+    [ObservableProperty]
+    public partial string CopyLabel { get; set; } = "copy";
+
+    public bool HasText => Text.Length > 0;
+
+    partial void OnTextChanged(string value) => OnPropertyChanged(nameof(HasText));
+
+    [RelayCommand]
+    private async Task Copy()
+    {
+        var package = new DataPackage();
+        package.SetText(Text);
+        Clipboard.SetContent(package);
+        CopyLabel = "copied";
+        await Task.Delay(1200);
+        CopyLabel = "copy";
+    }
+}
+
+/// <summary>A line from the app itself (the output of a slash command), not from Hermes.</summary>
+public sealed class NoteItem : ChatItem
+{
+    public required string Text { get; init; }
+}
+
+/// <summary>One completion offered while typing a slash command.</summary>
+public sealed class SlashSuggestion(string text, string display, string? meta, Action<SlashSuggestion> apply)
+{
+    private ICommand? _apply;
+
+    public string Text { get; } = text;
+    public string Display { get; } = display;
+    public string Meta { get; } = meta ?? "";
+    public ICommand ApplyCommand => _apply ??= new RelayCommand(() => apply(this));
 }
 
 /// <summary>One line inside a "Worked for N seconds" fold: a thought, or a tool call.</summary>

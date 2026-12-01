@@ -33,9 +33,11 @@ public sealed class ChatTemplateSelector : DataTemplateSelector
     public DataTemplate? Work { get; set; }
     public DataTemplate? Prompt { get; set; }
     public DataTemplate? Activity { get; set; }
+    public DataTemplate? Note { get; set; }
 
     protected override DataTemplate? SelectTemplateCore(object item) => item switch
     {
+        NoteItem => Note,
         UserItem => User,
         AssistantItem => Assistant,
         WorkItem => Work,

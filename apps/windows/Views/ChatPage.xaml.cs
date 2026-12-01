@@ -53,6 +53,12 @@ public sealed partial class ChatPage : Page
         Bindings.Update();
 
         ViewModel.Updated += OnUpdated;
+        ViewModel.DraftReplaced += () => DispatcherQueue.TryEnqueue(() =>
+        {
+            Input.Focus(FocusState.Programmatic);
+            Input.SelectionStart = Input.Text.Length;
+        });
+        ViewModel.ModelPickerRequested += () => DispatcherQueue.TryEnqueue(() => OnModelClick(this, new RoutedEventArgs()));
         ViewModel.SessionChanged += id =>
         {
             Sidebar.SetActive(id);
@@ -199,6 +205,12 @@ public sealed partial class ChatPage : Page
     /// <summary>Enter sends; Shift+Enter adds a line.</summary>
     private void OnInputKeyDown(object sender, KeyRoutedEventArgs e)
     {
+        if (e.Key == VirtualKey.Tab && ViewModel.Suggestions.Count > 0)
+        {
+            e.Handled = true;
+            ViewModel.ApplySuggestion(ViewModel.Suggestions[0]);
+            return;
+        }
         if (e.Key != VirtualKey.Enter) return;
         var shift = Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Shift).HasFlag(CoreVirtualKeyStates.Down);
         if (shift) return;

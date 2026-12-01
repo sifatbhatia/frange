@@ -62,7 +62,24 @@
 
         <!-- Hermes: plain text on the page. -->
         <DataTemplate x:Key="AssistantTemplate" x:DataType="models:AssistantItem">
-            <views:MarkdownView Markdown="{x:Bind Text, Mode=OneWay}" />
+            <StackPanel Spacing="2">
+                <views:MarkdownView Markdown="{x:Bind Text, Mode=OneWay}" />
+                <Button
+                    Command="{x:Bind CopyCommand}"
+                    Style="{StaticResource QuietButtonStyle}"
+                    Visibility="{x:Bind local:Ui.Show(HasText), Mode=OneWay}">
+                    <TextBlock
+                        FontFamily="Cascadia Mono"
+                        FontSize="12"
+                        Foreground="{StaticResource HermesTextFaint}"
+                        Text="{x:Bind CopyLabel, Mode=OneWay}" />
+                </Button>
+            </StackPanel>
+        </DataTemplate>
+
+        <!-- Output of a slash command: a quiet mono note. -->
+        <DataTemplate x:Key="NoteTemplate" x:DataType="models:NoteItem">
+            <views:MarkdownView Markdown="{x:Bind Text}" />
         </DataTemplate>
 
         <!-- The work Hermes did, folded into one line. -->
@@ -166,6 +183,7 @@
             x:Key="ChatTemplates"
             Activity="{StaticResource ActivityTemplate}"
             Assistant="{StaticResource AssistantTemplate}"
+            Note="{StaticResource NoteTemplate}"
             Prompt="{StaticResource PromptTemplate}"
             User="{StaticResource UserTemplate}"
             Work="{StaticResource WorkTemplate}" />
@@ -408,6 +426,32 @@
                 MaxWidth="780"
                 Margin="24,8,24,18"
                 HorizontalAlignment="Stretch">
+                <ItemsControl
+                    Margin="0,0,0,8"
+                    ItemsSource="{x:Bind ViewModel.Suggestions}"
+                    Visibility="{x:Bind local:Ui.Show(ViewModel.HasSuggestions), Mode=OneWay}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="models:SlashSuggestion">
+                            <Button
+                                HorizontalAlignment="Stretch"
+                                HorizontalContentAlignment="Left"
+                                Padding="0,5"
+                                Command="{x:Bind ApplyCommand}"
+                                Style="{StaticResource QuietButtonStyle}">
+                                <StackPanel Orientation="Horizontal" Spacing="14">
+                                    <TextBlock FontFamily="Cascadia Mono" FontSize="14" Foreground="{StaticResource HermesLink}" Text="{x:Bind Display}" />
+                                    <TextBlock
+                                        MaxWidth="520"
+                                        FontSize="13"
+                                        Foreground="{StaticResource HermesTextFaint}"
+                                        MaxLines="1"
+                                        Text="{x:Bind Meta}"
+                                        TextTrimming="CharacterEllipsis" />
+                                </StackPanel>
+                            </Button>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
                 <Border Height="1" Margin="0,0,0,14" Background="{StaticResource HermesBorder}" />
                 <ItemsControl
                     Margin="0,0,0,10"
