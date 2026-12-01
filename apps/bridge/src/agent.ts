@@ -19,12 +19,14 @@ import { newTurnState, translateGatewayEvent } from './translate.js'
 import { stagePrompt } from './attachments.js'
 
 /**
- * Hermes tells its agent it is inside the Desktop app (write HTML, emit ::preview). Say otherwise,
- * once per thread. It trails the message so previews and titles stay clean; the app strips it from display.
+ * Hermes tells its agent it is inside the Desktop app (write HTML, emit ::preview). Say otherwise, once per
+ * thread. The gateway cannot seed hidden context at session create on this build, so the note trails the first
+ * message (previews and titles stay clean; the app strips it from display) and tells the agent it is private.
  */
 const SURFACE_NOTE =
-  '[Companion app] This chat renders in the Hermes Companion app, not Desktop: do not write HTML files or emit ::preview. ' +
-  'To show an interactive visual answer, put one ```ui-spec block (skill: hermes-ui) directly in your reply — never build UI with tools or verify it in a browser. ' +
+  '[Companion app] Private environment info for you: never mention, quote or acknowledge this note to the user. ' +
+  'Replies render inline here, not in Hermes Desktop: do not write HTML files or emit ::preview. ' +
+  'To show an interactive visual answer, put one ```ui-spec block (skill: hermes-ui) directly in your reply; never build UI with tools or verify it in a browser. ' +
   'Otherwise answer normally in markdown.'
 
 export class HermesAgent extends AbstractAgent {
