@@ -36,6 +36,17 @@ public partial class App : Application
     /// <c>DataTransferManager</c>, and any WinRT interop that requires
     /// <c>InitializeWithWindow</c>.
     /// </summary>
+    /// <summary>Run work on the UI thread and wait for it.</summary>
+    public static Task RunOnUiAsync(Func<Task> work)
+    {
+        var done = new TaskCompletionSource();
+        if (!DispatcherQueue.TryEnqueue(async () =>
+        {
+            try { await work(); done.TrySetResult(); } catch (Exception e) { done.TrySetException(e); }
+        })) done.TrySetException(new InvalidOperationException("UI thread unavailable"));
+        return done.Task;
+    }
+
     public static nint WindowHandle =>
         WinRT.Interop.WindowNative.GetWindowHandle(Window);
 

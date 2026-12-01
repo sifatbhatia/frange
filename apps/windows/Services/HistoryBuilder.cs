@@ -1,0 +1,119 @@
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+using Hermes.Models;
+
+namespace Hermes.Services;
+
+/// <summary>Turns a stored Hermes transcript (as the bridge returns it) into the items the chat shows.</summary>
+public static partial class HistoryBuilder
+{
+    [GeneratedRegex(@"\n*\[Companion app\][^\n]*")]
+    private static partial Regex CompanionNote();
+
+    [GeneratedRegex(@"\n*---\s*Attached Context\s*---")]
+    private static partial Regex ContextMarker();
+
+    [GeneratedRegex(@"@file:(.+?)(?:\s+[(—]|$)", RegexOptions.Multiline)]
+    private static partial Regex ContextFile();
+
+    [GeneratedRegex(@"\s+\(\d+ tokens?\)$")]
+    private static partial Regex TokenSuffix();
+
+    private static string FileName(string path) => TokenSuffix().Replace(path.Trim(), "").Split('/', '\\').Last();
+
+    /// <summary>Hermes stages attachments as @file refs plus an "Attached Context" block; show them as chips instead.</summary>
+    public static (string Body, List<string> Files) SplitAttachmentRefs(string text)
+    {
+        var files = new List<string>();
+        var marker = ContextMarker().Match(text);
+        var head = marker.Success ? text[..marker.Index] : text;
+        if (marker.Success)
+            foreach (Match m in ContextFile().Matches(text[marker.Index..])) files.Add(FileName(m.Groups[1].Value));
+        var kept = new List<string>();
+        foreach (var line in head.Split('\n'))
+        {
+            if (line.StartsWith("@file:", StringComparison.Ordinal)) files.Add(FileName(line[6..]));
+            else if (Regex.Match(line, @"^\[User attached image: ([^\]]+)\]") is { Success: true } img) files.Add(img.Groups[1].Value);
+            else kept.Add(line);
+        }
+        return (string.Join('\n', kept).Trim(), files.Distinct().ToList());
+    }
+
+    private static DateTime? At(JsonNode m) =>
+        m["ts"]?.GetValue<double>() is { } ts ? DateTimeOffset.FromUnixTimeMilliseconds((long)(ts * 1000)).UtcDateTime : null;
+
+    public static List<ChatItem> Build(JsonArray messages)
+    {
+        var items = new List<ChatItem>();
+        var tools = new Dictionary<string, WorkEntry>();
+        WorkItem? work = null;
+        DateTime? lastAt = null;
+
+        void CloseWork(DateTime? end)
+        {
+            if (work is null) return;
+            if (work.HasTimes) work.Finish(end ?? lastAt);
+            else work.FinishUntimed();
+            work = null;
+        }
+
+        WorkItem Ensure(DateTime? at)
+        {
+            if (work is not null) return work;
+            work = new WorkItem { StartedAt = at ?? DateTime.UtcNow, HasTimes = at is not null };
+            items.Add(work);
+            return work;
+        }
+
+        foreach (var m in messages)
+        {
+            if (m is null) continue;
+            var at = At(m);
+            if (at is not null) lastAt = at;
+            var role = m["role"]?.GetValue<string>();
+            var content = m["content"] is JsonValue v && v.TryGetValue<string>(out var s) ? s : "";
+
+            switch (role)
+            {
+                case "user":
+                {
+                    CloseWork(at);
+                    var (body, files) = SplitAttachmentRefs(CompanionNote().Replace(content, ""));
+                    if (body.Length > 0 || files.Count > 0) items.Add(new UserItem { Text = body, Files = files });
+                    break;
+                }
+                case "assistant":
+                {
+                    foreach (var call in m["toolCalls"]?.AsArray() ?? [])
+                    {
+                        var name = call?["function"]?["name"]?.GetValue<string>() ?? "tool";
+                        if (name == "hermes_clarify") continue;
+                        var id = call?["id"]?.GetValue<string>() ?? Guid.NewGuid().ToString();
+                        var entry = new WorkEntry { IsTool = true, CallId = id, Name = name, Text = call?["function"]?["arguments"]?.GetValue<string>() ?? "", Done = true };
+                        tools[id] = entry;
+                        Ensure(at).Entries.Add(entry);
+                    }
+                    if (content.Trim().Length > 0)
+                    {
+                        CloseWork(at);
+                        items.Add(new AssistantItem { MessageId = m["id"]?.GetValue<string>() ?? Guid.NewGuid().ToString(), Text = content });
+                    }
+                    break;
+                }
+                case "reasoning":
+                    if (content.Trim().Length > 0) Ensure(at).Entries.Add(new WorkEntry { IsTool = false, Text = content });
+                    break;
+                case "tool":
+                    if (m["toolCallId"]?.GetValue<string>() is { } call2 && tools.TryGetValue(call2, out var t) && content.Length > 0) t.Result = content;
+                    break;
+                case "activity":
+                    CloseWork(at);
+                    if (m["activityContent"] is JsonObject card)
+                        items.Add(new ActivityItem { MessageId = m["id"]?.GetValue<string>() ?? Guid.NewGuid().ToString(), Content = card });
+                    break;
+            }
+        }
+        CloseWork(lastAt);
+        return items;
+    }
+}

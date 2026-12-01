@@ -1,0 +1,138 @@
+using System.Collections.ObjectModel;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+using CommunityToolkit.Mvvm.ComponentModel;
+using Hermes.Models;
+using Hermes.Services;
+
+namespace Hermes.ViewModels;
+
+/// <summary>Every Hermes conversation, from every surface, grouped by day and searchable.</summary>
+public sealed partial class SidebarViewModel(BridgeClient bridge) : ObservableObject
+{
+    private readonly List<SidebarRow> _rows = [];
+    private string? _cursor;
+    private bool _loading;
+    private int _generation;
+    private string? _activeId;
+    private CancellationTokenSource? _debounce;
+
+    public ObservableCollection<SidebarEntry> Entries { get; } = [];
+
+    [ObservableProperty]
+    public partial string Query { get; set; } = "";
+
+    [ObservableProperty]
+    public partial string? Error { get; set; }
+
+    public bool HasError => !string.IsNullOrEmpty(Error);
+    public bool IsEmpty => Entries.Count == 0 && !HasError;
+
+    partial void OnErrorChanged(string? value) => OnPropertyChanged(nameof(HasError));
+
+    partial void OnQueryChanged(string value)
+    {
+        _debounce?.Cancel();
+        _debounce = new CancellationTokenSource();
+        var token = _debounce.Token;
+        _ = Task.Delay(250, token).ContinueWith(async t =>
+        {
+            if (!t.IsCanceled) await App.RunOnUiAsync(() => LoadAsync());
+        }, TaskScheduler.Default);
+    }
+
+    [GeneratedRegex(@"\[Companion app\].*$", RegexOptions.Singleline)]
+    private static partial Regex CompanionNote();
+
+    private static string Clean(string? text) => CompanionNote().Replace(Regex.Replace(text ?? "", @"\s+", " "), "").Trim();
+
+    private static bool HasContent(JsonNode s) =>
+        (s["message_count"]?.GetValue<double>() ?? 0) > 0 || s["running"]?.GetValue<bool>() == true || Clean(s["title"]?.GetValue<string>() ?? s["preview"]?.GetValue<string>()).Length > 0;
+
+    private static string Group(double ts)
+    {
+        var date = DateTimeOffset.FromUnixTimeSeconds((long)ts).LocalDateTime.Date;
+        var days = (DateTime.Today - date).Days;
+        if (days <= 0) return "Today";
+        if (days == 1) return "Yesterday";
+        if (days < 8) return "Previous 7 days";
+        return date.Year == DateTime.Today.Year ? date.ToString("MMMM") : date.ToString("MMMM yyyy");
+    }
+
+    private SidebarRow ToRow(JsonNode s)
+    {
+        var id = s["id"]!.GetValue<string>();
+        var title = Clean(s["title"]?.GetValue<string>());
+        if (title.Length == 0) title = Clean(s["preview"]?.GetValue<string>());
+        if (title.Length == 0) title = "Untitled";
+        var source = s["source"]?.GetValue<string>();
+        if (source is "gui" or "local" or "tui" or "cli" or "desktop") source = null;
+        var at = s["last_active_at"]?.GetValue<double>() ?? s["started_at"]?.GetValue<double>() ?? 0;
+        return new SidebarRow(id, title, source, at) { Active = id == _activeId };
+    }
+
+    public async Task LoadAsync()
+    {
+        var generation = ++_generation;
+        try
+        {
+            var page = await bridge.SessionsAsync(40, null, Query);
+            if (generation != _generation) return;
+            _rows.Clear();
+            foreach (var s in page["sessions"]?.AsArray() ?? []) if (s is not null && HasContent(s)) _rows.Add(ToRow(s));
+            _cursor = page["next_cursor"]?.GetValue<string>();
+            Error = null;
+            Rebuild();
+        }
+        catch (Exception e)
+        {
+            if (generation == _generation) Error = $"Couldn’t load conversations — {e.Message}";
+        }
+    }
+
+    public async Task MoreAsync()
+    {
+        if (_loading || _cursor is null) return;
+        _loading = true;
+        var generation = _generation;
+        try
+        {
+            var page = await bridge.SessionsAsync(40, _cursor, Query);
+            if (generation != _generation) return;
+            foreach (var s in page["sessions"]?.AsArray() ?? []) if (s is not null && HasContent(s)) _rows.Add(ToRow(s));
+            _cursor = page["next_cursor"]?.GetValue<string>();
+            Rebuild();
+        }
+        catch
+        {
+            // Keep what is already shown.
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    public void SetActive(string? id)
+    {
+        _activeId = id;
+        foreach (var row in _rows) row.Active = row.Id == id;
+    }
+
+    private void Rebuild()
+    {
+        Entries.Clear();
+        string? last = null;
+        foreach (var row in _rows)
+        {
+            var group = Group(row.LastActive);
+            if (group != last)
+            {
+                Entries.Add(new SidebarHeader(group));
+                last = group;
+            }
+            Entries.Add(row);
+        }
+        OnPropertyChanged(nameof(IsEmpty));
+    }
+}

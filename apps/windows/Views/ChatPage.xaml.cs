@@ -1,7 +1,14 @@
+using Hermes.Models;
+using Hermes.Services;
 using Hermes.ViewModels;
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Navigation;
+using Windows.ApplicationModel.DataTransfer;
+using Windows.Storage;
+using Windows.Storage.Pickers;
 using Windows.System;
 using Windows.UI.Core;
 
@@ -9,25 +16,68 @@ namespace Hermes;
 
 public sealed partial class ChatPage : Page
 {
+    private const double WideBreakpoint = 900;
+
     public ChatViewModel ViewModel { get; private set; } = null!;
+    public SidebarViewModel Sidebar { get; private set; } = null!;
 
     // Follow the newest line while the user is at the bottom; stop following once they scroll up.
     private bool _stick = true;
+    private bool _sidebarOpen = true;
+    private bool _wide = true;
+    private bool _pagingHooked;
 
     public ChatPage()
     {
         InitializeComponent();
+        SizeChanged += OnSizeChanged;
     }
 
     protected override async void OnNavigatedTo(NavigationEventArgs e)
     {
         base.OnNavigatedTo(e);
+        // Coming back from Settings: nothing to rebuild unless the bridge changed.
+        if (ViewModel is not null && ViewModel.Bridge == App.Bridge) return;
+
         ViewModel = new ChatViewModel(App.Bridge!);
+        Sidebar = new SidebarViewModel(App.Bridge!);
         Bindings.Update();
+
         ViewModel.Updated += OnUpdated;
+        ViewModel.SessionChanged += id =>
+        {
+            Sidebar.SetActive(id);
+            _stick = true;
+        };
+        ViewModel.RunFinished += () => _ = Sidebar.LoadAsync();
+
         await ViewModel.InitAsync();
-        Input.Focus(Microsoft.UI.Xaml.FocusState.Programmatic);
+        await Sidebar.LoadAsync();
+        Input.Focus(FocusState.Programmatic);
+        HookPaging();
     }
+
+    // ----- Layout -----
+
+    private void OnSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        var wide = e.NewSize.Width >= WideBreakpoint;
+        if (wide == _wide) return;
+        _wide = wide;
+        SetSidebar(wide);
+    }
+
+    private void SetSidebar(bool open)
+    {
+        _sidebarOpen = open;
+        SidebarColumn.Width = open ? new GridLength(300) : new GridLength(0);
+        SidebarPane.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+        ShowSidebarButton.Visibility = open ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private void OnToggleSidebar(object sender, RoutedEventArgs e) => SetSidebar(!_sidebarOpen);
+
+    // ----- Transcript scrolling -----
 
     private void OnUpdated()
     {
@@ -38,6 +88,67 @@ public sealed partial class ChatPage : Page
     private void OnViewChanged(object? sender, ScrollViewerViewChangedEventArgs e) =>
         _stick = Scroller.ScrollableHeight - Scroller.VerticalOffset < 120;
 
+    // ----- Sidebar -----
+
+    private void HookPaging()
+    {
+        if (_pagingHooked) return;
+        SessionList.Loaded += (_, _) =>
+        {
+            if (_pagingHooked || FindScrollViewer(SessionList) is not { } scroller) return;
+            _pagingHooked = true;
+            scroller.ViewChanged += async (_, _) =>
+            {
+                if (scroller.ScrollableHeight - scroller.VerticalOffset < 240) await Sidebar.MoreAsync();
+            };
+        };
+    }
+
+    private static ScrollViewer? FindScrollViewer(DependencyObject root)
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is ScrollViewer sv) return sv;
+            if (FindScrollViewer(child) is { } found) return found;
+        }
+        return null;
+    }
+
+    private async void OnSessionClick(object sender, ItemClickEventArgs e)
+    {
+        if (e.ClickedItem is not SidebarRow row) return;
+        await ViewModel.OpenAsync(row.Id);
+        if (!_wide) SetSidebar(false);
+        Input.Focus(FocusState.Programmatic);
+    }
+
+    private void OnNewChat(object sender, RoutedEventArgs e)
+    {
+        ViewModel.NewChat();
+        Input.Focus(FocusState.Programmatic);
+    }
+
+    private void OnSettings(object sender, RoutedEventArgs e) => Frame.Navigate(typeof(SettingsPage));
+
+    // ----- Model -----
+
+    private async void OnModelClick(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var options = await ViewModel.ModelOptionsAsync();
+            var pick = await Views.ModelPicker.PickAsync(XamlRoot, options, ViewModel.ModelName);
+            if (pick is { } choice) await ViewModel.SelectModelAsync(choice.Model, choice.Provider);
+        }
+        catch (Exception ex)
+        {
+            ViewModel.Error = $"Couldn’t change the model — {ex.Message}";
+        }
+    }
+
+    // ----- Composer -----
+
     /// <summary>Enter sends; Shift+Enter adds a line.</summary>
     private void OnInputKeyDown(object sender, KeyRoutedEventArgs e)
     {
@@ -46,5 +157,69 @@ public sealed partial class ChatPage : Page
         if (shift) return;
         e.Handled = true;
         if (ViewModel.SendCommand.CanExecute(null)) ViewModel.SendCommand.Execute(null);
+    }
+
+    private async void OnAttach(object sender, RoutedEventArgs e)
+    {
+        var picker = new FileOpenPicker();
+        WinRT.Interop.InitializeWithWindow.Initialize(picker, App.WindowHandle);
+        picker.FileTypeFilter.Add("*");
+        var files = await picker.PickMultipleFilesAsync();
+        if (files is not null) await AddItemsAsync(files);
+    }
+
+    private void OnRemoveAttachment(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: AttachmentItem item }) ViewModel.RemoveAttachment(item);
+    }
+
+    private async Task AddItemsAsync(IEnumerable<IStorageItem> items)
+    {
+        foreach (var item in items.OfType<StorageFile>())
+        {
+            try
+            {
+                var bytes = await File.ReadAllBytesAsync(item.Path);
+                var mime = string.IsNullOrEmpty(item.ContentType) ? "application/octet-stream" : item.ContentType;
+                ViewModel.AddAttachment(item.Name, mime, bytes);
+            }
+            catch (Exception ex)
+            {
+                ViewModel.Error = $"Couldn’t read {item.Name} — {ex.Message}";
+            }
+        }
+    }
+
+    /// <summary>Pasting files or a screenshot attaches them; pasting text works as usual.</summary>
+    private async void OnPaste(object sender, TextControlPasteEventArgs e)
+    {
+        var view = Clipboard.GetContent();
+        if (view.Contains(StandardDataFormats.StorageItems))
+        {
+            e.Handled = true;
+            await AddItemsAsync(await view.GetStorageItemsAsync());
+        }
+        else if (view.Contains(StandardDataFormats.Bitmap))
+        {
+            e.Handled = true;
+            var reference = await view.GetBitmapAsync();
+            using var stream = await reference.OpenReadAsync();
+            var bytes = new byte[stream.Size];
+            await stream.AsStreamForRead().ReadExactlyAsync(bytes);
+            ViewModel.AddAttachment($"pasted-{DateTime.Now:HHmmss}.png", "image/png", bytes);
+        }
+    }
+
+    private void OnDragOver(object sender, DragEventArgs e)
+    {
+        if (!e.DataView.Contains(StandardDataFormats.StorageItems)) return;
+        e.AcceptedOperation = DataPackageOperation.Copy;
+        e.DragUIOverride.Caption = "Attach";
+    }
+
+    private async void OnDrop(object sender, DragEventArgs e)
+    {
+        if (!e.DataView.Contains(StandardDataFormats.StorageItems)) return;
+        await AddItemsAsync(await e.DataView.GetStorageItemsAsync());
     }
 }

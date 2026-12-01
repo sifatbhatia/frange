@@ -27,6 +27,10 @@
             <SolidColorBrush x:Key="HermesLink" Color="#8DB8E8" />
             <SolidColorBrush x:Key="HermesError" Color="#E07B6A" />
 
+            <!-- Keep the Windows system accent out of the UI: focus rings use the app's soft blue. -->
+            <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="#8DB8E8" />
+            <SolidColorBrush x:Key="TextControlSelectionHighlightColor" Color="#5F87B0" />
+
             <!-- The round send button: white when it can send, dark gray when it cannot. -->
             <Style x:Key="SendButtonStyle" TargetType="Button">
                 <Setter Property="Width" Value="36" />

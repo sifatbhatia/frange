@@ -23,6 +23,18 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
     public BridgeClient Bridge { get; } = bridge;
     public string ThreadId { get; private set; } = NewId();
     public ObservableCollection<ChatItem> Items { get; } = [];
+    public ObservableCollection<AttachmentItem> Attachments { get; } = [];
+
+    /// <summary>The gateway only knows a thread once it has had a message or been opened from history.</summary>
+    public bool Exists { get; private set; }
+
+    public const int MaxAttachmentBytes = 25 * 1024 * 1024;
+
+    /// <summary>Raised when a run ends, so the sidebar can pick up the new or updated conversation.</summary>
+    public event Action? RunFinished;
+
+    /// <summary>Raised with the session id when a stored conversation is opened (null for a fresh chat).</summary>
+    public event Action<string?>? SessionChanged;
 
     /// <summary>Raised after every change to the transcript so the page can keep the latest line in view.</summary>
     public event Action? Updated;
@@ -39,7 +51,8 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
     [ObservableProperty]
     public partial string? Error { get; set; }
 
-    public bool CanSend => !IsRunning && !string.IsNullOrWhiteSpace(Draft);
+    public bool CanSend => !IsRunning && (!string.IsNullOrWhiteSpace(Draft) || Attachments.Count > 0);
+    public bool HasAttachments => Attachments.Count > 0;
     public bool HasError => !string.IsNullOrEmpty(Error);
     public bool IsEmpty => Items.Count == 0;
 
@@ -50,22 +63,19 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
     public async Task InitAsync()
     {
         Items.CollectionChanged += (_, _) => OnPropertyChanged(nameof(IsEmpty));
-        try
+        Attachments.CollectionChanged += (_, _) =>
         {
-            var options = await Bridge.ModelOptionsAsync();
-            ModelName = ModelNames.Pretty(options["model"]?.GetValue<string>());
-        }
-        catch
-        {
-            // The label is cosmetic; the first run still works.
-        }
+            OnPropertyChanged(nameof(CanSend));
+            OnPropertyChanged(nameof(HasAttachments));
+        };
+        await RefreshModelAsync();
     }
 
-    public void NewChat()
+    private void ResetTranscript()
     {
         _cts?.Cancel();
-        ThreadId = NewId();
         Items.Clear();
+        Attachments.Clear();
         _messages.Clear();
         _tools.Clear();
         _prompts.Clear();
@@ -74,17 +84,122 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
         _thought = null;
         Error = null;
         IsRunning = false;
+        Draft = "";
     }
+
+    public void NewChat()
+    {
+        ResetTranscript();
+        ThreadId = NewId();
+        Exists = false;
+        SessionChanged?.Invoke(null);
+        _ = RefreshModelAsync();
+    }
+
+    public async Task OpenAsync(string sessionId)
+    {
+        ResetTranscript();
+        try
+        {
+            var opened = await Bridge.OpenThreadAsync(sessionId);
+            ThreadId = opened["threadId"]!.GetValue<string>();
+            Exists = true;
+            foreach (var item in HistoryBuilder.Build(opened["messages"]?.AsArray() ?? [])) Items.Add(item);
+            ModelName = ModelNames.Pretty(opened["info"]?["model"]?.GetValue<string>());
+            SessionChanged?.Invoke(sessionId);
+            Updated?.Invoke();
+        }
+        catch (Exception e)
+        {
+            ThreadId = NewId();
+            Exists = false;
+            Error = $"Couldn’t open that conversation — {e.Message}";
+        }
+    }
+
+    private async Task RefreshModelAsync()
+    {
+        try
+        {
+            var options = await Bridge.ModelOptionsAsync();
+            ModelName = ModelNames.Pretty(options["model"]?.GetValue<string>());
+        }
+        catch
+        {
+            // Cosmetic.
+        }
+    }
+
+    /// <summary>The provider list for the model picker, for this conversation if it exists.</summary>
+    public Task<JsonNode> ModelOptionsAsync() => Exists ? Bridge.ModelOptionsAsync(ThreadId) : Bridge.ModelOptionsAsync();
+
+    public async Task SelectModelAsync(string model, string? provider)
+    {
+        // The bridge creates the gateway session on demand, so this also works before the first message.
+        await Bridge.SetModelAsync(ThreadId, model, provider);
+        Exists = true;
+        ModelName = ModelNames.Pretty(model);
+    }
+
+    public void AddAttachment(string name, string mimeType, byte[] bytes)
+    {
+        if (bytes.Length > MaxAttachmentBytes)
+        {
+            Error = $"{name} is over 25 MB, which is the most Hermes accepts.";
+            return;
+        }
+        Error = null;
+        Attachments.Add(new AttachmentItem(name, mimeType, bytes));
+    }
+
+    public void RemoveAttachment(AttachmentItem item) => Attachments.Remove(item);
 
     [RelayCommand]
     private async Task SendAsync()
     {
         var text = Draft.Trim();
-        if (text.Length == 0 || IsRunning) return;
+        var files = Attachments.ToList();
+        if ((text.Length == 0 && files.Count == 0) || IsRunning) return;
         Draft = "";
         Error = null;
-        Items.Add(new UserItem { Text = text });
-        await RunAsync(JsonValue.Create(text)!);
+        Attachments.Clear();
+        Items.Add(new UserItem { Text = text, Files = files.Select(f => f.Name).ToList() });
+        IsRunning = true;
+        Updated?.Invoke();
+
+        JsonNode content;
+        try
+        {
+            if (files.Count == 0)
+            {
+                content = JsonValue.Create(text)!;
+            }
+            else
+            {
+                var parts = new JsonArray();
+                if (text.Length > 0) parts.Add(new JsonObject { ["type"] = "text", ["text"] = text });
+                foreach (var file in files)
+                {
+                    var id = await Bridge.UploadAsync(file.Name, file.MimeType, file.Bytes);
+                    parts.Add(new JsonObject
+                    {
+                        ["type"] = file.IsImage ? "image" : "document",
+                        ["source"] = new JsonObject { ["type"] = "url", ["value"] = "upload:" + id, ["mimeType"] = file.MimeType },
+                        ["metadata"] = new JsonObject { ["filename"] = file.Name },
+                    });
+                }
+                content = parts;
+            }
+        }
+        catch (Exception e)
+        {
+            Error = $"Couldn’t upload — {e.Message}";
+            IsRunning = false;
+            return;
+        }
+
+        Exists = true;
+        await RunAsync(content);
     }
 
     [RelayCommand]
@@ -119,6 +234,7 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
             CloseWork();
             IsRunning = false;
             Updated?.Invoke();
+            RunFinished?.Invoke();
         }
     }
 

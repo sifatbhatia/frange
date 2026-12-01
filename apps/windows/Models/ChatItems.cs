@@ -48,6 +48,9 @@ public sealed partial class WorkItem : ChatItem
     public ObservableCollection<WorkEntry> Entries { get; } = [];
     public DateTime StartedAt { get; init; } = DateTime.UtcNow;
 
+    /// <summary>False for stored history rows that carry no timestamps, so no duration is claimed.</summary>
+    public bool HasTimes { get; init; } = true;
+
     [ObservableProperty]
     public partial bool Live { get; set; } = true;
 
@@ -67,6 +70,13 @@ public sealed partial class WorkItem : ChatItem
         var seconds = Math.Max(1, (int)Math.Round(((endedAt ?? DateTime.UtcNow) - StartedAt).TotalSeconds));
         var tools = Entries.Count(e => e.IsTool);
         Label = tools == 0 ? $"Thought for {Duration(seconds)}" : $"Worked for {Duration(seconds)}";
+    }
+
+    public void FinishUntimed()
+    {
+        Live = false;
+        var tools = Entries.Count(e => e.IsTool);
+        Label = tools == 0 ? "Thought" : tools == 1 ? "Used 1 tool" : $"Used {tools} tools";
     }
 
     public static string Duration(int seconds)
