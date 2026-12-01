@@ -227,7 +227,8 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
 
     public void RemoveAttachment(AttachmentItem item) => Attachments.Remove(item);
 
-    [RelayCommand]
+    // A reply can last minutes; a second Enter during it must still reach the steer path.
+    [RelayCommand(AllowConcurrentExecutions = true)]
     private async Task SendAsync()
     {
         var text = Draft.Trim();
