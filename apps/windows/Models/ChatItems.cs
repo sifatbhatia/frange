@@ -1,0 +1,132 @@
+using System.Collections.ObjectModel;
+using System.Windows.Input;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+
+namespace Hermes.Models;
+
+public abstract partial class ChatItem : ObservableObject;
+
+public sealed partial class UserItem : ChatItem
+{
+    public required string Text { get; init; }
+    public IReadOnlyList<string> Files { get; init; } = [];
+    public bool HasText => Text.Length > 0;
+    public bool HasFiles => Files.Count > 0;
+}
+
+public sealed partial class AssistantItem : ChatItem
+{
+    public required string MessageId { get; init; }
+
+    [ObservableProperty]
+    public partial string Text { get; set; } = "";
+}
+
+/// <summary>One line inside a "Worked for N seconds" fold: a thought, or a tool call.</summary>
+public sealed partial class WorkEntry : ObservableObject
+{
+    public required bool IsTool { get; init; }
+    public string CallId { get; init; } = "";
+    public string Name { get; init; } = "";
+
+    [ObservableProperty]
+    public partial string Text { get; set; } = "";
+
+    [ObservableProperty]
+    public partial string? Result { get; set; }
+
+    [ObservableProperty]
+    public partial bool Done { get; set; }
+
+    public bool IsThought => !IsTool;
+    public string Title => Name.StartsWith("hermes_", StringComparison.Ordinal) ? Name[7..] : Name;
+}
+
+public sealed partial class WorkItem : ChatItem
+{
+    public ObservableCollection<WorkEntry> Entries { get; } = [];
+    public DateTime StartedAt { get; init; } = DateTime.UtcNow;
+
+    [ObservableProperty]
+    public partial bool Live { get; set; } = true;
+
+    [ObservableProperty]
+    public partial bool IsExpanded { get; set; }
+
+    [ObservableProperty]
+    public partial string Label { get; set; } = "Working…";
+
+    [RelayCommand]
+    private void Toggle() => IsExpanded = !IsExpanded;
+
+    public void Finish(DateTime? endedAt = null)
+    {
+        if (!Live) return;
+        Live = false;
+        var seconds = Math.Max(1, (int)Math.Round(((endedAt ?? DateTime.UtcNow) - StartedAt).TotalSeconds));
+        var tools = Entries.Count(e => e.IsTool);
+        Label = tools == 0 ? $"Thought for {Duration(seconds)}" : $"Worked for {Duration(seconds)}";
+    }
+
+    public static string Duration(int seconds)
+    {
+        if (seconds < 60) return seconds == 1 ? "1 second" : $"{seconds} seconds";
+        var minutes = seconds / 60;
+        var rest = seconds % 60;
+        var head = minutes == 1 ? "1 minute" : $"{minutes} minutes";
+        return rest == 0 ? head : $"{head} {rest} s";
+    }
+}
+
+public sealed class PromptChoice(string label, string value, Func<string, string, Task> answer)
+{
+    public string Label { get; } = label;
+    public ICommand Command { get; } = new AsyncRelayCommand(() => answer(value, label));
+}
+
+/// <summary>An approval or a question from the agent, answered inline.</summary>
+public sealed partial class PromptItem : ChatItem
+{
+    public required string Kind { get; init; }
+    public required string PromptId { get; init; }
+    public int? Generation { get; init; }
+    public required string Question { get; init; }
+    public string Detail { get; init; } = "";
+    public bool HasDetail => Detail.Length > 0;
+    public bool AllowsFreeText => Kind == "clarify";
+    public List<PromptChoice> Choices { get; } = [];
+
+    [ObservableProperty]
+    public partial string FreeText { get; set; } = "";
+
+    [ObservableProperty]
+    public partial string? Answer { get; set; }
+
+    [ObservableProperty]
+    public partial string? Error { get; set; }
+
+    public bool HasError => !string.IsNullOrEmpty(Error);
+    public bool IsOpen => Answer is null;
+    public bool IsAnswered => Answer is not null;
+
+    partial void OnErrorChanged(string? value) => OnPropertyChanged(nameof(HasError));
+
+    partial void OnAnswerChanged(string? value)
+    {
+        OnPropertyChanged(nameof(IsOpen));
+        OnPropertyChanged(nameof(IsAnswered));
+    }
+
+    public Func<string, string, Task>? Responder { get; set; }
+
+    [RelayCommand]
+    private Task SendFreeText() => string.IsNullOrWhiteSpace(FreeText) || Responder is null ? Task.CompletedTask : Responder(FreeText.Trim(), FreeText.Trim());
+}
+
+/// <summary>A generated interactive card, rendered in a sandboxed WebView2.</summary>
+public sealed class ActivityItem : ChatItem
+{
+    public required string MessageId { get; init; }
+    public required System.Text.Json.Nodes.JsonObject Content { get; init; }
+}

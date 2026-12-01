@@ -1,0 +1,10 @@
+{
+  "profiles": {
+    "Hermes (Package)": {
+      "commandName": "MsixPackage"
+    },
+    "Hermes (Unpackaged)": {
+      "commandName": "Project"
+    }
+  }
+}

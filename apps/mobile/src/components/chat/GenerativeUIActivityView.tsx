@@ -40,7 +40,7 @@ function buildDocument(content: Record<string, any>): string {
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <script type="importmap">${JSON.stringify(IMPORTMAP)}</script>
 <style>
-  html,body{margin:0;padding:0;background:transparent;color:#d9d9d9;font-family:ui-sans-serif,system-ui,sans-serif}
+  html,body{margin:0;padding:0;background:transparent;color:#D6D3C8;font-family:ui-sans-serif,system-ui,sans-serif}
   *{box-sizing:border-box}
   ${css}
 </style>

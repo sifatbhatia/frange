@@ -1,0 +1,150 @@
+using System.Net.Http.Headers;
+using System.Runtime.CompilerServices;
+using System.Text;
+using System.Text.Json.Nodes;
+
+namespace Hermes.Services;
+
+public sealed class BridgeException(string message, int status) : Exception(message)
+{
+    public int Status { get; } = status;
+}
+
+/// <summary>The bridge's HTTP surface: control calls, plus the AG-UI event stream for a chat run.</summary>
+public sealed class BridgeClient
+{
+    private readonly HttpClient _http;
+
+    public PairingInfo Pairing { get; }
+
+    public BridgeClient(PairingInfo pairing)
+    {
+        Pairing = pairing;
+        _http = new HttpClient { BaseAddress = new Uri(pairing.BaseUrl), Timeout = Timeout.InfiniteTimeSpan };
+        _http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", pairing.Token);
+    }
+
+    private async Task<JsonNode> SendAsync(HttpMethod method, string path, JsonNode? body, CancellationToken ct)
+    {
+        using var request = new HttpRequestMessage(method, path);
+        if (body is not null) request.Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json");
+        using var response = await _http.SendAsync(request, ct);
+        var text = await response.Content.ReadAsStringAsync(ct);
+        JsonNode? json = null;
+        try { json = string.IsNullOrWhiteSpace(text) ? null : JsonNode.Parse(text); } catch { /* not json */ }
+        if (!response.IsSuccessStatusCode)
+            throw new BridgeException(json?["error"]?.GetValue<string>() ?? $"HTTP {(int)response.StatusCode}", (int)response.StatusCode);
+        return json ?? new JsonObject();
+    }
+
+    public Task<JsonNode> HealthAsync(CancellationToken ct = default) => SendAsync(HttpMethod.Get, "/health", null, ct);
+
+    public Task<JsonNode> SessionsAsync(int limit = 40, string? cursor = null, string? query = null, CancellationToken ct = default)
+    {
+        var path = $"/api/sessions?limit={limit}";
+        if (!string.IsNullOrEmpty(cursor)) path += $"&cursor={Uri.EscapeDataString(cursor)}";
+        if (!string.IsNullOrWhiteSpace(query)) path += $"&query={Uri.EscapeDataString(query)}";
+        return SendAsync(HttpMethod.Get, path, null, ct);
+    }
+
+    public Task<JsonNode> OpenThreadAsync(string sessionId, CancellationToken ct = default) =>
+        SendAsync(HttpMethod.Post, "/api/threads/open", new JsonObject { ["sessionId"] = sessionId }, ct);
+
+    public Task<JsonNode> ModelOptionsAsync(string? threadId = null, CancellationToken ct = default) =>
+        threadId is null
+            ? RpcAsync("model.options", new JsonObject(), null, ct)
+            : SendAsync(HttpMethod.Get, $"/api/threads/model?threadId={Uri.EscapeDataString(threadId)}", null, ct);
+
+    public Task<JsonNode> SetModelAsync(string threadId, string model, string? provider, CancellationToken ct = default) =>
+        SendAsync(HttpMethod.Post, "/api/threads/model", new JsonObject { ["threadId"] = threadId, ["model"] = model, ["provider"] = provider }, ct);
+
+    public Task InterruptAsync(string threadId, CancellationToken ct = default) =>
+        SendAsync(HttpMethod.Post, "/api/threads/interrupt", new JsonObject { ["threadId"] = threadId }, ct);
+
+    public Task RespondPromptAsync(string threadId, string kind, string promptId, string value, int? generation, CancellationToken ct = default) =>
+        SendAsync(HttpMethod.Post, "/api/prompts/respond", new JsonObject
+        {
+            ["threadId"] = threadId,
+            ["kind"] = kind,
+            ["promptId"] = promptId,
+            ["value"] = value,
+            ["generation"] = generation,
+        }, ct);
+
+    public async Task<string> UploadAsync(string name, string mimeType, byte[] bytes, CancellationToken ct = default)
+    {
+        var result = await SendAsync(HttpMethod.Post, "/api/uploads", new JsonObject
+        {
+            ["name"] = name,
+            ["mimeType"] = mimeType,
+            ["base64"] = Convert.ToBase64String(bytes),
+        }, ct);
+        return result["id"]!.GetValue<string>();
+    }
+
+    /// <summary>Any hermes-gateway-v1 method; pass a thread id to target that conversation's session.</summary>
+    public async Task<JsonNode> RpcAsync(string method, JsonObject args, string? threadId = null, CancellationToken ct = default)
+    {
+        var body = new JsonObject { ["method"] = method, ["params"] = args };
+        if (threadId is not null) body["threadId"] = threadId;
+        var result = await SendAsync(HttpMethod.Post, "/api/rpc", body, ct);
+        return result["result"] ?? new JsonObject();
+    }
+
+    /// <summary>
+    /// Run one turn: POST the user message and read the Server-Sent Events the bridge streams back.
+    /// <paramref name="content"/> is a string, or an array of AG-UI content parts for attachments.
+    /// </summary>
+    public async IAsyncEnumerable<JsonObject> RunAsync(string threadId, JsonNode content, [EnumeratorCancellation] CancellationToken ct = default)
+    {
+        var body = new JsonObject
+        {
+            ["threadId"] = threadId,
+            ["runId"] = Guid.NewGuid().ToString(),
+            ["state"] = new JsonObject(),
+            ["tools"] = new JsonArray(),
+            ["context"] = new JsonArray(),
+            ["forwardedProps"] = new JsonObject(),
+            ["messages"] = new JsonArray(new JsonObject
+            {
+                ["id"] = "user-" + Guid.NewGuid().ToString("N"),
+                ["role"] = "user",
+                ["content"] = content,
+            }),
+        };
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/copilotkit/agent/hermes/run")
+        {
+            Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json"),
+        };
+        request.Headers.Accept.ParseAdd("text/event-stream");
+
+        using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+        if (!response.IsSuccessStatusCode)
+            throw new BridgeException($"HTTP {(int)response.StatusCode}", (int)response.StatusCode);
+
+        await using var stream = await response.Content.ReadAsStreamAsync(ct);
+        using var reader = new StreamReader(stream, Encoding.UTF8);
+        var data = new StringBuilder();
+        while (await reader.ReadLineAsync(ct) is { } line)
+        {
+            if (line.Length == 0)
+            {
+                if (data.Length > 0)
+                {
+                    var parsed = Parse(data.ToString());
+                    data.Clear();
+                    if (parsed is not null) yield return parsed;
+                }
+                continue;
+            }
+            if (!line.StartsWith("data:", StringComparison.Ordinal)) continue;
+            if (data.Length > 0) data.Append('\n');
+            data.Append(line.AsSpan(5).TrimStart());
+        }
+    }
+
+    private static JsonObject? Parse(string text)
+    {
+        try { return JsonNode.Parse(text) as JsonObject; } catch { return null; }
+    }
+}

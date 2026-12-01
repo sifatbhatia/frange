@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react'
-import { Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
+import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ChatScreen, TOP_H } from '../components/chat/ChatScreen'
@@ -94,18 +94,12 @@ export default function Index() {
   )
 }
 
-const FRAME = Platform.OS === 'web' ? 12 : 0
-
 const styles = StyleSheet.create({
-  canvas: { flex: 1, backgroundColor: colors.canvas, padding: FRAME },
+  canvas: { flex: 1, backgroundColor: colors.bg },
   frame: {
     flex: 1,
     flexDirection: 'row',
     backgroundColor: colors.bg,
-    borderRadius: 22,
-    borderWidth: 1,
-    borderColor: colors.border,
-    overflow: 'hidden',
   },
   sidebar: { width: SIDEBAR, backgroundColor: colors.sidebar, borderRightWidth: 1, borderRightColor: colors.border },
   sideTop: { height: TOP_H, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: spacing.xl - 2 },

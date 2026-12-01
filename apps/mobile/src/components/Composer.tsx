@@ -261,7 +261,7 @@ const styles = StyleSheet.create({
   bar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', height: BTN + 4, marginTop: spacing.xs },
   plus: { width: BTN, height: BTN, alignItems: 'center', justifyContent: 'center', marginLeft: -spacing.sm },
   send: { width: BTN, height: BTN, borderRadius: BTN / 2, alignItems: 'center', justifyContent: 'center' },
-  sendOn: { backgroundColor: colors.textBright },
+  sendOn: { backgroundColor: colors.action },
   sendOff: { backgroundColor: colors.bgOverlay },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, paddingBottom: spacing.md },
   chip: {

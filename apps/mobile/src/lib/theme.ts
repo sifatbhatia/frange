@@ -1,27 +1,28 @@
 /**
- * Design language: a neutral dark chat surface. Soft rounded shapes, one quiet gray ramp, white
- * as the only emphasis (the send button, the open conversation). No accent colour.
+ * Design language: warm ink on soft charcoal, set like a page. Text first, hairlines instead
+ * of boxes, one quiet accent — a soft sky blue — used only where something can be pressed.
+ * Warm neutrals descend from Flexoki (kepano), lightened and softened.
  */
 export const colors = {
-  canvas: '#0d0d0d',     // outside the app frame
-  bg: '#171717',         // main surface
-  sidebar: '#141414',    // sidebar surface
-  bgRaised: '#1f1f1f',   // code blocks, cards
-  bgOverlay: '#262626',  // user bubble, selected row, hover
-  composer: '#212121',   // composer pill
-  border: '#2a2a2a',
-  borderStrong: '#383838',
-  text: '#d9d9d9',
-  textBright: '#f3f3f3',
-  textDim: '#9b9b9b',
-  textFaint: '#6c6c6c',
-  action: '#ececec',     // text buttons and links: light, underlined where needed
-  actionDim: '#8a8a8a',
-  link: '#9ec5ff',
-  highlight: '#d0a215',
-  error: '#ef7b6c',
-  ok: '#8fb86a',
-  warn: '#e09a52',
+  canvas: '#121110',     // behind everything
+  bg: '#1A1918',         // main surface
+  sidebar: '#161514',    // sidebar surface
+  bgRaised: '#232220',   // code blocks, cards
+  bgOverlay: '#2B2A27',  // selected row, hover, chips
+  composer: '#232220',   // composer container
+  border: '#302E2B',
+  borderStrong: '#413F3A',
+  text: '#D6D3C8',       // warm paper ink
+  textBright: '#EFEBDF',
+  textDim: '#9A978D',
+  textFaint: '#6E6C65',
+  action: '#8DB8E8',     // soft sky blue: buttons, send, active links
+  actionDim: '#5F87B0',
+  link: '#8DB8E8',
+  highlight: '#D0A215',
+  error: '#E07B6A',
+  ok: '#9DB36B',
+  warn: '#D99A55',
 } as const
 
 export const spacing = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 } as const
