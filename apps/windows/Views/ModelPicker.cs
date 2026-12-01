@@ -19,7 +19,7 @@ public static class ModelPicker
     {
         Choice? picked = null;
         var search = new TextBox { PlaceholderText = "Search models", Margin = new Thickness(0, 0, 0, 10) };
-        var list = new ListView { SelectionMode = ListViewSelectionMode.None, IsItemClickEnabled = true, MaxHeight = 420 };
+        var list = new ListView { SelectionMode = ListViewSelectionMode.Single, MaxHeight = 420 };
         var providers = (options["providers"]?.AsArray() ?? []).Where(p => p is not null).Cast<JsonNode>().ToList();
         var current = options["model"]?.GetValue<string>() ?? currentModel;
 
@@ -67,9 +67,10 @@ public static class ModelPicker
         }
 
         search.TextChanged += (_, _) => Fill();
-        list.ItemClick += (_, e) =>
+        // Selecting a row (mouse, touch, or arrow keys and Enter) is the choice. Headers carry no tag, so they never pick.
+        list.SelectionChanged += (_, _) =>
         {
-            if (e.ClickedItem is not ListViewItem { Tag: Choice choice }) return;
+            if (list.SelectedItem is not ListViewItem { Tag: Choice choice }) return;
             picked = choice;
             dialog.Hide();
         };

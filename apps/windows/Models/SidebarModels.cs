@@ -17,6 +17,9 @@ public sealed partial class SidebarRow(string id, string title, string? source, 
     public double LastActive { get; } = lastActive;
     public bool HasSource => !string.IsNullOrEmpty(Source);
 
+    /// <summary>Screen readers announce this; without it they read the type name.</summary>
+    public override string ToString() => Title;
+
     [ObservableProperty]
     public partial bool Active { get; set; }
 }

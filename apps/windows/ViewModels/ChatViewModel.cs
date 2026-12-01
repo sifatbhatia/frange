@@ -135,10 +135,20 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
 
     public async Task SelectModelAsync(string model, string? provider)
     {
-        // The bridge creates the gateway session on demand, so this also works before the first message.
-        await Bridge.SetModelAsync(ThreadId, model, provider);
-        Exists = true;
+        // Show the choice at once: on a fresh chat the gateway takes a few seconds to create the session.
+        var previous = ModelName;
         ModelName = ModelNames.Pretty(model);
+        try
+        {
+            // The bridge creates the gateway session on demand, so this also works before the first message.
+            await Bridge.SetModelAsync(ThreadId, model, provider);
+            Exists = true;
+        }
+        catch
+        {
+            ModelName = previous;
+            throw;
+        }
     }
 
     public void AddAttachment(string name, string mimeType, byte[] bytes)
