@@ -84,7 +84,7 @@ export default function Index() {
             </View>
             <Pressable onPress={() => router.push('/settings')} style={styles.profile} accessibilityLabel="Settings">
               <View style={styles.avatar}><Text style={styles.avatarText}>H</Text></View>
-              <Text style={styles.profileName}>Lull</Text>
+              <Text style={styles.profileName}>Talaria</Text>
             </Pressable>
           </View>
         )}

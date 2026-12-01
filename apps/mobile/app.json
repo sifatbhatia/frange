@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Lull",
+    "name": "Talaria",
     "slug": "hermes-companion",
     "version": "1.0.0",
     "orientation": "default",
@@ -26,7 +26,7 @@
       "favicon": "./assets/favicon.png",
       "bundler": "metro",
       "output": "single",
-      "name": "Lull",
+      "name": "Talaria",
       "shortName": "Hermes",
       "themeColor": "#100F0F",
       "backgroundColor": "#100F0F"

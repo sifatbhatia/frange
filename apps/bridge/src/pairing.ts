@@ -28,7 +28,7 @@ export function printBanner(opts: { port: number; token: string; hasWeb: boolean
   const lan = lanAddresses()
   const primary = lan[0] ?? 'localhost'
   const line = '─'.repeat(54)
-  console.log(`\n${line}\n  Lull bridge`)
+  console.log(`\n${line}\n  Talaria bridge`)
   console.log(`${line}`)
   if (hasWeb) console.log(`\n  Desktop   http://localhost:${port}/#pair=${token}`)
   else console.log(`\n  Desktop   web build not found — run \`pnpm build:web\` in apps/mobile`)

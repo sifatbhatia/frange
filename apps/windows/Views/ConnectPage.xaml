@@ -10,7 +10,7 @@
         HorizontalAlignment="Center"
         VerticalAlignment="Center"
         Spacing="14">
-        <TextBlock FontSize="30" FontWeight="SemiBold" Foreground="{StaticResource HermesTextBright}" Text="Lull" />
+        <TextBlock FontSize="30" FontWeight="SemiBold" Foreground="{StaticResource HermesTextBright}" Text="Talaria" />
         <TextBlock
             Margin="0,0,0,12"
             FontSize="16"
