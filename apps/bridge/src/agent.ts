@@ -118,10 +118,11 @@ export class HermesAgent extends AbstractAgent {
         // 1. Resolve the thread's live session (created lazily, re-attached after restarts).
         const record = await core.threads.ensure(threadId)
         const sessionId = record.sessionId
+        const gateway = core.gatewayFor(record.profile)
 
         // 2. Stage attachments and build the prompt from the last user message.
         const last = [...input.messages].reverse().find(m => m.role === 'user')
-        const staged = await stagePrompt(core.gateway, sessionId, last?.content, core.uploads)
+        const staged = await stagePrompt(gateway, sessionId, last?.content, core.uploads)
         let text = staged.text
         if (!text.trim()) {
           finish('empty prompt')
@@ -136,7 +137,7 @@ export class HermesAgent extends AbstractAgent {
 
         // 3. Subscribe BEFORE submitting so no turn event is missed; also surface
         //    HITL requests for this session that are already open or arrive mid-turn.
-        offEvents = core.gateway.onEvent(ev => onEvent(ev, sessionId))
+        offEvents = gateway.onEvent(ev => onEvent(ev, sessionId))
         offRequests = core.onServerRequest(req => {
           if (req.sessionId !== sessionId || finished || disposed) return
           approvalToToolCall(req)
@@ -146,7 +147,7 @@ export class HermesAgent extends AbstractAgent {
         // 4. Submit the prompt. The admission id correlates every turn event.
         let receipt: { admission_id?: string; status?: string }
         try {
-          receipt = await core.gateway.rpc('prompt.submit', {
+          receipt = await gateway.rpc('prompt.submit', {
             session_id: sessionId,
             text,
             submission_id: randomUUID(),

@@ -14,22 +14,35 @@ public sealed partial class MainWindow : Window
 {
     private async Task OpenChatAsync(Hermes.Services.PairingInfo saved)
     {
-        // A bridge on this machine that is not running yet is started for the user; a remote one is just tried.
-        if (Hermes.Services.BridgeHost.IsLocal(saved.BaseUrl) && Hermes.Services.BridgeHost.ExePath is not null)
+        try
         {
-            RootFrame.Content = new Microsoft.UI.Xaml.Controls.TextBlock
+            // A bridge on this machine that is not running yet is started for the user; a remote one is just tried.
+            if (Hermes.Services.BridgeHost.IsLocal(saved.BaseUrl) && Hermes.Services.BridgeHost.ExePath is not null)
             {
-                Text = "Starting…",
-                FontSize = 15,
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center,
-                Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["HermesTextDim"],
-            };
-            await Hermes.Services.BridgeHost.EnsureAsync(saved.BaseUrl);
+                RootFrame.Content = Note("Starting…");
+                await Hermes.Services.BridgeHost.EnsureAsync(saved.BaseUrl);
+            }
+            App.Bridge = new Hermes.Services.BridgeClient(saved);
+            RootFrame.Navigate(typeof(ChatPage));
         }
-        App.Bridge = new Hermes.Services.BridgeClient(saved);
-        RootFrame.Navigate(typeof(ChatPage));
+        catch (Exception e)
+        {
+            // Never sit on "Starting…": say what happened and offer the connect screen.
+            RootFrame.Content = Note("Couldn’t start: " + e.Message);
+            await Task.Delay(2500);
+            RootFrame.Navigate(typeof(ConnectPage));
+        }
     }
+
+    private static Microsoft.UI.Xaml.Controls.TextBlock Note(string text) => new()
+    {
+        Text = text,
+        FontSize = 15,
+        TextWrapping = TextWrapping.Wrap,
+        HorizontalAlignment = HorizontalAlignment.Center,
+        VerticalAlignment = VerticalAlignment.Center,
+        Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["HermesTextDim"],
+    };
 
     public MainWindow()
     {

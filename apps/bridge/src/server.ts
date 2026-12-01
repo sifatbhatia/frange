@@ -113,7 +113,7 @@ export function startServer(config: BridgeConfig) {
           return
         }
         const call = (extra: Record<string, unknown>) =>
-          core.gateway.rpc(method, { ...(params ?? {}), ...extra }, typeof timeoutMs === 'number' ? timeoutMs : undefined)
+          (typeof extra.session_id === 'string' ? core.threads.gatewayOf(extra.session_id) : core.gateway).rpc(method, { ...(params ?? {}), ...extra }, typeof timeoutMs === 'number' ? timeoutMs : undefined)
         const result = typeof threadId === 'string' && threadId
           ? await core.threads.withSession(threadId, async sessionId => {
               const r = await call({ session_id: sessionId })
@@ -260,7 +260,7 @@ export function startServer(config: BridgeConfig) {
     if (path === '/api/threads/model' && req.method === 'GET') {
       try {
         const threadId = url.searchParams.get('threadId') ?? ''
-        json(res, 200, await core.threads.withSession(threadId, sessionId => core.gateway.rpc('model.options', { session_id: sessionId }, 60_000)))
+        json(res, 200, await core.threads.withSession(threadId, sessionId => core.threads.gatewayOf(sessionId).rpc('model.options', { session_id: sessionId }, 60_000)))
       } catch (e) {
         json(res, 502, { error: (e as Error).message })
       }

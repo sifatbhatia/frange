@@ -21,6 +21,15 @@ public static class BridgeHost
         }
     }
 
+    /// <summary>
+    /// "localhost" tries IPv6 first and, on some PCs, waits seconds before falling back to IPv4; the bridge listens on IPv4.
+    /// Talk to the loopback address directly.
+    /// </summary>
+    public static string Loopback(string baseUrl) =>
+        Uri.TryCreate(baseUrl, UriKind.Absolute, out var uri) && uri.Host.Equals("localhost", StringComparison.OrdinalIgnoreCase)
+            ? new UriBuilder(uri) { Host = "127.0.0.1" }.Uri.ToString().TrimEnd('/')
+            : baseUrl;
+
     public static bool IsLocal(string baseUrl) =>
         Uri.TryCreate(baseUrl, UriKind.Absolute, out var uri) && (uri.IsLoopback || uri.Host.Equals("localhost", StringComparison.OrdinalIgnoreCase));
 
@@ -28,8 +37,8 @@ public static class BridgeHost
     {
         try
         {
-            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(2) };
-            var json = await http.GetStringAsync(baseUrl.TrimEnd('/') + "/health");
+            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(4) };
+            var json = await http.GetStringAsync(Loopback(baseUrl).TrimEnd('/') + "/health");
             return json.Contains("\"ok\":true", StringComparison.Ordinal);
         }
         catch

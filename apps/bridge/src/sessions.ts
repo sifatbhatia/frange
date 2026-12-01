@@ -10,6 +10,8 @@ export interface ThreadRecord {
   sessionId: string
   createdAt: number
   title?: string
+  /** The Hermes profile (a bot) this thread belongs to; absent for the default profile. */
+  profile?: string
   /** The agent has been told which surface it is on. */
   told?: boolean
 }

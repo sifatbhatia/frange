@@ -23,7 +23,7 @@ public sealed class BridgeClient
     public BridgeClient(PairingInfo pairing)
     {
         Pairing = pairing;
-        _http = new HttpClient { BaseAddress = new Uri(pairing.BaseUrl), Timeout = Timeout.InfiniteTimeSpan };
+        _http = new HttpClient { BaseAddress = new Uri(BridgeHost.Loopback(pairing.BaseUrl)), Timeout = Timeout.InfiniteTimeSpan };
         _http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", pairing.Token);
     }
 

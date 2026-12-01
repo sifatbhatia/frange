@@ -35,12 +35,30 @@ export class BridgeCore {
 
   constructor(dataDir: string) {
     this.registry = new SessionRegistry(dataDir)
-    this.threads = new ThreadService(this.gateway, this.registry)
+    this.threads = new ThreadService(this.gateway, this.registry, profile => this.gatewayFor(profile))
     this.gateway.onServerRequest(req => this.handleServerRequest(req))
   }
 
   start() {
     this.gateway.start()
+  }
+
+  private readonly profileGateways = new Map<string, HermesGateway>()
+
+  /**
+   * Hermes serves each profile through its own attach (its own ticket and identity), so a bot other than the
+   * default needs its own connection. Created on first use and kept for the life of the bridge.
+   */
+  gatewayFor(profile?: string): HermesGateway {
+    if (!profile || profile === 'default') return this.gateway
+    let gateway = this.profileGateways.get(profile)
+    if (!gateway) {
+      gateway = new HermesGateway(profile)
+      gateway.onServerRequest(req => this.handleServerRequest(req))
+      gateway.start()
+      this.profileGateways.set(profile, gateway)
+    }
+    return gateway
   }
 
   private handleServerRequest(req: { method: string; params: Record<string, unknown>; respond: (result: Record<string, unknown>) => void }) {

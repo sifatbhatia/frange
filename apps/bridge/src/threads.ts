@@ -61,7 +61,19 @@ export class ThreadService {
   constructor(
     private readonly gateway: HermesGateway,
     private readonly registry: SessionRegistry,
+    private readonly gatewayForProfile: (profile?: string) => HermesGateway,
   ) {}
+
+  private readonly sessionProfiles = new Map<string, string | undefined>()
+
+  /** The connection a session lives on: the default one, or its bot's own. */
+  gatewayOf(sessionId: string): HermesGateway {
+    return this.gatewayForProfile(this.sessionProfiles.get(sessionId))
+  }
+
+  private bind(record: ThreadRecord) {
+    this.sessionProfiles.set(record.sessionId, record.profile)
+  }
 
   /** Adopt newer fences from any gateway result, event or refusal; they never move backwards. */
   private learnFences(sessionId: string, src: Record<string, unknown> | null | undefined) {
@@ -96,12 +108,13 @@ export class ThreadService {
       this.learnFences(record.sessionId, created)
       return record
     }
+    this.bind(record)
     if (!this.attached.has(record.sessionId)) await this.attach(record.sessionId)
     return record
   }
 
   private async attach(sessionId: string) {
-    const resumed = await this.gateway.rpc<Record<string, unknown>>('session.resume', { session_id: sessionId, omit_messages: true }, 60_000)
+    const resumed = await this.gatewayOf(sessionId).rpc<Record<string, unknown>>('session.resume', { session_id: sessionId, omit_messages: true }, 60_000)
     this.attached.add(sessionId)
     this.learnFences(sessionId, resumed)
   }
@@ -129,11 +142,12 @@ export class ThreadService {
     return this.adopt_resumed(storedSessionId, resumed)
   }
 
-  private adopt_resumed(threadId: string, resumed: Record<string, unknown> & { session_id: string; messages?: TranscriptRow[] }): OpenedThread {
+  private adopt_resumed(threadId: string, resumed: Record<string, unknown> & { session_id: string; messages?: TranscriptRow[] }, profile?: string): OpenedThread {
     const sessionId = resumed.session_id
+    this.sessionProfiles.set(sessionId, profile)
     this.attached.add(sessionId)
     this.learnFences(sessionId, resumed)
-    this.registry.put({ threadId, sessionId, createdAt: Date.now() })
+    this.registry.put({ threadId, sessionId, createdAt: Date.now(), ...(profile ? { profile } : {}) })
     return {
       threadId,
       sessionId,
@@ -148,17 +162,20 @@ export class ThreadService {
    * Resolve it by that title every time (never a stored id) and only create it when nothing carries the title.
    */
   async openBot(profile: string): Promise<OpenedThread> {
-    const scope = profile === 'default' ? {} : { profile }
+    const botProfile = profile === 'default' || !profile ? undefined : profile
+    const gateway = this.gatewayForProfile(botProfile)
+    // A bot's own connection is host-scoped: its requests must also name the profile they are for.
+    const scope = botProfile ? { profile: botProfile } : {}
     type Resumed = Record<string, unknown> & { session_id: string; stored_session_id?: string; messages?: TranscriptRow[] }
     let resumed: Resumed
     try {
-      resumed = await this.gateway.rpc<Resumed>('session.resume', { title: 'Bot Chat', ...scope }, 60_000)
+      resumed = await gateway.rpc<Resumed>('session.resume', { title: 'Bot Chat', ...scope }, 60_000)
     } catch (e) {
       if (!/not.?found/i.test(String((e as Error).message))) throw e
-      const created = await this.gateway.rpc<{ session_id: string }>('session.create', { title: 'Bot Chat', hidden: true, ...scope })
-      resumed = await this.gateway.rpc<Resumed>('session.resume', { session_id: created.session_id, ...scope }, 60_000)
+      const created = await gateway.rpc<{ session_id: string }>('session.create', { title: 'Bot Chat', hidden: true, ...scope })
+      resumed = await gateway.rpc<Resumed>('session.resume', { session_id: created.session_id, ...scope }, 60_000)
     }
-    return this.adopt_resumed(String(resumed.stored_session_id ?? resumed.session_id), resumed)
+    return this.adopt_resumed(String(resumed.stored_session_id ?? resumed.session_id), resumed, botProfile)
   }
 
   /**
@@ -170,11 +187,12 @@ export class ThreadService {
     const record = this.registry.get(threadId)
     if (!record) throw new Error('unknown thread')
     const sessionId = record.sessionId
+    this.bind(record)
     const base = this.fences.get(sessionId)?.generation ?? 0
     let last: unknown
     for (const generation of [base, base + 1, base + 2]) {
       try {
-        const result = await this.gateway.rpc<{ status: string }>('session.steer', { session_id: sessionId, text, execution_generation: generation })
+        const result = await this.gatewayOf(sessionId).rpc<{ status: string }>('session.steer', { session_id: sessionId, text, execution_generation: generation })
         this.learnFences(sessionId, { execution_generation: generation })
         return result
       } catch (e) {
@@ -189,8 +207,9 @@ export class ThreadService {
     const record = this.registry.get(threadId)
     if (!record) return
     const sessionId = record.sessionId
+    this.bind(record)
     const attempt = () =>
-      this.gateway.rpc('session.interrupt', { session_id: sessionId, execution_generation: this.fences.get(sessionId)?.generation ?? 0 })
+      this.gatewayOf(sessionId).rpc('session.interrupt', { session_id: sessionId, execution_generation: this.fences.get(sessionId)?.generation ?? 0 })
     try {
       this.adopt(sessionId, await attempt())
     } catch (e) {
@@ -206,7 +225,7 @@ export class ThreadService {
     return this.withSession(threadId, async sessionId => {
       const field = kind === 'approval' ? 'choice' : 'answer'
       const attempt = (gen: number) =>
-        this.gateway.rpc<Record<string, unknown>>(`${kind}.respond`, { session_id: sessionId, execution_generation: gen, prompt_id: promptId, [field]: value })
+        this.gatewayOf(sessionId).rpc<Record<string, unknown>>(`${kind}.respond`, { session_id: sessionId, execution_generation: gen, prompt_id: promptId, [field]: value })
       try {
         return await attempt(generation ?? this.fences.get(sessionId)?.generation ?? 0)
       } catch (e) {
@@ -222,7 +241,7 @@ export class ThreadService {
   async mutate(threadId: string, operation: string, payload: Record<string, unknown>): Promise<Record<string, unknown>> {
     return this.withSession(threadId, async sessionId => {
       const attempt = (fences: Fences) =>
-        this.gateway.rpc<Record<string, unknown>>('session.mutate', {
+        this.gatewayOf(sessionId).rpc<Record<string, unknown>>('session.mutate', {
           session_id: sessionId,
           request_id: randomUUID(),
           expected_revision: fences.revision,

@@ -2,11 +2,13 @@
 import { execFile } from 'node:child_process'
 import type { GatewayConnection } from '@hermes-companion/gateway/client'
 
-export function attachGateway(): Promise<GatewayConnection> {
+/** `profile` other than the default attaches as that Hermes profile (`hermes -p <profile> gateway attach`). */
+export function attachGateway(profile?: string): Promise<GatewayConnection> {
+  const scope = profile && profile !== 'default' ? ['-p', profile] : []
   return new Promise((resolve, reject) => {
     execFile(
       'hermes',
-      ['gateway', 'attach', '--start', '--json'],
+      [...scope, 'gateway', 'attach', '--start', '--json'],
       { timeout: 30_000, windowsHide: true, maxBuffer: 1024 * 1024 },
       (err, stdout, stderr) => {
         if (err) return reject(new Error(`hermes gateway attach failed: ${err.message}\n${stderr.slice(0, 400)}`))

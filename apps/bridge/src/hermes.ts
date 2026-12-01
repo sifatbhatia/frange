@@ -20,9 +20,9 @@ export class HermesGateway {
   private requestHandlers = new Set<ServerRequestHandler>()
   ready = false
 
-  constructor() {
+  constructor(readonly profile?: string) {
     this.client = new GatewayClient({
-      connect: () => attachGateway(),
+      connect: () => attachGateway(profile),
       source: 'gui',
       client: { name: 'hermes-companion-bridge', version: '0.1.0' },
       onLifecycle: line => console.log('[gateway]', line),

@@ -3,7 +3,10 @@
 //   node scripts/win-smoke.mjs
 import { execFileSync } from 'node:child_process'
 
-const APP = process.env.FRANGE_APP || 'Frange'
+// The bundled bridge is also called frange-bridge, so a name match is ambiguous: target the app by process id.
+const APP =
+  process.env.FRANGE_APP ||
+  execFileSync('powershell', ['-NoProfile', '-Command', "(Get-Process Hermes | Where-Object { $_.MainWindowTitle -eq 'Frange' } | Select-Object -First 1).Id"], { encoding: 'utf8' }).trim()
 const winapp = (...args) =>
   execFileSync('winapp', args, { encoding: 'utf8', env: { ...process.env, MSYS_NO_PATHCONV: '1' }, timeout: 60_000 }).replace(/\x1b\[[0-9;]*m/g, '')
 const sleep = ms => new Promise(r => setTimeout(r, ms))
