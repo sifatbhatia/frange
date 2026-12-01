@@ -199,6 +199,7 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
         }
 
         Exists = true;
+        EnsureWork();
         await RunAsync(content);
     }
 
@@ -240,7 +241,12 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
 
     private void CloseWork()
     {
-        _work?.Finish();
+        if (_work is { } work)
+        {
+            // A run that answered straight away never worked: drop the empty row instead of claiming it did.
+            if (work.Entries.Count == 0) Items.Remove(work);
+            else work.Finish();
+        }
         _work = null;
         _thought = null;
     }

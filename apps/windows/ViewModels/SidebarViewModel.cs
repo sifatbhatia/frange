@@ -78,8 +78,10 @@ public sealed partial class SidebarViewModel(BridgeClient bridge) : ObservableOb
         {
             var page = await bridge.SessionsAsync(40, null, Query);
             if (generation != _generation) return;
+            var fresh = new List<SidebarRow>();
+            foreach (var s in page["sessions"]?.AsArray() ?? []) if (s is not null && HasContent(s)) fresh.Add(ToRow(s));
             _rows.Clear();
-            foreach (var s in page["sessions"]?.AsArray() ?? []) if (s is not null && HasContent(s)) _rows.Add(ToRow(s));
+            _rows.AddRange(Reuse(fresh));
             _cursor = page["next_cursor"]?.GetValue<string>();
             Error = null;
             Rebuild();
@@ -119,20 +121,53 @@ public sealed partial class SidebarViewModel(BridgeClient bridge) : ObservableOb
         foreach (var row in _rows) row.Active = row.Id == id;
     }
 
+    /// <summary>Keep the row object already on screen when nothing about it changed, so it is not redrawn.</summary>
+    private List<SidebarRow> Reuse(List<SidebarRow> fresh)
+    {
+        var existing = new Dictionary<string, SidebarRow>();
+        foreach (var row in _rows) existing.TryAdd(row.Id, row);
+        return fresh
+            .Select(r => existing.TryGetValue(r.Id, out var old) && old.Title == r.Title && old.Source == r.Source && old.LastActive == r.LastActive ? old : r)
+            .ToList();
+    }
+
+    private static bool Same(SidebarEntry a, SidebarEntry b) => a switch
+    {
+        SidebarHeader ha => b is SidebarHeader hb && ha.Label == hb.Label,
+        _ => ReferenceEquals(a, b),
+    };
+
+    /// <summary>
+    /// Bring the list to the new state by changing only what differs. Clearing and refilling it makes the
+    /// whole sidebar blank and redraw (a flicker) every time a reply finishes.
+    /// </summary>
     private void Rebuild()
     {
-        Entries.Clear();
+        var desired = new List<SidebarEntry>();
         string? last = null;
         foreach (var row in _rows)
         {
             var group = Group(row.LastActive);
             if (group != last)
             {
-                Entries.Add(new SidebarHeader(group));
+                desired.Add(new SidebarHeader(group));
                 last = group;
             }
-            Entries.Add(row);
+            desired.Add(row);
         }
+
+        for (var i = 0; i < desired.Count; i++)
+        {
+            if (i < Entries.Count)
+            {
+                if (!Same(Entries[i], desired[i])) Entries[i] = desired[i];
+            }
+            else
+            {
+                Entries.Add(desired[i]);
+            }
+        }
+        while (Entries.Count > desired.Count) Entries.RemoveAt(Entries.Count - 1);
         OnPropertyChanged(nameof(IsEmpty));
     }
 }

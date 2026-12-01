@@ -4,6 +4,9 @@
  * files, photos, camera, and on web by pasting or dropping onto the window.
  */
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react'
+import Animated from 'react-native-reanimated'
+import { POP_IN } from '../lib/motion'
+import { Press } from './Press'
 import { Modal, Platform, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native'
 import { colors, measure, radii, spacing, typography } from '../lib/theme'
 import {
@@ -163,15 +166,15 @@ export function Composer({ running, onSend, onStop, placeholder }: ComposerProps
           ))}
         </View>
       )}
-      <Modal transparent visible={menu} animationType="fade" onRequestClose={() => setMenu(false)}>
+      <Modal transparent visible={menu} animationType="none" onRequestClose={() => setMenu(false)}>
         <Pressable style={styles.backdrop} onPress={() => setMenu(false)}>
-          <View style={[styles.menu, { left: anchor.x, bottom: windowHeight - anchor.y + 10 }]}>
+          <Animated.View entering={POP_IN} style={[styles.menu, { left: anchor.x, bottom: windowHeight - anchor.y + 10, transformOrigin: 'bottom left' }]}>
             <Pressable style={styles.menuRow} onPress={() => add(pickFiles)}><Text style={styles.menuText}>File</Text></Pressable>
             <Pressable style={styles.menuRow} onPress={() => add(pickPhotos)}><Text style={styles.menuText}>Photo</Text></Pressable>
             {Platform.OS !== 'web' && (
               <Pressable style={styles.menuRow} onPress={() => add(takePhoto)}><Text style={styles.menuText}>Camera</Text></Pressable>
             )}
-          </View>
+          </Animated.View>
         </Pressable>
       </Modal>
 
@@ -207,7 +210,7 @@ export function Composer({ running, onSend, onStop, placeholder }: ComposerProps
           }}
         />
         <View style={styles.bar}>
-          <Pressable
+          <Press
             ref={plusRef}
             onPress={() => plusRef.current?.measureInWindow((x, y) => { setAnchor({ x, y }); setMenu(true) })}
             hitSlop={6}
@@ -215,15 +218,15 @@ export function Composer({ running, onSend, onStop, placeholder }: ComposerProps
             accessibilityLabel="Attach"
           >
             <PlusIcon size={18} color={colors.textDim} />
-          </Pressable>
+          </Press>
           {running ? (
-            <Pressable onPress={onStop} hitSlop={6} style={[styles.send, styles.sendOn]} accessibilityLabel="Stop">
+            <Press onPress={onStop} hitSlop={6} style={[styles.send, styles.sendOn]} accessibilityLabel="Stop">
               <StopIcon size={16} color={colors.bg} />
-            </Pressable>
+            </Press>
           ) : (
-            <Pressable onPress={send} disabled={!canSend} hitSlop={6} style={[styles.send, canSend ? styles.sendOn : styles.sendOff]} accessibilityLabel="Send">
+            <Press onPress={send} disabled={!canSend} hitSlop={6} style={[styles.send, canSend ? styles.sendOn : styles.sendOff]} accessibilityLabel="Send">
               <ArrowUpIcon size={16} stroke={2} color={canSend ? colors.bg : colors.textFaint} />
-            </Pressable>
+            </Press>
           )}
         </View>
       </View>

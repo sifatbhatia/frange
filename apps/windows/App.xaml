@@ -31,48 +31,6 @@
             <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="#8DB8E8" />
             <SolidColorBrush x:Key="TextControlSelectionHighlightColor" Color="#5F87B0" />
 
-            <!-- The round send button: white when it can send, dark gray when it cannot. -->
-            <Style x:Key="SendButtonStyle" TargetType="Button">
-                <Setter Property="Width" Value="36" />
-                <Setter Property="Height" Value="36" />
-                <Setter Property="Template">
-                    <Setter.Value>
-                        <ControlTemplate TargetType="Button">
-                            <Grid>
-                                <Border x:Name="Disc" Background="#8DB8E8" CornerRadius="18">
-                                    <ContentPresenter
-                                        x:Name="Glyph"
-                                        HorizontalAlignment="Center"
-                                        VerticalAlignment="Center"
-                                        Foreground="#1A1918" />
-                                </Border>
-                                <VisualStateManager.VisualStateGroups>
-                                    <VisualStateGroup x:Name="CommonStates">
-                                        <VisualState x:Name="Normal" />
-                                        <VisualState x:Name="PointerOver">
-                                            <VisualState.Setters>
-                                                <Setter Target="Disc.Background" Value="#A5C8EE" />
-                                            </VisualState.Setters>
-                                        </VisualState>
-                                        <VisualState x:Name="Pressed">
-                                            <VisualState.Setters>
-                                                <Setter Target="Disc.Background" Value="#6F9BC9" />
-                                            </VisualState.Setters>
-                                        </VisualState>
-                                        <VisualState x:Name="Disabled">
-                                            <VisualState.Setters>
-                                                <Setter Target="Disc.Background" Value="#2B2A27" />
-                                                <Setter Target="Glyph.Foreground" Value="#6E6C65" />
-                                            </VisualState.Setters>
-                                        </VisualState>
-                                    </VisualStateGroup>
-                                </VisualStateManager.VisualStateGroups>
-                            </Grid>
-                        </ControlTemplate>
-                    </Setter.Value>
-                </Setter>
-            </Style>
-
             <!-- A calm primary button: light fill, dark text, no system accent colour. -->
             <Style x:Key="PrimaryButtonStyle" TargetType="Button">
                 <Setter Property="Padding" Value="20,9" />
@@ -81,6 +39,9 @@
                         <ControlTemplate TargetType="Button">
                             <Grid>
                                 <Border x:Name="Fill" Background="#8DB8E8" CornerRadius="10">
+                                    <Border.BackgroundTransition>
+                                        <BrushTransition Duration="0:0:0.15" />
+                                    </Border.BackgroundTransition>
                                     <ContentPresenter
                                         x:Name="Label"
                                         Padding="{TemplateBinding Padding}"
@@ -126,6 +87,9 @@
                                 HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
                                 VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"
                                 Background="Transparent">
+                                <ContentPresenter.OpacityTransition>
+                                    <ScalarTransition Duration="0:0:0.15" />
+                                </ContentPresenter.OpacityTransition>
                                 <VisualStateManager.VisualStateGroups>
                                     <VisualStateGroup x:Name="CommonStates">
                                         <VisualState x:Name="Normal" />

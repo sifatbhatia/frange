@@ -6,6 +6,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ActivityIndicator, FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import Animated from 'react-native-reanimated'
+import { DURATION, EASE_OUT, POP_IN } from '../../lib/motion'
+import { Press } from '../Press'
+import { Pulse } from '../Pulse'
 import { useAgent } from '@copilotkit/react-native/headless'
 import { colors, measure, radii, spacing, typography } from '../../lib/theme'
 import { bridge, type ModelOptions } from '../../lib/bridge'
@@ -134,10 +138,17 @@ function WorkFold({ row }: { row: Extract<Row, { kind: 'work' }> }) {
       : row.seconds ? `Worked for ${duration(row.seconds)}` : `Used ${row.tools} tool${row.tools === 1 ? '' : 's'}`
   return (
     <View style={styles.fold}>
-      <Pressable onPress={() => setOpen(o => !o)} style={styles.foldLine} hitSlop={6}>
-        <Text style={[styles.foldText, row.live && styles.foldLive]}>{label}</Text>
-        <Text style={[styles.foldChevron, open && styles.foldChevronOpen]}>›</Text>
-      </Pressable>
+      <Press onPress={() => setOpen(o => !o)} style={styles.foldLine} hitSlop={6} scale={0.98}>
+        <Pulse active={row.live} style={[styles.foldText, row.live && styles.foldLive]}>{label}</Pulse>
+        <Animated.Text
+          style={[
+            styles.foldChevron,
+            { transform: [{ rotate: open ? '90deg' : '0deg' }], transitionProperty: 'transform', transitionDuration: DURATION.state, transitionTimingFunction: EASE_OUT },
+          ]}
+        >
+          ›
+        </Animated.Text>
+      </Press>
       {open && (
         <View style={styles.foldBody}>
           {row.items.map(it =>
@@ -471,7 +482,7 @@ export function ChatScreen({ threadId, isDraft, onActivity, onNewChat, onToggleS
               ListEmptyComponent={empty ? <View style={styles.empty}><Text style={styles.emptyText}>What are we working on?</Text></View> : undefined}
               ListFooterComponent={
                 <View>
-                  {(uploading || (isRunning && lastKind !== 'assistant' && lastKind !== 'work')) && <Text style={styles.working}>{uploading ? 'Uploading…' : 'Working…'}</Text>}
+                  {(uploading || (isRunning && lastKind !== 'assistant' && lastKind !== 'work')) && <Pulse style={styles.working}>{uploading ? 'Uploading…' : 'Working…'}</Pulse>}
                   {!!runError && (
                     <View style={styles.error}>
                       <Text style={styles.errorText}>{runError}</Text>
@@ -506,12 +517,12 @@ export function ChatScreen({ threadId, isDraft, onActivity, onNewChat, onToggleS
           onClose={() => setPickerOpen(false)}
         />
 
-        <Modal transparent visible={menuOpen} animationType="fade" onRequestClose={() => setMenuOpen(false)}>
+        <Modal transparent visible={menuOpen} animationType="none" onRequestClose={() => setMenuOpen(false)}>
           <Pressable style={styles.menuBackdrop} onPress={() => setMenuOpen(false)}>
-            <View style={[styles.menu, { top: insets.top + TOP_H - 6 }]}>
+            <Animated.View entering={POP_IN} style={[styles.menu, { top: insets.top + TOP_H - 6, transformOrigin: 'top right' }]}>
               <Pressable style={styles.menuRow} onPress={() => { setMenuOpen(false); onNewChat() }}><Text style={styles.menuText}>New chat</Text></Pressable>
               <Pressable style={styles.menuRow} onPress={() => { setMenuOpen(false); onOpenSettings() }}><Text style={styles.menuText}>Settings</Text></Pressable>
-            </View>
+            </Animated.View>
           </Pressable>
         </Modal>
       </View>

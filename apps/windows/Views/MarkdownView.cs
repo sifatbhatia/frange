@@ -35,6 +35,9 @@ public sealed class MarkdownView : UserControl
     private readonly StackPanel _root = new() { Spacing = 14 };
     private bool _scheduled;
 
+    // The source text of each rendered block, parallel to _root.Children: unchanged blocks are kept as they are.
+    private readonly List<string> _sources = [];
+
     public MarkdownView()
     {
         Content = _root;
@@ -56,9 +59,35 @@ public sealed class MarkdownView : UserControl
 
     private void Render()
     {
-        _root.Children.Clear();
-        foreach (var block in Markdig.Markdown.Parse(Markdown ?? "", Pipeline))
-            if (RenderBlock(block) is { } element) _root.Children.Add(element);
+        var text = Markdown ?? "";
+        var index = 0;
+        foreach (var block in Markdig.Markdown.Parse(text, Pipeline))
+        {
+            var start = Math.Min(block.Span.Start, text.Length);
+            var source = text.Substring(start, Math.Min(block.Span.Length, text.Length - start));
+            if (index < _sources.Count && _sources[index] == source)
+            {
+                index++;
+                continue;
+            }
+            var element = RenderBlock(block) ?? new Border();
+            if (index < _sources.Count)
+            {
+                _root.Children[index] = element;
+                _sources[index] = source;
+            }
+            else
+            {
+                _root.Children.Add(element);
+                _sources.Add(source);
+            }
+            index++;
+        }
+        while (_sources.Count > index)
+        {
+            _root.Children.RemoveAt(index);
+            _sources.RemoveAt(index);
+        }
     }
 
     private UIElement? RenderBlock(Block block)

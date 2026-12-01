@@ -16,7 +16,7 @@ export default function Root({ children }: PropsWithChildren) {
         <link rel="manifest" href="/manifest.webmanifest" />
         <link rel="apple-touch-icon" href="/icon-512.png" />
         <ScrollViewStyleReset />
-        <style dangerouslySetInnerHTML={{ __html: 'html,body{background:#100F0F;overscroll-behavior:none}' }} />
+        <style dangerouslySetInnerHTML={{ __html: 'html,body{background:#1A1918;overscroll-behavior:none}' }} />
       </head>
       <body>{children}</body>
     </html>
