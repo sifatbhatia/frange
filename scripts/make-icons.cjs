@@ -13,7 +13,7 @@ const win = path.join(root, 'apps/windows/Assets')
 const mobile = path.join(root, 'apps/mobile/assets')
 
 // The bars sit in the middle of the emblem image; crops are centred on them.
-const BARS = { cx: 632, cy: 628 }
+const BARS = { cx: 627, cy: 627 }
 
 const hex = ({ r, g, b }) => '#' + [r, g, b].map(v => v.toString(16).padStart(2, '0')).join('')
 

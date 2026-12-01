@@ -15,7 +15,7 @@
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#181414",
+        "backgroundColor": "#1a1918",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
@@ -29,7 +29,7 @@
       "name": "Frange",
       "shortName": "Hermes",
       "themeColor": "#100F0F",
-      "backgroundColor": "#181414"
+      "backgroundColor": "#1a1918"
     },
     "plugins": [
       "expo-router",
@@ -50,6 +50,6 @@
       ]
     ],
     "scheme": "hermescompanion",
-    "backgroundColor": "#181414"
+    "backgroundColor": "#1a1918"
   }
 }
