@@ -7,3 +7,4 @@ web-build/
 .env.local
 .DS_Store
 artifacts/
+*.pfx
