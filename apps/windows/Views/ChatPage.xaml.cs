@@ -31,6 +31,7 @@ public sealed partial class ChatPage : Page
     {
         InitializeComponent();
         SizeChanged += OnSizeChanged;
+        Views.GeneratedUiView.PromptRequested += text => DispatcherQueue.TryEnqueue(() => ViewModel?.SendPrompt(text));
     }
 
     protected override async void OnNavigatedTo(NavigationEventArgs e)

@@ -19,6 +19,7 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
     private readonly Dictionary<string, WorkEntry> _tools = [];
     private readonly Dictionary<string, (string Name, System.Text.StringBuilder Args)> _prompts = [];
     private readonly Dictionary<string, PromptItem> _promptItems = [];
+    private readonly Dictionary<string, ActivityItem> _activities = [];
 
     public BridgeClient Bridge { get; } = bridge;
     public string ThreadId { get; private set; } = NewId();
@@ -80,6 +81,7 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
         _tools.Clear();
         _prompts.Clear();
         _promptItems.Clear();
+        _activities.Clear();
         _work = null;
         _thought = null;
         Error = null;
@@ -219,6 +221,16 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
         Exists = true;
         EnsureWork();
         await RunAsync(content);
+    }
+
+    /// <summary>A generated card asked to send a prompt: send it without losing what you were typing.</summary>
+    public void SendPrompt(string text)
+    {
+        if (IsRunning || string.IsNullOrWhiteSpace(text)) return;
+        var kept = Draft;
+        Draft = text;
+        if (SendCommand.CanExecute(null)) SendCommand.Execute(null);
+        Draft = kept;
     }
 
     [RelayCommand]
@@ -361,6 +373,17 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
                 if (ev["value"]?["promptId"]?.GetValue<string>() is { } settled && _promptItems.TryGetValue(settled, out var item2) && item2.IsOpen)
                     item2.Answer = "handled on another device";
                 break;
+
+            case "ACTIVITY_SNAPSHOT" when ev["activityType"]?.GetValue<string>() == "open-generative-ui" && ev["content"] is JsonObject card:
+            {
+                var id = ev["messageId"]?.GetValue<string>() ?? Guid.NewGuid().ToString();
+                CloseWork();
+                var activity = new ActivityItem { MessageId = id, Content = (JsonObject)card.DeepClone() };
+                if (_activities.TryGetValue(id, out var previous) && Items.IndexOf(previous) is var at and >= 0) Items[at] = activity;
+                else Items.Add(activity);
+                _activities[id] = activity;
+                break;
+            }
 
             case "RUN_ERROR":
                 Error = ev["message"]?.GetValue<string>() ?? "The run failed.";
