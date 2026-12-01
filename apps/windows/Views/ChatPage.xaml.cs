@@ -70,7 +70,7 @@ public sealed partial class ChatPage : Page
     private void SetSidebar(bool open)
     {
         _sidebarOpen = open;
-        SidebarColumn.Width = open ? new GridLength(300) : new GridLength(0);
+        SidebarColumn.Width = open ? new GridLength(264) : new GridLength(0);
         SidebarPane.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
         ShowSidebarButton.Visibility = open ? Visibility.Collapsed : Visibility.Visible;
     }

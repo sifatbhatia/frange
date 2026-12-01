@@ -15,6 +15,13 @@ public static class Ui
     public static Microsoft.UI.Xaml.Media.Brush RowBackground(bool active) =>
         active ? (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["HermesBubble"] : Clear;
 
+    private static Microsoft.UI.Xaml.Media.Brush Brush(string key) => (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources[key];
+
+    public static Microsoft.UI.Xaml.Media.Brush RowRule(bool active) => active ? Brush("HermesLink") : Clear;
+    public static Microsoft.UI.Xaml.Media.Brush RowText(bool active) => Brush(active ? "HermesTextBright" : "HermesTextDim");
+    public static string Today() => DateTime.Now.ToString("dddd d MMMM");
+    public static string ModelLabel(string name) => name + " ▾";
+
     public static string Short(string? text, int max) => string.IsNullOrEmpty(text) ? "" : text.Length <= max ? text : text[..max] + "…";
 }
 

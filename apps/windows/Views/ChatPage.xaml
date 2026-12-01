@@ -10,28 +10,36 @@
     NavigationCacheMode="Required">
 
     <Page.Resources>
-        <!-- You: plain text, set apart by spacing alone. -->
+        <!-- You: a line that starts with the prompt marker. -->
         <DataTemplate x:Key="UserTemplate" x:DataType="models:UserItem">
             <StackPanel Spacing="8">
-                <TextBlock
-                    FontSize="17"
-                    FontWeight="SemiBold"
-                    Foreground="{StaticResource HermesTextBright}"
-                    IsTextSelectionEnabled="True"
-                    Text="{x:Bind Text}"
-                    TextWrapping="Wrap"
-                    Visibility="{x:Bind local:Ui.Show(HasText)}" />
-                <ItemsControl ItemsSource="{x:Bind Files}" Visibility="{x:Bind local:Ui.Show(HasFiles)}">
+                <Grid ColumnSpacing="12" Visibility="{x:Bind local:Ui.Show(HasText)}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock
+                        FontFamily="Cascadia Mono"
+                        FontSize="16"
+                        Foreground="{StaticResource HermesLink}"
+                        Text="›" />
+                    <TextBlock
+                        Grid.Column="1"
+                        FontSize="17"
+                        Foreground="{StaticResource HermesTextBright}"
+                        IsTextSelectionEnabled="True"
+                        Text="{x:Bind Text}"
+                        TextWrapping="Wrap" />
+                </Grid>
+                <ItemsControl Margin="24,0,0,0" ItemsSource="{x:Bind Files}" Visibility="{x:Bind local:Ui.Show(HasFiles)}">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>
-                            <StackPanel Orientation="Horizontal" Spacing="8" />
+                            <StackPanel Orientation="Horizontal" Spacing="12" />
                         </ItemsPanelTemplate>
                     </ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="x:String">
-                            <Border Padding="12,4" Background="{StaticResource HermesBubble}" CornerRadius="10">
-                                <TextBlock FontSize="13" Foreground="{StaticResource HermesTextDim}" Text="{x:Bind}" />
-                            </Border>
+                            <TextBlock FontFamily="Cascadia Mono" FontSize="12" Foreground="{StaticResource HermesTextDim}" Text="{x:Bind}" />
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
@@ -151,16 +159,17 @@
         <!-- Sidebar: day headings and conversation rows. -->
         <DataTemplate x:Key="SidebarHeaderTemplate" x:DataType="models:SidebarHeader">
             <TextBlock
-                Margin="14,18,14,6"
-                FontSize="12"
+                Margin="14,22,14,6"
+                FontFamily="Cascadia Mono"
+                FontSize="11"
                 Foreground="{StaticResource HermesTextFaint}"
                 Text="{x:Bind Label}" />
         </DataTemplate>
         <DataTemplate x:Key="SidebarRowTemplate" x:DataType="models:SidebarRow">
             <Border
-                Padding="12,9"
-                Background="{x:Bind local:Ui.RowBackground(Active), Mode=OneWay}"
-                CornerRadius="10">
+                Padding="12,8,8,8"
+                BorderBrush="{x:Bind local:Ui.RowRule(Active), Mode=OneWay}"
+                BorderThickness="2,0,0,0">
                 <Grid ColumnSpacing="8">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
@@ -168,13 +177,14 @@
                     </Grid.ColumnDefinitions>
                     <TextBlock
                         FontSize="15"
-                        Foreground="{StaticResource HermesText}"
+                        Foreground="{x:Bind local:Ui.RowText(Active), Mode=OneWay}"
                         MaxLines="1"
                         Text="{x:Bind Title}"
                         TextTrimming="CharacterEllipsis" />
                     <TextBlock
                         Grid.Column="1"
                         VerticalAlignment="Center"
+                        FontFamily="Cascadia Mono"
                         FontSize="11"
                         Foreground="{StaticResource HermesTextFaint}"
                         Text="{x:Bind Source}"
@@ -210,7 +220,7 @@
 
     <Grid AllowDrop="True" DragOver="OnDragOver" Drop="OnDrop">
         <Grid.ColumnDefinitions>
-            <ColumnDefinition x:Name="SidebarColumn" Width="300" />
+            <ColumnDefinition x:Name="SidebarColumn" Width="264" />
             <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
 
@@ -295,22 +305,6 @@
                 TextWrapping="Wrap"
                 Visibility="{x:Bind local:Ui.Show(Sidebar.HasError), Mode=OneWay}" />
 
-            <Button
-                Grid.Row="3"
-                Margin="14,8,14,14"
-                HorizontalAlignment="Stretch"
-                HorizontalContentAlignment="Left"
-                Click="OnSettings"
-                Padding="6"
-                Style="{StaticResource QuietButtonStyle}">
-                <StackPanel Orientation="Horizontal" Spacing="12">
-                    <Grid Width="32" Height="32">
-                        <Ellipse Fill="{StaticResource HermesBubble}" />
-                        <TextBlock HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="13" Foreground="{StaticResource HermesText}" Text="H" />
-                    </Grid>
-                    <TextBlock VerticalAlignment="Center" FontSize="15" Foreground="{StaticResource HermesText}" Text="Hermes" />
-                </StackPanel>
-            </Button>
         </Grid>
 
         <!-- The conversation. -->
@@ -321,12 +315,12 @@
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
-            <!-- Top bar: sidebar toggle when hidden, the model, and the menu. -->
-            <Grid Height="56" Padding="18,0,18,0" ColumnSpacing="4">
+            <!-- Top bar: just two quiet words. The model lives with the input, where it matters. -->
+            <Grid Height="56" Padding="18,0,24,0" ColumnSpacing="20">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <Button
@@ -338,45 +332,11 @@
                     Visibility="Collapsed">
                     <FontIcon FontSize="18" Foreground="{StaticResource HermesTextDim}" Glyph="&#xE8A0;" />
                 </Button>
-                <Button
-                    x:Name="ModelButton"
-                    Grid.Column="1"
-                    Click="OnModelClick"
-                    Padding="8,6"
-                    Style="{StaticResource QuietButtonStyle}"
-                    ToolTipService.ToolTip="Choose a model">
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                        <TextBlock
-                            FontSize="17"
-                            Foreground="{StaticResource HermesText}"
-                            Text="{x:Bind ViewModel.ModelName, Mode=OneWay}" />
-                        <FontIcon
-                            VerticalAlignment="Center"
-                            FontSize="10"
-                            Foreground="{StaticResource HermesTextDim}"
-                            Glyph="&#xE70D;" />
-                    </StackPanel>
+                <Button Grid.Column="2" Click="OnNewChat" Style="{StaticResource QuietButtonStyle}">
+                    <TextBlock FontSize="14" Foreground="{StaticResource HermesTextDim}" Text="New" />
                 </Button>
-                <Button
-                    x:Name="MoreButton"
-                    Grid.Column="3"
-                    Padding="8"
-                    Style="{StaticResource QuietButtonStyle}">
-                    <FontIcon FontSize="18" Foreground="{StaticResource HermesTextDim}" Glyph="&#xE712;" />
-                    <Button.Flyout>
-                        <MenuFlyout>
-                            <MenuFlyoutItem Click="OnNewChat" Text="New chat">
-                                <MenuFlyoutItem.Icon>
-                                    <FontIcon Glyph="&#xE70F;" />
-                                </MenuFlyoutItem.Icon>
-                            </MenuFlyoutItem>
-                            <MenuFlyoutItem Click="OnSettings" Text="Settings">
-                                <MenuFlyoutItem.Icon>
-                                    <FontIcon Glyph="&#xE713;" />
-                                </MenuFlyoutItem.Icon>
-                            </MenuFlyoutItem>
-                        </MenuFlyout>
-                    </Button.Flyout>
+                <Button Grid.Column="3" Click="OnSettings" Style="{StaticResource QuietButtonStyle}">
+                    <TextBlock FontSize="14" Foreground="{StaticResource HermesTextDim}" Text="Settings" />
                 </Button>
             </Grid>
 
@@ -388,13 +348,23 @@
                 VerticalScrollBarVisibility="Auto"
                 ViewChanged="OnViewChanged">
                 <Grid MaxWidth="780" HorizontalAlignment="Center" Padding="24,12,24,32">
-                    <TextBlock
+                    <StackPanel
                         HorizontalAlignment="Center"
                         VerticalAlignment="Center"
-                        FontSize="28"
-                        Foreground="{StaticResource HermesTextFaint}"
-                        Text="What are we working on?"
-                        Visibility="{x:Bind local:Ui.Show(ViewModel.IsEmpty), Mode=OneWay}" />
+                        Spacing="6"
+                        Visibility="{x:Bind local:Ui.Show(ViewModel.IsEmpty), Mode=OneWay}">
+                        <TextBlock
+                            HorizontalAlignment="Center"
+                            FontSize="20"
+                            Foreground="{StaticResource HermesTextDim}"
+                            Text="{x:Bind local:Ui.Today()}" />
+                        <TextBlock
+                            HorizontalAlignment="Center"
+                            FontFamily="Cascadia Mono"
+                            FontSize="12"
+                            Foreground="{StaticResource HermesTextFaint}"
+                            Text="Hermes" />
+                    </StackPanel>
                     <StackPanel Spacing="28">
                         <ItemsControl ItemTemplateSelector="{StaticResource ChatTemplates}" ItemsSource="{x:Bind ViewModel.Items}">
                             <ItemsControl.ItemsPanel>
@@ -413,37 +383,40 @@
                 </Grid>
             </ScrollViewer>
 
-            <!-- The composer: attachments, the text, then + and send. -->
-            <Border
+            <!-- The input: a hairline, the prompt marker, the text. No box. -->
+            <StackPanel
                 Grid.Row="2"
                 MaxWidth="780"
-                Margin="24,8,24,24"
-                Padding="22,14,12,8"
-                HorizontalAlignment="Stretch"
-                Background="{StaticResource HermesComposer}"
-                BorderBrush="{StaticResource HermesBorder}"
-                BorderThickness="1"
-                CornerRadius="28">
-                <Grid RowSpacing="4">
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                    </Grid.RowDefinitions>
-                    <ItemsControl
-                        Margin="0,0,0,8"
-                        ItemTemplate="{StaticResource AttachmentTemplate}"
-                        ItemsSource="{x:Bind ViewModel.Attachments}"
-                        Visibility="{x:Bind local:Ui.Show(ViewModel.HasAttachments), Mode=OneWay}">
-                        <ItemsControl.ItemsPanel>
-                            <ItemsPanelTemplate>
-                                <StackPanel Orientation="Horizontal" Spacing="8" />
-                            </ItemsPanelTemplate>
-                        </ItemsControl.ItemsPanel>
-                    </ItemsControl>
+                Margin="24,8,24,18"
+                HorizontalAlignment="Stretch">
+                <Border Height="1" Margin="0,0,0,14" Background="{StaticResource HermesBorder}" />
+                <ItemsControl
+                    Margin="0,0,0,10"
+                    ItemTemplate="{StaticResource AttachmentTemplate}"
+                    ItemsSource="{x:Bind ViewModel.Attachments}"
+                    Visibility="{x:Bind local:Ui.Show(ViewModel.HasAttachments), Mode=OneWay}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Orientation="Horizontal" Spacing="8" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                </ItemsControl>
+                <Grid ColumnSpacing="12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock
+                        Margin="0,2,0,0"
+                        VerticalAlignment="Top"
+                        FontFamily="Cascadia Mono"
+                        FontSize="18"
+                        Foreground="{StaticResource HermesLink}"
+                        Text="›" />
                     <TextBox
                         x:Name="Input"
-                        Grid.Row="1"
+                        Grid.Column="1"
                         MaxHeight="200"
                         MinHeight="28"
                         Padding="0"
@@ -452,7 +425,7 @@
                         BorderThickness="0"
                         FontSize="17"
                         Paste="OnPaste"
-                        PlaceholderText="Message Hermes"
+                        PlaceholderText="Say something to Hermes"
                         PreviewKeyDown="OnInputKeyDown"
                         Text="{x:Bind ViewModel.Draft, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                         TextWrapping="Wrap">
@@ -466,34 +439,58 @@
                             <Thickness x:Key="TextControlBorderThemeThicknessFocused">0</Thickness>
                         </TextBox.Resources>
                     </TextBox>
-                    <Grid Grid.Row="2" Height="40">
-                        <Button
-                            HorizontalAlignment="Left"
-                            Click="OnAttach"
-                            Style="{StaticResource QuietButtonStyle}"
-                            ToolTipService.ToolTip="Attach files (or paste, or drop them)">
-                            <Grid Width="36" Height="36">
-                                <FontIcon FontSize="18" Foreground="{StaticResource HermesTextDim}" Glyph="&#xE710;" />
-                            </Grid>
-                        </Button>
-                        <Button
-                            HorizontalAlignment="Right"
-                            Command="{x:Bind ViewModel.SendCommand}"
-                            IsEnabled="{x:Bind ViewModel.CanSend, Mode=OneWay}"
-                            Style="{StaticResource SendButtonStyle}"
-                            Visibility="{x:Bind local:Ui.Hide(ViewModel.IsRunning), Mode=OneWay}">
-                            <FontIcon FontSize="16" Glyph="&#xE74A;" />
-                        </Button>
-                        <Button
-                            HorizontalAlignment="Right"
-                            Command="{x:Bind ViewModel.StopCommand}"
-                            Style="{StaticResource SendButtonStyle}"
-                            Visibility="{x:Bind local:Ui.Show(ViewModel.IsRunning), Mode=OneWay}">
-                            <FontIcon FontSize="13" Glyph="&#xE71A;" />
-                        </Button>
-                    </Grid>
+                    <Button
+                        Grid.Column="2"
+                        VerticalAlignment="Top"
+                        Command="{x:Bind ViewModel.SendCommand}"
+                        IsEnabled="{x:Bind ViewModel.CanSend, Mode=OneWay}"
+                        Style="{StaticResource QuietButtonStyle}"
+                        Visibility="{x:Bind local:Ui.Hide(ViewModel.IsRunning), Mode=OneWay}">
+                        <TextBlock FontSize="15" Foreground="{StaticResource HermesLink}" Text="Send" />
+                    </Button>
+                    <Button
+                        Grid.Column="2"
+                        VerticalAlignment="Top"
+                        Command="{x:Bind ViewModel.StopCommand}"
+                        Style="{StaticResource QuietButtonStyle}"
+                        Visibility="{x:Bind local:Ui.Show(ViewModel.IsRunning), Mode=OneWay}">
+                        <TextBlock FontSize="15" Foreground="{StaticResource HermesLink}" Text="Stop" />
+                    </Button>
                 </Grid>
-            </Border>
+                <!-- Status line: attach, the model in use, and the keys. -->
+                <Grid Margin="0,10,0,0" ColumnSpacing="18">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Button
+                        Click="OnAttach"
+                        Style="{StaticResource QuietButtonStyle}"
+                        ToolTipService.ToolTip="Attach files (or paste, or drop them)">
+                        <TextBlock FontFamily="Cascadia Mono" FontSize="12" Foreground="{StaticResource HermesTextDim}" Text="+ attach" />
+                    </Button>
+                    <Button
+                        x:Name="ModelButton"
+                        Grid.Column="1"
+                        Click="OnModelClick"
+                        Style="{StaticResource QuietButtonStyle}"
+                        ToolTipService.ToolTip="Choose a model">
+                        <TextBlock
+                            FontFamily="Cascadia Mono"
+                            FontSize="12"
+                            Foreground="{StaticResource HermesTextDim}"
+                            Text="{x:Bind local:Ui.ModelLabel(ViewModel.ModelName), Mode=OneWay}" />
+                    </Button>
+                    <TextBlock
+                        Grid.Column="2"
+                        HorizontalAlignment="Right"
+                        FontFamily="Cascadia Mono"
+                        FontSize="12"
+                        Foreground="{StaticResource HermesTextFaint}"
+                        Text="enter sends · shift+enter new line" />
+                </Grid>
+            </StackPanel>
         </Grid>
     </Grid>
 </Page>
