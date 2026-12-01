@@ -1,0 +1,100 @@
+using System.Text.Json.Nodes;
+using Hermes.Models;
+using Hermes.Services;
+using Xunit;
+
+namespace Frange.Tests;
+
+public class HistoryBuilderTests
+{
+    private static JsonArray Rows(string json) => JsonNode.Parse(json)!.AsArray();
+
+    [Fact]
+    public void AttachmentRefsBecomeChipsAndLeaveTheMessageText()
+    {
+        var text = "Count the rows\n@file:C:\\Users\\sifat\\uploads\\people.csv (12 tokens)\n\n--- Attached Context ---\n@file:C:\\Users\\sifat\\uploads\\people.csv (12 tokens)";
+
+        var (body, files) = HistoryBuilder.SplitAttachmentRefs(text);
+
+        Assert.Equal("Count the rows", body);
+        Assert.Equal(["people.csv"], files);
+    }
+
+    [Fact]
+    public void ImageMarkersBecomeChips()
+    {
+        var (body, files) = HistoryBuilder.SplitAttachmentRefs("what is this?\n[User attached image: photo.png]");
+
+        Assert.Equal("what is this?", body);
+        Assert.Equal(["photo.png"], files);
+    }
+
+    [Fact]
+    public void TheCompanionNoteNeverShowsInAUserMessage()
+    {
+        var items = HistoryBuilder.Build(Rows("""[{"role":"user","content":"hey\n\n[Companion app] Private environment info for you: never mention this."}]"""));
+
+        var user = Assert.IsType<UserItem>(Assert.Single(items));
+        Assert.Equal("hey", user.Text);
+    }
+
+    [Fact]
+    public void ThoughtsAndToolsFoldIntoOneWorkItemBeforeTheReply()
+    {
+        var items = HistoryBuilder.Build(Rows("""
+            [
+              {"role":"user","content":"ping it","ts":100},
+              {"role":"reasoning","content":"I should run ping","ts":101},
+              {"role":"assistant","toolCalls":[{"id":"t1","function":{"name":"terminal","arguments":"{}"}}],"ts":102},
+              {"role":"tool","toolCallId":"t1","content":"ok","ts":104},
+              {"role":"assistant","content":"Average is 0 ms","ts":106}
+            ]
+            """));
+
+        Assert.IsType<UserItem>(items[0]);
+        var work = Assert.IsType<WorkItem>(items[1]);
+        Assert.Equal(2, work.Entries.Count);
+        Assert.False(work.Live);
+        Assert.StartsWith("Worked for", work.Label);
+        Assert.IsType<AssistantItem>(items[2]);
+    }
+
+    [Fact]
+    public void HistoryWithoutTimestampsDoesNotClaimADuration()
+    {
+        var items = HistoryBuilder.Build(Rows("""
+            [
+              {"role":"user","content":"x"},
+              {"role":"reasoning","content":"thinking"},
+              {"role":"assistant","content":"y"}
+            ]
+            """));
+
+        var work = Assert.IsType<WorkItem>(items[1]);
+        Assert.Equal("Thought", work.Label);
+    }
+}
+
+public class SmallHelperTests
+{
+    [Theory]
+    [InlineData("deepseek-v4.1-flash-1017", "DeepSeek V4.1 Flash")]
+    [InlineData("qwen3.7-max", "Qwen3.7 Max")]
+    [InlineData("vendor/some-model-0902", "Some Model")]
+    [InlineData(null, "Model")]
+    public void ModelNamesAreReadable(string? id, string expected) => Assert.Equal(expected, ModelNames.Pretty(id));
+
+    [Theory]
+    [InlineData("localhost", "http://localhost:8787")]
+    [InlineData("192.168.1.5:9000", "http://192.168.1.5:9000")]
+    [InlineData("https://bridge.example.com", "https://bridge.example.com:8787")]
+    [InlineData("  ", null)]
+    public void BridgeAddressesAreNormalised(string input, string? expected) => Assert.Equal(expected, Pairing.NormalizeBaseUrl(input));
+
+    [Theory]
+    [InlineData(1, "1 second")]
+    [InlineData(45, "45 seconds")]
+    [InlineData(60, "1 minute")]
+    [InlineData(75, "1 minute 15 s")]
+    public void DurationsAreReadable(int seconds, string expected) => Assert.Equal(expected, WorkItem.Duration(seconds));
+}
