@@ -7,7 +7,8 @@ import { dirname, extname, join, normalize, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 
-const here = dirname(fileURLToPath(import.meta.url))
+// CommonJS bundle (the single executable) has __filename; the ESM dev run has import.meta.url.
+const here = typeof __filename === 'string' ? dirname(__filename) : dirname(fileURLToPath(import.meta.url))
 
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',

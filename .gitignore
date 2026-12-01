@@ -8,3 +8,4 @@ web-build/
 .DS_Store
 artifacts/
 *.pfx
+apps/bridge/dist/

@@ -1,0 +1,71 @@
+using System.Diagnostics;
+
+namespace Hermes.Services;
+
+/// <summary>
+/// Starts the bundled bridge (<c>bridge\frange-bridge.exe</c> next to the app) when the saved address is this machine
+/// and nothing answers there. The bridge keeps running after the app closes, so a phone stays connected.
+/// </summary>
+public static class BridgeHost
+{
+    public static string? ExePath
+    {
+        get
+        {
+            var candidates = new[]
+            {
+                Environment.GetEnvironmentVariable("FRANGE_BRIDGE_EXE"),
+                Path.Combine(AppContext.BaseDirectory, "bridge", "frange-bridge.exe"),
+            };
+            return candidates.FirstOrDefault(c => !string.IsNullOrEmpty(c) && File.Exists(c));
+        }
+    }
+
+    public static bool IsLocal(string baseUrl) =>
+        Uri.TryCreate(baseUrl, UriKind.Absolute, out var uri) && (uri.IsLoopback || uri.Host.Equals("localhost", StringComparison.OrdinalIgnoreCase));
+
+    private static async Task<bool> HealthyAsync(string baseUrl)
+    {
+        try
+        {
+            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(2) };
+            var json = await http.GetStringAsync(baseUrl.TrimEnd('/') + "/health");
+            return json.Contains("\"ok\":true", StringComparison.Ordinal);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>True when a bridge answers at <paramref name="baseUrl"/> (already running, or started now).</summary>
+    public static async Task<bool> EnsureAsync(string baseUrl, int waitSeconds = 45)
+    {
+        if (await HealthyAsync(baseUrl)) return true;
+        if (!IsLocal(baseUrl) || ExePath is not { } exe) return false;
+
+        var port = new Uri(baseUrl).Port;
+        var start = new ProcessStartInfo(exe)
+        {
+            CreateNoWindow = true,
+            UseShellExecute = false,
+            WorkingDirectory = Path.GetDirectoryName(exe)!,
+        };
+        start.Environment["BRIDGE_PORT"] = port.ToString();
+        try
+        {
+            Process.Start(start);
+        }
+        catch
+        {
+            return false;
+        }
+
+        for (var i = 0; i < waitSeconds; i++)
+        {
+            await Task.Delay(1000);
+            if (await HealthyAsync(baseUrl)) return true;
+        }
+        return false;
+    }
+}
