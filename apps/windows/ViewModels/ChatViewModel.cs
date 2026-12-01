@@ -89,6 +89,7 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
 
     public void NewChat()
     {
+        _openVersion++;
         ResetTranscript();
         ThreadId = NewId();
         Exists = false;
@@ -96,12 +97,17 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
         _ = RefreshModelAsync();
     }
 
+    private int _openVersion;
+
     public async Task OpenAsync(string sessionId)
     {
+        // Only the latest open may fill the transcript: a double-click otherwise appends the history twice.
+        var version = ++_openVersion;
         ResetTranscript();
         try
         {
             var opened = await Bridge.OpenThreadAsync(sessionId);
+            if (version != _openVersion) return;
             ThreadId = opened["threadId"]!.GetValue<string>();
             Exists = true;
             foreach (var item in HistoryBuilder.Build(opened["messages"]?.AsArray() ?? [])) Items.Add(item);
@@ -111,6 +117,7 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
         }
         catch (Exception e)
         {
+            if (version != _openVersion) return;
             ThreadId = NewId();
             Exists = false;
             Error = $"Couldn’t open that conversation — {e.Message}";

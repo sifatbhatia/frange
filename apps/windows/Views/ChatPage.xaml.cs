@@ -77,6 +77,15 @@ public sealed partial class ChatPage : Page
 
     private void OnToggleSidebar(object sender, RoutedEventArgs e) => SetSidebar(!_sidebarOpen);
 
+    // ----- Transcript column -----
+
+    /// <summary>
+    /// The reading column is 780 wide plus 24 of padding each side (828), centred, and never wider than the pane.
+    /// It is sized explicitly so it lines up with the input below whatever the text inside is.
+    /// </summary>
+    private void OnScrollerSizeChanged(object sender, SizeChangedEventArgs e) =>
+        TranscriptColumn.Width = Math.Min(828, e.NewSize.Width);
+
     // ----- Transcript scrolling -----
 
     private void OnUpdated()

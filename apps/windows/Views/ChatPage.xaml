@@ -343,11 +343,12 @@
             <!-- The transcript. -->
             <ScrollViewer
                 x:Name="Scroller"
+                SizeChanged="OnScrollerSizeChanged"
                 Grid.Row="1"
                 HorizontalScrollMode="Disabled"
                 VerticalScrollBarVisibility="Auto"
                 ViewChanged="OnViewChanged">
-                <Grid MaxWidth="780" HorizontalAlignment="Center" Padding="24,12,24,32">
+                <Grid x:Name="TranscriptColumn" HorizontalAlignment="Center" Padding="24,12,24,32">
                     <StackPanel
                         HorizontalAlignment="Center"
                         VerticalAlignment="Center"
