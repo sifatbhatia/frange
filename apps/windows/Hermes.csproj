@@ -76,7 +76,7 @@
   <PropertyGroup>
     <PublishReadyToRun Condition="'$(Configuration)' == 'Debug'">False</PublishReadyToRun>
     <PublishReadyToRun Condition="'$(Configuration)' != 'Debug'">True</PublishReadyToRun>
-    <PublishTrimmed Condition="'$(Configuration)' == 'Debug'">False</PublishTrimmed>
-    <PublishTrimmed Condition="'$(Configuration)' != 'Debug'">True</PublishTrimmed>
+    <!-- Trimming breaks CsWinRT's marshalling of the collections bound to the UI (the app crashes when it binds the message list). -->
+    <PublishTrimmed>False</PublishTrimmed>
   </PropertyGroup>
 </Project>

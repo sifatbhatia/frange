@@ -32,7 +32,7 @@ public sealed class GeneratedUiView : UserControl
         {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","echarts":"https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.esm.min.js","chart.js":"https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"}}
         """;
 
-    private const string Template = """
+    private const string DocumentTemplate = """
         <!doctype html>
         <html><head>
         <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -108,7 +108,7 @@ public sealed class GeneratedUiView : UserControl
         static string Entries(JsonNode? node, Func<string, string, string> line) =>
             node is JsonObject obj ? string.Join('\n', obj.Select(kv => line(JsonValue.Create(kv.Key)!.ToJsonString(), kv.Value?.GetValue<string>() ?? "undefined"))) : "";
 
-        return Template
+        return DocumentTemplate
             .Replace("__IMPORTMAP__", ImportMap)
             .Replace("__CSS__", spec["css"]?.GetValue<string>() ?? "")
             .Replace("__HTML__", spec["html"]?.GetValue<string>() ?? "")

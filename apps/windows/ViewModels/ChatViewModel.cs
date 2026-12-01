@@ -267,11 +267,11 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
             else
             {
                 var parts = new JsonArray();
-                if (text.Length > 0) parts.Add(new JsonObject { ["type"] = "text", ["text"] = text });
+                if (text.Length > 0) parts.Add((JsonNode)new JsonObject { ["type"] = "text", ["text"] = text });
                 foreach (var file in files)
                 {
                     var id = await Bridge.UploadAsync(file.Name, file.MimeType, file.Bytes);
-                    parts.Add(new JsonObject
+                    parts.Add((JsonNode)new JsonObject
                     {
                         ["type"] = file.IsImage ? "image" : "document",
                         ["source"] = new JsonObject { ["type"] = "url", ["value"] = "upload:" + id, ["mimeType"] = file.MimeType },
