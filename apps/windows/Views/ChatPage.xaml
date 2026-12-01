@@ -363,7 +363,7 @@
                             FontFamily="Cascadia Mono"
                             FontSize="12"
                             Foreground="{StaticResource HermesTextFaint}"
-                            Text="Hermes" />
+                            Text="Lull" />
                     </StackPanel>
                     <StackPanel Spacing="28">
                         <ItemsControl ItemTemplateSelector="{StaticResource ChatTemplates}" ItemsSource="{x:Bind ViewModel.Items}">
