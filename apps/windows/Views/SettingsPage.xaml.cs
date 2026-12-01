@@ -22,7 +22,14 @@ public sealed partial class SettingsPage : Page
         var bridge = App.Bridge;
         if (bridge is null) return;
         AddressText.Text = bridge.Pairing.BaseUrl;
+        SoundsToggle.IsOn = Sounds.Enabled;
         await Task.WhenAll(CheckAsync(bridge), LoadJobsAsync(bridge), LoadSkillsAsync(bridge));
+    }
+
+    private void OnSoundsToggled(object sender, RoutedEventArgs e)
+    {
+        Sounds.Enabled = SoundsToggle.IsOn;
+        if (SoundsToggle.IsOn) Sounds.Play("send");
     }
 
     private void OnBack(object sender, RoutedEventArgs e)

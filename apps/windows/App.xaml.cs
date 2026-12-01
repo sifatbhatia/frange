@@ -21,6 +21,9 @@ public partial class App : Application
     /// </summary>
     public static Window Window { get; private set; } = null!;
 
+    /// <summary>True while the Hermes window is the one in front.</summary>
+    public static bool IsActive { get; private set; } = true;
+
     /// <summary>The paired bridge, once connected.</summary>
     public static Hermes.Services.BridgeClient? Bridge { get; set; }
 
@@ -66,6 +69,7 @@ public partial class App : Application
     {
         Window = new MainWindow();
         DispatcherQueue = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
+        Window.Activated += (_, e) => IsActive = e.WindowActivationState != WindowActivationState.Deactivated;
         Window.Activate();
     }
 }

@@ -31,6 +31,18 @@
                 <TextBlock FontSize="14" Foreground="{StaticResource HermesLink}" Text="Disconnect and pair again" />
             </Button>
 
+            <TextBlock Margin="0,28,0,4" FontSize="12" Foreground="{StaticResource HermesTextFaint}" Text="SOUNDS" />
+            <ToggleSwitch
+                x:Name="SoundsToggle"
+                OffContent="Off"
+                OnContent="On"
+                Toggled="OnSoundsToggled" />
+            <TextBlock
+                FontSize="13"
+                Foreground="{StaticResource HermesTextFaint}"
+                Text="A soft tick when you send, a chime when a reply finishes while you are in another window, and a bell when Hermes needs an answer."
+                TextWrapping="Wrap" />
+
             <TextBlock Margin="0,28,0,4" FontSize="12" Foreground="{StaticResource HermesTextFaint}" Text="SCHEDULED JOBS" />
             <TextBlock x:Name="JobsNote" FontSize="14" Foreground="{StaticResource HermesTextDim}" Text="Loading…" />
             <StackPanel x:Name="JobsPanel" Spacing="14" />

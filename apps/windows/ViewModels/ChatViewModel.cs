@@ -164,6 +164,7 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
         Error = null;
         Attachments.Clear();
         Items.Add(new UserItem { Text = text, Files = files.Select(f => f.Name).ToList() });
+        Sounds.Play("send");
         IsRunning = true;
         Updated?.Invoke();
 
@@ -212,6 +213,7 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
 
     private async Task RunAsync(JsonNode content)
     {
+        var finished = false;
         IsRunning = true;
         _cts = new CancellationTokenSource();
         try
@@ -221,6 +223,7 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
                 Handle(ev);
                 Updated?.Invoke();
             }
+            finished = Error is null;
         }
         catch (OperationCanceledException)
         {
@@ -236,6 +239,8 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
             IsRunning = false;
             Updated?.Invoke();
             RunFinished?.Invoke();
+            // Only worth a sound if you went elsewhere while Hermes worked.
+            if (finished && !App.IsActive) Sounds.Play("done");
         }
     }
 
@@ -400,5 +405,6 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
 
         _promptItems[promptId] = item;
         Items.Add(item);
+        Sounds.Play("attention");
     }
 }
