@@ -1,25 +1,27 @@
 /**
- * Design language after stephango.com (kepano): Flexoki palette, system fonts,
- * text-first, almost no chrome. One action color (cyan), hairlines instead of
- * boxes, generous whitespace, calm.
+ * Design language: a neutral dark chat surface. Soft rounded shapes, one quiet gray ramp, white
+ * as the only emphasis (the send button, the open conversation). No accent colour.
  */
 export const colors = {
-  // Flexoki dark
-  bg: '#100F0F',        // flexoki black
-  bgRaised: '#1C1B1A',  // 950 — secondary surfaces, sparingly
-  bgOverlay: '#282726', // 900 — hover/active only
-  border: '#282726',    // ui-normal hairline
-  borderStrong: '#403E3C', // 800
-  text: '#CECDC3',      // 200 — normal ink
-  textBright: '#E6E4D9',// 100 — user messages
-  textDim: '#878580',   // 500 — muted
-  textFaint: '#575653', // 700 — faint
-  action: '#3AA99F',    // cyan-400 — THE action color: send, links, active
-  actionDim: '#24837B', // cyan-600
-  highlight: '#D0A215', // yellow-400 — rare emphasis only
-  error: '#E8705F',     // red-400
-  ok: '#879A39',        // green-400
-  warn: '#DA702C',      // orange-400
+  canvas: '#0d0d0d',     // outside the app frame
+  bg: '#171717',         // main surface
+  sidebar: '#141414',    // sidebar surface
+  bgRaised: '#1f1f1f',   // code blocks, cards
+  bgOverlay: '#262626',  // user bubble, selected row, hover
+  composer: '#212121',   // composer pill
+  border: '#2a2a2a',
+  borderStrong: '#383838',
+  text: '#d9d9d9',
+  textBright: '#f3f3f3',
+  textDim: '#9b9b9b',
+  textFaint: '#6c6c6c',
+  action: '#ececec',     // text buttons and links: light, underlined where needed
+  actionDim: '#8a8a8a',
+  link: '#9ec5ff',
+  highlight: '#d0a215',
+  error: '#ef7b6c',
+  ok: '#8fb86a',
+  warn: '#e09a52',
 } as const
 
 export const spacing = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 } as const
@@ -32,7 +34,7 @@ export const typography = {
   heading: { fontSize: 17, lineHeight: 24, fontWeight: '500' as const },
 } as const
 
-export const radii = { sm: 3, md: 4, lg: 6, xl: 8 } as const
+export const radii = { sm: 6, md: 10, lg: 16, xl: 22, pill: 999 } as const
 
-/** The reading measure — narrow, centered, book-like. */
-export const measure = 640
+/** The reading column. */
+export const measure = 720

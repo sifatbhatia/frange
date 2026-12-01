@@ -48,10 +48,13 @@ export interface SessionRow {
 
 export interface HistoryMessage {
   id: string
-  role: 'user' | 'assistant' | 'reasoning' | 'tool'
+  role: 'user' | 'assistant' | 'reasoning' | 'tool' | 'activity'
+  activityType?: string
+  activityContent?: unknown
   content?: string
   toolCalls?: { id: string; type: 'function'; function: { name: string; arguments: string } }[]
   toolCallId?: string
+  ts?: number
 }
 
 export interface OpenedThread {

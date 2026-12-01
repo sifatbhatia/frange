@@ -1,24 +1,29 @@
 /**
- * The chat surface. One calm column: messages as plain text, tool work folded into quiet
- * lines, a hairline composer. Everything Hermes can do for a conversation — attachments,
- * model switching, slash commands, stop, resume — is reachable from here without chrome.
+ * The chat surface: a right-aligned bubble for you, plain text for Hermes, the work it did
+ * folded into one "Worked for N seconds" line. Everything Hermes can do for a conversation —
+ * attachments, model switching, slash commands, stop, resume — is reachable without extra chrome.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ActivityIndicator, FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from 'react-native'
+import { ActivityIndicator, FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useAgent } from '@copilotkit/react-native/headless'
 import { colors, measure, radii, spacing, typography } from '../../lib/theme'
 import { bridge, type ModelOptions } from '../../lib/bridge'
 import { toContent, splitAttachmentRefs, type Attachment } from '../../lib/attachments'
 import { copyText } from '../../lib/clipboard'
+import { prettyModel } from '../../lib/models'
 import { usePairing } from '../../lib/pairing-context'
 import { Markdown } from '../Markdown'
 import { Composer } from '../Composer'
 import { ModelPicker } from '../ModelPicker'
+import { ChevronDownIcon, ComposeIcon, DotsIcon, SidebarIcon } from '../Icons'
 import { ToolCallCard } from './ToolCallCard'
 import { ApprovalCard } from './ApprovalCard'
 import { GenerativeUIActivityView } from './GenerativeUIActivityView'
 import { ChatActionsContext } from './chat-context'
+
+/** Shared with the sidebar header so both rows sit on one centre line. */
+export const TOP_H = 60
 
 interface Props {
   threadId: string
@@ -27,16 +32,20 @@ interface Props {
   /** Called after a run so the history list can refresh. */
   onActivity: () => void
   onNewChat: () => void
-  onOpenHistory?: () => void
+  /** Set when the sidebar is not on screen: shows the toggle (and a new-chat button) in the top bar. */
+  onToggleSidebar?: () => void
   onOpenSettings: () => void
 }
 
+type ToolRow = { id: string; kind: 'tool'; callId: string; name: string; args: string; result?: string; done: boolean; at?: number }
+type ThoughtRow = { id: string; kind: 'reasoning'; text: string; at?: number }
+
 type Row =
   | { id: string; kind: 'user'; text: string; files: string[] }
-  | { id: string; kind: 'assistant'; text: string }
-  | { id: string; kind: 'reasoning'; text: string }
-  | { id: string; kind: 'tool'; callId: string; name: string; args: string; result?: string; done: boolean }
-  | { id: string; kind: 'tools'; items: Extract<Row, { kind: 'tool' }>[] }
+  | { id: string; kind: 'assistant'; text: string; at?: number }
+  | ThoughtRow
+  | ToolRow
+  | { id: string; kind: 'work'; items: (ThoughtRow | ToolRow)[]; seconds?: number; live: boolean; tools: number }
   | { id: string; kind: 'activity'; activityType: string; content: Record<string, any> }
   | { id: string; kind: 'note'; text: string }
 
@@ -48,7 +57,12 @@ const partFiles = (c: unknown): string[] =>
     ? c.filter((p: any) => p?.type && p.type !== 'text').map((p: any) => p.metadata?.filename ?? (p.type === 'image' ? 'image' : 'file'))
     : []
 
-function buildRows(messages: any[], notes: { id: string; text: string }[]): Row[] {
+const isPrompt = (name: string) => /^hermes_prompt_(approval|clarify)$/.test(name)
+
+/** Wall-clock for a message: its stored timestamp (history), else when this device first saw it. */
+const atOf = (m: any, seen: Record<string, number>): number | undefined => (typeof m.ts === 'number' ? m.ts * 1000 : seen[m.id])
+
+function buildRows(messages: any[], notes: { id: string; text: string }[], seen: Record<string, number>, running: boolean): Row[] {
   const flat: Row[] = []
   for (const m of messages) {
     if (m.role === 'user') {
@@ -58,67 +72,81 @@ function buildRows(messages: any[], notes: { id: string; text: string }[]): Row[
       if (body || files.length) flat.push({ id: m.id, kind: 'user', text: body, files })
     } else if (m.role === 'assistant') {
       const text = partText(m.content)
-      if (text.trim()) flat.push({ id: m.id, kind: 'assistant', text })
+      const at = atOf(m, seen)
+      if (text.trim()) flat.push({ id: m.id, kind: 'assistant', text, at })
       for (const tc of m.toolCalls ?? []) {
         if (tc.function?.name === 'hermes_clarify') continue
-        flat.push({ id: `${m.id}:${tc.id}`, kind: 'tool', callId: tc.id, name: tc.function?.name ?? 'tool', args: tc.function?.arguments ?? '', done: false })
+        flat.push({ id: `${m.id}:${tc.id}`, kind: 'tool', callId: tc.id, name: tc.function?.name ?? 'tool', args: tc.function?.arguments ?? '', done: false, at })
       }
     } else if (m.role === 'reasoning') {
       const text = partText(m.content)
-      if (text.trim()) flat.push({ id: m.id, kind: 'reasoning', text })
+      if (text.trim()) flat.push({ id: m.id, kind: 'reasoning', text, at: atOf(m, seen) })
     } else if (m.role === 'tool') {
-      const t = flat.find((r): r is Extract<Row, { kind: 'tool' }> => r.kind === 'tool' && r.callId === m.toolCallId)
+      const t = flat.find((r): r is ToolRow => r.kind === 'tool' && r.callId === m.toolCallId)
       if (t) {
         t.done = true
         const out = partText(m.content)
         if (out) t.result = out
       }
     } else if (m.role === 'activity') {
-      flat.push({ id: m.id, kind: 'activity', activityType: m.activityType, content: m.content ?? {} })
+      flat.push({ id: m.id, kind: 'activity', activityType: m.activityType, content: m.content ?? m.activityContent ?? {} })
     }
   }
   for (const n of notes) flat.push({ id: n.id, kind: 'note', text: n.text })
 
-  // Fold runs of 3+ plain tool calls into one quiet line; approvals always stand alone.
-  const isPlain = (r: Row): r is Extract<Row, { kind: 'tool' }> => r.kind === 'tool' && !/^hermes_prompt_(approval|clarify)$/.test(r.name)
+  // Fold each run of thinking + tool calls into one "Worked for N seconds" line.
+  const foldable = (r: Row): r is ThoughtRow | ToolRow => r.kind === 'reasoning' || (r.kind === 'tool' && !isPrompt(r.name))
   const out: Row[] = []
   for (let i = 0; i < flat.length; ) {
-    if (!isPlain(flat[i])) { out.push(flat[i++]); continue }
-    const run: Extract<Row, { kind: 'tool' }>[] = []
-    while (i < flat.length && isPlain(flat[i])) run.push(flat[i++] as Extract<Row, { kind: 'tool' }>)
-    if (run.length >= 3) out.push({ id: `tools:${run[0].id}`, kind: 'tools', items: run })
-    else out.push(...run)
+    if (!foldable(flat[i])) { out.push(flat[i++]); continue }
+    const items: (ThoughtRow | ToolRow)[] = []
+    while (i < flat.length && foldable(flat[i])) items.push(flat[i++] as ThoughtRow | ToolRow)
+    const next = flat[i]
+    const start = items.find(x => x.at != null)?.at
+    const nextAt = next && 'at' in next ? next.at : undefined
+    const last = [...items].reverse().find(x => x.at != null)?.at
+    const end = nextAt ?? last
+    const live = running && i >= flat.length
+    out.push({
+      id: `work:${items[0].id}`,
+      kind: 'work',
+      items,
+      live,
+      tools: items.filter(x => x.kind === 'tool').length,
+      seconds: start != null && end != null ? Math.max(1, Math.round((end - start) / 1000)) : undefined,
+    })
   }
   return out
 }
 
-function ToolGroup({ items }: { items: Extract<Row, { kind: 'tool' }>[] }) {
+function duration(s: number): string {
+  if (s < 60) return `${s} second${s === 1 ? '' : 's'}`
+  const m = Math.floor(s / 60)
+  return `${m} minute${m === 1 ? '' : 's'}${s % 60 ? ` ${s % 60} s` : ''}`
+}
+
+function WorkFold({ row }: { row: Extract<Row, { kind: 'work' }> }) {
   const [open, setOpen] = useState(false)
-  const running = items.some(i => !i.done)
+  const label = row.live
+    ? 'Working…'
+    : row.tools === 0
+      ? row.seconds ? `Thought for ${duration(row.seconds)}` : 'Thought'
+      : row.seconds ? `Worked for ${duration(row.seconds)}` : `Used ${row.tools} tool${row.tools === 1 ? '' : 's'}`
   return (
     <View style={styles.fold}>
-      <Pressable onPress={() => setOpen(o => !o)} style={styles.foldLine}>
-        <Text style={styles.foldText}>{running ? '…' : '·'} {items.length} tool calls</Text>
-        <Text style={styles.foldText}>{open ? '–' : '+'}</Text>
+      <Pressable onPress={() => setOpen(o => !o)} style={styles.foldLine} hitSlop={6}>
+        <Text style={[styles.foldText, row.live && styles.foldLive]}>{label}</Text>
+        <Text style={[styles.foldChevron, open && styles.foldChevronOpen]}>›</Text>
       </Pressable>
       {open && (
         <View style={styles.foldBody}>
-          {items.map(t => <ToolCallCard key={t.id} name={t.name} args={t.args} result={t.result} status={t.done ? 'complete' : 'running'} />)}
+          {row.items.map(it =>
+            it.kind === 'reasoning'
+              ? <Text key={it.id} selectable style={styles.reasoning}>{it.text}</Text>
+              : <ToolCallCard key={it.id} name={it.name} args={it.args} result={it.result} status={it.done ? 'complete' : 'running'} />,
+          )}
         </View>
       )}
-    </View>
-  )
-}
-
-function Thinking({ text, live }: { text: string; live: boolean }) {
-  const [open, setOpen] = useState(false)
-  return (
-    <View style={styles.fold}>
-      <Pressable onPress={() => setOpen(o => !o)} style={styles.foldLine}>
-        <Text style={styles.foldText}>{live ? 'thinking…' : 'thought'}</Text>
-        <Text style={styles.foldText}>{open ? '–' : '+'}</Text>
-      </Pressable>
-      {open && <Text selectable style={styles.reasoning}>{text}</Text>}
     </View>
   )
 }
@@ -135,14 +163,14 @@ function CopyLink({ text }: { text: string }) {
         }
       }}
     >
-      <Text style={styles.copy}>{done ? 'copied' : 'copy'}</Text>
+      <Text style={styles.copy}>{done ? 'Copied' : 'Copy'}</Text>
     </Pressable>
   )
 }
 
 const modelCache: { at: number; value: ModelOptions | null } = { at: 0, value: null }
 
-export function ChatScreen({ threadId, isDraft, onActivity, onNewChat, onOpenHistory, onOpenSettings }: Props) {
+export function ChatScreen({ threadId, isDraft, onActivity, onNewChat, onToggleSidebar, onOpenSettings }: Props) {
   const { pairing } = usePairing()
   const insets = useSafeAreaInsets()
   const { agent, isReady } = useAgent({ agentId: `hermes-chat-${threadId}`, threadId, runtimeAgentId: 'hermes' }) as { agent: any; isReady?: boolean }
@@ -157,6 +185,8 @@ export function ChatScreen({ threadId, isDraft, onActivity, onNewChat, onOpenHis
   const [notes, setNotes] = useState<{ id: string; text: string }[]>([])
   const [settled, setSettled] = useState<Set<string>>(new Set())
   const [link, setLink] = useState<'ok' | 'gateway' | 'bridge'>('ok')
+  const [seen, setSeen] = useState<Record<string, number>>({})
+  const [menuOpen, setMenuOpen] = useState(false)
 
   const [model, setModel] = useState<{ model?: string; provider?: string }>({})
   const [pendingModel, setPendingModel] = useState<{ model: string; provider: string } | null>(null)
@@ -217,12 +247,22 @@ export function ChatScreen({ threadId, isDraft, onActivity, onNewChat, onOpenHis
     return () => { alive = false; clearInterval(t) }
   }, [pairing])
 
-  // Agent-side signals: run failures and requests settled on another surface.
+  // Agent-side signals: run failures, requests settled elsewhere, and when each message first arrived.
   useEffect(() => {
     if (!agent) return
     const sub = a.subscribe?.({
       onRunFailed: ({ error }: any) => setRunError(error?.message ?? 'The run failed.'),
       onRunErrorEvent: ({ event }: any) => setRunError(event?.message ?? 'The run failed.'),
+      onMessagesChanged: ({ messages }: any) => {
+        setSeen(prev => {
+          let next: Record<string, number> | null = null
+          const t = Date.now()
+          for (const m of messages ?? []) {
+            if (m?.id && prev[m.id] == null) (next ??= { ...prev })[m.id] = t
+          }
+          return next ?? prev
+        })
+      },
       onCustomEvent: ({ event }: any) => {
         if (event?.name === 'hermes.request.settled' && event.value?.promptId) {
           setSettled(s => new Set(s).add(String(event.value.promptId)))
@@ -233,7 +273,7 @@ export function ChatScreen({ threadId, isDraft, onActivity, onNewChat, onOpenHis
   }, [a, agent])
 
   const messages: any[] | undefined = a?.messages
-  const rows = useMemo(() => buildRows(messages ?? [], notes), [messages, notes])
+  const rows = useMemo(() => buildRows(messages ?? [], notes, seen, isRunning), [messages, notes, seen, isRunning])
   const lastKind = rows[rows.length - 1]?.kind
 
   const note = useCallback((text: string) => setNotes(n => [...n, { id: `note-${Date.now()}-${n.length}`, text }]), [])
@@ -341,8 +381,12 @@ export function ChatScreen({ threadId, isDraft, onActivity, onNewChat, onOpenHis
     switch (item.kind) {
       case 'user':
         return (
-          <View style={styles.user}>
-            {!!item.text && <Text selectable style={styles.userText}>{item.text}</Text>}
+          <View style={styles.userWrap}>
+            {!!item.text && (
+              <View style={styles.bubble}>
+                <Text selectable style={styles.userText}>{item.text}</Text>
+              </View>
+            )}
             {item.files.length > 0 && (
               <View style={styles.files}>{item.files.map((f, i) => <Text key={i} style={styles.file} numberOfLines={1}>{f}</Text>)}</View>
             )}
@@ -357,19 +401,18 @@ export function ChatScreen({ threadId, isDraft, onActivity, onNewChat, onOpenHis
           </View>
         )
       }
+      case 'work':
+        return <WorkFold row={item} />
       case 'reasoning':
-        return <Thinking text={item.text} live={isRunning && index === rows.length - 1} />
       case 'tool': {
-        if (item.name === 'hermes_prompt_approval' || item.name === 'hermes_prompt_clarify') {
+        if (item.kind === 'tool' && isPrompt(item.name)) {
           let args: Record<string, any> = {}
           try { args = JSON.parse(item.args || '{}') } catch { /* still streaming */ }
           const promptId = String(args.promptId ?? args.prompt_id ?? args.request_id ?? '')
           if (promptId) return <ApprovalCard kind={item.name === 'hermes_prompt_approval' ? 'approval' : 'clarify'} threadId={threadId} args={args} settled={settled.has(promptId)} />
         }
-        return <ToolCallCard name={item.name} args={item.args} result={item.result} status={item.done ? 'complete' : 'running'} />
+        return null
       }
-      case 'tools':
-        return <ToolGroup items={item.items} />
       case 'activity':
         return <GenerativeUIActivityView activityType={item.activityType} content={item.content} />
       case 'note':
@@ -384,16 +427,25 @@ export function ChatScreen({ threadId, isDraft, onActivity, onNewChat, onOpenHis
     <ChatActionsContext.Provider value={actions}>
       <View style={[styles.root, { paddingTop: insets.top }]}>
         <View style={styles.top}>
-          {onOpenHistory ? (
-            <Pressable onPress={onOpenHistory} hitSlop={10}><Text style={styles.topText}>History</Text></Pressable>
-          ) : <View />}
-          <View style={styles.topRight}>
-            <Pressable onPress={openPicker} hitSlop={10} style={styles.modelBtn} accessibilityLabel="Switch model">
-              <Text style={[styles.topText, styles.model, pendingModel && styles.pending]} numberOfLines={1}>{shownModel ?? 'model'}</Text>
+          <View style={styles.topLeft}>
+            {onToggleSidebar && (
+              <>
+                <Pressable onPress={onToggleSidebar} hitSlop={10} style={styles.iconBtn} accessibilityLabel="Show conversations">
+                  <SidebarIcon color={colors.textDim} />
+                </Pressable>
+                <Pressable onPress={onNewChat} hitSlop={10} style={styles.iconBtn} accessibilityLabel="New chat">
+                  <ComposeIcon color={colors.textDim} />
+                </Pressable>
+              </>
+            )}
+            <Pressable onPress={openPicker} hitSlop={8} style={styles.modelBtn} accessibilityLabel="Switch model">
+              <Text style={[styles.modelText, pendingModel && styles.modelPending]} numberOfLines={1}>{prettyModel(shownModel)}</Text>
+              <ChevronDownIcon color={colors.textDim} />
             </Pressable>
-            <Pressable onPress={onNewChat} hitSlop={10}><Text style={styles.topText}>New</Text></Pressable>
-            <Pressable onPress={onOpenSettings} hitSlop={10}><Text style={styles.topText}>Settings</Text></Pressable>
           </View>
+          <Pressable onPress={() => setMenuOpen(true)} hitSlop={10} style={styles.iconBtn} accessibilityLabel="More">
+            <DotsIcon color={colors.textDim} />
+          </Pressable>
         </View>
         {!!banner && <Text style={styles.banner}>{banner}</Text>}
 
@@ -419,13 +471,13 @@ export function ChatScreen({ threadId, isDraft, onActivity, onNewChat, onOpenHis
               ListEmptyComponent={empty ? <View style={styles.empty}><Text style={styles.emptyText}>What are we working on?</Text></View> : undefined}
               ListFooterComponent={
                 <View>
-                  {(uploading || (isRunning && lastKind !== 'assistant')) && <Text style={styles.working}>{uploading ? 'uploading…' : '…'}</Text>}
+                  {(uploading || (isRunning && lastKind !== 'assistant' && lastKind !== 'work')) && <Text style={styles.working}>{uploading ? 'Uploading…' : 'Working…'}</Text>}
                   {!!runError && (
                     <View style={styles.error}>
                       <Text style={styles.errorText}>{runError}</Text>
                       {!isRunning && (
                         <Pressable onPress={retry}>
-                          <Text style={styles.retry}>retry</Text>
+                          <Text style={styles.retry}>Retry</Text>
                         </Pressable>
                       )}
                     </View>
@@ -434,12 +486,12 @@ export function ChatScreen({ threadId, isDraft, onActivity, onNewChat, onOpenHis
               }
             />
           )}
-          <View style={{ paddingBottom: Math.max(insets.bottom - 8, 0), backgroundColor: colors.bg }}>
+          <View style={{ paddingBottom: Math.max(insets.bottom - 8, 0) }}>
             <Composer
               running={isRunning || uploading}
               onSend={onSend}
               onStop={stop}
-              placeholder={isDraft ? 'Message Hermes' : 'Reply'}
+              placeholder="Message Hermes"
             />
           </View>
         </KeyboardAvoidingView>
@@ -453,13 +505,19 @@ export function ChatScreen({ threadId, isDraft, onActivity, onNewChat, onOpenHis
           onPick={pick}
           onClose={() => setPickerOpen(false)}
         />
+
+        <Modal transparent visible={menuOpen} animationType="fade" onRequestClose={() => setMenuOpen(false)}>
+          <Pressable style={styles.menuBackdrop} onPress={() => setMenuOpen(false)}>
+            <View style={[styles.menu, { top: insets.top + TOP_H - 6 }]}>
+              <Pressable style={styles.menuRow} onPress={() => { setMenuOpen(false); onNewChat() }}><Text style={styles.menuText}>New chat</Text></Pressable>
+              <Pressable style={styles.menuRow} onPress={() => { setMenuOpen(false); onOpenSettings() }}><Text style={styles.menuText}>Settings</Text></Pressable>
+            </View>
+          </Pressable>
+        </Modal>
       </View>
     </ChatActionsContext.Provider>
   )
 }
-
-/** Matches the sidebar header so the two baselines line up. */
-export const TOP_H = 48
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
@@ -468,38 +526,52 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    width: '100%',
-    maxWidth: measure + spacing.lg * 2,
-    alignSelf: 'center',
-    paddingHorizontal: spacing.lg,
     height: TOP_H,
+    paddingHorizontal: spacing.xl - 2,
     gap: spacing.lg,
   },
-  topRight: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg, flexShrink: 1 },
-  topText: { ...typography.small, color: colors.textDim },
-  modelBtn: { flexShrink: 1 },
-  model: { fontSize: 13, color: colors.textDim },
-  pending: { color: colors.action },
+  topLeft: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, flexShrink: 1 },
+  iconBtn: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
+  modelBtn: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, flexShrink: 1, paddingVertical: spacing.sm },
+  modelText: { ...typography.body, fontSize: 17, color: colors.text, flexShrink: 1 },
+  modelPending: { color: colors.textBright },
   banner: { ...typography.small, color: colors.warn, textAlign: 'center', paddingBottom: spacing.sm },
   loading: { marginTop: spacing.xxl },
-  list: { padding: spacing.lg, paddingBottom: spacing.xl, gap: spacing.xl, maxWidth: measure + spacing.lg * 2, width: '100%', alignSelf: 'center', flexGrow: 1 },
-  user: { alignSelf: 'stretch', gap: spacing.sm },
+  list: { paddingHorizontal: spacing.xl, paddingTop: spacing.md, paddingBottom: spacing.xl, gap: spacing.xl + 4, maxWidth: measure + spacing.xl * 2, width: '100%', alignSelf: 'center', flexGrow: 1 },
+  userWrap: { alignSelf: 'flex-end', alignItems: 'flex-end', gap: spacing.sm, maxWidth: '82%' },
+  bubble: { backgroundColor: colors.bgOverlay, borderRadius: 24, paddingHorizontal: 22, paddingVertical: 14 },
   userText: { ...typography.body, color: colors.textBright },
-  files: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
-  file: { ...typography.small, fontSize: 12.5, color: colors.textDim, borderWidth: 1, borderColor: colors.border, borderRadius: radii.md, paddingHorizontal: spacing.sm, paddingVertical: 2, maxWidth: 260 },
+  files: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, justifyContent: 'flex-end' },
+  file: { ...typography.small, fontSize: 13, color: colors.textDim, backgroundColor: colors.bgRaised, borderRadius: radii.md, paddingHorizontal: spacing.md, paddingVertical: 4, maxWidth: 280, overflow: 'hidden' },
   assistant: { alignSelf: 'stretch', gap: spacing.sm },
-  copy: { ...typography.small, fontSize: 12, color: colors.textFaint },
+  copy: { ...typography.small, fontSize: 13, color: colors.textFaint },
   fold: { alignSelf: 'stretch' },
-  foldLine: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 2 },
-  foldText: { ...typography.small, fontSize: 13, color: colors.textFaint },
-  foldBody: { gap: spacing.xs, marginTop: spacing.xs },
-  reasoning: { ...typography.small, color: colors.textDim, fontStyle: 'italic', marginTop: spacing.xs, borderLeftWidth: 1, borderLeftColor: colors.border, paddingLeft: spacing.md },
-  note: { ...typography.small, color: colors.textDim, fontFamily: Platform.OS === 'web' ? 'ui-monospace, Menlo, monospace' : undefined },
+  foldLine: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, alignSelf: 'flex-start', paddingVertical: 2 },
+  foldText: { ...typography.small, fontSize: 15, color: colors.textDim },
+  foldLive: { color: colors.text },
+  foldChevron: { ...typography.small, fontSize: 18, lineHeight: 20, color: colors.textDim },
+  foldChevronOpen: { transform: [{ rotate: '90deg' }] },
+  foldBody: { gap: spacing.md, marginTop: spacing.md },
+  reasoning: { ...typography.small, color: colors.textDim, fontStyle: 'italic', borderLeftWidth: 1, borderLeftColor: colors.borderStrong, paddingLeft: spacing.md },
+  note: { ...typography.small, color: colors.textDim },
   noteBox: { alignSelf: 'stretch', opacity: 0.85 },
-  working: { ...typography.body, color: colors.textFaint },
+  working: { ...typography.small, fontSize: 15, color: colors.textDim },
   error: { flexDirection: 'row', gap: spacing.md, alignItems: 'baseline' },
   errorText: { ...typography.small, color: colors.error, flexShrink: 1 },
-  retry: { ...typography.small, color: colors.action },
-  empty: { flex: 1, minHeight: 260, justifyContent: 'center', paddingHorizontal: spacing.xs },
-  emptyText: { ...typography.title, fontSize: 24, color: colors.textFaint },
+  retry: { ...typography.small, color: colors.textBright, textDecorationLine: 'underline' },
+  empty: { flex: 1, minHeight: 280, justifyContent: 'center', alignItems: 'center' },
+  emptyText: { ...typography.title, fontSize: 28, lineHeight: 36, color: colors.textFaint },
+  menuBackdrop: { flex: 1 },
+  menu: {
+    position: 'absolute',
+    right: spacing.xl,
+    backgroundColor: colors.composer,
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+    borderRadius: radii.lg,
+    paddingVertical: spacing.xs,
+    minWidth: 170,
+  },
+  menuRow: { paddingHorizontal: spacing.lg + 2, paddingVertical: spacing.md },
+  menuText: { ...typography.body, fontSize: 16, color: colors.text },
 })

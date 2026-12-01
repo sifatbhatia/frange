@@ -1,41 +1,42 @@
 /**
  * Conversation history: every Hermes session, from every surface (desktop, TUI, CLI,
- * messaging). Set like a table of contents — a quiet date, then the title. Pages in as you
- * scroll; the search field filters server-side.
+ * messaging), grouped by day. The open conversation is a soft pill. Pages in as you scroll;
+ * the search row filters server-side.
  */
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { ActivityIndicator, FlatList, Platform, Pressable, RefreshControl, StyleSheet, Text, TextInput, View } from 'react-native'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { ActivityIndicator, FlatList, Platform, Pressable, RefreshControl, StyleSheet, Text, TextInput } from 'react-native'
 import { bridge, type SessionRow } from '../lib/bridge'
-import { colors, spacing, typography } from '../lib/theme'
+import { colors, radii, spacing, typography } from '../lib/theme'
 import { usePairing } from '../lib/pairing-context'
 
 interface Props {
   activeId?: string
-  /** Bump to refetch (after a run finishes). */
+  /** Bump to refetch (after a run finishes or the user switches chats). */
   version?: number
   onSelect: (id: string) => void
-  onNew: () => void
 }
 
 const PAGE = 40
 
-function dateLabel(ts?: number): string {
-  if (!ts) return ''
-  const d = new Date(ts * 1000)
-  const startOfDay = (x: Date) => new Date(x).setHours(0, 0, 0, 0)
-  const days = Math.round((startOfDay(new Date()) - startOfDay(d)) / 86_400_000)
-  if (days <= 0) return d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
-  if (days === 1) return 'Yesterday'
-  if (days < 7) return d.toLocaleDateString([], { weekday: 'short' })
-  return d.toLocaleDateString([], { month: 'short', day: 'numeric', ...(days > 300 ? { year: '2-digit' } : null) })
-}
+type Item = { k: 'h'; key: string; label: string } | { k: 's'; key: string; row: SessionRow }
 
 /** A live session's count can lag its first turn; a preview, a title or a running turn proves it has content. */
 const hasContent = (s: SessionRow) => (s.message_count ?? 0) > 0 || !!s.running || !!(s.title ?? s.preview)?.trim()
 
 const clean = (s?: string) => (s ?? '').replace(/\s+/g, ' ').replace(/\[Companion app\].*$/, '').trim()
 
-export function HistoryList({ activeId, version, onSelect, onNew }: Props) {
+const startOfDay = (d: Date) => new Date(d).setHours(0, 0, 0, 0)
+
+function groupLabel(ts: number): string {
+  const days = Math.round((startOfDay(new Date()) - startOfDay(new Date(ts * 1000))) / 86_400_000)
+  if (days <= 0) return 'Today'
+  if (days === 1) return 'Yesterday'
+  if (days < 8) return 'Previous 7 days'
+  const d = new Date(ts * 1000)
+  return d.toLocaleDateString([], { month: 'long', ...(d.getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : null) })
+}
+
+export function HistoryList({ activeId, version, onSelect }: Props) {
   const { pairing } = usePairing()
   const [rows, setRows] = useState<SessionRow[] | null>(null)
   const [cursor, setCursor] = useState<string | null>(null)
@@ -79,28 +80,36 @@ export function HistoryList({ activeId, version, onSelect, onNew }: Props) {
     }
   }
 
+  const items = useMemo<Item[]>(() => {
+    const out: Item[] = []
+    let last = ''
+    for (const row of rows ?? []) {
+      const label = groupLabel(row.last_active_at ?? row.started_at ?? 0)
+      if (label !== last) { out.push({ k: 'h', key: `h-${label}-${out.length}`, label }); last = label }
+      out.push({ k: 's', key: row.id, row })
+    }
+    return out
+  }, [rows])
+
   return (
     <FlatList
-      data={rows ?? []}
-      keyExtractor={r => r.id}
+      data={items}
+      keyExtractor={i => i.key}
       contentContainerStyle={styles.list}
       keyboardShouldPersistTaps="handled"
       onEndReachedThreshold={0.6}
       onEndReached={more}
       refreshControl={<RefreshControl refreshing={refreshing} tintColor={colors.textDim} onRefresh={async () => { setRefreshing(true); await load(query); setRefreshing(false) }} />}
       ListHeaderComponent={
-        <View>
-          <Pressable onPress={onNew} style={styles.new}><Text style={styles.newText}>New chat</Text></Pressable>
-          <TextInput
-            value={query}
-            onChangeText={setQuery}
-            placeholder="Search"
-            placeholderTextColor={colors.textFaint}
-            style={styles.search}
-            autoCapitalize="none"
-            autoCorrect={false}
-          />
-        </View>
+        <TextInput
+          value={query}
+          onChangeText={setQuery}
+          placeholder="Search conversations"
+          placeholderTextColor={colors.textDim}
+          style={styles.search}
+          autoCapitalize="none"
+          autoCorrect={false}
+        />
       }
       ListEmptyComponent={
         !rows && !error ? <ActivityIndicator color={colors.textDim} style={styles.center} /> : (
@@ -111,16 +120,14 @@ export function HistoryList({ activeId, version, onSelect, onNew }: Props) {
       }
       ListFooterComponent={paging ? <ActivityIndicator color={colors.textFaint} style={styles.center} /> : undefined}
       renderItem={({ item }) => {
-        const title = clean(item.title) || clean(item.preview) || 'Untitled'
-        const active = item.id === activeId
-        const foreign = item.source && !['gui', 'local', 'tui', 'cli', 'desktop'].includes(item.source) ? item.source : null
+        if (item.k === 'h') return <Text style={styles.group}>{item.label}</Text>
+        const active = item.row.id === activeId
+        const title = clean(item.row.title) || clean(item.row.preview) || 'Untitled'
+        const foreign = item.row.source && !['gui', 'local', 'tui', 'cli', 'desktop'].includes(item.row.source) ? item.row.source : null
         return (
-          <Pressable onPress={() => onSelect(item.id)} style={({ hovered }: any) => [styles.row, hovered && styles.hover]}>
-            <Text style={styles.date}>{dateLabel(item.last_active_at ?? item.started_at)}</Text>
-            <View style={styles.body}>
-              <Text numberOfLines={1} style={[styles.title, active && styles.active]}>{title}</Text>
-              {foreign ? <Text style={styles.source}>{foreign}</Text> : null}
-            </View>
+          <Pressable onPress={() => onSelect(item.row.id)} style={({ hovered }: any) => [styles.row, (active || hovered) && styles.rowOn]}>
+            <Text numberOfLines={1} style={[styles.title, active && styles.titleOn]}>{title}</Text>
+            {foreign ? <Text style={styles.source}>{foreign}</Text> : null}
           </Pressable>
         )
       }}
@@ -130,25 +137,20 @@ export function HistoryList({ activeId, version, onSelect, onNew }: Props) {
 
 const styles = StyleSheet.create({
   center: { marginVertical: spacing.xl },
-  list: { paddingVertical: spacing.sm },
-  new: { paddingHorizontal: spacing.lg, paddingVertical: spacing.md },
-  newText: { ...typography.small, color: colors.action },
+  list: { paddingHorizontal: spacing.md, paddingBottom: spacing.lg },
   search: {
-    ...typography.small,
+    ...typography.body,
     color: colors.textBright,
-    marginHorizontal: spacing.lg,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.lg,
     marginBottom: spacing.sm,
-    paddingVertical: 6,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
     ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null),
   },
-  row: { flexDirection: 'row', gap: spacing.md, paddingHorizontal: spacing.lg, paddingVertical: 9, alignItems: 'baseline' },
-  hover: { backgroundColor: colors.bgRaised },
-  date: { ...typography.small, fontSize: 12, color: colors.textFaint, width: 62, fontVariant: ['tabular-nums'] },
-  body: { flex: 1, flexDirection: 'row', gap: spacing.sm, alignItems: 'baseline' },
-  title: { ...typography.small, fontSize: 14.5, color: colors.text, flexShrink: 1 },
-  active: { color: colors.action },
+  group: { ...typography.small, color: colors.textFaint, paddingHorizontal: spacing.lg, paddingTop: spacing.xl, paddingBottom: spacing.sm },
+  row: { flexDirection: 'row', alignItems: 'baseline', gap: spacing.sm, paddingHorizontal: spacing.lg, paddingVertical: 13, borderRadius: radii.md + 2 },
+  rowOn: { backgroundColor: colors.bgOverlay },
+  title: { ...typography.body, fontSize: 16.5, lineHeight: 22, color: colors.textDim, flexShrink: 1 },
+  titleOn: { color: colors.textBright },
   source: { ...typography.small, fontSize: 11, color: colors.textFaint },
   empty: { ...typography.small, color: colors.textDim, padding: spacing.lg },
 })

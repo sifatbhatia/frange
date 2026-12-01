@@ -23,7 +23,7 @@ const box = () => page.locator('textarea').last()
 const idle = async (ms = 150_000) => {
   await page.waitForTimeout(1500)
   const t0 = Date.now()
-  while (Date.now() - t0 < ms) { if (!/(^| \| )stop( \||$)/.test(await text())) return true; await page.waitForTimeout(1000) }
+  while (Date.now() - t0 < ms) { if ((await page.getByLabel('Stop').count()) === 0) return true; await page.waitForTimeout(1000) }
   return false
 }
 const say = async msg => { await box().fill(msg); await box().press('Enter'); await page.waitForTimeout(2500); return idle() }
@@ -51,12 +51,12 @@ await page.waitForTimeout(2500)
 check('model picker lists models', (await page.locator('input').count()) > 0)
 await page.getByText('close', { exact: true }).click()
 
-await page.getByText('New chat', { exact: true }).click()
+await page.getByLabel('New chat').first().click()
 await page.waitForTimeout(800)
 await say('Show me an interactive tip calculator with a bill slider and a tip percent slider.')
 check('generated UI renders in a sandboxed frame', (await page.locator('iframe').count()) === 1)
 
-await page.getByText('Settings', { exact: true }).last().click()
+await page.getByLabel('Settings').first().click()
 await page.waitForTimeout(3000)
 check('settings shows connection + skills', /CONNECTION/.test(await text()) && /SKILLS/.test(await text()))
 

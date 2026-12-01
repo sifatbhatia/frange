@@ -11,6 +11,7 @@
 import { randomUUID } from 'node:crypto'
 import type { HermesGateway } from './hermes.js'
 import type { SessionRegistry, ThreadRecord } from './sessions.js'
+import { UiSpecParser } from './ui-spec.js'
 
 interface Fences {
   revision: number
@@ -23,6 +24,7 @@ interface TranscriptRow {
   content?: unknown
   tool_call_id?: string | null
   row_id?: number | null
+  timestamp?: number | null
   name?: string | null
   args?: Record<string, unknown> | null
   context?: string | null
@@ -32,10 +34,14 @@ interface TranscriptRow {
 
 export interface AguiHistoryMessage {
   id: string
-  role: 'user' | 'assistant' | 'reasoning' | 'tool'
+  role: 'user' | 'assistant' | 'reasoning' | 'tool' | 'activity'
   content?: string
   toolCalls?: { id: string; type: 'function'; function: { name: string; arguments: string } }[]
   toolCallId?: string
+  activityType?: string
+  activityContent?: unknown
+  /** Stored wall-clock (seconds), so history can show how long Hermes worked. */
+  ts?: number
 }
 
 export interface OpenedThread {
@@ -200,17 +206,38 @@ export function toAguiMessages(rows: TranscriptRow[]): AguiHistoryMessage[] {
   rows.forEach((row, i) => {
     const id = `h-${row.row_id ?? i}`
     const text = typeof row.text === 'string' ? row.text : typeof row.content === 'string' ? row.content : ''
+    const ts = typeof row.timestamp === 'number' ? row.timestamp : undefined
     if (row.role === 'user') {
-      if (text.trim()) out.push({ id, role: 'user', content: text })
+      if (text.trim()) out.push({ id, role: 'user', content: text, ts })
     } else if (row.role === 'assistant') {
-      if (row.reasoning?.trim()) out.push({ id: `${id}-r`, role: 'reasoning', content: row.reasoning })
-      if (text.trim()) out.push({ id, role: 'assistant', content: text })
+      if (row.reasoning?.trim()) out.push({ id: `${id}-r`, role: 'reasoning', content: row.reasoning, ts })
+      if (text.trim()) {
+        // Live runs turn ```ui-spec blocks into activities; do the same for stored text.
+        const parser = new UiSpecParser()
+        const pieces = [...parser.feed(text), ...parser.flush()]
+        let plain = ''
+        let n = 0
+        const flush = () => {
+          if (plain.trim()) out.push({ id: n === 0 ? id : `${id}-p${n}`, role: 'assistant', content: plain.trim(), ts })
+          plain = ''
+          n += 1
+        }
+        for (const piece of pieces) {
+          if (piece.kind === 'text') plain += piece.text
+          else {
+            flush()
+            out.push({ id: `${id}-ui${piece.index}`, role: 'activity', activityType: 'open-generative-ui', activityContent: piece.content, ts })
+          }
+        }
+        flush()
+      }
     } else if (row.role === 'tool') {
       const callId = row.tool_call_id || `${id}-t`
       const args = row.args ?? (row.context ? { context: row.context } : {})
       out.push({
         id,
         role: 'assistant',
+        ts,
         toolCalls: [{ id: callId, type: 'function', function: { name: row.name ?? 'tool', arguments: JSON.stringify(args) } }],
       })
       out.push({ id: `${id}-res`, role: 'tool', toolCallId: callId, content: '' })

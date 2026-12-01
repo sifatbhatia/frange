@@ -40,7 +40,7 @@ function buildDocument(content: Record<string, any>): string {
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <script type="importmap">${JSON.stringify(IMPORTMAP)}</script>
 <style>
-  html,body{margin:0;padding:0;background:transparent;color:#CECDC3;font-family:ui-sans-serif,system-ui,sans-serif}
+  html,body{margin:0;padding:0;background:transparent;color:#d9d9d9;font-family:ui-sans-serif,system-ui,sans-serif}
   *{box-sizing:border-box}
   ${css}
 </style>
@@ -119,7 +119,7 @@ export function GenerativeUIActivityView({ activityType, content }: Props) {
           title="generative-ui"
           sandbox="allow-scripts"
           srcDoc={doc}
-          style={{ width: '100%', height: '100%', border: 'none', borderRadius: 4, background: 'transparent' }}
+          style={{ width: '100%', height: '100%', border: 'none', background: 'transparent' }}
           onLoad={() => {}}
         />
       </View>
@@ -149,10 +149,10 @@ export function GenerativeUIActivityView({ activityType, content }: Props) {
 
 const styles = StyleSheet.create({
   frame: {
-    borderRadius: radii.md,
-    overflow: 'hidden',
+    borderRadius: radii.xl,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.borderStrong,
+    overflow: 'hidden',
     backgroundColor: 'transparent',
     alignSelf: 'stretch',
     marginVertical: spacing.xs,
