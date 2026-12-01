@@ -4,7 +4,8 @@
  * picker, photos, camera, and on web by pasting or dropping onto the window.
  */
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react'
-import { Modal, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
+import { Modal, Platform, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native'
+import { ArrowUpIcon, PlusIcon, StopIcon } from './Icons'
 import { colors, measure, radii, spacing, typography } from '../lib/theme'
 import {
   AttachmentError,
@@ -18,6 +19,9 @@ import {
 } from '../lib/attachments'
 import { bridge } from '../lib/bridge'
 import { usePairing } from '../lib/pairing-context'
+
+/** One shared row height so the +, the text line and the send arrow share a centre line. */
+const ROW_H = 36
 
 interface ComposerProps {
   running: boolean
@@ -41,7 +45,10 @@ export function Composer({ running, onSend, onStop, placeholder }: ComposerProps
   const [dragging, setDragging] = useState(false)
   const [suggestions, setSuggestions] = useState<Suggestion[]>([])
   const inputRef = useRef<ComponentRef<typeof TextInput>>(null)
-  const [nativeHeight, setNativeHeight] = useState(32)
+  const [nativeHeight, setNativeHeight] = useState(ROW_H)
+  const plusRef = useRef<ComponentRef<typeof Pressable>>(null)
+  const [anchor, setAnchor] = useState({ x: 16, y: 0 })
+  const { height: windowHeight } = useWindowDimensions()
 
   const add = useCallback(async (job: () => Promise<Attachment[]>) => {
     setMenu(false)
@@ -114,7 +121,7 @@ export function Composer({ running, onSend, onStop, placeholder }: ComposerProps
     const el = inputRef.current as unknown as HTMLTextAreaElement | null
     if (!el?.style) return
     el.style.height = 'auto'
-    el.style.height = `${Math.min(Math.max(el.scrollHeight, 32), 160)}px`
+    el.style.height = `${Math.min(Math.max(el.scrollHeight, ROW_H), 160)}px`
   }, [text])
 
   const shown = text.startsWith('/') && !text.includes('\n') ? suggestions : []
@@ -158,7 +165,7 @@ export function Composer({ running, onSend, onStop, placeholder }: ComposerProps
       )}
       <Modal transparent visible={menu} animationType="fade" onRequestClose={() => setMenu(false)}>
         <Pressable style={styles.backdrop} onPress={() => setMenu(false)}>
-          <View style={styles.menu}>
+          <View style={[styles.menu, { left: anchor.x, bottom: windowHeight - anchor.y + 8 }]}>
             <Pressable style={styles.menuRow} onPress={() => add(pickFiles)}><Text style={styles.menuText}>File</Text></Pressable>
             <Pressable style={styles.menuRow} onPress={() => add(pickPhotos)}><Text style={styles.menuText}>Photo</Text></Pressable>
             {Platform.OS !== 'web' && (
@@ -180,8 +187,14 @@ export function Composer({ running, onSend, onStop, placeholder }: ComposerProps
       )}
       {!!notice && <Text style={styles.notice}>{notice}</Text>}
       <View style={styles.row}>
-        <Pressable onPress={() => setMenu(m => !m)} hitSlop={10} style={styles.plus} accessibilityLabel="Attach">
-          <Text style={styles.plusText}>+</Text>
+        <Pressable
+          ref={plusRef}
+          onPress={() => plusRef.current?.measureInWindow((x, y) => { setAnchor({ x, y }); setMenu(true) })}
+          hitSlop={8}
+          style={styles.side}
+          accessibilityLabel="Attach"
+        >
+          <PlusIcon color={colors.textDim} />
         </Pressable>
         <TextInput
           ref={inputRef}
@@ -193,7 +206,7 @@ export function Composer({ running, onSend, onStop, placeholder }: ComposerProps
           multiline
           numberOfLines={1}
           autoCorrect
-          onContentSizeChange={Platform.OS === 'web' ? undefined : e => setNativeHeight(Math.min(160, Math.max(32, e.nativeEvent.contentSize.height)))}
+          onContentSizeChange={Platform.OS === 'web' ? undefined : e => setNativeHeight(Math.min(160, Math.max(ROW_H, e.nativeEvent.contentSize.height)))}
           onKeyPress={(e: any) => {
             if (Platform.OS === 'web' && e.nativeEvent.key === 'Enter' && !e.nativeEvent.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault?.()
@@ -202,12 +215,12 @@ export function Composer({ running, onSend, onStop, placeholder }: ComposerProps
           }}
         />
         {running ? (
-          <Pressable onPress={onStop} hitSlop={10} style={styles.action} accessibilityLabel="Stop">
-            <Text style={styles.stop}>stop</Text>
+          <Pressable onPress={onStop} hitSlop={8} style={styles.side} accessibilityLabel="Stop">
+            <StopIcon color={colors.textDim} />
           </Pressable>
         ) : (
-          <Pressable onPress={send} disabled={!canSend} hitSlop={10} style={[styles.action, !canSend && styles.off]} accessibilityLabel="Send">
-            <Text style={styles.send}>↑</Text>
+          <Pressable onPress={send} disabled={!canSend} hitSlop={8} style={[styles.side, !canSend && styles.off]} accessibilityLabel="Send">
+            <ArrowUpIcon color={colors.action} />
           </Pressable>
         )}
       </View>
@@ -227,22 +240,19 @@ const styles = StyleSheet.create({
     borderTopColor: colors.border,
     backgroundColor: colors.bg,
   },
-  row: { flexDirection: 'row', alignItems: 'flex-end', gap: spacing.md },
-  plus: { width: 28, height: 32, alignItems: 'center', justifyContent: 'center' },
-  plusText: { color: colors.textDim, fontSize: 22, lineHeight: 24 },
+  row: { flexDirection: 'row', alignItems: 'flex-end', gap: spacing.sm },
+  side: { width: ROW_H, height: ROW_H, alignItems: 'center', justifyContent: 'center' },
   input: {
     flex: 1,
     ...typography.body,
     color: colors.textBright,
+    lineHeight: 26,
     paddingVertical: 5,
-    minHeight: 32,
+    minHeight: ROW_H,
     maxHeight: 160,
     ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null),
   },
-  action: { minWidth: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
   off: { opacity: 0.25 },
-  send: { color: colors.action, fontSize: 22 },
-  stop: { color: colors.textDim, fontSize: 14 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, paddingBottom: spacing.sm },
   chip: {
     flexDirection: 'row',
@@ -279,8 +289,6 @@ const styles = StyleSheet.create({
   backdrop: { flex: 1, backgroundColor: 'rgba(16,15,15,0.35)' },
   menu: {
     position: 'absolute',
-    left: spacing.lg,
-    bottom: 84,
     backgroundColor: colors.bgRaised,
     borderWidth: 1,
     borderColor: colors.border,

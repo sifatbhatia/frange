@@ -2,7 +2,7 @@ import { useCallback, useState } from 'react'
 import { StyleSheet, Text, useWindowDimensions, View } from 'react-native'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { ChatScreen } from '../components/chat/ChatScreen'
+import { ChatScreen, TOP_H } from '../components/chat/ChatScreen'
 import { HistoryList } from '../components/HistoryList'
 import { usePairing } from '../lib/pairing-context'
 import { colors, spacing, typography } from '../lib/theme'
@@ -29,10 +29,14 @@ export default function Index() {
   const newChat = useCallback(() => {
     setDraftId(newId())
     setCreatedId(null)
+    setVersion(v => v + 1)
     router.replace('/')
   }, [router])
 
-  const open = useCallback((id: string) => router.replace({ pathname: '/', params: { t: id } }), [router])
+  const open = useCallback((id: string) => {
+    setVersion(v => v + 1)
+    router.replace({ pathname: '/', params: { t: id } })
+  }, [router])
 
   const onActivity = useCallback(async () => {
     setVersion(v => v + 1)
@@ -73,6 +77,6 @@ export default function Index() {
 const styles = StyleSheet.create({
   row: { flex: 1, flexDirection: 'row', backgroundColor: colors.bg },
   sidebar: { width: SIDEBAR, borderRightWidth: 1, borderRightColor: colors.border },
-  brand: { ...typography.heading, color: colors.textDim, paddingHorizontal: spacing.lg, paddingVertical: spacing.md },
+  brand: { ...typography.heading, color: colors.textDim, paddingHorizontal: spacing.lg, height: TOP_H, lineHeight: TOP_H },
   main: { flex: 1 },
 })

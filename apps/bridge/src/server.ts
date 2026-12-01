@@ -152,8 +152,26 @@ export function startServer(config: BridgeConfig) {
         const cursor = url.searchParams.get('cursor')
         if (query) params.query = query.slice(0, 200)
         if (cursor) params.cursor = cursor
-        const result = await core.gateway.rpc<{ sessions: unknown[]; next_cursor?: string | null }>('session.list', params)
-        json(res, 200, { sessions: result.sessions ?? [], next_cursor: result.next_cursor ?? null })
+        // Hermes keeps two lists: sessions a viewer still has open ("live") and closed ones ("stored").
+        // The first page merges both, or a chat you just used would vanish until it aged out of live.
+        type Row = { id: string; title?: string; preview?: string; started_at?: number; last_active_at?: number }
+        const [stored, live] = await Promise.all([
+          core.gateway.rpc<{ sessions: Row[]; next_cursor?: string | null }>('session.list', params),
+          cursor ? Promise.resolve(null) : core.gateway.rpc<{ sessions: Row[] }>('session.list', { limit: 200 }).catch(() => null),
+        ])
+        let sessions = stored.sessions ?? []
+        if (live) {
+          const seen = new Set(sessions.map(s => s.id))
+          const q = query?.toLowerCase()
+          for (const s of live.sessions ?? []) {
+            if (seen.has(s.id)) continue
+            if (q && !`${s.title ?? ''} ${s.preview ?? ''}`.toLowerCase().includes(q)) continue
+            sessions.push(s)
+          }
+          const at = (s: Row) => s.last_active_at ?? s.started_at ?? 0
+          sessions = [...sessions].sort((a, b) => at(b) - at(a))
+        }
+        json(res, 200, { sessions, next_cursor: stored.next_cursor ?? null })
       } catch (e) {
         json(res, 502, { error: (e as Error).message })
       }

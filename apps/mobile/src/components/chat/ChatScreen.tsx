@@ -52,7 +52,7 @@ function buildRows(messages: any[], notes: { id: string; text: string }[]): Row[
   const flat: Row[] = []
   for (const m of messages) {
     if (m.role === 'user') {
-      const raw = partText(m.content).replace(/\n*\[Companion app\][^\n]*$/, '')
+      const raw = partText(m.content).replace(/\n*\[Companion app\][^\n]*/g, '')
       const { body, names } = splitAttachmentRefs(raw)
       const files = [...partFiles(m.content), ...names]
       if (body || files.length) flat.push({ id: m.id, kind: 'user', text: body, files })
@@ -458,6 +458,9 @@ export function ChatScreen({ threadId, isDraft, onActivity, onNewChat, onOpenHis
   )
 }
 
+/** Matches the sidebar header so the two baselines line up. */
+export const TOP_H = 48
+
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
   flex: { flex: 1 },
@@ -469,7 +472,7 @@ const styles = StyleSheet.create({
     maxWidth: measure + spacing.lg * 2,
     alignSelf: 'center',
     paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
+    height: TOP_H,
     gap: spacing.lg,
   },
   topRight: { flexDirection: 'row', alignItems: 'center', gap: spacing.lg, flexShrink: 1 },

@@ -30,6 +30,9 @@ function dateLabel(ts?: number): string {
   return d.toLocaleDateString([], { month: 'short', day: 'numeric', ...(days > 300 ? { year: '2-digit' } : null) })
 }
 
+/** A live session's count can lag its first turn; a preview, a title or a running turn proves it has content. */
+const hasContent = (s: SessionRow) => (s.message_count ?? 0) > 0 || !!s.running || !!(s.title ?? s.preview)?.trim()
+
 const clean = (s?: string) => (s ?? '').replace(/\s+/g, ' ').replace(/\[Companion app\].*$/, '').trim()
 
 export function HistoryList({ activeId, version, onSelect, onNew }: Props) {
@@ -48,7 +51,7 @@ export function HistoryList({ activeId, version, onSelect, onNew }: Props) {
     try {
       const page = await bridge.sessions(pairing, { limit: PAGE, query: q.trim() || undefined })
       if (mine !== gen.current) return
-      setRows(page.sessions.filter(s => (s.message_count ?? 0) > 0))
+      setRows(page.sessions.filter(hasContent))
       setCursor(page.next_cursor)
       setError(null)
     } catch (e) {
@@ -69,7 +72,7 @@ export function HistoryList({ activeId, version, onSelect, onNew }: Props) {
     try {
       const page = await bridge.sessions(pairing, { limit: PAGE, cursor, query: query.trim() || undefined })
       if (mine !== gen.current) return
-      setRows(prev => [...(prev ?? []), ...page.sessions.filter(s => (s.message_count ?? 0) > 0)])
+      setRows(prev => [...(prev ?? []), ...page.sessions.filter(hasContent)])
       setCursor(page.next_cursor)
     } catch { /* keep what we have */ } finally {
       setPaging(false)
