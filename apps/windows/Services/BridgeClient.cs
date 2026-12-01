@@ -53,6 +53,11 @@ public sealed class BridgeClient
         return SendAsync(HttpMethod.Get, path, null, ct);
     }
 
+    public Task<JsonNode> BotsAsync(CancellationToken ct = default) => SendAsync(HttpMethod.Get, "/api/bots", null, ct);
+
+    public Task<JsonNode> OpenBotAsync(string profile, CancellationToken ct = default) =>
+        SendAsync(HttpMethod.Post, "/api/bots/open", new JsonObject { ["profile"] = profile }, ct);
+
     public Task<JsonNode> OpenThreadAsync(string sessionId, CancellationToken ct = default) =>
         SendAsync(HttpMethod.Post, "/api/threads/open", new JsonObject { ["sessionId"] = sessionId }, ct);
 

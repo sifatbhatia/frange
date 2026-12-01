@@ -126,17 +126,39 @@ export class ThreadService {
       { session_id: storedSessionId },
       60_000,
     )
+    return this.adopt_resumed(storedSessionId, resumed)
+  }
+
+  private adopt_resumed(threadId: string, resumed: Record<string, unknown> & { session_id: string; messages?: TranscriptRow[] }): OpenedThread {
     const sessionId = resumed.session_id
     this.attached.add(sessionId)
     this.learnFences(sessionId, resumed)
-    this.registry.put({ threadId: storedSessionId, sessionId, createdAt: Date.now() })
+    this.registry.put({ threadId, sessionId, createdAt: Date.now() })
     return {
-      threadId: storedSessionId,
+      threadId,
       sessionId,
       messages: toAguiMessages(resumed.messages ?? []),
       running: resumed.running === true,
       info: (resumed.info as Record<string, unknown>) ?? {},
     }
+  }
+
+  /**
+   * A bot is a Hermes profile and its one permanent chat is the session titled exactly "Bot Chat" in that profile.
+   * Resolve it by that title every time (never a stored id) and only create it when nothing carries the title.
+   */
+  async openBot(profile: string): Promise<OpenedThread> {
+    const scope = profile === 'default' ? {} : { profile }
+    type Resumed = Record<string, unknown> & { session_id: string; stored_session_id?: string; messages?: TranscriptRow[] }
+    let resumed: Resumed
+    try {
+      resumed = await this.gateway.rpc<Resumed>('session.resume', { title: 'Bot Chat', ...scope }, 60_000)
+    } catch (e) {
+      if (!/not.?found/i.test(String((e as Error).message))) throw e
+      const created = await this.gateway.rpc<{ session_id: string }>('session.create', { title: 'Bot Chat', hidden: true, ...scope })
+      resumed = await this.gateway.rpc<Resumed>('session.resume', { session_id: created.session_id, ...scope }, 60_000)
+    }
+    return this.adopt_resumed(String(resumed.stored_session_id ?? resumed.session_id), resumed)
   }
 
   /**

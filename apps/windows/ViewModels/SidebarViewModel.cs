@@ -11,6 +11,7 @@ namespace Hermes.ViewModels;
 public sealed partial class SidebarViewModel(BridgeClient bridge) : ObservableObject
 {
     private readonly List<SidebarRow> _rows = [];
+    private readonly List<SidebarRow> _bots = [];
     private string? _cursor;
     private bool _loading;
     private int _generation;
@@ -84,6 +85,7 @@ public sealed partial class SidebarViewModel(BridgeClient bridge) : ObservableOb
             _rows.AddRange(Reuse(fresh));
             _cursor = page["next_cursor"]?.GetValue<string>();
             Error = null;
+            await LoadBotsAsync(generation);
             Rebuild();
         }
         catch (Exception e)
@@ -115,9 +117,43 @@ public sealed partial class SidebarViewModel(BridgeClient bridge) : ObservableOb
         }
     }
 
+    /// <summary>The roster: each Hermes profile is a bot. Optional, so a failure leaves the conversations as they are.</summary>
+    private async Task LoadBotsAsync(int generation)
+    {
+        if (Query.Trim().Length > 0)
+        {
+            _bots.Clear();
+            return;
+        }
+        try
+        {
+            var result = await bridge.BotsAsync();
+            if (generation != _generation) return;
+            var existing = _bots.ToDictionary(b => b.Id);
+            var fresh = new List<SidebarRow>();
+            foreach (var bot in result["bots"]?.AsArray() ?? [])
+            {
+                if (bot is null) continue;
+                var name = bot["name"]!.GetValue<string>();
+                var title = bot["title"]?.GetValue<string>() ?? name;
+                var id = "bot:" + name;
+                fresh.Add(existing.TryGetValue(id, out var old) && old.Title == title
+                    ? old
+                    : new SidebarRow(id, title, null, 0) { BotProfile = name, Active = id == _activeId });
+            }
+            _bots.Clear();
+            _bots.AddRange(fresh);
+        }
+        catch
+        {
+            // Keep the conversations; the roster is a bonus.
+        }
+    }
+
     public void SetActive(string? id)
     {
         _activeId = id;
+        foreach (var bot in _bots) bot.Active = bot.Id == id;
         foreach (var row in _rows) row.Active = row.Id == id;
     }
 
@@ -144,6 +180,11 @@ public sealed partial class SidebarViewModel(BridgeClient bridge) : ObservableOb
     private void Rebuild()
     {
         var desired = new List<SidebarEntry>();
+        if (_bots.Count > 0)
+        {
+            desired.Add(new SidebarHeader("Bots"));
+            desired.AddRange(_bots);
+        }
         string? last = null;
         foreach (var row in _rows)
         {

@@ -15,6 +15,9 @@ public sealed partial class SidebarRow(string id, string title, string? source, 
     public string Title { get; } = title;
     public string? Source { get; } = source;
     public double LastActive { get; } = lastActive;
+
+    /// <summary>Set for a bot (a Hermes profile): the row opens that bot's permanent chat.</summary>
+    public string? BotProfile { get; init; }
     public bool HasSource => !string.IsNullOrEmpty(Source);
 
     /// <summary>Screen readers announce this; without it they read the type name.</summary>

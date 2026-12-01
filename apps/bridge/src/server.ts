@@ -189,6 +189,39 @@ export function startServer(config: BridgeConfig) {
       return
     }
 
+    // Bot Mode: every Hermes profile is a bot with one permanent chat.
+    if (path === '/api/bots' && req.method === 'GET') {
+      try {
+        const r = await core.gateway.rpc<{ profiles?: Record<string, any>[] }>('profiles.list', {}, 60_000)
+        const bots = (r.profiles ?? []).map(p => {
+          const meta = p.ui_meta?.['hermes-bots'] ?? {}
+          return {
+            name: String(p.name),
+            title: String(meta.title || p.display_name || p.name),
+            description: p.description ?? null,
+            model: p.model || null,
+            isDefault: !!p.is_default,
+            canonicalId: p.canonical_session?.id ?? null,
+            preview: p.canonical_session?.preview ?? null,
+          }
+        })
+        json(res, 200, { bots })
+      } catch (e) {
+        json(res, 502, { error: (e as Error).message })
+      }
+      return
+    }
+
+    if (path === '/api/bots/open' && req.method === 'POST') {
+      try {
+        const body = JSON.parse(await readBody(req))
+        json(res, 200, await core.threads.openBot(String(body.profile ?? '')))
+      } catch (e) {
+        json(res, 502, { error: (e as Error).message })
+      }
+      return
+    }
+
     if (path === '/api/threads/steer' && req.method === 'POST') {
       try {
         const body = JSON.parse(await readBody(req))

@@ -171,7 +171,8 @@ public sealed partial class ChatPage : Page
     private async void OnSessionClick(object sender, ItemClickEventArgs e)
     {
         if (e.ClickedItem is not SidebarRow row) return;
-        await ViewModel.OpenAsync(row.Id);
+        if (row.BotProfile is { } bot) await ViewModel.OpenAsync(row.Id, bot);
+        else await ViewModel.OpenAsync(row.Id);
         if (!_wide) SetSidebar(false);
         Input.Focus(FocusState.Programmatic);
     }

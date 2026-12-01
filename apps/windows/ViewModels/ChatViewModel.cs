@@ -40,6 +40,9 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
 
     public const int MaxAttachmentBytes = 25 * 1024 * 1024;
 
+    /// <summary>How many transcript items a chat shows when opened.</summary>
+    public const int MaxHistoryItems = 200;
+
     /// <summary>Raised when a run ends, so the sidebar can pick up the new or updated conversation.</summary>
     public event Action? RunFinished;
 
@@ -145,20 +148,27 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
 
     private int _openVersion;
 
-    public async Task OpenAsync(string sessionId)
+    public async Task OpenAsync(string sessionId, string? botProfile = null)
     {
         // Only the latest open may fill the transcript: a double-click otherwise appends the history twice.
         var version = ++_openVersion;
         ResetTranscript();
         try
         {
-            var opened = await Bridge.OpenThreadAsync(sessionId);
+            var opened = botProfile is null ? await Bridge.OpenThreadAsync(sessionId) : await Bridge.OpenBotAsync(botProfile);
             if (version != _openVersion) return;
             ThreadId = opened["threadId"]!.GetValue<string>();
             Exists = true;
-            foreach (var item in HistoryBuilder.Build(opened["messages"]?.AsArray() ?? [])) Items.Add(item);
+            var history = HistoryBuilder.Build(opened["messages"]?.AsArray() ?? []);
+            // A long-lived chat (a bot's permanent one runs to thousands of rows) would build every element at once.
+            if (history.Count > MaxHistoryItems)
+            {
+                Items.Add(new NoteItem { Text = $"{history.Count - MaxHistoryItems:N0} earlier items are not shown here." });
+                history = history.GetRange(history.Count - MaxHistoryItems, MaxHistoryItems);
+            }
+            foreach (var item in history) Items.Add(item);
             ModelName = ModelNames.Pretty(opened["info"]?["model"]?.GetValue<string>());
-            SessionChanged?.Invoke(sessionId);
+            SessionChanged?.Invoke(botProfile is null ? sessionId : "bot:" + botProfile);
             Updated?.Invoke();
         }
         catch (Exception e)
