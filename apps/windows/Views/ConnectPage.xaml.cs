@@ -19,6 +19,7 @@ public sealed partial class ConnectPage : Page
         var local = Pairing.LocalBridge();
         AddressBox.Text = local?.BaseUrl ?? "";
         TokenBox.Password = local?.Token ?? "";
+        if (e.Parameter is string note) Fail(note);
     }
 
     private async void OnConnect(object sender, RoutedEventArgs e)

@@ -122,7 +122,7 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
             if (version != _openVersion) return;
             ThreadId = NewId();
             Exists = false;
-            Error = $"Couldn’t open that conversation — {e.Message}";
+            Error = $"Couldn’t open that conversation — {Errors.Friendly(e, Bridge)}";
         }
     }
 
@@ -213,7 +213,7 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
         }
         catch (Exception e)
         {
-            Error = $"Couldn’t upload — {e.Message}";
+            Error = $"Couldn’t upload — {Errors.Friendly(e, Bridge)}";
             IsRunning = false;
             return;
         }
@@ -260,7 +260,7 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
         }
         catch (Exception e)
         {
-            Error = e.Message;
+            Error = Errors.Friendly(e, Bridge);
         }
         finally
         {

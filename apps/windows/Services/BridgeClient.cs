@@ -17,6 +17,9 @@ public sealed class BridgeClient
 
     public PairingInfo Pairing { get; }
 
+    /// <summary>Raised when the bridge refuses the token, so the app can send the user back to pairing.</summary>
+    public event Action? Unauthorized;
+
     public BridgeClient(PairingInfo pairing)
     {
         Pairing = pairing;
@@ -33,7 +36,10 @@ public sealed class BridgeClient
         JsonNode? json = null;
         try { json = string.IsNullOrWhiteSpace(text) ? null : JsonNode.Parse(text); } catch { /* not json */ }
         if (!response.IsSuccessStatusCode)
+        {
+            if ((int)response.StatusCode == 401) Unauthorized?.Invoke();
             throw new BridgeException(json?["error"]?.GetValue<string>() ?? $"HTTP {(int)response.StatusCode}", (int)response.StatusCode);
+        }
         return json ?? new JsonObject();
     }
 
@@ -120,7 +126,10 @@ public sealed class BridgeClient
 
         using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
         if (!response.IsSuccessStatusCode)
+        {
+            if ((int)response.StatusCode == 401) Unauthorized?.Invoke();
             throw new BridgeException($"HTTP {(int)response.StatusCode}", (int)response.StatusCode);
+        }
 
         await using var stream = await response.Content.ReadAsStreamAsync(ct);
         using var reader = new StreamReader(stream, Encoding.UTF8);

@@ -88,7 +88,7 @@ public sealed partial class SidebarViewModel(BridgeClient bridge) : ObservableOb
         }
         catch (Exception e)
         {
-            if (generation == _generation) Error = $"Couldn’t load conversations — {e.Message}";
+            if (generation == _generation) Error = $"Couldn’t load conversations — {Errors.Friendly(e, bridge)}";
         }
     }
 

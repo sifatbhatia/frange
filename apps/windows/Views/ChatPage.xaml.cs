@@ -42,6 +42,14 @@ public sealed partial class ChatPage : Page
 
         ViewModel = new ChatViewModel(App.Bridge!);
         Sidebar = new SidebarViewModel(App.Bridge!);
+        // An invalid token anywhere means pairing is the only way forward.
+        App.Bridge!.Unauthorized += () => DispatcherQueue.TryEnqueue(() =>
+        {
+            Pairing.Clear();
+            App.Bridge = null;
+            Frame.BackStack.Clear();
+            Frame.Navigate(typeof(ConnectPage), "The token isn’t valid any more. Pair again.");
+        });
         Bindings.Update();
 
         ViewModel.Updated += OnUpdated;
@@ -77,6 +85,35 @@ public sealed partial class ChatPage : Page
     }
 
     private void OnToggleSidebar(object sender, RoutedEventArgs e) => SetSidebar(!_sidebarOpen);
+
+    // ----- Keyboard -----
+
+    private void OnNewChatAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        OnNewChat(sender, new RoutedEventArgs());
+    }
+
+    private void OnSearchAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        SetSidebar(true);
+        SearchBox.Focus(FocusState.Keyboard);
+    }
+
+    private void OnToggleAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        SetSidebar(!_sidebarOpen);
+    }
+
+    /// <summary>Esc stops a running reply. When nothing is running it is left alone so dialogs and menus keep their Esc.</summary>
+    private void OnStopAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        if (!ViewModel.IsRunning) return;
+        args.Handled = true;
+        ViewModel.StopCommand.Execute(null);
+    }
 
     // ----- Transcript column -----
 
@@ -153,7 +190,7 @@ public sealed partial class ChatPage : Page
         }
         catch (Exception ex)
         {
-            ViewModel.Error = $"Couldn’t change the model — {ex.Message}";
+            ViewModel.Error = $"Couldn’t change the model — {Errors.Friendly(ex, ViewModel.Bridge)}";
         }
     }
 

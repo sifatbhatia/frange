@@ -9,6 +9,13 @@
     Background="{StaticResource HermesBg}"
     NavigationCacheMode="Required">
 
+    <Page.KeyboardAccelerators>
+        <KeyboardAccelerator Key="N" Invoked="OnNewChatAccelerator" Modifiers="Control" />
+        <KeyboardAccelerator Key="K" Invoked="OnSearchAccelerator" Modifiers="Control" />
+        <KeyboardAccelerator Key="B" Invoked="OnToggleAccelerator" Modifiers="Control" />
+        <KeyboardAccelerator Key="Escape" Invoked="OnStopAccelerator" />
+    </Page.KeyboardAccelerators>
+
     <Page.Resources>
         <!-- You: a line that starts with the prompt marker. -->
         <DataTemplate x:Key="UserTemplate" x:DataType="models:UserItem">
@@ -243,7 +250,8 @@
                     Click="OnToggleSidebar"
                     Padding="8"
                     Style="{StaticResource QuietButtonStyle}"
-                    ToolTipService.ToolTip="Hide sidebar">
+                    ToolTipService.ToolTip="Hide sidebar"
+                    AutomationProperties.Name="Hide sidebar">
                     <FontIcon FontSize="18" Foreground="{StaticResource HermesTextDim}" Glyph="&#xE89F;" />
                 </Button>
                 <Button
@@ -251,12 +259,14 @@
                     Click="OnNewChat"
                     Padding="8"
                     Style="{StaticResource QuietButtonStyle}"
-                    ToolTipService.ToolTip="New chat">
+                    ToolTipService.ToolTip="New chat"
+                    AutomationProperties.Name="New chat">
                     <FontIcon FontSize="18" Foreground="{StaticResource HermesTextDim}" Glyph="&#xE70F;" />
                 </Button>
             </Grid>
 
             <TextBox
+                x:Name="SearchBox"
                 Grid.Row="1"
                 Margin="14,0,14,6"
                 Padding="10,8"
@@ -329,6 +339,7 @@
                     Padding="8"
                     Style="{StaticResource QuietButtonStyle}"
                     ToolTipService.ToolTip="Show sidebar"
+                    AutomationProperties.Name="Show sidebar"
                     Visibility="Collapsed">
                     <FontIcon FontSize="18" Foreground="{StaticResource HermesTextDim}" Glyph="&#xE8A0;" />
                 </Button>
@@ -468,7 +479,8 @@
                     <Button
                         Click="OnAttach"
                         Style="{StaticResource QuietButtonStyle}"
-                        ToolTipService.ToolTip="Attach files (or paste, or drop them)">
+                        ToolTipService.ToolTip="Attach files (or paste, or drop them)"
+                        AutomationProperties.Name="Attach files (or paste, or drop them)">
                         <TextBlock FontFamily="Cascadia Mono" FontSize="12" Foreground="{StaticResource HermesTextDim}" Text="+ attach" />
                     </Button>
                     <Button
@@ -476,7 +488,8 @@
                         Grid.Column="1"
                         Click="OnModelClick"
                         Style="{StaticResource QuietButtonStyle}"
-                        ToolTipService.ToolTip="Choose a model">
+                        ToolTipService.ToolTip="Choose a model"
+                        AutomationProperties.Name="Choose a model">
                         <TextBlock
                             FontFamily="Cascadia Mono"
                             FontSize="12"
