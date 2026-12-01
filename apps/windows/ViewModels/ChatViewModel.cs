@@ -52,14 +52,47 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
     [ObservableProperty]
     public partial string? Error { get; set; }
 
-    public bool CanSend => !IsRunning && (!string.IsNullOrWhiteSpace(Draft) || Attachments.Count > 0);
+    public bool CanSend => !string.IsNullOrWhiteSpace(Draft) || (!IsRunning && Attachments.Count > 0);
+
+    /// <summary>While a reply runs and nothing is typed, the button is Stop; typing turns it back into Send (steer).</summary>
+    public bool ShowStop => IsRunning && string.IsNullOrWhiteSpace(Draft);
+
+    /// <summary>True for a few seconds after a steer: pressing Enter again redirects.</summary>
+    public bool CanRedirect => IsRunning && _lastSteer is not null && string.IsNullOrWhiteSpace(Draft);
+
+    public string Hint => !IsRunning ? "enter sends · shift+enter new line"
+        : SteerNote ?? "enter steers · enter twice redirects";
+
+    private (string Text, UserItem Item)? _lastSteer;
+    private int _steerVersion;
     public bool HasAttachments => Attachments.Count > 0;
     public bool HasError => !string.IsNullOrEmpty(Error);
     public bool IsEmpty => Items.Count == 0;
 
-    partial void OnDraftChanged(string value) => OnPropertyChanged(nameof(CanSend));
+    partial void OnDraftChanged(string value)
+    {
+        OnPropertyChanged(nameof(CanSend));
+        OnPropertyChanged(nameof(ShowStop));
+        OnPropertyChanged(nameof(CanRedirect));
+    }
+
+    [ObservableProperty]
+    public partial string? SteerNote { get; set; }
+
+    partial void OnSteerNoteChanged(string? value) => OnPropertyChanged(nameof(Hint));
     partial void OnErrorChanged(string? value) => OnPropertyChanged(nameof(HasError));
-    partial void OnIsRunningChanged(bool value) => OnPropertyChanged(nameof(CanSend));
+    partial void OnIsRunningChanged(bool value)
+    {
+        OnPropertyChanged(nameof(CanSend));
+        OnPropertyChanged(nameof(ShowStop));
+        OnPropertyChanged(nameof(CanRedirect));
+        OnPropertyChanged(nameof(Hint));
+        if (!value)
+        {
+            _lastSteer = null;
+            SteerNote = null;
+        }
+    }
 
     public async Task InitAsync()
     {
@@ -178,7 +211,17 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
     {
         var text = Draft.Trim();
         var files = Attachments.ToList();
-        if ((text.Length == 0 && files.Count == 0) || IsRunning) return;
+        if (text.Length == 0 && files.Count == 0) return;
+        if (IsRunning)
+        {
+            if (files.Count > 0)
+            {
+                Error = "Files can be sent once the reply has finished.";
+                return;
+            }
+            await SteerAsync(text);
+            return;
+        }
         Draft = "";
         Error = null;
         Attachments.Clear();
@@ -221,6 +264,55 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
         Exists = true;
         EnsureWork();
         await RunAsync(content);
+    }
+
+    /// <summary>Enter while a reply runs: hand the text to the running turn without interrupting it.</summary>
+    private async Task SteerAsync(string text)
+    {
+        Draft = "";
+        Error = null;
+        var item = new UserItem { Text = text, IsSteer = true };
+        Items.Add(item);
+        Updated?.Invoke();
+        try
+        {
+            var status = await Bridge.SteerAsync(ThreadId, text);
+            if (status == "rejected") throw new InvalidOperationException("Hermes can’t take a note in the middle of this step.");
+        }
+        catch (Exception e)
+        {
+            Items.Remove(item);
+            Draft = text;
+            Error = Errors.Friendly(e, Bridge);
+            return;
+        }
+        _lastSteer = (text, item);
+        OnPropertyChanged(nameof(CanRedirect));
+        SteerNote = "steered · press enter again to redirect instead";
+        var version = ++_steerVersion;
+        _ = Task.Delay(4000).ContinueWith(_ => App.DispatcherQueue.TryEnqueue(() =>
+        {
+            if (version != _steerVersion) return;
+            _lastSteer = null;
+            SteerNote = null;
+            OnPropertyChanged(nameof(CanRedirect));
+        }), TaskScheduler.Default);
+    }
+
+    /// <summary>Enter again right after a steer: stop the current reply and send that message as a fresh turn.</summary>
+    [RelayCommand]
+    private async Task RedirectAsync()
+    {
+        if (_lastSteer is not { } last) return;
+        _lastSteer = null;
+        SteerNote = "redirecting…";
+        Items.Remove(last.Item);
+        _cts?.Cancel();
+        try { await Bridge.InterruptAsync(ThreadId); } catch { /* the local cancel already ended the stream */ }
+        for (var i = 0; i < 60 && IsRunning; i++) await Task.Delay(100);
+        SteerNote = null;
+        Draft = last.Text;
+        await SendAsync();
     }
 
     /// <summary>A generated card asked to send a prompt: send it without losing what you were typing.</summary>

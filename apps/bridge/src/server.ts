@@ -189,6 +189,16 @@ export function startServer(config: BridgeConfig) {
       return
     }
 
+    if (path === '/api/threads/steer' && req.method === 'POST') {
+      try {
+        const body = JSON.parse(await readBody(req))
+        json(res, 200, await core.threads.steer(String(body.threadId ?? ''), String(body.text ?? '')))
+      } catch (e) {
+        json(res, 502, { error: (e as Error).message })
+      }
+      return
+    }
+
     if (path === '/api/threads/interrupt' && req.method === 'POST') {
       try {
         const body = JSON.parse(await readBody(req))

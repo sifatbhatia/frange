@@ -204,6 +204,7 @@ public sealed partial class ChatPage : Page
         if (shift) return;
         e.Handled = true;
         if (ViewModel.SendCommand.CanExecute(null)) ViewModel.SendCommand.Execute(null);
+        else if (ViewModel.CanRedirect) ViewModel.RedirectCommand.Execute(null);
     }
 
     private async void OnAttach(object sender, RoutedEventArgs e)

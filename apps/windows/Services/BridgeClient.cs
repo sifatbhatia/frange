@@ -64,6 +64,13 @@ public sealed class BridgeClient
     public Task<JsonNode> SetModelAsync(string threadId, string model, string? provider, CancellationToken ct = default) =>
         SendAsync(HttpMethod.Post, "/api/threads/model", new JsonObject { ["threadId"] = threadId, ["model"] = model, ["provider"] = provider }, ct);
 
+    /// <summary>Hands text to the reply that is running now. Returns the gateway's verdict: queued, redirected or rejected.</summary>
+    public async Task<string> SteerAsync(string threadId, string text, CancellationToken ct = default)
+    {
+        var result = await SendAsync(HttpMethod.Post, "/api/threads/steer", new JsonObject { ["threadId"] = threadId, ["text"] = text }, ct);
+        return result["status"]?.GetValue<string>() ?? "queued";
+    }
+
     public Task InterruptAsync(string threadId, CancellationToken ct = default) =>
         SendAsync(HttpMethod.Post, "/api/threads/interrupt", new JsonObject { ["threadId"] = threadId }, ct);
 

@@ -139,6 +139,30 @@ export class ThreadService {
     }
   }
 
+  /**
+   * Inject text into the running turn's next tool result without interrupting it. The gateway fences this call
+   * with the turn's execution generation but its refusal does not name the current one, so try the known
+   * generation and the next two (a turn starts at the following generation) and remember the one that lands.
+   */
+  async steer(threadId: string, text: string): Promise<{ status: string }> {
+    const record = this.registry.get(threadId)
+    if (!record) throw new Error('unknown thread')
+    const sessionId = record.sessionId
+    const base = this.fences.get(sessionId)?.generation ?? 0
+    let last: unknown
+    for (const generation of [base, base + 1, base + 2]) {
+      try {
+        const result = await this.gateway.rpc<{ status: string }>('session.steer', { session_id: sessionId, text, execution_generation: generation })
+        this.learnFences(sessionId, { execution_generation: generation })
+        return result
+      } catch (e) {
+        last = e
+        if (!/stale_generation/.test(String((e as Error).message))) throw e
+      }
+    }
+    throw last
+  }
+
   async interrupt(threadId: string): Promise<void> {
     const record = this.registry.get(threadId)
     if (!record) return

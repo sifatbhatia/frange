@@ -11,6 +11,10 @@ public sealed partial class UserItem : ChatItem
 {
     public required string Text { get; init; }
     public IReadOnlyList<string> Files { get; init; } = [];
+
+    /// <summary>Sent while a reply was running, to steer it rather than start a new turn.</summary>
+    public bool IsSteer { get; init; }
+
     public bool HasText => Text.Length > 0;
     public bool HasFiles => Files.Count > 0;
 }

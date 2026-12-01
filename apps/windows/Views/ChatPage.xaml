@@ -38,6 +38,13 @@
                         Text="{x:Bind Text}"
                         TextWrapping="Wrap" />
                 </Grid>
+                <TextBlock
+                    Margin="24,0,0,0"
+                    FontFamily="Cascadia Mono"
+                    FontSize="12"
+                    Foreground="{StaticResource HermesTextFaint}"
+                    Text="↳ steering the current reply"
+                    Visibility="{x:Bind local:Ui.Show(IsSteer)}" />
                 <ItemsControl Margin="24,0,0,0" ItemsSource="{x:Bind Files}" Visibility="{x:Bind local:Ui.Show(HasFiles)}">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>
@@ -375,7 +382,7 @@
                             FontFamily="Cascadia Mono"
                             FontSize="12"
                             Foreground="{StaticResource HermesTextFaint}"
-                            Text="Talaria" />
+                            Text="Frange" />
                     </StackPanel>
                     <StackPanel Spacing="28">
                         <ItemsControl ItemTemplateSelector="{StaticResource ChatTemplates}" ItemsSource="{x:Bind ViewModel.Items}">
@@ -457,7 +464,7 @@
                         Command="{x:Bind ViewModel.SendCommand}"
                         IsEnabled="{x:Bind ViewModel.CanSend, Mode=OneWay}"
                         Style="{StaticResource QuietButtonStyle}"
-                        Visibility="{x:Bind local:Ui.Hide(ViewModel.IsRunning), Mode=OneWay}">
+                        Visibility="{x:Bind local:Ui.Hide(ViewModel.ShowStop), Mode=OneWay}">
                         <TextBlock FontSize="15" Foreground="{StaticResource HermesLink}" Text="Send" />
                     </Button>
                     <Button
@@ -465,7 +472,7 @@
                         VerticalAlignment="Top"
                         Command="{x:Bind ViewModel.StopCommand}"
                         Style="{StaticResource QuietButtonStyle}"
-                        Visibility="{x:Bind local:Ui.Show(ViewModel.IsRunning), Mode=OneWay}">
+                        Visibility="{x:Bind local:Ui.Show(ViewModel.ShowStop), Mode=OneWay}">
                         <TextBlock FontSize="15" Foreground="{StaticResource HermesLink}" Text="Stop" />
                     </Button>
                 </Grid>
@@ -502,7 +509,7 @@
                         FontFamily="Cascadia Mono"
                         FontSize="12"
                         Foreground="{StaticResource HermesTextFaint}"
-                        Text="enter sends · shift+enter new line" />
+                        Text="{x:Bind ViewModel.Hint, Mode=OneWay}" />
                 </Grid>
             </StackPanel>
         </Grid>

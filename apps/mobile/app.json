@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Talaria",
+    "name": "Frange",
     "slug": "hermes-companion",
     "version": "1.0.0",
     "orientation": "default",
@@ -15,7 +15,7 @@
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#100F0F",
+        "backgroundColor": "#181414",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
@@ -26,10 +26,10 @@
       "favicon": "./assets/favicon.png",
       "bundler": "metro",
       "output": "single",
-      "name": "Talaria",
+      "name": "Frange",
       "shortName": "Hermes",
       "themeColor": "#100F0F",
-      "backgroundColor": "#100F0F"
+      "backgroundColor": "#181414"
     },
     "plugins": [
       "expo-router",
@@ -50,6 +50,6 @@
       ]
     ],
     "scheme": "hermescompanion",
-    "backgroundColor": "#100F0F"
+    "backgroundColor": "#181414"
   }
 }
