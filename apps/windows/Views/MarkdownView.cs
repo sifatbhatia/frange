@@ -267,8 +267,51 @@ public sealed class MarkdownView : UserControl
 
         var header = new Grid { Margin = new Thickness(16, 10, 16, 0) };
         header.Children.Add(new TextBlock { Text = string.IsNullOrWhiteSpace(language) ? "text" : language, FontSize = 12, Foreground = Res("HermesTextFaint"), VerticalAlignment = VerticalAlignment.Center });
-        copy.HorizontalAlignment = HorizontalAlignment.Right;
-        header.Children.Add(copy);
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, HorizontalAlignment = HorizontalAlignment.Right };
+        header.Children.Add(actions);
+
+        // HTML and SVG can be previewed in place, in the same isolated web view generated cards use.
+        var previewable = language.Trim().ToLowerInvariant() is "html" or "htm" or "svg";
+        Button? preview = null;
+        GeneratedUiView? live = null;
+        var stack = new StackPanel();
+        if (previewable)
+        {
+            preview = new Button
+            {
+                Content = "Preview",
+                Style = (Style)Application.Current.Resources["QuietButtonStyle"],
+                Foreground = Res("HermesLink"),
+                FontSize = 13,
+            };
+            preview.Click += (_, _) =>
+            {
+                if (live is null)
+                {
+                    live = new GeneratedUiView
+                    {
+                        Margin = new Thickness(16, 0, 16, 14),
+                        Spec = new System.Text.Json.Nodes.JsonObject
+                        {
+                            ["status"] = "ready",
+                            ["html"] = code,
+                            ["css"] = "",
+                            ["initialHeight"] = 360,
+                        },
+                    };
+                    stack.Children.Add(live);
+                    preview.Content = "Hide preview";
+                }
+                else
+                {
+                    stack.Children.Remove(live);
+                    live = null;
+                    preview.Content = "Preview";
+                }
+            };
+            actions.Children.Add(preview);
+        }
+        actions.Children.Add(copy);
 
         var body = new ScrollViewer
         {
@@ -287,9 +330,8 @@ public sealed class MarkdownView : UserControl
             },
         };
 
-        var stack = new StackPanel();
-        stack.Children.Add(header);
-        stack.Children.Add(body);
+        stack.Children.Insert(0, body);
+        stack.Children.Insert(0, header);
         return new Border
         {
             Background = Res("HermesRaised"),
