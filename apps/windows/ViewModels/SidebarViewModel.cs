@@ -12,6 +12,7 @@ public sealed partial class SidebarViewModel(BridgeClient bridge) : ObservableOb
 {
     private readonly List<SidebarRow> _rows = [];
     private readonly List<SidebarRow> _bots = [];
+    private readonly List<SidebarRow> _agents = [];
     private string? _cursor;
     private bool _loading;
     private int _generation;
@@ -86,6 +87,7 @@ public sealed partial class SidebarViewModel(BridgeClient bridge) : ObservableOb
             _cursor = page["next_cursor"]?.GetValue<string>();
             Error = null;
             await LoadBotsAsync(generation);
+            await LoadAgentsAsync(generation);
             Rebuild();
         }
         catch (Exception e)
@@ -150,9 +152,43 @@ public sealed partial class SidebarViewModel(BridgeClient bridge) : ObservableOb
         }
     }
 
+    /// <summary>Coding-agent CLIs installed on the PC. Optional like the roster.</summary>
+    private async Task LoadAgentsAsync(int generation)
+    {
+        if (Query.Trim().Length > 0)
+        {
+            _agents.Clear();
+            return;
+        }
+        try
+        {
+            var result = await bridge.AgentsAsync();
+            if (generation != _generation) return;
+            var existing = _agents.ToDictionary(a => a.Id);
+            var fresh = new List<SidebarRow>();
+            foreach (var agent in result["agents"]?.AsArray() ?? [])
+            {
+                if (agent is null || agent["available"]?.GetValue<bool>() != true) continue;
+                var id = agent["id"]!.GetValue<string>();
+                var name = agent["name"]?.GetValue<string>() ?? id;
+                var rowId = "agent:" + id;
+                fresh.Add(existing.TryGetValue(rowId, out var old) && old.Title == name
+                    ? old
+                    : new SidebarRow(rowId, name, null, 0) { AgentId = id, Active = rowId == _activeId });
+            }
+            _agents.Clear();
+            _agents.AddRange(fresh);
+        }
+        catch
+        {
+            // Keep the conversations; the agent list is a bonus.
+        }
+    }
+
     public void SetActive(string? id)
     {
         _activeId = id;
+        foreach (var agent in _agents) agent.Active = agent.Id == id;
         foreach (var bot in _bots) bot.Active = bot.Id == id;
         foreach (var row in _rows) row.Active = row.Id == id;
     }
@@ -184,6 +220,11 @@ public sealed partial class SidebarViewModel(BridgeClient bridge) : ObservableOb
         {
             desired.Add(new SidebarHeader("Bots"));
             desired.AddRange(_bots);
+        }
+        if (_agents.Count > 0)
+        {
+            desired.Add(new SidebarHeader("Coding agents"));
+            desired.AddRange(_agents);
         }
         string? last = null;
         foreach (var row in _rows)

@@ -87,6 +87,14 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
 
     public bool ShowEmpty => IsEmpty && !IsOpening;
 
+    /// <summary>Set while the conversation is with a coding-agent CLI (OpenCode, Devin...) instead of Hermes.</summary>
+    [ObservableProperty]
+    public partial string? AgentName { get; set; }
+
+    public bool IsAgentThread => AgentName is not null;
+
+    partial void OnAgentNameChanged(string? value) => OnPropertyChanged(nameof(IsAgentThread));
+
     partial void OnIsOpeningChanged(bool value) => OnPropertyChanged(nameof(ShowEmpty));
 
     partial void OnDraftChanged(string value)
@@ -153,6 +161,7 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
         Sounds.Play("newchat");
         _openVersion++;
         IsOpening = false;
+        AgentName = null;
         ResetTranscript();
         ThreadId = NewId();
         Exists = false;
@@ -163,10 +172,43 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
     private int _openVersion;
     private bool _heardReply;
 
+    /// <summary>Start a new thread with a coding-agent CLI. The agent works in the bridge's scratch folder.</summary>
+    public async Task StartAgentAsync(string agentId, string name)
+    {
+        var version = ++_openVersion;
+        AgentName = null;
+        ResetTranscript();
+        IsOpening = true;
+        try
+        {
+            var created = await Bridge.NewAgentThreadAsync(agentId);
+            if (version != _openVersion) return;
+            ThreadId = created["threadId"]!.GetValue<string>();
+            Exists = true;
+            AgentName = name;
+            ModelName = name;
+            SessionChanged?.Invoke("agent:" + agentId);
+            Sounds.Play("newchat");
+            Updated?.Invoke();
+        }
+        catch (Exception e)
+        {
+            if (version != _openVersion) return;
+            ThreadId = NewId();
+            Exists = false;
+            Error = $"Couldn’t start {name} — {Errors.Friendly(e, Bridge)}";
+        }
+        finally
+        {
+            if (version == _openVersion) IsOpening = false;
+        }
+    }
+
     public async Task OpenAsync(string sessionId, string? botProfile = null)
     {
         // Only the latest open may fill the transcript: a double-click otherwise appends the history twice.
         var version = ++_openVersion;
+        AgentName = null;
         ResetTranscript();
         IsOpening = true;
         try
@@ -203,6 +245,7 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
 
     private async Task RefreshModelAsync()
     {
+        if (AgentName is not null) return;
         try
         {
             var options = await Bridge.ModelOptionsAsync();

@@ -192,7 +192,8 @@ public sealed partial class ChatPage : Page
     private async void OnSessionClick(object sender, ItemClickEventArgs e)
     {
         if (e.ClickedItem is not SidebarRow row) return;
-        if (row.BotProfile is { } bot) await ViewModel.OpenAsync(row.Id, bot);
+        if (row.AgentId is { } agent) await ViewModel.StartAgentAsync(agent, row.Title);
+        else if (row.BotProfile is { } bot) await ViewModel.OpenAsync(row.Id, bot);
         else await ViewModel.OpenAsync(row.Id);
         if (!_wide) SetSidebar(false);
         Input.Focus(FocusState.Programmatic);
@@ -210,6 +211,8 @@ public sealed partial class ChatPage : Page
 
     private async void OnModelClick(object sender, RoutedEventArgs e)
     {
+        // A coding agent owns its model; there is nothing to pick here.
+        if (ViewModel.IsAgentThread) return;
         try
         {
             var options = await ViewModel.ModelOptionsAsync();
