@@ -130,13 +130,16 @@ await test('Ctrl+B hides and shows the sidebar', async () => {
 
 await test('model picker opens, lists models and a pick changes the label', async () => {
   await newChat()
-  const btn = slug('ModelButton') ?? slug('DeepSeek') ?? slug('Qwen'); if (!btn) return 'no model button'
+  // Always pick a model other than the current one (the label itself also matches a text search).
+  const target = find('Qwen3.7 Max') ? 'DeepSeek V4.1 Flash' : 'Qwen3.7 Max'
+  const btn = slug('ModelButton', 'btn-') ?? slug('Qwen3.7 Max', 'btn-') ?? slug('DeepSeek V4.1 Flash', 'btn-'); if (!btn) return 'no model button'
   ui('invoke', btn); await sleep(2000)
-  if (!find('Choose a model')) return 'picker did not open'
-  ui('set-value', 'Search models', 'Qwen3.7 Max'); await sleep(1500)
-  const pick = slug('Qwen3.7 Max'); if (!pick) return 'no Qwen row after searching'
-  ui('invoke', pick); await sleep(2500)
-  return await until(() => !find('Choose a model') && find('Qwen3.7'), 10)
+  // (The button's tooltip also says "Choose a model"; the dialog's search box is the real sign it is open.)
+  if (!(await until(() => find('Search models'), 6))) return 'picker did not open'
+  ui('set-value', 'Search models', target); await sleep(1500)
+  const pick = slug(target, 'itm-'); if (!pick) return 'no row for ' + target
+  ui('invoke', pick)
+  return await until(() => !find('Search models') && find(target), 12)
 })
 
 await test('Settings opens (connection, sounds, jobs, skills) and Back returns', async () => {

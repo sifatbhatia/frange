@@ -88,6 +88,8 @@ public sealed partial class ChatPage : Page
         SidebarColumn.Width = open ? new GridLength(264) : new GridLength(0);
         SidebarPane.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
         ShowSidebarButton.Visibility = open ? Visibility.Collapsed : Visibility.Visible;
+        // Hiding the pane that held focus would drop it out of the page and silence every shortcut; keep it in the composer.
+        if (!open) Input.Focus(FocusState.Programmatic);
     }
 
     private void OnToggleSidebar(object sender, RoutedEventArgs e) => SetSidebar(!_sidebarOpen);

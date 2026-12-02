@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("Frange.Tests")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+e0c519c9e3f5bf35613729b7bb13a890773b23fb")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+a81145f65e55a3b197f739da92ee9b59d4f651ad")]
 [assembly: System.Reflection.AssemblyProductAttribute("Frange.Tests")]
 [assembly: System.Reflection.AssemblyTitleAttribute("Frange.Tests")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]
