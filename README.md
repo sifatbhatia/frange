@@ -1,8 +1,8 @@
 # Frange
 
-A calm, text-first client for [Hermes Agent](https://github.com/NousResearch/hermes-agent): a native Windows app, a
-web app, and a phone app (iOS and Android) that share one bridge. One chat column, hairlines instead of boxes, one soft
-blue accent. Everything Hermes does is here: streaming replies, tools, approvals, files of any type, every past
+A calm, text-first client for [Hermes Agent](https://github.com/NousResearch/hermes-agent): a native **Windows** app, a
+**web** app and a **phone** app (iOS and Android) that share one bridge. One chat column, hairlines instead of boxes,
+one soft blue accent. Everything Hermes does is here: streaming replies, tools, approvals, files of any type, every past
 session from every surface, your bots, model switching, and generated interactive UI.
 
 <p align="center">
@@ -14,98 +14,316 @@ session from every surface, your bots, model switching, and generated interactiv
   <img src="docs/screenshots/working.png" width="49%" alt="Working state">
 </p>
 
-```
-Frange (Windows) / web / phone ──HTTP+SSE──▶ bridge (Node) ──hermes-gateway-v1 (WebSocket)──▶ your Hermes
-```
+> **Status: 1.0 pre-release, built in the open.** The Windows app is tested end to end against a real Hermes. The web
+> app is tested in a browser. The phone app compiles for iOS and Android and has an unsigned iPhone build, but has
+> **never been run on a real phone**. See [Status](#status) for what is proven and what is not, and the
+> [Roadmap](#roadmap) for what comes next.
 
-The bridge runs next to Hermes. It speaks Hermes' native gateway protocol, exposes it to the apps, serves the web app
-and holds one bearer token. The Windows app ships its own bridge and starts it for you.
+## Contents
 
-## Install on Windows
+[Install](#install) · [What it does](#what-it-does) · [How it works](#how-it-works) · [Status](#status) ·
+[Roadmap](#roadmap) · [Run from source](#run-from-source) · [Development](#development) · [Troubleshooting](#troubleshooting) ·
+[Security](#security) · [FAQ](#faq) · [Contributing](#contributing) · [Credits](#credits)
 
-Requires Windows 10 1809+ and [Hermes](https://github.com/NousResearch/hermes-agent) installed (`hermes gateway attach` must work).
+## Install
 
-1. Download `Frange-<version>-x64.msix`, `Frange.cer` and `install-windows.ps1` from the
-   [latest release](../../releases/latest) into one folder.
+### Windows (x64)
+
+Needs Windows 10 1809+ and [Hermes](https://github.com/NousResearch/hermes-agent) installed (`hermes gateway attach` must work).
+
+1. From the [latest release](../../releases/latest) download `Frange-<version>-x64.msix`, `Frange.cer` and
+   `install-windows.ps1` into one folder.
 2. Right-click `install-windows.ps1` > **Run with PowerShell**. It asks for administrator rights once, to trust
    `Frange.cer`, then installs the package.
-3. Open **Frange** from the Start menu. The first launch finds the local bridge and connects.
+3. Open **Frange** from the Start menu. On first launch it starts its own bridge, finds Hermes and connects.
 
-The package is signed with a development certificate, which is why step 2 trusts it first. Remove it any time from
-*Settings > Apps*. Details, tests and packaging: [`apps/windows/README.md`](apps/windows/README.md).
+The package is signed with a development certificate (that is why step 2 trusts it first). Uninstall any time from
+*Settings > Apps*. More: [`apps/windows/README.md`](apps/windows/README.md).
 
-## What you can do
+### iPhone, from the unsigned IPA
+
+The release also carries `Frange-unsigned.ipa`, built on GitHub's macOS machines with code signing switched off. You sign
+it yourself, on your own device or PC, with your own Apple ID:
+
+1. Install a sideloading tool that re-signs IPAs: [Sideloadly](https://sideloadly.io), [AltStore](https://altstore.io),
+   [ESign](https://esign.yyyue.xyz) or similar. A free Apple ID works (the app then needs re-signing every 7 days).
+2. On the iPhone: *Settings > Privacy & Security > Developer Mode* on (needed on iOS 16+).
+3. Load `Frange-unsigned.ipa` into the tool and install. The tool replaces the bundle id (`app.frange.mobile`) with one
+   tied to your Apple ID; that is normal.
+4. Run the bridge on your PC (the Windows app does this, or `pnpm start`), then in Frange on the phone scan the QR code or
+   type `<pc address>:8787` and the token. The phone must reach the PC: same Wi-Fi, or [Tailscale](https://tailscale.com).
+
+Requires iOS 16.4+. **This build has not been run on an iPhone yet** (nobody has had one to hand while building it): expect
+rough edges in pairing, the camera, file attach and safe areas, and please report them.
+Want a properly signed build instead? [`apps/mobile/IOS.md`](apps/mobile/IOS.md) covers EAS and TestFlight.
+
+### Rebuilding the IPA
+
+Actions > **iOS unsigned IPA** > *Run workflow*. It runs [`.github/workflows/ios-unsigned.yml`](.github/workflows/ios-unsigned.yml)
+on a `macos-26` runner (Expo SDK 58 needs Xcode 26.4+), uploads `Frange-unsigned.ipa` as an artifact, and always keeps the
+full `xcodebuild` log as a second artifact. macOS runner minutes are billed 10x on private repos.
+
+### Android / web
+
+- **Web:** run the bridge and open the `Desktop` link it prints; use the browser's *Install app*.
+- **Android:** `cd apps/mobile && npx expo run:android` (dev build) or `eas build -p android`. Not yet exercised on a device.
+
+## What it does
 
 | | |
 |---|---|
-| Talk | Streaming replies with a Blocks loader the moment you send, a folded "Worked for N seconds" line, markdown, tables, code with copy. |
-| Steer | Type while a reply runs: **Enter** adds a note to it, **Enter again** redirects (stop, then send). **Stop** ends it. |
-| Bots | Every Hermes profile is a bot with one permanent chat. They all share your providers, MCP servers and models. |
-| Preview | An HTML or SVG code block gets a **Preview** that renders it in place, in an isolated frame. |
-| Attach | Paste, drop or pick files of any type and photos. Images go to vision; the rest land in the session workspace. |
-| Models | Searchable, grouped by provider, per conversation. Pick before the first message or mid-chat. |
-| History | Every session from desktop, TUI, CLI, Telegram…, grouped by day, searchable, titled by Hermes. |
-| Slash commands | Type `/` for the gateway's own completions; the output appears as a note. |
-| Approvals | Questions and approvals appear inline and can be answered from any device. |
-| Sound | Short, quiet sounds (rendered with [earshot](https://github.com/Leonxlnx/earshot)) for send, first words, done, error, new chat, model, steer, stop, copy, bot, connection. Off in Settings. |
-| Generated UI | Ask for a calculator or chart; it renders inline in a sandbox and can send prompts back. |
+| **Talk** | Streaming replies; a Blocks loader the moment you press send, beside "Working…", under a reply that is still arriving, and while a chat opens. A folded "Worked for N seconds" line for thinking and tools; markdown, tables, code with copy. |
+| **Steer** | Type while a reply runs. **Enter** adds a note to it (it reads it at its next tool result); **Enter again** redirects (stops, then sends it as a new message). **Stop** ends it. On the phone, Send steers and a hint offers "tap to redirect instead". |
+| **Bots** | Every Hermes profile is a bot with one permanent chat ("Bot Chat", resolved by title, never by remembered id). Open any bot from the sidebar. All bots share your providers, MCP servers and models ([`share-default-capabilities.py`](scripts/share-default-capabilities.py)). |
+| **Preview** | An HTML or SVG code block gets a **Preview** control that renders it in place, in an isolated frame, with no way to reach the app. |
+| **Generated UI** | Hermes can emit a `ui-spec` block; it renders as a live card (calculator, chart…) in a sandbox and can send prompts back. |
+| **Attach** | Paste, drop or pick files of any type, and photos. Images go to vision; every other file lands in the session workspace for Hermes' tools. Up to 25 MB each. |
+| **Models** | Searchable, grouped by provider, per conversation. Pick before the first message or mid-chat. |
+| **History** | Every session from desktop, TUI, CLI, Telegram…, grouped by day, searchable, paged. Titled by Hermes: your first words at once, a short summary a moment later. |
+| **Slash commands** | Type `/` for the gateway's own completions (`/help`, `/status`, skills…); the output appears as a note. `/new`, `/clear`, `/model` are handled in the app. |
+| **Approvals** | Questions and approvals appear inline and can be answered from any device. |
+| **Sound** | Thirteen short, quiet sounds (made with [earshot](https://github.com/Leonxlnx/earshot), under 0.6 s each): send, first words, done, error, new chat, model, steer, stop, copy, bot, connected, lost, attention. Quieter while you watch. Off in Settings. Windows only so far. |
+| **Settings** | Connection, sounds, scheduled jobs (pause/resume), installed skills. |
+
+Windows extras: a custom header in the app's colour, `Ctrl+N` new chat, `Ctrl+K` search, `Ctrl+B` sidebar, `Esc` stop,
+`Tab` takes the first slash completion, a window that collapses its sidebar below 900 px, and respect for Windows'
+"animation effects" setting (everything holds still when it is off).
+
+## How it works
+
+```
+Frange (Windows) ─┐
+web app ──────────┼──HTTP + SSE (bearer token)──▶ bridge (Node) ──hermes-gateway-v1 (WebSocket)──▶ Hermes gateway
+phone app ────────┘                                    │
+                                                       └─ one connection per profile (bots)
+```
+
+- **Bridge** (`apps/bridge`): the only thing that speaks Hermes' native gateway protocol. It attaches with
+  `hermes gateway attach` (tickets are single-use), turns Hermes events into AG-UI/CopilotKit events, stages uploads,
+  serves the web app, and keeps one connection per Hermes profile so each bot is reached as itself. It builds into one
+  executable (`pnpm --filter @hermes-companion/bridge exe`, Node single-executable via esbuild) that the Windows
+  installer ships and starts when the saved address is this PC.
+- **Windows app** (`apps/windows`): WinUI 3 / Windows App SDK in C#. Pure HTTP client of the bridge. Generated UI and HTML
+  previews render in WebView2 with devtools, context menus and host objects off, https-only links, and a size cap.
+- **Web and phone app** (`apps/mobile`): Expo SDK 58 (React Native 0.88), one codebase for iOS, Android and web.
+- **Brand** (`brand/`): emblem, app icon, mono variants, outlined wordmark, lockup, all as vectors; icons for every
+  platform are generated from them.
+
+Facts about the Hermes gateway that shaped this (and cost time) are in [`AGENTS.md`](AGENTS.md); what a new platform
+needs is in [`docs/PLATFORM-HANDOFF.md`](docs/PLATFORM-HANDOFF.md).
+
+## Status
+
+What has actually been exercised, not what is merely written. **Tested** = driven against a real Hermes and seen working.
+**Built** = compiles and typechecks, not exercised. **-** = not there.
+
+| Area | Windows | Web | Phone |
+|---|---|---|---|
+| Chat, streaming, markdown, copy | Tested | Tested | Built |
+| Steer, redirect, stop | Tested | Tested | Built |
+| Bots (all 10 profiles open and reply) | Tested | Tested | Built |
+| Slash commands | Tested | Built | Built |
+| Model picker, per-provider lists | Tested | Built | Built |
+| History, search, titles | Tested | Tested | Built |
+| Attachments (pick, paste, drop) | Built (file dialog not driven) | Built | Built |
+| HTML preview | Tested | Tested | Built |
+| Generated UI cards | Tested (render + click) | Built | Built |
+| Loading states (Blocks) | Tested | Tested | Built |
+| Sounds | Built (never listened to) | - | - |
+| Dead bridge, recovery, bad token | Tested | Built | Built |
+| Narrow window / shortcuts / header | Tested | - | - |
+| Installer | Built, signed (clean-machine install **not** tested) | - | Unsigned IPA built, **never run** |
+
+Windows has 17 unit tests and a 16-check end-to-end script that drives the real window (`scripts/win-e2e.mjs`).
+Last full run: 12 of 16 passed first time; the 4 failures were a real bug (shortcuts went silent when the sidebar hid,
+fixed) and wrong assumptions in the script (fixed); all four then passed individually. A single clean 16/16 run is still
+owed.
+
+### Known limits
+
+- **A note trails your first message.** Hermes believes it is inside its Desktop app and writes HTML files. Frange
+  appends a short private `[Companion app]…` note to a chat's first message so it answers inline instead. The gateway
+  refuses a hidden seed message on this build, so the note is visible to Hermes (and could be repeated if asked
+  point-blank). Frange strips it from what you see.
+- **The Windows bridge is HTTP, bound to all interfaces.** Fine on your LAN or Tailscale; do not expose it. See [Security](#security).
+- **Long chats are capped to the last 200 items** when opened (the list is not virtualised yet); a bot's permanent chat
+  can run to thousands of rows.
+- **The installed Windows app's bridge does not serve the web app** (the web build is not bundled), so phone pairing
+  by QR needs `pnpm start` from source for now.
+- **Model lists are cached by Hermes per profile.** After adding a provider key, ask for a refresh
+  (`GET /api/threads/model?threadId=…&refresh=1`); there is no button yet.
+- A bot that has never had a permanent chat gets one created on first open. That path worked for the profiles tried here
+  but is untested for profiles the gateway does not serve.
+
+## Roadmap
+
+Ordered by what unblocks the most, not by size. Nothing here has a date.
+
+### Now (finish 1.0)
+
+- [ ] **Run the unsigned IPA on a real iPhone** and fix what breaks: QR pairing, camera, file attach, keyboard, safe areas, the
+  local-network permission prompt, generated cards in WKWebView.
+- [ ] **One clean 16/16 end-to-end run** on the Windows app, then wire it into CI.
+- [ ] **Install the MSIX on a clean machine** (VM or second PC) and fix first-run problems.
+- [ ] **Bundle the web app into the installed bridge** so QR pairing works from the installed Windows app.
+- [ ] **Refresh button** in the model picker (the bridge already supports it).
+- [ ] **Phone parity:** sounds, redirect polish, slash completion checked on device, bots list tested on device.
+
+### Next
+
+- [ ] **CI:** GitHub Actions for `dotnet test`, bridge and mobile typecheck/lint, the Windows build, and a tagged release that
+  builds the MSIX and the IPA and attaches both.
+- [ ] **Real code signing:** a trusted certificate (or Azure Trusted Signing) so the installer needs no certificate
+  trust step; then a winget manifest and/or Microsoft Store listing.
+- [ ] **Signed iOS builds:** EAS Build and TestFlight once an Apple developer account is in place; App Store review.
+- [ ] **Android:** an APK from CI and a device pass.
+- [ ] **Remote access done right:** documented Tailscale Serve / Cloudflare Tunnel setups, and HTTPS pairing links, so the
+  token never travels in clear text.
+- [ ] **Auto-update** for the Windows app (App Installer file or Store).
+- [ ] **Virtualised transcript** so a long chat opens whole and fast.
+- [ ] **Notifications:** a Windows toast and a phone push when Hermes needs an approval or finishes while you are away.
+- [ ] **Accessibility pass:** screen reader walkthrough, high-contrast theme, keyboard-only run, text scaling.
+- [ ] **Windows ARM64** build.
+- [ ] **Hidden context** instead of the trailing note, once the gateway accepts a hidden seed message (or a first-class
+  client-surface hint).
+
+### Later
+
+- [ ] **Bot management:** create, rename and configure bots from the app; group chats between bots.
+- [ ] **Jobs and skills:** create and edit scheduled jobs and skills, not only pause/resume and list.
+- [ ] **File previews** (PDF, images, CSV) inline; open the session workspace.
+- [ ] **Voice** input and read-aloud.
+- [ ] **Light theme** and accent options, kept as calm as the dark one.
+- [ ] **Desktop on macOS and Linux** (the web build in a native shell).
+- [ ] **Multi-window** and a tray/quick-ask hotkey.
+- [ ] **Localisation.**
+- [ ] A **native SwiftUI** iPhone app, if the Expo one ever falls short (built on a cloud Mac; Windows cannot compile it).
+
+### Before this is public
+
+- [ ] Choose a **licence** (none yet: all rights reserved until one is added).
+- [ ] **Trademark and name check** for "Frange" (a web search found no product by that name; that is not a clearance).
+- [ ] Rotate any credential ever printed during development; re-scan the repo and its history for secrets.
+- [ ] Decide whether to squash the early history (it includes a committed build folder, removed since).
 
 ## Run from source
+
+Needs Node 22+, pnpm, and Hermes installed.
 
 ```bash
 pnpm install
 npm --prefix apps/mobile install
 pnpm build:web          # the web app the bridge serves
-pnpm start              # the bridge: prints a QR code and pairing links
+pnpm start              # the bridge: prints a QR code, pairing links and the token
 ```
 
-- **Windows app:** `cd apps/windows && winapp run . --detach` (needs the [WinApp CLI](https://github.com/microsoft/WinAppCli)).
+- **Windows app:** `cd apps/windows && winapp run . --detach` (needs the [WinApp CLI](https://github.com/microsoft/WinAppCli),
+  .NET 10 SDK and Developer Mode). Release: `winapp run . -c Release --detach`.
 - **Web / desktop window:** open the `Desktop` link the bridge prints, or `pnpm desktop`.
-- **Phone:** scan the QR code in the app. Same Wi-Fi just works; away from home use [Tailscale](https://tailscale.com).
-  iOS builds from Windows go through Expo's cloud: see [`apps/mobile/IOS.md`](apps/mobile/IOS.md).
+- **Phone, Expo Go:** `cd apps/mobile && npx expo start`, scan the QR in Expo Go (limited: some native modules need a dev build).
+- **Phone, unsigned build:** the GitHub workflow above.
 
-Requires Node 22+ and pnpm.
-
-## Layout
+## Development
 
 ```
-apps/windows/   Native WinUI 3 app (C#), its tests in apps/windows.tests
-apps/bridge/    Node bridge: Hermes gateway -> AG-UI/CopilotKit, uploads, pairing, one-file executable build
-apps/mobile/    Expo app (iOS, Android, web). npm, not pnpm: Metro and pnpm symlinks do not mix
-packages/hermes-gateway/   vendored subset of Hermes' gateway client + generated contract
-brand/          logo vectors (emblem, app icon, mono variants, outlined wordmark, lockup)
-scripts/        icons, sounds, installer, profile sync, end-to-end tests
-docs/           PLATFORM-HANDOFF.md: everything a new platform needs
+apps/windows/          Native WinUI 3 app (C#); tests in apps/windows.tests (17, xUnit, linking the real source)
+apps/bridge/           Node bridge (TypeScript): gateway -> AG-UI, uploads, pairing, one-file exe build
+apps/mobile/           Expo app: iOS, Android, web. npm, not pnpm: Metro and pnpm symlinks do not mix
+packages/hermes-gateway/  vendored subset of Hermes' gateway client + generated contract (MIT, see LICENSE-upstream)
+brand/                 logo vectors; apps/windows/Assets/Brand holds the generation sources
+scripts/               icons, sounds, installer, profile sync, end-to-end tests
+docs/                  PLATFORM-HANDOFF.md, screenshots
+.github/workflows/     ios-unsigned.yml
 ```
 
-## Scripts
-
-| | |
+| Command | What it does |
 |---|---|
+| `pnpm typecheck && npm --prefix apps/mobile run lint` | typecheck bridge/packages and lint the Expo app |
+| `dotnet test apps/windows.tests/Frange.Tests.csproj` | Windows unit tests |
+| `node scripts/win-e2e.mjs` | 16 end-to-end checks driving the real Windows app (needs it built and Hermes running; `ONLY="regex"` runs a subset) |
+| `node scripts/win-smoke.mjs` | the quick 6-check version |
 | `node scripts/make-icons.cjs` | every icon size from `brand/` |
 | `bash scripts/make-sounds.sh` | the sound family, one earshot command each |
-| `python scripts/share-default-capabilities.py` | give every bot the default profile's providers, MCP servers and keys (dry run unless `--apply`) |
-| `node scripts/win-e2e.mjs` | 16 end-to-end checks that drive the real Windows app |
 | `pnpm --filter @hermes-companion/bridge exe` | the bridge as one executable |
+| `winapp package ./Hermes.csproj -c Release --arch x64 --cert <pfx> --output <msix>` | the signed Windows package |
+| `python scripts/share-default-capabilities.py [--apply] [--copy-keys]` | give every bot the default profile's providers, MCP servers and provider keys (dry run unless `--apply`; backs every file up; never prints a value) |
+
+Notes that will save you an afternoon (details in [`AGENTS.md`](AGENTS.md) and [`apps/windows/README.md`](apps/windows/README.md)):
+
+- **Never** turn on .NET trimming for the Windows app: the trimmed build crashes at startup binding the message list.
+- `localhost` can stall a request for ~2.5 s on some PCs (IPv6 first); the app talks to `127.0.0.1`.
+- Canonical `session.steer` takes `execution_generation` and refuses `submission_id`; the bridge probes the next generations.
+- `session.create` refuses a `messages` seed on this gateway.
+- Driving the app with `winapp ui`: target it by process id (the bundled bridge is also called `frange-bridge`), bring the window
+  to the foreground before sending keys (`scripts/foreground-frange.ps1`), and set `MSYS_NO_PATHCONV=1` in Git Bash so `/commands`
+  are not turned into paths.
+
+## Troubleshooting
+
+| Symptom | Cause and fix |
+|---|---|
+| Stuck on "starting" | The bridge could not reach Hermes. Run `hermes gateway attach --json` yourself; Hermes must be installed and on `PATH`. |
+| "Couldn't open that conversation — profile_mismatch" | An older build asking the wrong gateway connection for a bot's chat. Update; the bridge keeps one connection per profile now. |
+| A bot lists only a few models (e.g. 2 NVIDIA models) | That profile has no key for the provider, so Hermes shows an offline fallback. Run `share-default-capabilities.py --apply --copy-keys`, then refresh the model list. |
+| Everything feels a couple of seconds slow on Windows | An older build using `localhost`. Update (it uses `127.0.0.1` now). |
+| Shortcuts stop working after hiding the sidebar | Fixed in current builds; update. |
+| The installer says the publisher is unknown | It is signed with a development certificate. Run `install-windows.ps1`, which trusts `Frange.cer` first. |
+| The iPhone cannot reach the bridge | Same Wi-Fi or Tailscale; the PC's firewall must allow port 8787; iOS asks for local-network permission the first time: allow it. |
+| The token is rejected | Delete `~/.hermes-companion/bridge.json` and restart the bridge to mint a new one, then pair again. |
+| Preview shows a blank frame | The page may need the network (scripts from a CDN) or be a fragment that draws nothing; open the code and check it stands alone. |
 
 ## Security
 
-The token is the only lock. The bridge binds `0.0.0.0` so phones can reach it and the connection is plain HTTP: do
-not expose the port to the internet; put it behind Tailscale or a TLS tunnel. Regenerate the token by deleting
+The token is the only lock. The bridge binds `0.0.0.0` so phones can reach it, and the connection is plain HTTP: do not
+expose the port to the internet; put it behind Tailscale or a TLS tunnel. Regenerate the token by deleting
 `~/.hermes-companion/bridge.json`. Uploaded files sit in the OS temp dir until their turn consumes them (max 1 hour).
-`scripts/share-default-capabilities.py --copy-keys` copies provider keys between profile `.env` files; it backs
-every file up first and never prints a value.
+CopilotKit telemetry is disabled.
 
-## Test
+Generated cards and previews run in an isolated web view: no host objects, no devtools or context menu, links open only
+if they are `https://`, prompt text is length-limited, and the only messages a card can send are *send a prompt*, *open a
+link* and *report my height*.
 
-```bash
-pnpm typecheck && npm --prefix apps/mobile run lint
-dotnet test apps/windows.tests/Frange.Tests.csproj
-node scripts/win-e2e.mjs        # needs the Windows app built and Hermes running
-```
+`scripts/share-default-capabilities.py --copy-keys` copies provider keys between profile `.env` files and MCP server
+definitions (which may carry tokens) between profile `config.yaml` files. It is additive, backs every file up first as
+`*.bak-<time>`, never overwrites, and never prints a value. Hermes profiles are islands on purpose: use it only if you want
+your bots to share your accounts. Do not commit `.env`, `*.pfx` or `bridge.json` (the `.gitignore` already excludes them).
+
+Report a vulnerability privately via the repository's *Security* tab rather than a public issue.
+
+## FAQ
+
+**Why a bridge at all?** Hermes' gateway speaks newline-delimited JSON-RPC over a ticketed WebSocket whose tickets are minted
+on the machine Hermes runs on; a phone cannot mint one, and CopilotKit-style clients want an AG-UI endpoint. One bridge solves both
+and keeps the protocol knowledge in one place.
+
+**Does it work with a remote Hermes?** The bridge must run next to Hermes (it needs `hermes gateway attach`). Clients can be
+anywhere that can reach the bridge.
+
+**Why is the iOS app an unsigned IPA?** Apple only lets signed apps run, and signing needs an Apple account. Giving you the
+unsigned build lets you sign it with yours. Windows cannot compile iOS, hence the macOS build on GitHub.
+
+**Why Plus Jakarta Sans and that blue?** The wordmark is outlined from Plus Jakarta Sans 500 (SIL OFL); the palette
+(`#1A1918` charcoal, `#D6D3C8` ink, `#8DB8E8` sky blue) is listed in [`docs/PLATFORM-HANDOFF.md`](docs/PLATFORM-HANDOFF.md).
+
+**Why not trim / AOT the Windows app?** CsWinRT cannot marshal the collections bound to the UI once trimmed; it crashes at start.
+
+## Contributing
+
+Issues and pull requests are welcome. Please:
+
+1. Run the checks that match what you touched (table above) and say what you ran and what you could not.
+2. Keep changes small and in the style of the surrounding code; the Windows app follows the WinUI conventions in
+   [`apps/windows/AGENTS.md`](apps/windows/AGENTS.md), the phone app Expo Router and the rules in [`apps/mobile/AGENTS.md`](apps/mobile/AGENTS.md).
+3. Do not claim a feature works unless you saw it work; the [Status](#status) table is meant to stay honest.
+4. Where an AI assistant wrote or substantially shaped a change, keep its `Co-Authored-By` trailer in the commit message.
 
 ## Credits
 
-[Hermes Agent](https://github.com/NousResearch/hermes-agent) (MIT) for the gateway contract and client code in
-`packages/hermes-gateway`; [loading.dev](https://loading.dev) (MIT) for the Blocks loader; [earshot](https://github.com/Leonxlnx/earshot)
-(MIT) for the sounds; Plus Jakarta Sans (SIL OFL) for the wordmark.
+Created by [Sifat Bhatia](https://github.com/sifatbhatia), built together with
+[Devin](https://devin.ai) (Cognition's AI software engineer), who is credited as co-author on the commits.
+
+Built on [Hermes Agent](https://github.com/NousResearch/hermes-agent) (MIT: the gateway contract and client code in
+`packages/hermes-gateway`), [Expo](https://expo.dev) and React Native, the Windows App SDK and WinUI 3,
+[CopilotKit](https://copilotkit.ai) / AG-UI, [loading.dev](https://loading.dev) (MIT: the Blocks loader),
+[earshot](https://github.com/Leonxlnx/earshot) (MIT: the sounds), [Penpot](https://penpot.app) (the logo was drawn there),
+and Plus Jakarta Sans (SIL OFL).
