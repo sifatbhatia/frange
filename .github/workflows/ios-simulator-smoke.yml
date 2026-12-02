@@ -1,0 +1,86 @@
+name: iOS simulator smoke
+
+# Builds the iPhone app for the simulator, launches it, and reports whether it stays up.
+# Uploads a screenshot, the app's log and any crash report. Run it from the Actions tab (Run workflow).
+on:
+  workflow_dispatch:
+
+jobs:
+  smoke:
+    runs-on: macos-26
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/mobile/package-lock.json
+
+      - name: Use the newest Xcode (Expo SDK 58 needs Xcode 26.4 or newer)
+        run: |
+          NEWEST=$(ls -d /Applications/Xcode_[0-9]*.app | sort -V | tail -1)
+          sudo xcode-select -s "$NEWEST/Contents/Developer"
+          xcodebuild -version
+
+      - run: npm ci
+
+      - name: Generate the native iOS project
+        run: npx expo prebuild --platform ios --no-install --clean
+
+      - name: Install pods
+        working-directory: apps/mobile/ios
+        run: pod install
+
+      - name: Build for the simulator
+        run: |
+          mkdir -p build
+          WORKSPACE=$(ls -d ios/*.xcworkspace | head -1)
+          SCHEME=$(basename "$WORKSPACE" .xcworkspace)
+          set +e
+          xcodebuild build -workspace "$WORKSPACE" -scheme "$SCHEME" -configuration Release \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath "$PWD/build/dd" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            > build/xcodebuild.log 2>&1
+          status=$?
+          set -e
+          [ $status -eq 0 ] || { tail -60 build/xcodebuild.log; exit $status; }
+          ls build/dd/Build/Products/Release-iphonesimulator/
+
+      - name: Launch in a simulator and watch it
+        run: |
+          APP=$(ls -d build/dd/Build/Products/Release-iphonesimulator/*.app | head -1)
+          BUNDLE=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist")
+          RUNTIME_LINE=$(xcrun simctl list runtimes available | grep -i ios | tail -1)
+          echo "runtime: $RUNTIME_LINE"
+          UDID=$(xcrun simctl list devices available | grep -E "iPhone" | tail -1 | sed -E 's/.*\(([0-9A-F-]{36})\).*/\1/')
+          echo "device: $UDID"
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b >/dev/null 2>&1 || true
+          xcrun simctl install "$UDID" "$APP"
+          mkdir -p out
+          xcrun simctl launch --terminate-running-process "$UDID" "$BUNDLE" | tee out/launch.txt
+          for i in 1 2 3 4 5 6; do
+            sleep 5
+            if xcrun simctl spawn "$UDID" launchctl list | grep -q "$BUNDLE"; then echo "t+$((i*5))s: running"; else echo "t+$((i*5))s: NOT running"; fi
+          done | tee out/alive.txt
+          xcrun simctl io "$UDID" screenshot out/screen.png || true
+          xcrun simctl spawn "$UDID" log show --last 3m --style compact --predicate 'process == "Frange" OR eventMessage CONTAINS "Frange"' > out/app.log 2>&1 || true
+          cp ~/Library/Logs/DiagnosticReports/Frange* out/ 2>/dev/null || true
+          ls -la out
+          echo "---- crash reports"; ls out | grep -iE "\.ips|\.crash" || echo "none"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: simulator-smoke
+          path: |
+            apps/mobile/out
+            apps/mobile/build/xcodebuild.log
+          retention-days: 7
+          if-no-files-found: ignore
