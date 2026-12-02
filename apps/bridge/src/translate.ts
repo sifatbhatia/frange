@@ -43,14 +43,14 @@ export function newTurnState(rng: () => string): TurnTranslateState {
   }
 }
 
-interface Emit {
+export interface Emit {
   (ev: BaseEvent): void
 }
 
 const now = () => Date.now()
 
 /** Text or reasoning starting after tool calls opens the next message segment. */
-function advanceSegment(state: TurnTranslateState) {
+export function advanceSegment(state: TurnTranslateState) {
   if (!state.toolsOpenInSeg) return
   state.toolsOpenInSeg = false
   state.seg += 1
@@ -58,7 +58,7 @@ function advanceSegment(state: TurnTranslateState) {
 }
 
 /** A tool call (or prompt) is starting: end any open text/reasoning so order is preserved. */
-function beginTools(state: TurnTranslateState, emit: Emit): string {
+export function beginTools(state: TurnTranslateState, emit: Emit): string {
   for (const piece of state.uiParser.flush()) {
     if (piece.kind === 'text' && piece.text) {
       if (!state.textOpen) {

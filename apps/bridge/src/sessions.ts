@@ -14,6 +14,13 @@ export interface ThreadRecord {
   profile?: string
   /** The agent has been told which surface it is on. */
   told?: boolean
+  /** Set for a coding-agent thread (an ACP agent such as OpenCode or Devin) instead of a Hermes session. */
+  agent?: string
+  /** The folder that agent works in. */
+  cwd?: string
+  /** The agent's own session id, used to resume it after a restart. */
+  acpSessionId?: string
+  updatedAt?: number
 }
 
 export class SessionRegistry {

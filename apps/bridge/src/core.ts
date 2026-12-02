@@ -6,6 +6,7 @@
  * gateway connection outside the event stream. Runs register interest by session_id;
  * the user answers through the control API, which resolves the pending request here.
  */
+import { AcpHost, AgentCatalog } from './agents.js'
 import { HermesGateway } from './hermes.js'
 import { SessionRegistry } from './sessions.js'
 import { ThreadService } from './threads.js'
@@ -28,6 +29,9 @@ export class BridgeCore {
   readonly registry: SessionRegistry
   readonly threads: ThreadService
   readonly uploads = new UploadStore()
+  /** Coding-agent CLIs (OpenCode, Devin, Claude Code...) driven over ACP, beside Hermes. */
+  readonly agents: AgentCatalog
+  readonly acp: AcpHost
   /** Open server requests by bridge id. */
   readonly pendingRequests = new Map<string, PendingServerRequest>()
   private listeners = new Set<RequestListener>()
@@ -35,6 +39,8 @@ export class BridgeCore {
 
   constructor(dataDir: string) {
     this.registry = new SessionRegistry(dataDir)
+    this.agents = new AgentCatalog(dataDir)
+    this.acp = new AcpHost(this.agents)
     this.threads = new ThreadService(this.gateway, this.registry, profile => this.gatewayFor(profile))
     this.gateway.onServerRequest(req => this.handleServerRequest(req))
   }

@@ -8,7 +8,7 @@
  * QR the bridge prints or by entering host:port + token manually.
  */
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
-import { timingSafeEqual } from 'node:crypto'
+import { randomUUID, timingSafeEqual } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { CopilotRuntime } from '@copilotkit/runtime/v2'
 import { createCopilotNodeListener } from '@copilotkit/runtime/v2/node'
@@ -222,9 +222,45 @@ export function startServer(config: BridgeConfig) {
       return
     }
 
+    // Coding agents (ACP): what is installed, which projects they may use, and threads that belong to them.
+    if (path === '/api/agents' && req.method === 'GET') {
+      json(res, 200, { agents: core.agents.list(), projects: core.agents.projects().map(p => ({ name: p.name })) })
+      return
+    }
+
+    if (path === '/api/agents/threads' && req.method === 'GET') {
+      const projects = core.agents.projects()
+      json(res, 200, {
+        threads: core.registry.list().filter(r => r.agent).sort((a, b) => (b.updatedAt ?? b.createdAt) - (a.updatedAt ?? a.createdAt)).map(r => ({
+          threadId: r.threadId, agent: r.agent, title: r.title ?? null, updatedAt: r.updatedAt ?? r.createdAt, project: projects.find(p => p.path === r.cwd)?.name ?? null,
+        })),
+      })
+      return
+    }
+
+    if (path === '/api/agents/threads' && req.method === 'POST') {
+      try {
+        const body = JSON.parse(await readBody(req))
+        const agent = core.agents.list().find(a => a.id === String(body.agentId ?? ''))
+        if (!agent) throw new Error('unknown agent')
+        if (!agent.available) throw new Error(`${agent.name} is not installed on this PC`)
+        const cwd = core.agents.resolveCwd(body.project ? String(body.project) : undefined)
+        const threadId = randomUUID()
+        core.registry.put({ threadId, sessionId: `acp:${threadId}`, createdAt: Date.now(), updatedAt: Date.now(), agent: agent.id, cwd })
+        json(res, 200, { threadId, agent: agent.id, project: core.agents.projects().find(p => p.path === cwd)?.name ?? null })
+      } catch (e) {
+        json(res, 400, { error: (e as Error).message })
+      }
+      return
+    }
+
     if (path === '/api/threads/steer' && req.method === 'POST') {
       try {
         const body = JSON.parse(await readBody(req))
+        if (core.registry.get(String(body.threadId ?? ''))?.agent) {
+          json(res, 200, { status: 'rejected', reason: 'This agent cannot take a note while it works. Stop it, then send again.' })
+          return
+        }
         json(res, 200, await core.threads.steer(String(body.threadId ?? ''), String(body.text ?? '')))
       } catch (e) {
         json(res, 502, { error: (e as Error).message })
@@ -235,6 +271,12 @@ export function startServer(config: BridgeConfig) {
     if (path === '/api/threads/interrupt' && req.method === 'POST') {
       try {
         const body = JSON.parse(await readBody(req))
+        const agentThread = core.registry.get(String(body.threadId ?? ''))
+        if (agentThread?.agent) {
+          await core.acp.cancel(agentThread.agent, agentThread.acpSessionId ?? '')
+          json(res, 200, { ok: true })
+          return
+        }
         await core.threads.interrupt(String(body.threadId ?? ''))
         json(res, 200, { ok: true })
       } catch (e) {
@@ -247,6 +289,12 @@ export function startServer(config: BridgeConfig) {
     if (path === '/api/prompts/respond' && req.method === 'POST') {
       try {
         const b = JSON.parse(await readBody(req))
+        const agentThread = core.registry.get(String(b.threadId ?? ''))
+        if (agentThread?.agent) {
+          const ok = core.acp.answer(agentThread.agent, agentThread.acpSessionId ?? '', String(b.promptId ?? ''), String(b.value ?? ''))
+          json(res, ok ? 200 : 409, ok ? { status: 'ok' } : { error: 'stale: that question is no longer open' })
+          return
+        }
         const kind = b.kind === 'approval' ? 'approval' : 'clarify'
         const out = await core.threads.respondPrompt(String(b.threadId ?? ''), kind, String(b.promptId ?? ''), String(b.value ?? ''), typeof b.generation === 'number' ? b.generation : undefined)
         json(res, 200, out)

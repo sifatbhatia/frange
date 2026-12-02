@@ -17,6 +17,7 @@ import type { GatewayEvent } from '@hermes-companion/gateway'
 import type { BridgeCore, PendingServerRequest } from './core.js'
 import { newTurnState, translateGatewayEvent } from './translate.js'
 import { stagePrompt } from './attachments.js'
+import { runAcp } from './acp-run.js'
 
 /**
  * Hermes tells its agent it is inside the Desktop app (write HTML, emit ::preview). Say otherwise, once per
@@ -115,6 +116,14 @@ export class HermesAgent extends AbstractAgent {
       }
 
       const work = async () => {
+        // A thread that belongs to a coding agent (OpenCode, Devin...) runs over ACP, not through Hermes.
+        const agentThread = core.registry.get(threadId)
+        if (agentThread?.agent) {
+          const { failed } = await runAcp(core, agentThread, input, emit)
+          finish(failed)
+          return
+        }
+
         // 1. Resolve the thread's live session (created lazily, re-attached after restarts).
         const record = await core.threads.ensure(threadId)
         const sessionId = record.sessionId
