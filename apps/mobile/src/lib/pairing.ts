@@ -1,7 +1,8 @@
 /**
  * Pairing state: where the bridge lives and the bearer token, kept in
- * expo-secure-store (Keychain / EncryptedSharedPreferences) with an AsyncStorage-free
- * fallback for web (localStorage is the only web option).
+ * expo-secure-store (Keychain / EncryptedSharedPreferences). Two fallbacks keep the app usable:
+ * web uses localStorage, and a phone whose keychain refuses the app (a sideloaded build that was re-signed
+ * without keychain entitlements fails with "-34018") keeps the pairing in a file in the app's private storage.
  */
 import { Platform } from 'react-native'
 
@@ -14,12 +15,27 @@ export interface Pairing {
 
 const KEY = 'hermes-companion-pairing'
 
+/** A file in the app's private document folder, used only when the keychain will not take the value. */
+async function fallbackFile(key: string) {
+  const { File, Paths } = await import('expo-file-system')
+  return new File(Paths.document, `frange-${key.replace(/[^a-z0-9_-]/gi, '_')}.json`)
+}
+
 async function secureGet(key: string): Promise<string | null> {
   if (Platform.OS === 'web') {
     try { return globalThis.localStorage?.getItem(key) ?? null } catch { return null }
   }
-  const SecureStore = await import('expo-secure-store')
-  return SecureStore.getItemAsync(key)
+  try {
+    const SecureStore = await import('expo-secure-store')
+    const value = await SecureStore.getItemAsync(key)
+    if (value) return value
+  } catch { /* keychain unavailable: look in the fallback file */ }
+  try {
+    const file = await fallbackFile(key)
+    return file.exists ? file.textSync() : null
+  } catch {
+    return null
+  }
 }
 
 async function secureSet(key: string, value: string): Promise<void> {
@@ -27,8 +43,16 @@ async function secureSet(key: string, value: string): Promise<void> {
     try { globalThis.localStorage?.setItem(key, value) } catch { /* private mode */ }
     return
   }
-  const SecureStore = await import('expo-secure-store')
-  await SecureStore.setItemAsync(key, value)
+  try {
+    const SecureStore = await import('expo-secure-store')
+    await SecureStore.setItemAsync(key, value)
+    return
+  } catch { /* keychain unavailable: keep it in a private file instead */ }
+  try {
+    const file = await fallbackFile(key)
+    if (!file.exists) file.create()
+    file.write(value)
+  } catch { /* could not persist: the pairing still works for this session */ }
 }
 
 async function secureDelete(key: string): Promise<void> {
@@ -36,8 +60,14 @@ async function secureDelete(key: string): Promise<void> {
     try { globalThis.localStorage?.removeItem(key) } catch { /* noop */ }
     return
   }
-  const SecureStore = await import('expo-secure-store')
-  await SecureStore.deleteItemAsync(key)
+  try {
+    const SecureStore = await import('expo-secure-store')
+    await SecureStore.deleteItemAsync(key)
+  } catch { /* nothing in the keychain to remove */ }
+  try {
+    const file = await fallbackFile(key)
+    if (file.exists) file.delete()
+  } catch { /* nothing to remove */ }
 }
 
 export async function loadPairing(): Promise<Pairing | null> {

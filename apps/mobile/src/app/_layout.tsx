@@ -16,10 +16,16 @@ export default function RootLayout() {
 
   useEffect(() => {
     ;(async () => {
-      const auto = webAutoPair()
-      if (auto) await savePairing(auto)
-      setPairing(auto ?? (await loadPairing()))
-      setLoaded(true)
+      try {
+        const auto = webAutoPair()
+        if (auto) await savePairing(auto)
+        setPairing(auto ?? (await loadPairing()))
+      } catch {
+        setPairing(null)
+      } finally {
+        // Never stay on the loading screen: without a stored pairing the app shows the connect screen.
+        setLoaded(true)
+      }
     })()
   }, [])
 
