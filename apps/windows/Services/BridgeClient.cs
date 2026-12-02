@@ -83,6 +83,8 @@ public sealed class BridgeClient
     /// <summary>Coding-agent CLIs the bridge can drive (OpenCode, Devin, Claude Code...), and which are installed.</summary>
     public Task<JsonNode> AgentsAsync(CancellationToken ct = default) => SendAsync(HttpMethod.Get, "/api/agents", null, ct);
 
+    public Task<JsonNode> AgentThreadsAsync(CancellationToken ct = default) => SendAsync(HttpMethod.Get, "/api/agents/threads", null, ct);
+
     public Task<JsonNode> NewAgentThreadAsync(string agentId, string? project = null, CancellationToken ct = default) =>
         SendAsync(HttpMethod.Post, "/api/agents/threads", new JsonObject { ["agentId"] = agentId, ["project"] = project }, ct);
 

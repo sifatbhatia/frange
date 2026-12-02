@@ -68,6 +68,19 @@ interface Turn {
   emit: Emit
   tools: Map<string, ToolCall>
   onTitle: (title: string) => void
+  /** The turn as stored rows, written to the thread's transcript when it ends. */
+  rows: Json[]
+  current: { kind: 'assistant' | 'reasoning'; row: Json } | null
+}
+
+/** Grow the current stored text row, or start one when the kind of text changes. */
+function addText(turn: Turn, kind: 'assistant' | 'reasoning', text: string) {
+  if (turn.current?.kind !== kind) {
+    const row: Json = { role: kind, id: randomUUID(), content: '', ts: now() / 1000 }
+    turn.rows.push(row)
+    turn.current = { kind, row }
+  }
+  turn.current.row.content = String(turn.current.row.content) + text
 }
 
 const hasInput = (update: Json) => {
@@ -85,8 +98,11 @@ function showTool(turn: Turn, id: string) {
   const parent = beginTools(state, emit)
   emit({ type: EventType.TOOL_CALL_START, toolCallId: id, toolCallName: toolName(update), parentMessageId: parent, timestamp: now() } as BaseEvent)
   const args = hasInput(update) ? update.rawInput : Array.isArray(update.locations) && update.locations.length ? { locations: update.locations } : null
-  if (args) emit({ type: EventType.TOOL_CALL_ARGS, toolCallId: id, delta: typeof args === 'string' ? args : JSON.stringify(args), timestamp: now() } as BaseEvent)
+  const argText = args ? (typeof args === 'string' ? args : JSON.stringify(args)) : ''
+  if (argText) emit({ type: EventType.TOOL_CALL_ARGS, toolCallId: id, delta: argText, timestamp: now() } as BaseEvent)
   emit({ type: EventType.TOOL_CALL_END, toolCallId: id, timestamp: now() } as BaseEvent)
+  turn.current = null
+  turn.rows.push({ role: 'assistant', id: randomUUID(), content: '', ts: now() / 1000, toolCalls: [{ id, type: 'function', function: { name: toolName(update), arguments: argText } }] })
 }
 
 function closeText(turn: Turn) {
@@ -102,7 +118,9 @@ function closeText(turn: Turn) {
 }
 
 function emitResult(turn: Turn, id: string, update: Json) {
-  turn.emit({ type: EventType.TOOL_CALL_RESULT, messageId: `res-${id}`, toolCallId: id, content: resultText(update), timestamp: now() } as BaseEvent)
+  const content = resultText(update)
+  turn.emit({ type: EventType.TOOL_CALL_RESULT, messageId: `res-${id}`, toolCallId: id, content, timestamp: now() } as BaseEvent)
+  turn.rows.push({ role: 'tool', id: `res-${id}`, toolCallId: id, content, ts: now() / 1000 })
 }
 
 function translate(update: Json, turn: Turn) {
@@ -121,6 +139,7 @@ function translate(update: Json, turn: Turn) {
         emit({ type: EventType.TEXT_MESSAGE_START, messageId: state.messageId, role: 'assistant', timestamp: now() } as BaseEvent)
       }
       emit({ type: EventType.TEXT_MESSAGE_CONTENT, messageId: state.messageId, delta: text, timestamp: now() } as BaseEvent)
+      addText(turn, 'assistant', text)
       return
     }
     case 'agent_thought_chunk': {
@@ -132,6 +151,7 @@ function translate(update: Json, turn: Turn) {
         emit({ type: EventType.REASONING_MESSAGE_START, messageId: `${state.messageId}-reasoning`, role: 'reasoning', timestamp: now() } as BaseEvent)
       }
       emit({ type: EventType.REASONING_MESSAGE_CONTENT, messageId: `${state.messageId}-reasoning`, delta: text, timestamp: now() } as BaseEvent)
+      addText(turn, 'reasoning', text)
       return
     }
     case 'tool_call': {
@@ -190,7 +210,11 @@ export async function runAcp(core: BridgeCore, record: ThreadRecord, input: RunA
     emit,
     tools: new Map(),
     onTitle: title => { if (!core.registry.get(record.threadId)?.title) touch({ title: title.slice(0, 80) }) },
+    rows: [],
+    current: null,
   }
+  const userRow: Json = { role: 'user', id: randomUUID(), content: prompt, ts: now() / 1000 }
+  const store = () => core.transcripts.append(record.threadId, [userRow, ...turn.rows])
   let stopped: string | undefined
 
   const sink: RunSink = {
@@ -227,10 +251,12 @@ export async function runAcp(core: BridgeCore, record: ThreadRecord, input: RunA
   try {
     const stopReason = await core.acp.prompt(agentId, session.sessionId, text, sink)
     closeText(turn)
+    store()
     if (stopReason === 'refusal') return { failed: 'The agent declined this request.' }
     return {}
   } catch (e) {
     closeText(turn)
+    store()
     return { failed: stopped ?? (e as Error).message }
   }
 }

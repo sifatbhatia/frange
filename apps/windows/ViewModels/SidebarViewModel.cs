@@ -13,6 +13,7 @@ public sealed partial class SidebarViewModel(BridgeClient bridge) : ObservableOb
     private readonly List<SidebarRow> _rows = [];
     private readonly List<SidebarRow> _bots = [];
     private readonly List<SidebarRow> _agents = [];
+    private readonly List<SidebarRow> _agentThreads = [];
     private string? _cursor;
     private bool _loading;
     private int _generation;
@@ -164,6 +165,7 @@ public sealed partial class SidebarViewModel(BridgeClient bridge) : ObservableOb
         {
             var result = await bridge.AgentsAsync();
             if (generation != _generation) return;
+            await LoadAgentThreadsAsync(generation);
             var existing = _agents.ToDictionary(a => a.Id);
             var fresh = new List<SidebarRow>();
             foreach (var agent in result["agents"]?.AsArray() ?? [])
@@ -185,9 +187,37 @@ public sealed partial class SidebarViewModel(BridgeClient bridge) : ObservableOb
         }
     }
 
+    /// <summary>Recent conversations with coding agents, so they can be reopened.</summary>
+    private async Task LoadAgentThreadsAsync(int generation)
+    {
+        try
+        {
+            var result = await bridge.AgentThreadsAsync();
+            if (generation != _generation) return;
+            var existing = _agentThreads.ToDictionary(r => r.Id);
+            var fresh = new List<SidebarRow>();
+            foreach (var t in (result["threads"]?.AsArray() ?? []).Take(8))
+            {
+                if (t is null) continue;
+                var id = t["threadId"]!.GetValue<string>();
+                var title = Clean(t["title"]?.GetValue<string>());
+                if (title.Length == 0) continue;
+                var at = (t["updatedAt"]?.GetValue<double>() ?? 0) / 1000;
+                fresh.Add(existing.TryGetValue(id, out var old) && old.Title == title && old.LastActive == at ? old : new SidebarRow(id, title, null, at) { Active = id == _activeId });
+            }
+            _agentThreads.Clear();
+            _agentThreads.AddRange(fresh);
+        }
+        catch
+        {
+            // Optional.
+        }
+    }
+
     public void SetActive(string? id)
     {
         _activeId = id;
+        foreach (var row in _agentThreads) row.Active = row.Id == id;
         foreach (var agent in _agents) agent.Active = agent.Id == id;
         foreach (var bot in _bots) bot.Active = bot.Id == id;
         foreach (var row in _rows) row.Active = row.Id == id;
@@ -225,6 +255,11 @@ public sealed partial class SidebarViewModel(BridgeClient bridge) : ObservableOb
         {
             desired.Add(new SidebarHeader("Coding agents"));
             desired.AddRange(_agents);
+        }
+        if (_agentThreads.Count > 0)
+        {
+            desired.Add(new SidebarHeader("With agents"));
+            desired.AddRange(_agentThreads);
         }
         string? last = null;
         foreach (var row in _rows)

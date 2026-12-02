@@ -226,6 +226,12 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
             }
             foreach (var item in history) Items.Add(item);
             ModelName = ModelNames.Pretty(opened["info"]?["model"]?.GetValue<string>());
+            // A coding-agent thread reopens as that agent's, with the agent's name where the model goes.
+            if (opened["agent"]?["name"]?.GetValue<string>() is { } agentName)
+            {
+                AgentName = agentName;
+                ModelName = agentName;
+            }
             SessionChanged?.Invoke(botProfile is null ? sessionId : "bot:" + botProfile);
             if (botProfile is not null) Sounds.Play("bot");
             Updated?.Invoke();

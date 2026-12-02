@@ -182,7 +182,14 @@ export function startServer(config: BridgeConfig) {
     if (path === '/api/threads/open' && req.method === 'POST') {
       try {
         const body = JSON.parse(await readBody(req))
-        json(res, 200, await core.threads.open(String(body.sessionId ?? '')))
+        const id = String(body.sessionId ?? '')
+        const agentThread = core.registry.get(id)
+        if (agentThread?.agent) {
+          const name = core.agents.get(agentThread.agent)?.name ?? agentThread.agent
+          json(res, 200, { threadId: id, sessionId: agentThread.sessionId, messages: core.transcripts.read(id), running: false, info: { model: name }, agent: { id: agentThread.agent, name } })
+          return
+        }
+        json(res, 200, await core.threads.open(id))
       } catch (e) {
         json(res, 502, { error: (e as Error).message })
       }
