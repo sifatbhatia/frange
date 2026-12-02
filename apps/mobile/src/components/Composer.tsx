@@ -32,6 +32,9 @@ interface ComposerProps {
   onSend: (text: string, attachments: Attachment[]) => void
   onStop: () => void
   placeholder?: string
+  /** Shown under the text while a steer can still be turned into a redirect. */
+  steerHint?: string | null
+  onRedirect?: () => void
 }
 
 interface Suggestion {
@@ -40,7 +43,7 @@ interface Suggestion {
   meta?: string
 }
 
-export function Composer({ running, onSend, onStop, placeholder }: ComposerProps) {
+export function Composer({ running, onSend, onStop, placeholder, steerHint, onRedirect }: ComposerProps) {
   const { pairing } = usePairing()
   const [text, setText] = useState('')
   const [attachments, setAttachments] = useState<Attachment[]>([])
@@ -129,10 +132,16 @@ export function Composer({ running, onSend, onStop, placeholder }: ComposerProps
   }, [text])
 
   const shown = text.startsWith('/') && !text.includes('\n') ? suggestions : []
-  const canSend = !running && (text.trim().length > 0 || attachments.length > 0)
+  const hasText = text.trim().length > 0
+  // While a reply runs, typed text steers it; files wait until it has finished.
+  const canSend = hasText || (!running && attachments.length > 0)
 
   const send = () => {
     if (!canSend) return
+    if (running && attachments.length > 0) {
+      setNotice('Files can be sent once the reply has finished.')
+      return
+    }
     onSend(text.trim(), attachments)
     setText('')
     setAttachments([])
@@ -191,6 +200,11 @@ export function Composer({ running, onSend, onStop, placeholder }: ComposerProps
           </View>
         )}
         {!!notice && <Text style={styles.notice}>{notice}</Text>}
+        {running && !!steerHint && (
+          <Pressable onPress={onRedirect} hitSlop={6}>
+            <Text style={styles.notice}>{steerHint}</Text>
+          </Pressable>
+        )}
         <TextInput
           ref={inputRef}
           style={[styles.input, Platform.OS !== 'web' && { height: nativeHeight }]}
@@ -219,7 +233,7 @@ export function Composer({ running, onSend, onStop, placeholder }: ComposerProps
           >
             <PlusIcon size={18} color={colors.textDim} />
           </Press>
-          {running ? (
+          {running && !hasText ? (
             <Press onPress={onStop} hitSlop={6} style={[styles.send, styles.sendOn]} accessibilityLabel="Stop">
               <StopIcon size={16} color={colors.bg} />
             </Press>

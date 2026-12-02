@@ -358,15 +358,51 @@ export function ChatScreen({ threadId, isDraft, onActivity, onNewChat, onToggleS
     a.runAgent().catch((e: Error) => setRunError(e.message || 'The run failed.')).finally(onActivity)
   }, [a, onActivity])
 
+  const runningRef = useRef(false)
+  useEffect(() => { runningRef.current = isRunning }, [isRunning])
+  const [steered, setSteered] = useState<string | null>(null)
+  const steerTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  /** Text typed while a reply runs goes into the running turn instead of starting a new one. */
+  const steer = useCallback(async (text: string) => {
+    if (!pairing) return
+    note(`steering: ${text}`)
+    try {
+      const res = await bridge.steer(pairing, threadId, text)
+      if (res.status === 'rejected') throw new Error('Hermes can’t take a note in the middle of this step.')
+      setSteered(text)
+      if (steerTimer.current) clearTimeout(steerTimer.current)
+      steerTimer.current = setTimeout(() => setSteered(null), 5000)
+    } catch (e) {
+      note(`Couldn't steer — ${(e as Error).message}`)
+    }
+  }, [pairing, threadId, note])
+
   const onSend = useCallback((text: string, attachments: Attachment[]) => {
-    if (text.startsWith('/') && attachments.length === 0) void runSlash(text)
+    if (runningRef.current && !text.startsWith('/') && attachments.length === 0) void steer(text)
+    else if (text.startsWith('/') && attachments.length === 0) void runSlash(text)
     else void submit(text, attachments)
-  }, [runSlash, submit])
+  }, [runSlash, submit, steer])
 
   const stop = useCallback(() => {
     a?.abortRun?.()
     if (pairing) bridge.interrupt(pairing, threadId).catch(() => {})
   }, [a, pairing, threadId])
+
+  /** Right after a steer: stop the current reply and send that message as a fresh turn. */
+  const redirect = useCallback(() => {
+    const text = steered
+    if (!text) return
+    setSteered(null)
+    stop()
+    const started = Date.now()
+    const timer = setInterval(() => {
+      if (!runningRef.current || Date.now() - started > 6000) {
+        clearInterval(timer)
+        void submit(text, [])
+      }
+    }, 150)
+  }, [steered, stop, submit])
 
   const pick = useCallback(async (m: string, provider: string) => {
     setPickerOpen(false)
@@ -502,6 +538,8 @@ export function ChatScreen({ threadId, isDraft, onActivity, onNewChat, onToggleS
               running={isRunning || uploading}
               onSend={onSend}
               onStop={stop}
+              steerHint={steered ? 'steered · tap to redirect instead' : isRunning ? 'send steers the reply' : null}
+              onRedirect={steered ? redirect : undefined}
               placeholder="Message Hermes"
             />
           </View>

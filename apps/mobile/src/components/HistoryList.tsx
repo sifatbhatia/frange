@@ -5,7 +5,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ActivityIndicator, FlatList, Platform, Pressable, RefreshControl, StyleSheet, Text, TextInput } from 'react-native'
-import { bridge, type SessionRow } from '../lib/bridge'
+import { bridge, type BotRow, type SessionRow } from '../lib/bridge'
 import { colors, radii, spacing, typography } from '../lib/theme'
 import { usePairing } from '../lib/pairing-context'
 
@@ -18,7 +18,7 @@ interface Props {
 
 const PAGE = 40
 
-type Item = { k: 'h'; key: string; label: string } | { k: 's'; key: string; row: SessionRow }
+type Item = { k: 'h'; key: string; label: string } | { k: 's'; key: string; row: SessionRow } | { k: 'b'; key: string; bot: BotRow }
 
 /** A live session's count can lag its first turn; a preview, a title or a running turn proves it has content. */
 const hasContent = (s: SessionRow) => (s.message_count ?? 0) > 0 || !!s.running || !!(s.title ?? s.preview)?.trim()
@@ -44,6 +44,9 @@ export function HistoryList({ activeId, version, onSelect }: Props) {
   const [error, setError] = useState<string | null>(null)
   const [refreshing, setRefreshing] = useState(false)
   const [paging, setPaging] = useState(false)
+  const [bots, setBots] = useState<BotRow[]>([])
+  // bot name -> the thread its permanent chat opened as, so the open bot can be highlighted
+  const [botThreads, setBotThreads] = useState<Record<string, string>>({})
   const gen = useRef(0)
 
   const load = useCallback(async (q: string) => {
@@ -55,6 +58,9 @@ export function HistoryList({ activeId, version, onSelect }: Props) {
       setRows(page.sessions.filter(hasContent))
       setCursor(page.next_cursor)
       setError(null)
+      // Every Hermes profile is a bot with one permanent chat; the roster is optional.
+      if (!q.trim()) bridge.bots(pairing).then(r => { if (mine === gen.current) setBots(r.bots) }).catch(() => {})
+      else setBots([])
     } catch (e) {
       if (mine === gen.current) setError((e as Error).message)
     }
@@ -82,6 +88,10 @@ export function HistoryList({ activeId, version, onSelect }: Props) {
 
   const items = useMemo<Item[]>(() => {
     const out: Item[] = []
+    if (bots.length) {
+      out.push({ k: 'h', key: 'h-bots', label: 'Bots' })
+      for (const bot of bots) out.push({ k: 'b', key: `bot-${bot.name}`, bot })
+    }
     let last = ''
     for (const row of rows ?? []) {
       const label = groupLabel(row.last_active_at ?? row.started_at ?? 0)
@@ -89,7 +99,18 @@ export function HistoryList({ activeId, version, onSelect }: Props) {
       out.push({ k: 's', key: row.id, row })
     }
     return out
-  }, [rows])
+  }, [rows, bots])
+
+  const openBot = async (bot: BotRow) => {
+    if (!pairing) return
+    try {
+      const opened = await bridge.openBot(pairing, bot.name)
+      setBotThreads(m => ({ ...m, [bot.name]: opened.threadId }))
+      onSelect(opened.threadId)
+    } catch (e) {
+      setError((e as Error).message)
+    }
+  }
 
   return (
     <FlatList
@@ -121,6 +142,14 @@ export function HistoryList({ activeId, version, onSelect }: Props) {
       ListFooterComponent={paging ? <ActivityIndicator color={colors.textFaint} style={styles.center} /> : undefined}
       renderItem={({ item }) => {
         if (item.k === 'h') return <Text style={styles.group}>{item.label}</Text>
+        if (item.k === 'b') {
+          const on = !!activeId && botThreads[item.bot.name] === activeId
+          return (
+            <Pressable onPress={() => void openBot(item.bot)} style={({ hovered }: any) => [styles.row, (on || hovered) && styles.rowOn]}>
+              <Text numberOfLines={1} style={[styles.title, on && styles.titleOn]}>{item.bot.title}</Text>
+            </Pressable>
+          )
+        }
         const active = item.row.id === activeId
         const title = clean(item.row.title) || clean(item.row.preview) || 'Untitled'
         const foreign = item.row.source && !['gui', 'local', 'tui', 'cli', 'desktop'].includes(item.row.source) ? item.row.source : null

@@ -81,6 +81,14 @@ export interface ModelOptions {
   provider?: string
 }
 
+export interface BotRow {
+  name: string
+  title: string
+  model: string | null
+  isDefault: boolean
+  canonicalId: string | null
+}
+
 export interface SlashResult {
   output?: string | null
   warning?: string | null
@@ -108,6 +116,14 @@ export const bridge = {
   openThread: (pairing: Pairing, sessionId: string) => post<OpenedThread>(pairing, '/api/threads/open', { sessionId }),
 
   interrupt: (pairing: Pairing, threadId: string) => post<{ ok: boolean }>(pairing, '/api/threads/interrupt', { threadId }),
+
+  /** Hand text to the reply that is running now (it is not interrupted). */
+  steer: (pairing: Pairing, threadId: string, text: string) => post<{ status: string }>(pairing, '/api/threads/steer', { threadId, text }),
+
+  bots: (pairing: Pairing) => request<{ bots: BotRow[] }>(pairing, '/api/bots'),
+
+  /** A bot's one permanent chat; returns the thread to open. */
+  openBot: (pairing: Pairing, profile: string) => post<OpenedThread>(pairing, '/api/bots/open', { profile }),
 
   modelOptions: (pairing: Pairing, threadId?: string) =>
     threadId

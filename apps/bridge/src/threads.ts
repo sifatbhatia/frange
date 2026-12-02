@@ -134,12 +134,14 @@ export class ThreadService {
 
   /** Open a stored hermes session as a thread and return its history as AG-UI messages. */
   async open(storedSessionId: string): Promise<OpenedThread> {
-    const resumed = await this.gateway.rpc<Record<string, unknown> & { session_id: string; messages?: TranscriptRow[] }>(
+    // A bot's chat lives behind that bot's own connection; the registry remembers which one.
+    const profile = this.registry.get(storedSessionId)?.profile
+    const resumed = await this.gatewayForProfile(profile).rpc<Record<string, unknown> & { session_id: string; messages?: TranscriptRow[] }>(
       'session.resume',
-      { session_id: storedSessionId },
+      { session_id: storedSessionId, ...(profile ? { profile } : {}) },
       60_000,
     )
-    return this.adopt_resumed(storedSessionId, resumed)
+    return this.adopt_resumed(storedSessionId, resumed, profile)
   }
 
   private adopt_resumed(threadId: string, resumed: Record<string, unknown> & { session_id: string; messages?: TranscriptRow[] }, profile?: string): OpenedThread {
