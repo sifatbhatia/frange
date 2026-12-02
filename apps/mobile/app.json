@@ -10,7 +10,11 @@
       "supportsTablet": true,
       "bundleIdentifier": "app.frange.mobile",
       "infoPlist": {
-        "ITSAppUsesNonExemptEncryption": false
+        "ITSAppUsesNonExemptEncryption": false,
+        "NSLocalNetworkUsageDescription": "Frange connects to the bridge running next to Hermes on your PC.",
+        "NSAppTransportSecurity": {
+          "NSAllowsLocalNetworking": true
+        }
       }
     },
     "android": {

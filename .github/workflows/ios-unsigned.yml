@@ -1,0 +1,65 @@
+name: iOS unsigned IPA
+
+# Builds the iPhone app on a GitHub macOS machine, with code signing switched off, and publishes
+# Frange-unsigned.ipa as a build artifact. Sign it on your own device (Sideloadly, AltStore, ESign...).
+# No Apple account is needed here. Run it from the Actions tab (Run workflow).
+on:
+  workflow_dispatch:
+
+jobs:
+  ipa:
+    runs-on: macos-15
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/mobile/package-lock.json
+
+      - name: Install JS dependencies
+        run: npm ci
+
+      - name: Generate the native iOS project
+        run: npx expo prebuild --platform ios --no-install --clean
+
+      - name: Install pods
+        working-directory: apps/mobile/ios
+        run: pod install
+
+      - name: Archive without signing
+        run: |
+          set -o pipefail
+          WORKSPACE=$(ls -d ios/*.xcworkspace | head -1)
+          SCHEME=$(basename "$WORKSPACE" .xcworkspace)
+          echo "workspace=$WORKSPACE scheme=$SCHEME"
+          xcodebuild archive \
+            -workspace "$WORKSPACE" \
+            -scheme "$SCHEME" \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$PWD/build/Frange.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            | tail -n 40
+
+      - name: Package the .ipa
+        run: |
+          APP=$(ls -d build/Frange.xcarchive/Products/Applications/*.app | head -1)
+          rm -rf Payload && mkdir Payload
+          cp -R "$APP" Payload/
+          zip -qry Frange-unsigned.ipa Payload
+          ls -lh Frange-unsigned.ipa
+          unzip -l Frange-unsigned.ipa | head -5
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Frange-unsigned-ipa
+          path: apps/mobile/Frange-unsigned.ipa
+          retention-days: 30
+          if-no-files-found: error
