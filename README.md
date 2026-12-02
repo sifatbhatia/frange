@@ -53,8 +53,8 @@ it yourself, on your own device or PC, with your own Apple ID:
 4. Run the bridge on your PC (the Windows app does this, or `pnpm start`), then in Frange on the phone scan the QR code or
    type `<pc address>:8787` and the token. The phone must reach the PC: same Wi-Fi, or [Tailscale](https://tailscale.com).
 
-Requires iOS 16.4+. **This build has not been run on an iPhone yet** (nobody has had one to hand while building it): expect
-rough edges in pairing, the camera, file attach and safe areas, and please report them.
+Requires iOS 16.4+. **This build has not been run on an iPhone yet:** expect rough edges in pairing, the camera, file attach and
+safe areas, and please report them.
 Want a properly signed build instead? [`apps/mobile/IOS.md`](apps/mobile/IOS.md) covers EAS and TestFlight.
 
 ### Rebuilding the IPA
@@ -157,54 +157,63 @@ owed.
 
 ## Roadmap
 
-Ordered by what unblocks the most, not by size. Nothing here has a date.
+Where Frange is heading. These are priorities, not promises: there are no dates, and the order can change as people use
+it. If something here matters to you, or something is missing, [open an issue](../../issues) and say so.
 
-### Now (finish 1.0)
+**The principles stay the same:** a calm interface, your conversations and files stay on your own machines (Frange talks
+to your Hermes, not to a service of ours), and this page stays honest about what is finished and what is not.
 
-- [ ] **Run the unsigned IPA on a real iPhone** and fix what breaks: QR pairing, camera, file attach, keyboard, safe areas, the
-  local-network permission prompt, generated cards in WKWebView.
-- [ ] **One clean 16/16 end-to-end run** on the Windows app, then wire it into CI.
-- [ ] **Install the MSIX on a clean machine** (VM or second PC) and fix first-run problems.
-- [ ] **Bundle the web app into the installed bridge** so QR pairing works from the installed Windows app.
-- [ ] **Refresh button** in the model picker (the bridge already supports it).
-- [ ] **Phone parity:** sounds, redirect polish, slash completion checked on device, bots list tested on device.
+### Getting to a solid 1.0
 
-### Next
+- **iPhone, tried on real phones.** The first iPhone build exists but has only been compiled, not lived with. Next is
+  running it on devices and fixing what turns up: pairing by QR code, the camera, attaching files, the keyboard, safe
+  areas and the local-network permission prompt.
+- **Windows, proven on a clean machine.** Installing from the release on a fresh PC, and running the full set of
+  end-to-end checks on every change instead of by hand.
+- **Pairing from the installed app.** Scanning a QR code to connect your phone should work from the installed Windows
+  app, not only when running from source.
+- **Model lists you can refresh.** A refresh button in the model picker, so a newly added provider shows its models
+  straight away.
+- **The phone matches Windows.** Sounds, redirecting a running reply, slash commands and the bots list, all checked on a
+  phone.
 
-- [ ] **CI:** GitHub Actions for `dotnet test`, bridge and mobile typecheck/lint, the Windows build, and a tagged release that
-  builds the MSIX and the IPA and attaches both.
-- [ ] **Real code signing:** a trusted certificate (or Azure Trusted Signing) so the installer needs no certificate
-  trust step; then a winget manifest and/or Microsoft Store listing.
-- [ ] **Signed iOS builds:** EAS Build and TestFlight once an Apple developer account is in place; App Store review.
-- [ ] **Android:** an APK from CI and a device pass.
-- [ ] **Remote access done right:** documented Tailscale Serve / Cloudflare Tunnel setups, and HTTPS pairing links, so the
-  token never travels in clear text.
-- [ ] **Auto-update** for the Windows app (App Installer file or Store).
-- [ ] **Virtualised transcript** so a long chat opens whole and fast.
-- [ ] **Notifications:** a Windows toast and a phone push when Hermes needs an approval or finishes while you are away.
-- [ ] **Accessibility pass:** screen reader walkthrough, high-contrast theme, keyboard-only run, text scaling.
-- [ ] **Windows ARM64** build.
-- [ ] **Hidden context** instead of the trailing note, once the gateway accepts a hidden seed message (or a first-class
-  client-surface hint).
+### Next: easier to install and to reach
 
-### Later
+- **Automatic releases.** Every tagged version ships with its Windows installer and iPhone build attached, built and
+  tested by CI.
+- **Installers you don't have to trust by hand.** Signing with a trusted certificate so installing needs no extra step,
+  then winget and the Microsoft Store.
+- **iPhone through TestFlight and the App Store**, as a signed build, alongside the sideloadable one.
+- **Android**, with a downloadable APK.
+- **Safe access away from home.** Step-by-step guides for Tailscale and tunnels, and secure (HTTPS) pairing links, so your
+  access token never travels unencrypted.
+- **Updates that install themselves** on Windows.
 
-- [ ] **Bot management:** create, rename and configure bots from the app; group chats between bots.
-- [ ] **Jobs and skills:** create and edit scheduled jobs and skills, not only pause/resume and list.
-- [ ] **File previews** (PDF, images, CSV) inline; open the session workspace.
-- [ ] **Voice** input and read-aloud.
-- [ ] **Light theme** and accent options, kept as calm as the dark one.
-- [ ] **Desktop on macOS and Linux** (the web build in a native shell).
-- [ ] **Multi-window** and a tray/quick-ask hotkey.
-- [ ] **Localisation.**
-- [ ] A **native SwiftUI** iPhone app, if the Expo one ever falls short (built on a cloud Mac; Windows cannot compile it).
+### Then: polish and depth
 
-### Before this is public
+- **Long conversations open whole and fast**, however many messages they hold.
+- **Notifications** on Windows and on your phone when Hermes needs an answer or finishes while you are away.
+- **Accessibility pass:** a screen-reader walkthrough, a high-contrast theme, keyboard-only use and text scaling.
+- **Windows on ARM.**
+- **A cleaner hand-off to Hermes.** Today Frange adds a short private hint to the first message of a chat so Hermes
+  replies inline instead of writing files. A proper way to tell Hermes which app it is in would remove that.
 
-- [ ] Choose a **licence** (none yet: all rights reserved until one is added).
-- [ ] **Trademark and name check** for "Frange" (a web search found no product by that name; that is not a clearance).
-- [ ] Rotate any credential ever printed during development; re-scan the repo and its history for secrets.
-- [ ] Decide whether to squash the early history (it includes a committed build folder, removed since).
+### Later: ideas
+
+- **Bots:** create, rename and configure them from the app; conversations between bots.
+- **Scheduled jobs and skills:** create and edit them, not only list and pause.
+- **Inline previews** for PDFs, images and spreadsheets, and a way to browse a session's files.
+- **Voice:** speak to Hermes and have replies read aloud.
+- **A light theme** and accent options, kept as calm as the dark one.
+- **macOS and Linux** desktop apps.
+- **Multi-window** and a quick-ask hotkey from the tray.
+- **More languages.**
+- **A fully native iPhone app,** if the cross-platform one ever falls short.
+
+### Project housekeeping
+
+- Choosing an open-source licence (until one is added, all rights are reserved).
+- Contribution guidelines beyond the notes below, once the first outside contributions arrive.
 
 ## Run from source
 
