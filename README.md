@@ -117,7 +117,7 @@ phone app ────────┘                                    │
   platform are generated from them.
 
 Facts about the Hermes gateway that shaped this (and cost time) are in [`AGENTS.md`](AGENTS.md); what a new platform
-needs is in [`docs/PLATFORM-HANDOFF.md`](docs/PLATFORM-HANDOFF.md).
+needs is in [`docs/PLATFORM-HANDOFF.md`](docs/PLATFORM-HANDOFF.md). Picking the project up on another machine, or building the native iPhone app: [`HANDOFF.md`](HANDOFF.md).
 
 ## Status
 
@@ -257,6 +257,7 @@ packages/hermes-gateway/  vendored subset of Hermes' gateway client + generated 
 brand/                 logo vectors; apps/windows/Assets/Brand holds the generation sources
 scripts/               icons, sounds, installer, profile sync, end-to-end tests
 docs/                  PLATFORM-HANDOFF.md, screenshots
+HANDOFF.md            moving to macOS and a native iPhone app: API, events, design, what is verified, open items
 .github/workflows/     ios-unsigned.yml
 ```
 
