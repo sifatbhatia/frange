@@ -9,3 +9,7 @@ web-build/
 artifacts/
 *.pfx
 apps/bridge/dist/
+
+# .NET build output
+**/bin/
+**/obj/
