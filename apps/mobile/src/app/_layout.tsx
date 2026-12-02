@@ -47,7 +47,19 @@ export default function RootLayout() {
   const inner = (
     <PairingContext.Provider value={{ pairing, setPairing }}>
       <StatusBar barStyle="light-content" />
-      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg }, animation: 'fade' }} />
+      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg }, animation: 'fade' }}>
+        {/* These screens need the CopilotKit provider, which only exists once paired. Mounting them first (as the
+            default route '/' does on a fresh install) throws "useCopilotKit must be used within CopilotKitProvider"
+            and the app closes. */}
+        <Stack.Protected guard={!!pairing} redirectTo="/connect">
+          <Stack.Screen name="index" />
+          <Stack.Screen name="sessions" />
+          <Stack.Screen name="settings" />
+        </Stack.Protected>
+        <Stack.Screen name="connect" />
+        <Stack.Screen name="scan" />
+        <Stack.Screen name="pair" />
+      </Stack>
     </PairingContext.Provider>
   )
 
