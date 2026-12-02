@@ -44,6 +44,24 @@ public sealed partial class MainWindow : Window
         Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["HermesTextDim"],
     };
 
+    /// <summary>Minimize, maximize and close take the app's own colours, so the whole top edge reads as one bar.</summary>
+    private void StyleCaptionButtons()
+    {
+        static Windows.UI.Color Rgb(byte r, byte g, byte b) => Windows.UI.Color.FromArgb(255, r, g, b);
+        var bar = AppWindow.TitleBar;
+        bar.PreferredHeightOption = Microsoft.UI.Windowing.TitleBarHeightOption.Standard;
+
+        var background = Rgb(0x16, 0x15, 0x14);
+        bar.ButtonBackgroundColor = background;
+        bar.ButtonInactiveBackgroundColor = background;
+        bar.ButtonForegroundColor = Rgb(0xD6, 0xD3, 0xC8);
+        bar.ButtonInactiveForegroundColor = Rgb(0x6E, 0x6C, 0x65);
+        bar.ButtonHoverBackgroundColor = Rgb(0x23, 0x22, 0x20);
+        bar.ButtonHoverForegroundColor = Rgb(0xEF, 0xEB, 0xDF);
+        bar.ButtonPressedBackgroundColor = Rgb(0x2B, 0x2A, 0x27);
+        bar.ButtonPressedForegroundColor = Rgb(0xEF, 0xEB, 0xDF);
+    }
+
     public MainWindow()
     {
         InitializeComponent();
@@ -52,6 +70,10 @@ public sealed partial class MainWindow : Window
         SetTitleBar(AppTitleBar);
 
         AppWindow.SetIcon("Assets/AppIcon.ico");
+        StyleCaptionButtons();
+
+        // A window that is not in front reads quieter, like the system's own.
+        Activated += (_, e) => AppTitleText.Opacity = e.WindowActivationState == WindowActivationState.Deactivated ? 0.55 : 1;
 
         // Paired before? Go straight to the chat; otherwise ask for the bridge.
         if (Hermes.Services.Pairing.Load() is { } saved)

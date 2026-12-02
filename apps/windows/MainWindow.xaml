@@ -18,11 +18,28 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <TitleBar x:Name="AppTitleBar" Title="Frange">
-            <TitleBar.IconSource>
-                <ImageIconSource ImageSource="Assets/AppIcon.ico" />
-            </TitleBar.IconSource>
-        </TitleBar>
+        <!-- Our own header: the app's colour, the name on the left. The system draws minimize, maximize and close on the right (tinted in code). -->
+        <Grid
+            x:Name="AppTitleBar"
+            Height="32"
+            Background="{StaticResource HermesSidebar}">
+            <StackPanel
+                Margin="12,0,0,0"
+                VerticalAlignment="Center"
+                Orientation="Horizontal"
+                Spacing="8">
+                <Image
+                    Width="16"
+                    Height="16"
+                    Source="Assets/Square44x44Logo.targetsize-24_altform-unplated.png" />
+                <TextBlock
+                    x:Name="AppTitleText"
+                    VerticalAlignment="Center"
+                    FontSize="12"
+                    Foreground="{StaticResource HermesText}"
+                    Text="Frange" />
+            </StackPanel>
+        </Grid>
 
         <!--
             The Frame hosts pages for your application content. Add your UI to
