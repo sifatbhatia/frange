@@ -43,6 +43,9 @@ export default function Index() {
 
   const onActivity = useCallback(async () => {
     setVersion(v => v + 1)
+    // Hermes swaps the first-words title for a short summary a moment after the reply; look again so it shows unprompted.
+    setTimeout(() => setVersion(v => v + 1), 2500)
+    setTimeout(() => setVersion(v => v + 1), 5000)
     if (!isDraft || !pairing) return
     // A draft becomes a real session on its first run: find its Hermes id to highlight it.
     try {

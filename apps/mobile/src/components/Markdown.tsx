@@ -8,6 +8,7 @@ import { memo, useMemo, useState, type ReactNode } from 'react'
 import { Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { colors, radii, spacing, typography } from '../lib/theme'
 import { copyText } from '../lib/clipboard'
+import { GenerativeUIActivityView } from './chat/GenerativeUIActivityView'
 
 type Block =
   | { t: 'p'; text: string }
@@ -121,8 +122,13 @@ function renderInline(src: string, keyPrefix = ''): ReactNode[] {
   return nodes
 }
 
+const PREVIEWABLE = new Set(['html', 'htm', 'svg'])
+
 function CodeBlock({ lang, text }: { lang: string; text: string }) {
   const [copied, setCopied] = useState(false)
+  const [previewing, setPreviewing] = useState(false)
+  const previewable = PREVIEWABLE.has(lang.trim().toLowerCase())
+  const previewContent = useMemo(() => ({ status: 'ready', html: text, css: '', initialHeight: 360 }), [text])
   const copy = async () => {
     await copyText(text)
     setCopied(true)
@@ -132,13 +138,21 @@ function CodeBlock({ lang, text }: { lang: string; text: string }) {
     <View style={styles.codeWrap}>
       <View style={styles.codeBar}>
         <Text style={styles.codeLang}>{lang || 'text'}</Text>
-        <Pressable onPress={copy} hitSlop={8}>
-          <Text style={styles.codeCopy}>{copied ? 'copied' : 'copy'}</Text>
-        </Pressable>
+        <View style={styles.codeActions}>
+          {previewable ? (
+            <Pressable onPress={() => setPreviewing(p => !p)} hitSlop={8}>
+              <Text style={[styles.codeCopy, styles.codePreview]}>{previewing ? 'hide preview' : 'preview'}</Text>
+            </Pressable>
+          ) : null}
+          <Pressable onPress={copy} hitSlop={8}>
+            <Text style={styles.codeCopy}>{copied ? 'copied' : 'copy'}</Text>
+          </Pressable>
+        </View>
       </View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.codeScroll}>
         <Text selectable style={styles.code}>{text}</Text>
       </ScrollView>
+      {previewing ? <GenerativeUIActivityView activityType="open-generative-ui" content={previewContent} /> : null}
     </View>
   )
 }
@@ -214,6 +228,8 @@ const styles = StyleSheet.create({
   codeBar: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: spacing.md, paddingTop: spacing.sm },
   codeLang: { ...typography.small, fontSize: 12, color: colors.textFaint },
   codeCopy: { ...typography.small, fontSize: 12, color: colors.textDim },
+  codeActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  codePreview: { color: colors.link },
   codeScroll: { padding: spacing.md, paddingTop: spacing.xs },
   code: { fontFamily: mono, fontSize: 13, lineHeight: 20, color: colors.text },
   quote: { borderLeftWidth: 1, borderLeftColor: colors.borderStrong, paddingLeft: spacing.md },
