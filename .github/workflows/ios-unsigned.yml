@@ -34,19 +34,21 @@ jobs:
 
       - name: Archive without signing
         run: |
-          set -o pipefail
+          mkdir -p build
           WORKSPACE=$(ls -d ios/*.xcworkspace | head -1)
           SCHEME=$(basename "$WORKSPACE" .xcworkspace)
           echo "workspace=$WORKSPACE scheme=$SCHEME"
-          xcodebuild archive \
-            -workspace "$WORKSPACE" \
-            -scheme "$SCHEME" \
-            -configuration Release \
-            -sdk iphoneos \
-            -destination 'generic/platform=iOS' \
-            -archivePath "$PWD/build/Frange.xcarchive" \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
-            | tail -n 40
+          set +e
+          xcodebuild archive             -workspace "$WORKSPACE"             -scheme "$SCHEME"             -configuration Release             -sdk iphoneos             -destination 'generic/platform=iOS'             -archivePath "$PWD/build/Frange.xcarchive"             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""             > build/xcodebuild.log 2>&1
+          status=$?
+          set -e
+          if [ $status -ne 0 ]; then
+            echo "---- errors"
+            grep -nE "error:|: error|ERROR|failed with|Command PhaseScriptExecution|No such file|not found" build/xcodebuild.log | grep -v "Disabling previews" | head -40
+            echo "---- last 60 lines"
+            tail -60 build/xcodebuild.log
+            exit $status
+          fi
 
       - name: Package the .ipa
         run: |
@@ -56,6 +58,14 @@ jobs:
           zip -qry Frange-unsigned.ipa Payload
           ls -lh Frange-unsigned.ipa
           unzip -l Frange-unsigned.ipa | head -5
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: xcodebuild-log
+          path: apps/mobile/build/xcodebuild.log
+          retention-days: 7
+          if-no-files-found: ignore
 
       - uses: actions/upload-artifact@v4
         with:
