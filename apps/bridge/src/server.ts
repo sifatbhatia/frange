@@ -260,7 +260,9 @@ export function startServer(config: BridgeConfig) {
     if (path === '/api/threads/model' && req.method === 'GET') {
       try {
         const threadId = url.searchParams.get('threadId') ?? ''
-        json(res, 200, await core.threads.withSession(threadId, sessionId => core.threads.gatewayOf(sessionId).rpc('model.options', { session_id: sessionId }, 60_000)))
+        // ?refresh=1 re-asks every provider for its live model list (a profile keeps the last answer in its own cache file).
+        const refresh = url.searchParams.get('refresh') === '1'
+        json(res, 200, await core.threads.withSession(threadId, sessionId => core.threads.gatewayOf(sessionId).rpc('model.options', { session_id: sessionId, ...(refresh ? { refresh: true } : {}) }, refresh ? 180_000 : 60_000)))
       } catch (e) {
         json(res, 502, { error: (e as Error).message })
       }

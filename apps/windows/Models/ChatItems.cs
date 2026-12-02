@@ -30,6 +30,10 @@ public sealed partial class AssistantItem : ChatItem
     [ObservableProperty]
     public partial string CopyLabel { get; set; } = "copy";
 
+    /// <summary>True while this reply is still arriving: shows the small blocks under it.</summary>
+    [ObservableProperty]
+    public partial bool Streaming { get; set; }
+
     public bool HasText => Text.Length > 0;
 
     partial void OnTextChanged(string value) => OnPropertyChanged(nameof(HasText));
@@ -40,6 +44,7 @@ public sealed partial class AssistantItem : ChatItem
         var package = new DataPackage();
         package.SetText(Text);
         Clipboard.SetContent(package);
+        Hermes.Services.Sounds.Play("copy");
         CopyLabel = "copied";
         await Task.Delay(1200);
         CopyLabel = "copy";

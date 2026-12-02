@@ -81,6 +81,14 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
     public bool HasError => !string.IsNullOrEmpty(Error);
     public bool IsEmpty => Items.Count == 0;
 
+    /// <summary>A stored chat is loading (a bot's permanent chat can take a few seconds).</summary>
+    [ObservableProperty]
+    public partial bool IsOpening { get; set; }
+
+    public bool ShowEmpty => IsEmpty && !IsOpening;
+
+    partial void OnIsOpeningChanged(bool value) => OnPropertyChanged(nameof(ShowEmpty));
+
     partial void OnDraftChanged(string value)
     {
         _ = UpdateSuggestionsAsync(value);
@@ -109,7 +117,11 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
 
     public async Task InitAsync()
     {
-        Items.CollectionChanged += (_, _) => OnPropertyChanged(nameof(IsEmpty));
+        Items.CollectionChanged += (_, _) =>
+        {
+            OnPropertyChanged(nameof(IsEmpty));
+            OnPropertyChanged(nameof(ShowEmpty));
+        };
         Suggestions.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasSuggestions));
         Attachments.CollectionChanged += (_, _) =>
         {
@@ -138,7 +150,9 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
 
     public void NewChat()
     {
+        Sounds.Play("newchat");
         _openVersion++;
+        IsOpening = false;
         ResetTranscript();
         ThreadId = NewId();
         Exists = false;
@@ -147,12 +161,14 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
     }
 
     private int _openVersion;
+    private bool _heardReply;
 
     public async Task OpenAsync(string sessionId, string? botProfile = null)
     {
         // Only the latest open may fill the transcript: a double-click otherwise appends the history twice.
         var version = ++_openVersion;
         ResetTranscript();
+        IsOpening = true;
         try
         {
             var opened = botProfile is null ? await Bridge.OpenThreadAsync(sessionId) : await Bridge.OpenBotAsync(botProfile);
@@ -169,6 +185,7 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
             foreach (var item in history) Items.Add(item);
             ModelName = ModelNames.Pretty(opened["info"]?["model"]?.GetValue<string>());
             SessionChanged?.Invoke(botProfile is null ? sessionId : "bot:" + botProfile);
+            if (botProfile is not null) Sounds.Play("bot");
             Updated?.Invoke();
         }
         catch (Exception e)
@@ -177,6 +194,10 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
             ThreadId = NewId();
             Exists = false;
             Error = $"Couldn’t open that conversation — {Errors.Friendly(e, Bridge)}";
+        }
+        finally
+        {
+            if (version == _openVersion) IsOpening = false;
         }
     }
 
@@ -205,6 +226,7 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
         {
             // The bridge creates the gateway session on demand, so this also works before the first message.
             await Bridge.SetModelAsync(ThreadId, model, provider);
+            Sounds.Play("model");
             Exists = true;
         }
         catch
@@ -392,6 +414,7 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
             return;
         }
         _lastSteer = (text, item);
+        Sounds.Play("steer");
         OnPropertyChanged(nameof(CanRedirect));
         SteerNote = "steered · press enter again to redirect instead";
         var version = ++_steerVersion;
@@ -433,6 +456,7 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
     [RelayCommand]
     private async Task StopAsync()
     {
+        Sounds.Play("stop");
         _cts?.Cancel();
         try { await Bridge.InterruptAsync(ThreadId); } catch { /* the run is already cancelled locally */ }
     }
@@ -440,6 +464,7 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
     private async Task RunAsync(JsonNode content)
     {
         var finished = false;
+        _heardReply = false;
         IsRunning = true;
         _cts = new CancellationTokenSource();
         try
@@ -458,15 +483,18 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
         catch (Exception e)
         {
             Error = Errors.Friendly(e, Bridge);
+            Sounds.Play("error");
         }
         finally
         {
             CloseWork();
+            foreach (var reply in Items.OfType<AssistantItem>()) reply.Streaming = false;
             IsRunning = false;
             Updated?.Invoke();
             RunFinished?.Invoke();
             // Only worth a sound if you went elsewhere while Hermes worked.
-            if (finished && !App.IsActive) Sounds.Play("done");
+            // A quiet chime while you watch, a clearer one if you went elsewhere.
+            if (finished) Sounds.Play("done", App.IsActive ? 0.14 : 0.3);
         }
     }
 
@@ -500,7 +528,7 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
             {
                 CloseWork();
                 var id = ev["messageId"]?.GetValue<string>() ?? Guid.NewGuid().ToString();
-                var item = new AssistantItem { MessageId = id };
+                var item = new AssistantItem { MessageId = id, Streaming = true };
                 _messages[id] = item;
                 Items.Add(item);
                 break;
@@ -511,6 +539,12 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
                     var delta = ev["delta"]?.GetValue<string>() ?? "";
                     // The answer has started, so the thinking is over: freeze its duration now.
                     if (delta.Length > 0) CloseWork();
+                    // The first words have arrived: a soft acknowledgement (quieter when you are looking at the window).
+                    if (delta.Length > 0 && !_heardReply)
+                    {
+                        _heardReply = true;
+                        Sounds.Play("receive", App.IsActive ? 0.16 : 0.3);
+                    }
                     message.Text += delta;
                 }
                 break;
@@ -584,6 +618,7 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
 
             case "RUN_ERROR":
                 Error = ev["message"]?.GetValue<string>() ?? "The run failed.";
+                Sounds.Play("error");
                 break;
         }
     }

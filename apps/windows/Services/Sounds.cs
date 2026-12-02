@@ -5,8 +5,9 @@ using Windows.Storage;
 namespace Hermes.Services;
 
 /// <summary>
-/// Three quiet sounds, rendered with earshot (see apps/windows/Assets/Sounds): a tick on send,
-/// a chime when a reply finishes while you are in another window, and a bell when Hermes needs an answer.
+/// A family of short, quiet sounds rendered with earshot (scripts/make-sounds.sh): send, the first words arriving,
+/// a reply finishing, an error, a new chat, a model chosen, a steer, stop, copy, a bot opening, the bridge
+/// connecting or going away, and a bell when Hermes needs an answer.
 /// </summary>
 public static class Sounds
 {
@@ -21,7 +22,7 @@ public static class Sounds
         set => ApplicationData.Current.LocalSettings.Values[SettingKey] = value;
     }
 
-    public static void Play(string name)
+    public static void Play(string name, double volume = Volume)
     {
         if (!Enabled) return;
         try
@@ -36,6 +37,7 @@ public static class Sounds
                 };
                 Players[name] = player;
             }
+            player.Volume = volume;
             player.PlaybackSession.Position = TimeSpan.Zero;
             player.Play();
         }

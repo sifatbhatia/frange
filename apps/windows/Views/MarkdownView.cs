@@ -260,6 +260,7 @@ public sealed class MarkdownView : UserControl
             var package = new DataPackage();
             package.SetText(code);
             Clipboard.SetContent(package);
+            Hermes.Services.Sounds.Play("copy");
             copy.Content = "Copied";
             await Task.Delay(1400);
             copy.Content = "Copy";

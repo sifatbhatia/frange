@@ -19,7 +19,7 @@ public sealed partial class MainWindow : Window
             // A bridge on this machine that is not running yet is started for the user; a remote one is just tried.
             if (Hermes.Services.BridgeHost.IsLocal(saved.BaseUrl) && Hermes.Services.BridgeHost.ExePath is not null)
             {
-                RootFrame.Content = Note("Starting…");
+                RootFrame.Content = Starting("starting");
                 await Hermes.Services.BridgeHost.EnsureAsync(saved.BaseUrl);
             }
             App.Bridge = new Hermes.Services.BridgeClient(saved);
@@ -32,6 +32,26 @@ public sealed partial class MainWindow : Window
             await Task.Delay(2500);
             RootFrame.Navigate(typeof(ConnectPage));
         }
+    }
+
+    private static Microsoft.UI.Xaml.Controls.StackPanel Starting(string text)
+    {
+        var panel = new Microsoft.UI.Xaml.Controls.StackPanel
+        {
+            Spacing = 14,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        panel.Children.Add(new Views.BlocksSpinner { Size = 30, HorizontalAlignment = HorizontalAlignment.Center });
+        panel.Children.Add(new Microsoft.UI.Xaml.Controls.TextBlock
+        {
+            Text = text,
+            FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Cascadia Mono"),
+            FontSize = 12,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["HermesTextFaint"],
+        });
+        return panel;
     }
 
     private static Microsoft.UI.Xaml.Controls.TextBlock Note(string text) => new()

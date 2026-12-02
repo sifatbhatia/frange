@@ -4,7 +4,8 @@ Skills are already shared (each bot lists the default skills folder in skills.ex
   * MCP servers the bot is missing
   * providers (and their models) the bot is missing
   * discover_models: true on every provider, default profile included
-  * the API keys those providers reference, copied from the default profile's .env (--copy-keys)
+  * the API keys those providers need (config key_env names + every provider key Hermes registers), copied from the
+    default profile's .env (--copy-keys)
 
 Additive only: nothing a bot already has is replaced or removed. Every file is backed up first (*.bak-<time>).
 Values are never printed. Dry run unless --apply.
@@ -65,6 +66,23 @@ default_providers = dict(default_cfg.get("providers") or {})
 default_custom = [p for p in (default_cfg.get("custom_providers") or []) if isinstance(p, dict) and p.get("name")]
 default_mcp = dict(default_cfg.get("mcp_servers") or {})
 wanted_keys = key_names(default_cfg)
+
+
+def hermes_provider_keys():
+    """Every credential name Hermes itself registers for a model provider (NVIDIA_API_KEY, GOOGLE_API_KEY, ...).
+
+    Built-in providers have no entry in config.yaml; they read these from the profile's own .env, so a bot
+    without them only sees each provider's tiny offline fallback list."""
+    sys.path.insert(0, os.path.join(home, "hermes-agent"))
+    try:
+        from hermes_cli.config import OPTIONAL_ENV_VARS
+    except Exception as exc:  # run from the hermes-agent folder with its venv python
+        print("could not read Hermes's provider key list:", exc)
+        return set()
+    return {name for name, info in OPTIONAL_ENV_VARS.items() if isinstance(info, dict) and info.get("category") == "provider"}
+
+
+wanted_keys |= hermes_provider_keys()
 
 
 def enable_discovery(cfg):

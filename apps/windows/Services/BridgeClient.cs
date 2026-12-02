@@ -27,7 +27,32 @@ public sealed class BridgeClient
         _http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", pairing.Token);
     }
 
+    private static bool? s_reachable;
+
+    /// <summary>Plays a sound when the bridge goes away or comes back; the first answer is silent.</summary>
+    private static void NoteReachable(bool ok)
+    {
+        if (s_reachable == true && !ok) Sounds.Play("lost");
+        else if (s_reachable == false && ok) Sounds.Play("connected");
+        s_reachable = ok;
+    }
+
     private async Task<JsonNode> SendAsync(HttpMethod method, string path, JsonNode? body, CancellationToken ct)
+    {
+        try
+        {
+            var result = await SendCoreAsync(method, path, body, ct);
+            NoteReachable(true);
+            return result;
+        }
+        catch (HttpRequestException)
+        {
+            NoteReachable(false);
+            throw;
+        }
+    }
+
+    private async Task<JsonNode> SendCoreAsync(HttpMethod method, string path, JsonNode? body, CancellationToken ct)
     {
         using var request = new HttpRequestMessage(method, path);
         if (body is not null) request.Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json");

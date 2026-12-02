@@ -64,6 +64,11 @@
         <DataTemplate x:Key="AssistantTemplate" x:DataType="models:AssistantItem">
             <StackPanel Spacing="2">
                 <views:MarkdownView Markdown="{x:Bind Text, Mode=OneWay}" />
+                <views:BlocksSpinner
+                    Margin="0,6,0,2"
+                    HorizontalAlignment="Left"
+                    Size="14"
+                    Visibility="{x:Bind local:Ui.Show(Streaming), Mode=OneWay}" />
                 <Button
                     Command="{x:Bind CopyCommand}"
                     Style="{StaticResource QuietButtonStyle}"
@@ -86,7 +91,11 @@
         <DataTemplate x:Key="WorkTemplate" x:DataType="models:WorkItem">
             <StackPanel Spacing="12">
                 <Button Command="{x:Bind ToggleCommand}" Style="{StaticResource QuietButtonStyle}">
-                    <StackPanel Orientation="Horizontal" Spacing="8">
+                    <StackPanel Orientation="Horizontal" Spacing="10">
+                        <views:BlocksSpinner
+                            VerticalAlignment="Center"
+                            Size="16"
+                            Visibility="{x:Bind local:Ui.Show(Live), Mode=OneWay}" />
                         <views:PulseText IsPulsing="{x:Bind Live, Mode=OneWay}" Text="{x:Bind Label, Mode=OneWay}" />
                         <FontIcon
                             VerticalAlignment="Center"
@@ -389,7 +398,7 @@
                         HorizontalAlignment="Center"
                         VerticalAlignment="Center"
                         Spacing="6"
-                        Visibility="{x:Bind local:Ui.Show(ViewModel.IsEmpty), Mode=OneWay}">
+                        Visibility="{x:Bind local:Ui.Show(ViewModel.ShowEmpty), Mode=OneWay}">
                         <TextBlock
                             HorizontalAlignment="Center"
                             FontSize="20"
@@ -401,6 +410,19 @@
                             FontSize="12"
                             Foreground="{StaticResource HermesTextFaint}"
                             Text="Frange" />
+                    </StackPanel>
+                    <StackPanel
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        Spacing="14"
+                        Visibility="{x:Bind local:Ui.Show(ViewModel.IsOpening), Mode=OneWay}">
+                        <views:BlocksSpinner HorizontalAlignment="Center" Size="30" />
+                        <TextBlock
+                            HorizontalAlignment="Center"
+                            FontFamily="Cascadia Mono"
+                            FontSize="12"
+                            Foreground="{StaticResource HermesTextFaint}"
+                            Text="opening" />
                     </StackPanel>
                     <StackPanel Spacing="28">
                         <ItemsControl ItemTemplateSelector="{StaticResource ChatTemplates}" ItemsSource="{x:Bind ViewModel.Items}">
@@ -547,13 +569,22 @@
                             Foreground="{StaticResource HermesTextDim}"
                             Text="{x:Bind local:Ui.ModelLabel(ViewModel.ModelName), Mode=OneWay}" />
                     </Button>
-                    <TextBlock
+                    <StackPanel
                         Grid.Column="2"
                         HorizontalAlignment="Right"
-                        FontFamily="Cascadia Mono"
-                        FontSize="12"
-                        Foreground="{StaticResource HermesTextFaint}"
-                        Text="{x:Bind ViewModel.Hint, Mode=OneWay}" />
+                        Orientation="Horizontal"
+                        Spacing="10">
+                        <views:BlocksSpinner
+                            VerticalAlignment="Center"
+                            Size="12"
+                            Visibility="{x:Bind local:Ui.Show(ViewModel.IsRunning), Mode=OneWay}" />
+                        <TextBlock
+                            VerticalAlignment="Center"
+                            FontFamily="Cascadia Mono"
+                            FontSize="12"
+                            Foreground="{StaticResource HermesTextFaint}"
+                            Text="{x:Bind ViewModel.Hint, Mode=OneWay}" />
+                    </StackPanel>
                 </Grid>
             </StackPanel>
         </Grid>
