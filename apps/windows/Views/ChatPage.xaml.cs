@@ -64,7 +64,7 @@ public sealed partial class ChatPage : Page
             Sidebar.SetActive(id);
             _stick = true;
         };
-        ViewModel.RunFinished += () => _ = Sidebar.LoadAsync();
+        ViewModel.RunFinished += () => _ = RefreshSidebarAfterRunAsync();
 
         await ViewModel.InitAsync();
         await Sidebar.LoadAsync();
@@ -90,6 +90,25 @@ public sealed partial class ChatPage : Page
         ShowSidebarButton.Visibility = open ? Visibility.Collapsed : Visibility.Visible;
         // Hiding the pane that held focus would drop it out of the page and silence every shortcut; keep it in the composer.
         if (!open) Input.Focus(FocusState.Programmatic);
+    }
+
+    private int _titleRefresh;
+
+    /// <summary>
+    /// Hermes names a chat in two steps: words from your first message at once, then a short summary from a small
+    /// model a second or two after the reply. Look again shortly after each run so the better title appears
+    /// without a manual refresh (the reload only touches rows that changed, so it does not flicker).
+    /// </summary>
+    private async Task RefreshSidebarAfterRunAsync()
+    {
+        var mine = ++_titleRefresh;
+        await Sidebar.LoadAsync();
+        foreach (var wait in new[] { 2500, 5000 })
+        {
+            await Task.Delay(wait);
+            if (mine != _titleRefresh) return;
+            await Sidebar.LoadAsync();
+        }
     }
 
     private void OnToggleSidebar(object sender, RoutedEventArgs e) => SetSidebar(!_sidebarOpen);
