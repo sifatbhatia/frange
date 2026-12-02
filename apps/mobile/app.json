@@ -8,7 +8,7 @@
     "userInterfaceStyle": "dark",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.hermescompanion.app",
+      "bundleIdentifier": "app.frange.mobile",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
       }
@@ -20,7 +20,7 @@
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "com.hermescompanion.app"
+      "package": "app.frange.mobile"
     },
     "web": {
       "favicon": "./assets/favicon.png",
