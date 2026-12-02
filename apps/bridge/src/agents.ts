@@ -6,6 +6,7 @@
  * the built-in table or from ~/.hermes-companion/agents.json, which you edit on this PC. Nothing a phone sends can
  * start an arbitrary program or point an agent at an arbitrary folder.
  */
+import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { AcpConnection, resolveCommand, type AcpCommand, type Json } from './acp.js'
@@ -15,6 +16,8 @@ export interface AgentDef extends AcpCommand {
   name: string
   /** A program that must exist for this agent to work (the adapters below drive a CLI you already installed). */
   requires?: string
+  /** Run `<command> --version` to tell a real install from a stub that only prints "not found". */
+  probe?: boolean
   note?: string
 }
 
@@ -39,13 +42,29 @@ const BUILTIN: AgentDef[] = [
   { id: 'claude', name: 'Claude Code', command: 'npx', args: ['-y', '@agentclientprotocol/claude-agent-acp@0.114.0'], requires: 'claude', note: 'Uses your Claude Code login. The adapter downloads on first use.' },
   { id: 'codex', name: 'Codex', command: 'npx', args: ['-y', '@agentclientprotocol/codex-acp@2.12.1'], requires: 'codex', note: 'Uses your Codex login. The adapter downloads on first use.' },
   { id: 'gemini', name: 'Gemini CLI', command: 'gemini', args: ['--acp'] },
-  { id: 'copilot', name: 'GitHub Copilot', command: 'copilot', args: ['--acp'] },
+  { id: 'copilot', name: 'GitHub Copilot', command: 'copilot', args: ['--acp'], probe: true },
   { id: 'goose', name: 'Goose', command: 'goose', args: ['acp'] },
 ]
 
 interface AgentsConfig {
   agents?: Partial<AgentDef>[]
   projects?: Project[]
+}
+
+const probed = new Map<string, { ok: boolean; at: number }>()
+
+/** True when the command runs and does not say it is missing (VS Code ships a copilot stub that does). */
+function probeWorks(command: string): boolean {
+  const cached = probed.get(command)
+  if (cached && Date.now() - cached.at < 5 * 60_000) return cached.ok
+  const path = resolveCommand(command)
+  let ok = false
+  if (path) {
+    const out = spawnSync(path, ['--version'], { timeout: 5000, encoding: 'utf8', windowsHide: true, shell: /.(cmd|bat)$/i.test(path) })
+    ok = out.status === 0 && !/not found|not installed/i.test(`${out.stdout}${out.stderr}`)
+  }
+  probed.set(command, { ok, at: Date.now() })
+  return ok
 }
 
 export class AgentCatalog {
@@ -78,7 +97,8 @@ export class AgentCatalog {
   list(): AgentInfo[] {
     return this.defs().map(d => {
       const needs = [d.requires ?? d.command, ...(d.command === 'npx' ? ['npx'] : [])]
-      return { id: d.id, name: d.name, available: needs.every(n => resolveCommand(n) !== null), note: d.note ?? null, source: d.source }
+      const present = needs.every(n => resolveCommand(n) !== null) && (!d.probe || probeWorks(d.command))
+      return { id: d.id, name: d.name, available: present, note: d.note ?? null, source: d.source }
     })
   }
 

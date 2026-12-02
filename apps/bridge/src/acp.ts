@@ -38,7 +38,8 @@ const PATHEXT = (process.env.PATHEXT ?? '.COM;.EXE;.BAT;.CMD').split(';').filter
 /** Where a command lives on PATH (Windows: honouring PATHEXT), or null. */
 export function resolveCommand(command: string): string | null {
   const isFile = (p: string) => existsSync(p) && statSync(p).isFile()
-  const names = process.platform === 'win32' && !extname(command) ? PATHEXT.map(e => command + e.toLowerCase()).concat(command) : [command]
+  // On Windows an extensionless file (a shell-script shim) cannot be started, so only PATHEXT names count.
+  const names = process.platform === 'win32' && !extname(command) ? PATHEXT.map(e => command + e.toLowerCase()) : [command]
   if (/[\\/]/.test(command)) return names.find(isFile) ?? null
   for (const dir of (process.env.PATH ?? '').split(delimiter).filter(Boolean)) {
     for (const name of names) {

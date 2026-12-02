@@ -83,6 +83,7 @@ full `xcodebuild` log as a second artifact. macOS runner minutes are billed 10x 
 | **Slash commands** | Type `/` for the gateway's own completions (`/help`, `/status`, skills…); the output appears as a note. `/new`, `/clear`, `/model` are handled in the app. |
 | **Approvals** | Questions and approvals appear inline and can be answered from any device. |
 | **Sound** | Thirteen short, quiet sounds (made with [earshot](https://github.com/Leonxlnx/earshot), under 0.6 s each): send, first words, done, error, new chat, model, steer, stop, copy, bot, connected, lost, attention. Quieter while you watch. Off in Settings. Windows only so far. |
+| **Coding agents** | Talk to the coding-agent CLIs installed on your PC from the same app: OpenCode, Devin, Cursor, Codex, Claude Code and any other [ACP](https://agentclientprotocol.com) agent. Streaming text, thinking, tool calls with their arguments and results, plans, and permission questions that appear as the same approval card. Stop ends a turn. Threads reopen with their history. They work in a scratch folder or a project you list yourself (see below). |
 | **Settings** | Connection, sounds, scheduled jobs (pause/resume), installed skills. |
 
 Windows extras: a custom header in the app's colour, `Ctrl+N` new chat, `Ctrl+K` search, `Ctrl+B` sidebar, `Esc` stop,
@@ -103,6 +104,12 @@ phone app ────────┘                                    │
   serves the web app, and keeps one connection per Hermes profile so each bot is reached as itself. It builds into one
   executable (`pnpm --filter @hermes-companion/bridge exe`, Node single-executable via esbuild) that the Windows
   installer ships and starts when the saved address is this PC.
+- **Coding agents** (`apps/bridge/src/acp*.ts`, `agents.ts`): the bridge also speaks ACP, the Agent Client Protocol, which is
+  JSON-RPC over an agent process's stdin/stdout. It starts each agent on demand (one process per agent), opens sessions,
+  sends prompts and turns the agent's streamed updates into the same events a Hermes turn produces, so every app renders
+  them unchanged. The agent runs in its own process with its own login, tools and sandbox; Frange offers it no filesystem or
+  terminal. Built-in launch lines (pinned) cover OpenCode, Devin, Cursor, Codex, Claude Code, Gemini CLI, GitHub Copilot and
+  Goose; whatever is installed shows up. The client is about 200 lines with no new dependency.
 - **Windows app** (`apps/windows`): WinUI 3 / Windows App SDK in C#. Pure HTTP client of the bridge. Generated UI and HTML
   previews render in WebView2 with devtools, context menus and host objects off, https-only links, and a size cap.
 - **Web and phone app** (`apps/mobile`): Expo SDK 58 (React Native 0.88), one codebase for iOS, Android and web.
@@ -122,6 +129,7 @@ What has actually been exercised, not what is merely written. **Tested** = drive
 | Chat, streaming, markdown, copy | Tested | Tested | Built |
 | Steer, redirect, stop | Tested | Tested | Built |
 | Bots (all 10 profiles open and reply) | Tested | Tested | Built |
+| Coding agents: start, stream, tool calls, reopen | Tested (OpenCode) | Tested (fake agent) | Built |
 | Slash commands | Tested | Built | Built |
 | Model picker, per-provider lists | Tested | Built | Built |
 | History, search, titles | Tested | Tested | Built |
@@ -154,6 +162,11 @@ owed.
   (`GET /api/threads/model?threadId=…&refresh=1`); there is no button yet.
 - A bot that has never had a permanent chat gets one created on first open. That path worked for the profiles tried here
   but is untested for profiles the gateway does not serve.
+- **Coding agents are new.** Verified end to end with OpenCode and Devin through the bridge, and a test agent for
+  permission questions and Stop; Cursor and Codex answered a test prompt through the same client. Claude Code's adapter starts
+  but needs `claude auth login` on the PC. Not yet: files and images sent to an agent, steering a running turn (ACP has no
+  equivalent), choosing the agent's model from the app, and picking a project from the app. Adapters for Claude Code and Codex
+  download from npm on first use (pinned versions).
 
 ## Roadmap
 
@@ -185,6 +198,8 @@ to your Hermes, not to a service of ours), and this page stays honest about what
   then winget and the Microsoft Store.
 - **iPhone through TestFlight and the App Store**, as a signed build, alongside the sideloadable one.
 - **Android**, with a downloadable APK.
+- **Coding agents, further:** send files and images to them, an approval mode (ask / auto-accept edits / full access) per
+  thread, choose a project and add agents from the app, import an agent's existing sessions, and a diff view for edits.
 - **Safe access away from home.** Step-by-step guides for Tailscale and tunnels, and secure (HTTPS) pairing links, so your
   access token never travels unencrypted.
 - **Updates that install themselves** on Windows.
@@ -296,6 +311,20 @@ link* and *report my height*.
 definitions (which may carry tokens) between profile `config.yaml` files. It is additive, backs every file up first as
 `*.bak-<time>`, never overwrites, and never prints a value. Hermes profiles are islands on purpose: use it only if you want
 your bots to share your accounts. Do not commit `.env`, `*.pfx` or `bridge.json` (the `.gitignore` already excludes them).
+
+**Coding agents run on your PC with that agent's own permissions.** Starting a thread and answering its permission questions
+from a phone is as powerful as sitting at the keyboard, so treat the token accordingly. The API can only pick an agent id and a
+project name from a list: it cannot add a command or point an agent at an arbitrary folder. Both come from the built-in table
+or from `~/.hermes-companion/agents.json`, which you edit on the PC:
+
+```json
+{
+  "agents":   [{ "id": "mine", "name": "My agent", "command": "my-agent", "args": ["acp"] }],
+  "projects": [{ "name": "frange", "path": "C:/Users/me/code/frange" }]
+}
+```
+
+Threads start in `~/.hermes-companion/workspace` ("Scratch") unless a project is chosen.
 
 Report a vulnerability privately via the repository's *Security* tab rather than a public issue.
 

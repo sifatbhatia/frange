@@ -87,6 +87,23 @@ IN PROGRESS: apps/mobile (Expo SDK 58, RN 0.88, npm NOT pnpm — Metro/pnpm inco
 
 TODO after app boots: hermes-ui skill (teach agent ui-spec blocks), approval cards wired to /api/rpc approval.respond, control center screens (cron/skills/memory/subagents — all via /api/rpc generic proxy), desktop via Tauri wrap of web build.
 
+## Coding agents over ACP (verified live)
+
+The bridge also drives coding-agent CLIs (OpenCode, Devin, Cursor, Codex, Claude Code...) over ACP, beside Hermes. Files:
+`acp.ts` (stdio JSON-RPC client), `agents.ts` (catalogue + host), `acp-run.ts` (updates -> AG-UI events), `transcripts.ts`.
+- A thread with `ThreadRecord.agent` set is an agent thread; `agent.ts` hands it to `runAcp` before touching Hermes.
+  Its `sessionId` is `acp:<threadId>`; `acpSessionId` is the agent's own id (resumed with `session/load` when it advertises it).
+- ACP facts that bit us: `tool_call` often arrives before its `rawInput` (show the card only when arguments appear or the
+  status moves on); permission questions are an agent->client REQUEST (`session/request_permission`) that blocks the turn, so
+  they are parked in `AcpHost.permissions` and answered through `/api/prompts/respond`; Frange declares no fs/terminal
+  capability so agents use their own; `session/cancel` is a notification and the prompt then resolves with `cancelled`.
+- Windows: .cmd shims need `cmd.exe /d /s /c`; an extensionless PATH file is not runnable; VS Code's `copilot.exe` is a stub
+  that prints "not found" (hence `probe`).
+- Security: the API takes only an agent id and a project NAME. Commands and folders come from the built-in table or
+  `~/.hermes-companion/agents.json` (edited on the PC). Do not add an endpoint that accepts a command or a path.
+- Test without a real agent: `scripts/fake-acp-agent.mjs` (`ask` = permission question, `slow` = waits for cancel) and
+  `scripts/acp-probe.ts <cmd> <args> -- "prompt"`.
+
 ## Current state (verified live against a real Hermes gateway)
 
 Run: `pnpm build:web && pnpm desktop` (bridge + app window) or `pnpm start` (bridge, QR). Test: `pnpm test:e2e`.
