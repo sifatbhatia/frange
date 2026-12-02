@@ -510,7 +510,7 @@
                         BorderThickness="0"
                         FontSize="17"
                         Paste="OnPaste"
-                        PlaceholderText="Say something to Hermes"
+                        PlaceholderText="{x:Bind ViewModel.Placeholder, Mode=OneWay}"
                         PreviewKeyDown="OnInputKeyDown"
                         Text="{x:Bind ViewModel.Draft, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                         TextWrapping="Wrap">
@@ -567,7 +567,7 @@
                             FontFamily="Cascadia Mono"
                             FontSize="12"
                             Foreground="{StaticResource HermesTextDim}"
-                            Text="{x:Bind local:Ui.ModelLabel(ViewModel.ModelName), Mode=OneWay}" />
+                            Text="{x:Bind local:Ui.ModelLabel(ViewModel.ModelName, ViewModel.IsAgentThread), Mode=OneWay}" />
                     </Button>
                     <StackPanel
                         Grid.Column="2"

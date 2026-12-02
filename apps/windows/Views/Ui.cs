@@ -22,6 +22,9 @@ public static class Ui
     public static string Today() => DateTime.Now.ToString("dddd d MMMM");
     public static string ModelLabel(string name) => name + " ▾";
 
+    /// <summary>A coding agent owns its model, so there is no picker arrow.</summary>
+    public static string ModelLabel(string name, bool agent) => agent ? name : name + " ▾";
+
     public static string Short(string? text, int max) => string.IsNullOrEmpty(text) ? "" : text.Length <= max ? text : text[..max] + "…";
 }
 

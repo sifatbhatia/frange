@@ -93,7 +93,13 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
 
     public bool IsAgentThread => AgentName is not null;
 
-    partial void OnAgentNameChanged(string? value) => OnPropertyChanged(nameof(IsAgentThread));
+    public string Placeholder => AgentName is null ? "Say something to Hermes" : $"Say something to {AgentName}";
+
+    partial void OnAgentNameChanged(string? value)
+    {
+        OnPropertyChanged(nameof(IsAgentThread));
+        OnPropertyChanged(nameof(Placeholder));
+    }
 
     partial void OnIsOpeningChanged(bool value) => OnPropertyChanged(nameof(ShowEmpty));
 
