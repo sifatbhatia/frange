@@ -315,6 +315,12 @@ export function startServer(config: BridgeConfig) {
     if (path === '/api/threads/model' && req.method === 'GET') {
       try {
         const threadId = url.searchParams.get('threadId') ?? ''
+        const agentThread = core.registry.get(threadId)
+        if (agentThread?.agent) {
+          // A coding agent chooses its own model; the picker has nothing to offer.
+          json(res, 200, { providers: [], model: core.agents.get(agentThread.agent)?.name ?? agentThread.agent })
+          return
+        }
         // ?refresh=1 re-asks every provider for its live model list (a profile keeps the last answer in its own cache file).
         const refresh = url.searchParams.get('refresh') === '1'
         json(res, 200, await core.threads.withSession(threadId, sessionId => core.threads.gatewayOf(sessionId).rpc('model.options', { session_id: sessionId, ...(refresh ? { refresh: true } : {}) }, refresh ? 180_000 : 60_000)))

@@ -89,6 +89,21 @@ export interface BotRow {
   canonicalId: string | null
 }
 
+export interface AgentInfo {
+  id: string
+  name: string
+  available: boolean
+  note: string | null
+}
+
+export interface AgentThreadRow {
+  threadId: string
+  agent: string
+  title: string | null
+  updatedAt: number
+  project: string | null
+}
+
 export interface SlashResult {
   output?: string | null
   warning?: string | null
@@ -121,6 +136,13 @@ export const bridge = {
   steer: (pairing: Pairing, threadId: string, text: string) => post<{ status: string }>(pairing, '/api/threads/steer', { threadId, text }),
 
   bots: (pairing: Pairing) => request<{ bots: BotRow[] }>(pairing, '/api/bots'),
+
+  /** Coding-agent CLIs on the PC (OpenCode, Devin, Claude Code...) and which are installed. */
+  agents: (pairing: Pairing) => request<{ agents: AgentInfo[] }>(pairing, '/api/agents'),
+
+  agentThreads: (pairing: Pairing) => request<{ threads: AgentThreadRow[] }>(pairing, '/api/agents/threads'),
+
+  newAgentThread: (pairing: Pairing, agentId: string) => post<{ threadId: string; agent: string }>(pairing, '/api/agents/threads', { agentId }),
 
   /** A bot's one permanent chat; returns the thread to open. */
   openBot: (pairing: Pairing, profile: string) => post<OpenedThread>(pairing, '/api/bots/open', { profile }),

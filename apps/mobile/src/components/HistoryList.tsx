@@ -5,7 +5,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ActivityIndicator, FlatList, Platform, Pressable, RefreshControl, StyleSheet, Text, TextInput } from 'react-native'
-import { bridge, type BotRow, type SessionRow } from '../lib/bridge'
+import { bridge, type AgentInfo, type BotRow, type SessionRow } from '../lib/bridge'
 import { colors, radii, spacing, typography } from '../lib/theme'
 import { usePairing } from '../lib/pairing-context'
 
@@ -18,7 +18,11 @@ interface Props {
 
 const PAGE = 40
 
-type Item = { k: 'h'; key: string; label: string } | { k: 's'; key: string; row: SessionRow } | { k: 'b'; key: string; bot: BotRow }
+type Item =
+  | { k: 'h'; key: string; label: string }
+  | { k: 's'; key: string; row: SessionRow }
+  | { k: 'b'; key: string; bot: BotRow }
+  | { k: 'a'; key: string; agent: AgentInfo }
 
 /** A live session's count can lag its first turn; a preview, a title or a running turn proves it has content. */
 const hasContent = (s: SessionRow) => (s.message_count ?? 0) > 0 || !!s.running || !!(s.title ?? s.preview)?.trim()
@@ -45,6 +49,7 @@ export function HistoryList({ activeId, version, onSelect }: Props) {
   const [refreshing, setRefreshing] = useState(false)
   const [paging, setPaging] = useState(false)
   const [bots, setBots] = useState<BotRow[]>([])
+  const [agents, setAgents] = useState<AgentInfo[]>([])
   // bot name -> the thread its permanent chat opened as, so the open bot can be highlighted
   const [botThreads, setBotThreads] = useState<Record<string, string>>({})
   const gen = useRef(0)
@@ -55,12 +60,23 @@ export function HistoryList({ activeId, version, onSelect }: Props) {
     try {
       const page = await bridge.sessions(pairing, { limit: PAGE, query: q.trim() || undefined })
       if (mine !== gen.current) return
-      setRows(page.sessions.filter(hasContent))
+      // Conversations with coding agents live beside Hermes' own, newest first.
+      const agentRows: SessionRow[] = q.trim()
+        ? []
+        : await bridge.agentThreads(pairing).then(r => r.threads.filter(t => t.title).map(t => ({ id: t.threadId, title: t.title ?? undefined, last_active_at: t.updatedAt / 1000, message_count: 1, source: 'agent' }))).catch(() => [])
+      const merged = [...agentRows, ...page.sessions.filter(hasContent)].sort((a, b) => (b.last_active_at ?? b.started_at ?? 0) - (a.last_active_at ?? a.started_at ?? 0))
+      if (mine !== gen.current) return
+      setRows(merged)
       setCursor(page.next_cursor)
       setError(null)
       // Every Hermes profile is a bot with one permanent chat; the roster is optional.
-      if (!q.trim()) bridge.bots(pairing).then(r => { if (mine === gen.current) setBots(r.bots) }).catch(() => {})
-      else setBots([])
+      if (!q.trim()) {
+        bridge.bots(pairing).then(r => { if (mine === gen.current) setBots(r.bots) }).catch(() => {})
+        bridge.agents(pairing).then(r => { if (mine === gen.current) setAgents(r.agents.filter(a => a.available)) }).catch(() => {})
+      } else {
+        setBots([])
+        setAgents([])
+      }
     } catch (e) {
       if (mine === gen.current) setError((e as Error).message)
     }
@@ -92,6 +108,10 @@ export function HistoryList({ activeId, version, onSelect }: Props) {
       out.push({ k: 'h', key: 'h-bots', label: 'Bots' })
       for (const bot of bots) out.push({ k: 'b', key: `bot-${bot.name}`, bot })
     }
+    if (agents.length) {
+      out.push({ k: 'h', key: 'h-agents', label: 'Coding agents' })
+      for (const agent of agents) out.push({ k: 'a', key: `agent-${agent.id}`, agent })
+    }
     let last = ''
     for (const row of rows ?? []) {
       const label = groupLabel(row.last_active_at ?? row.started_at ?? 0)
@@ -99,7 +119,17 @@ export function HistoryList({ activeId, version, onSelect }: Props) {
       out.push({ k: 's', key: row.id, row })
     }
     return out
-  }, [rows, bots])
+  }, [rows, bots, agents])
+
+  const startAgent = async (agent: AgentInfo) => {
+    if (!pairing) return
+    try {
+      const created = await bridge.newAgentThread(pairing, agent.id)
+      onSelect(created.threadId)
+    } catch (e) {
+      setError((e as Error).message)
+    }
+  }
 
   const openBot = async (bot: BotRow) => {
     if (!pairing) return
@@ -142,6 +172,13 @@ export function HistoryList({ activeId, version, onSelect }: Props) {
       ListFooterComponent={paging ? <ActivityIndicator color={colors.textFaint} style={styles.center} /> : undefined}
       renderItem={({ item }) => {
         if (item.k === 'h') return <Text style={styles.group}>{item.label}</Text>
+        if (item.k === 'a') {
+          return (
+            <Pressable onPress={() => void startAgent(item.agent)} style={({ hovered }: any) => [styles.row, hovered && styles.rowOn]}>
+              <Text numberOfLines={1} style={styles.title}>{item.agent.name}</Text>
+            </Pressable>
+          )
+        }
         if (item.k === 'b') {
           const on = !!activeId && botThreads[item.bot.name] === activeId
           return (
