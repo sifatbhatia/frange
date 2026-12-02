@@ -4,12 +4,13 @@
  * attachments, model switching, slash commands, stop, resume — is reachable without extra chrome.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ActivityIndicator, FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native'
+import { FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Animated from 'react-native-reanimated'
 import { DURATION, EASE_OUT, POP_IN } from '../../lib/motion'
 import { Press } from '../Press'
 import { Pulse } from '../Pulse'
+import { BlocksSpinner } from '../BlocksSpinner'
 import { useAgent } from '@copilotkit/react-native/headless'
 import { colors, measure, radii, spacing, typography } from '../../lib/theme'
 import { bridge, type ModelOptions } from '../../lib/bridge'
@@ -498,7 +499,7 @@ export function ChatScreen({ threadId, isDraft, onActivity, onNewChat, onToggleS
 
         <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
           {loadState === 'loading' ? (
-            <ActivityIndicator color={colors.textDim} style={styles.loading} />
+            <View style={styles.loading}><BlocksSpinner size={30} /></View>
           ) : loadState === 'error' ? (
             <View style={styles.empty}><Text style={styles.note}>Couldn’t open this conversation — {loadError}</Text></View>
           ) : (
@@ -518,7 +519,10 @@ export function ChatScreen({ threadId, isDraft, onActivity, onNewChat, onToggleS
               ListEmptyComponent={empty ? <View style={styles.empty}><Text style={styles.emptyText}>What are we working on?</Text></View> : undefined}
               ListFooterComponent={
                 <View>
-                  {(uploading || (isRunning && lastKind !== 'assistant' && lastKind !== 'work')) && <Pulse style={styles.working}>{uploading ? 'Uploading…' : 'Working…'}</Pulse>}
+                  {(uploading || (isRunning && lastKind !== 'assistant' && lastKind !== 'work')) && (
+                    <View style={styles.workingRow}><BlocksSpinner size={16} /><Pulse style={styles.working}>{uploading ? 'Uploading…' : 'Working…'}</Pulse></View>
+                  )}
+                  {isRunning && lastKind === 'assistant' && <View style={styles.streamingRow}><BlocksSpinner size={14} /></View>}
                   {!!runError && (
                     <View style={styles.error}>
                       <Text style={styles.errorText}>{runError}</Text>
@@ -585,7 +589,7 @@ const styles = StyleSheet.create({
   modelText: { ...typography.body, fontSize: 17, color: colors.text, flexShrink: 1 },
   modelPending: { color: colors.textBright },
   banner: { ...typography.small, color: colors.warn, textAlign: 'center', paddingBottom: spacing.sm },
-  loading: { marginTop: spacing.xxl },
+  loading: { marginTop: spacing.xxl, alignItems: 'center' },
   list: { paddingHorizontal: spacing.xl, paddingTop: spacing.md, paddingBottom: spacing.xl, gap: spacing.xl + 4, maxWidth: measure + spacing.xl * 2, width: '100%', alignSelf: 'center', flexGrow: 1 },
   userWrap: { alignSelf: 'stretch', alignItems: 'flex-start', gap: spacing.sm },
   bubble: { alignSelf: 'stretch' },
@@ -605,6 +609,8 @@ const styles = StyleSheet.create({
   note: { ...typography.small, color: colors.textDim },
   noteBox: { alignSelf: 'stretch', opacity: 0.85 },
   working: { ...typography.small, fontSize: 15, color: colors.textDim },
+  workingRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  streamingRow: { paddingVertical: spacing.sm },
   error: { flexDirection: 'row', gap: spacing.md, alignItems: 'baseline' },
   errorText: { ...typography.small, color: colors.error, flexShrink: 1 },
   retry: { ...typography.small, color: colors.textBright, textDecorationLine: 'underline' },
