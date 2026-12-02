@@ -8,7 +8,7 @@ on:
 
 jobs:
   ipa:
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 60
     defaults:
       run:
@@ -22,7 +22,7 @@ jobs:
           cache: npm
           cache-dependency-path: apps/mobile/package-lock.json
 
-      - name: Use the newest Xcode (the Expo iOS packages need Swift 6.2)
+      - name: Use the newest Xcode (Expo SDK 58 needs Xcode 26.4 or newer)
         run: |
           NEWEST=$(ls -d /Applications/Xcode_[0-9]*.app | sort -V | tail -1)
           echo "using $NEWEST"
