@@ -1,0 +1,255 @@
+import FrangeKit
+import SwiftUI
+
+struct WorkspaceView: View {
+    @State private var sidebar: SidebarModel
+    @State private var chat: ChatModel
+    @State private var compactColumn: NavigationSplitViewColumn = .detail
+    @State private var showSettings = false
+    let settings: SettingsModel
+    let disconnect: () -> Void
+
+    init(client: BridgeClient, settings: SettingsModel, disconnect: @escaping () -> Void) {
+        self.settings = settings
+        self.disconnect = disconnect
+        _sidebar = State(initialValue: SidebarModel(client: client))
+        _chat = State(initialValue: ChatModel(client: client, settings: settings))
+    }
+
+    var body: some View {
+        NavigationSplitView(preferredCompactColumn: $compactColumn) {
+            SidebarView(model: sidebar, chat: chat, open: open, newChat: newChat)
+                .navigationTitle("Frange")
+                .navigationSplitViewColumnWidth(min: 220, ideal: 260, max: 330)
+                #if os(iOS)
+                .toolbar(.hidden, for: .bottomBar)
+                #endif
+        } detail: {
+            ChatView(model: chat, settings: settings)
+                .navigationTitle(chat.title)
+                #if os(iOS)
+                .navigationBarTitleDisplayMode(.inline)
+                #endif
+                .toolbar {
+                    ToolbarItem(placement: .primaryAction) {
+                        Button { showSettings = true } label: {
+                            Label("Settings", systemImage: "gearshape").labelStyle(.iconOnly).font(.title3)
+                        }
+                    }
+                }
+                #if os(iOS)
+                .toolbar(.hidden, for: .bottomBar)
+                .toolbarBackground(Theme.sidebar, for: .navigationBar)
+                .toolbarBackground(.visible, for: .navigationBar)
+                #endif
+        }
+        .background { Theme.canvas.ignoresSafeArea() }
+        .tint(Theme.accent)
+        .task { await sidebar.refreshCatalogue() }
+        .task(id: chat.threadID) { await chat.loadCurrentModel() }
+        .task(id: sidebar.search) { await sidebar.searchSessions() }
+        .task(id: chat.agentThreadsVersion) {
+            guard chat.agentThreadsVersion > 0 else { return }
+            await sidebar.refreshAgentThreads()
+        }
+        .task(id: chat.finishedRuns) {
+            guard chat.finishedRuns > 0 else { return }
+            do {
+                try await Task.sleep(for: .milliseconds(2500))
+                await sidebar.searchSessions(debounce: false)
+                await chat.updateTitle(from: sidebar.sessions)
+                await sidebar.refreshAgentThreads()
+                try await Task.sleep(for: .milliseconds(2500))
+                await sidebar.searchSessions(debounce: false)
+                await chat.updateTitle(from: sidebar.sessions)
+            } catch {}
+        }
+        .onDisappear { chat.dispose() }
+        .sheet(isPresented: $showSettings) {
+            SettingsView(settings: settings) {
+                showSettings = false
+                disconnect()
+            }
+        }
+    }
+
+    private func open(_ destination: ChatModel.Destination) {
+        Task {
+            await chat.open(destination)
+            if chat.error == nil { compactColumn = .detail }
+        }
+    }
+
+    private func newChat() {
+        chat.newChat()
+        compactColumn = .detail
+    }
+}
+
+private struct SidebarView: View {
+    @Bindable var model: SidebarModel
+    let chat: ChatModel
+    let open: (ChatModel.Destination) -> Void
+    let newChat: () -> Void
+
+    private struct Bucket {
+        let title: String
+        var rows: [SessionSummary]
+    }
+
+    var body: some View {
+        List {
+            Button(action: newChat) { Label("New conversation", systemImage: "plus").imageScale(.large) }
+                .disabled(!chat.canChangeThread)
+
+            if !model.bots.isEmpty {
+                Section("Bots") {
+                    ForEach(model.bots.filter { $0.name != nil }, id: \.name) { bot in
+                        if let name = bot.name {
+                            let title = bot.title ?? name
+                            row(title, key: "bot:" + name, subtitle: bot.preview) { open(.bot(profile: name, title: title)) }
+                        }
+                    }
+                }
+            }
+
+            if !model.agents.isEmpty {
+                Section("Coding agents") {
+                    ForEach(model.agents.filter { $0.id != nil }, id: \.id) { agent in
+                        if let id = agent.id {
+                            let name = agent.name ?? id
+                            if agent.available == true, !model.projects.isEmpty {
+                                Menu {
+                                    Button("Default project") { open(.newAgent(id: id, name: name, project: nil)) }
+                                    ForEach(model.projects.compactMap(\.name), id: \.self) { project in
+                                        Button(project) { open(.newAgent(id: id, name: name, project: project)) }
+                                    }
+                                } label: {
+                                    Label(name, systemImage: "terminal")
+                                        .font(.subheadline)
+                                        .foregroundStyle(Theme.accent)
+                                }
+                                .disabled(!chat.canChangeThread)
+                                .accessibilityLabel("Start \(name)")
+                            } else {
+                                row(name, key: "agent:" + id, subtitle: agent.note, available: agent.available == true) {
+                                    open(.newAgent(id: id, name: name, project: nil))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if !model.agentThreads.isEmpty {
+                Section("Recent agent threads") {
+                    ForEach(model.agentThreads.filter { $0.threadId != nil }, id: \.threadId) { thread in
+                        if let id = thread.threadId {
+                            let title = thread.title ?? "Agent conversation"
+                            let name = model.agents.first { $0.id == thread.agent }?.name ?? thread.agent
+                            row(title, key: "agentThread:" + id, subtitle: name) { open(.agentThread(id: id, title: title, name: name)) }
+                        }
+                    }
+                }
+            }
+
+            ForEach(groupedSessions, id: \.title) { group in
+                Section(group.title) {
+                    ForEach(group.rows, id: \.id) { session in
+                        if let id = session.id {
+                            let title = session.title ?? "Untitled conversation"
+                            row(title, key: "session:" + id, subtitle: session.preview) { open(.session(id: id, title: title)) }
+                        }
+                    }
+                }
+            }
+
+            if model.loading {
+                ProgressView("Loading conversations…")
+            } else if model.cursor != nil {
+                Button("Load more conversations") { Task { await model.loadMore() } }
+            } else if model.sessions.isEmpty {
+                Text("No conversations").font(.footnote).foregroundStyle(.secondary)
+            }
+            if let error = model.error { Text(error).font(.footnote).foregroundStyle(Theme.error) }
+        }
+        .listStyle(.sidebar)
+        .searchable(text: $model.search, prompt: "Search conversations")
+        .scrollContentBackground(.hidden)
+        .frangeHideBottomScrollEdge()
+        .background { Theme.sidebar.ignoresSafeArea() }
+    }
+
+    private func row(_ title: String, key: String, subtitle: String?, available: Bool = true, action: @escaping () -> Void) -> some View {
+        let selected = chat.selection == key
+        return Button(action: action) {
+            Label {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).lineLimit(2)
+                    if let subtitle, !subtitle.isEmpty {
+                        Text(subtitle).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                }
+            } icon: {
+                Image(systemName: key.hasPrefix("agent") ? "terminal" : key.hasPrefix("bot:") ? "person.crop.circle" : "bubble")
+                    .imageScale(.large)
+            }
+        }
+        .listRowBackground(selected ? Theme.raised : Color.clear)
+        .disabled(!chat.canChangeThread || !available)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private var groupedSessions: [Bucket] {
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: .now)
+        let earlier = calendar.date(byAdding: .day, value: -7, to: today) ?? today
+        var buckets: [Bucket] = []
+        for session in model.sessions {
+            let title: String
+            if let timestamp = session.lastActiveAt ?? session.startedAt {
+            let date = Date(timeIntervalSince1970: timestamp)
+            if calendar.isDateInToday(date) { title = "Today" }
+            else if calendar.isDateInYesterday(date) { title = "Yesterday" }
+            else if date >= earlier { title = "Previous 7 days" }
+            else { title = date.formatted(.dateTime.month(.wide).year()) }
+            } else {
+            title = "Conversations"
+            }
+            if let index = buckets.firstIndex(where: { $0.title == title }) { buckets[index].rows.append(session) }
+            else { buckets.append(Bucket(title: title, rows: [session])) }
+        }
+        return buckets
+    }
+}
+
+private struct SettingsView: View {
+    @Environment(\.dismiss) private var dismiss
+    @Bindable var settings: SettingsModel
+    let disconnect: () -> Void
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Toggle("Play sounds", isOn: $settings.sounds)
+                Button("Disconnect bridge", role: .destructive, action: disconnect)
+            }
+            .scrollContentBackground(.hidden)
+            .padding()
+            .background { Theme.canvas.ignoresSafeArea() }
+            .navigationTitle("Settings")
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            #if os(iOS)
+            .toolbarBackground(Theme.sidebar, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
+            #endif
+        }
+        .background { Theme.canvas.ignoresSafeArea() }
+        #if os(iOS)
+        .presentationBackground(Theme.canvas)
+        #endif
+        #if os(macOS)
+        .frame(minWidth: 340, minHeight: 220)
+        #endif
+    }
+}

@@ -1,7 +1,7 @@
 # Frange
 
-A calm, text-first client for [Hermes Agent](https://github.com/NousResearch/hermes-agent): a native **Windows** app, a
-**web** app and a **phone** app (iOS and Android) that share one bridge. One chat column, hairlines instead of boxes,
+A calm, text-first client for [Hermes Agent](https://github.com/NousResearch/hermes-agent): native **Windows**, **iPhone**, and **Mac**
+apps, plus **web** and **Android** clients, that share one bridge. One chat column, hairlines instead of boxes,
 one soft blue accent. Everything Hermes does is here: streaming replies, tools, approvals, files of any type, every past
 session from every surface, your bots, model switching, and generated interactive UI.
 
@@ -15,8 +15,8 @@ session from every surface, your bots, model switching, and generated interactiv
 </p>
 
 > **Status: 1.0 pre-release, built in the open.** The Windows app is tested end to end against a real Hermes. The web
-> app is tested in a browser. The phone app compiles for iOS and Android and has an unsigned iPhone build, but has
-> **never been run on a real phone**. See [Status](#status) for what is proven and what is not, and the
+> app is tested in a browser. An earlier native build ran on an iPhone; the current Apple revision's Live Activity
+> and live-bridge checks are pending. See [Status](#status) for what is proven and what is not, and the
 > [Roadmap](#roadmap) for what comes next.
 
 ## Contents
@@ -40,28 +40,19 @@ Needs Windows 10 1809+ and [Hermes](https://github.com/NousResearch/hermes-agent
 The package is signed with a development certificate (that is why step 2 trusts it first). Uninstall any time from
 *Settings > Apps*. More: [`apps/windows/README.md`](apps/windows/README.md).
 
-### iPhone, from the unsigned IPA
+### iPhone and Mac (native)
 
-The release also carries `Frange-unsigned.ipa`, built on GitHub's macOS machines with code signing switched off. You sign
-it yourself, on your own device or PC, with your own Apple ID:
+The SwiftUI app in [`apps/apple`](apps/apple/README.md) requires iOS 17+ or macOS 14+. To build it, open
+`apps/apple/Frange.xcodeproj` in Xcode 26.5 and run **Frange iOS** or **Frange macOS**. On iPhone, enable Live Activities
+to see run status and elapsed time on the Lock Screen and, on supported devices, in Dynamic Island.
 
-1. Install a sideloading tool that re-signs IPAs: [Sideloadly](https://sideloadly.io), [AltStore](https://altstore.io),
-   [ESign](https://esign.yyyue.xyz) or similar. A free Apple ID works (the app then needs re-signing every 7 days).
-2. On the iPhone: *Settings > Privacy & Security > Developer Mode* on (needed on iOS 16+).
-3. Load `Frange-unsigned.ipa` into the tool and install. The tool replaces the bundle id (`app.frange.mobile`) with one
-   tied to your Apple ID; that is normal.
-4. Run the bridge on your PC (the Windows app does this, or `pnpm start`), then in Frange on the phone scan the QR code or
-   type `<pc address>:8787` and the token. The phone must reach the PC: same Wi-Fi, or [Tailscale](https://tailscale.com).
+Run the bridge on the Hermes host (from Frange for Windows or with `pnpm start`). On your iPhone, scan the bridge's
+pairing QR, or on either Apple platform paste its pairing link or enter `<host>:8787` and the token. Use the same
+network or [Tailscale](https://tailscale.com) and allow local network access when prompted.
 
-Requires iOS 16.4+. **This build has not been run on an iPhone yet:** expect rough edges in pairing, the camera, file attach and
-safe areas, and please report them.
-Want a properly signed build instead? [`apps/mobile/IOS.md`](apps/mobile/IOS.md) covers EAS and TestFlight.
-
-### Rebuilding the IPA
-
-Actions > **iOS unsigned IPA** > *Run workflow*. It runs [`.github/workflows/ios-unsigned.yml`](.github/workflows/ios-unsigned.yml)
-on a `macos-26` runner (Expo SDK 58 needs Xcode 26.4+), uploads `Frange-unsigned.ipa` as an artifact, and always keeps the
-full `xcodebuild` log as a second artifact. macOS runner minutes are billed 10x on private repos.
+To create the native unsigned IPA on a Mac, run `apps/apple/scripts/build-unsigned-ipa.sh`. Sign both the app and its
+embedded **FrangeWidgets** extension before sideloading; see the [Apple build and signing guide](apps/apple/README.md#unsigned-ipa-and-sideloading).
+The existing GitHub **iOS unsigned IPA** workflow builds the separate Expo client, not the SwiftUI app.
 
 ### Android / web
 
@@ -112,7 +103,8 @@ phone app ────────┘                                    │
   Goose; whatever is installed shows up. The client is about 200 lines with no new dependency.
 - **Windows app** (`apps/windows`): WinUI 3 / Windows App SDK in C#. Pure HTTP client of the bridge. Generated UI and HTML
   previews render in WebView2 with devtools, context menus and host objects off, https-only links, and a size cap.
-- **Web and phone app** (`apps/mobile`): Expo SDK 58 (React Native 0.88), one codebase for iOS, Android and web.
+- **Native Apple app** (`apps/apple`): SwiftUI for iPhone and Mac, a shared Swift protocol package, and a WidgetKit Live Activity extension on iOS.
+- **Web and Android clients** (`apps/mobile`): Expo SDK 58 (React Native 0.88). This project can also build the separate Expo iOS client.
 - **Brand** (`brand/`): emblem, app icon, mono variants, outlined wordmark, lockup, all as vectors; icons for every
   platform are generated from them.
 
@@ -124,7 +116,7 @@ needs is in [`docs/PLATFORM-HANDOFF.md`](docs/PLATFORM-HANDOFF.md). Picking the 
 What has actually been exercised, not what is merely written. **Tested** = driven against a real Hermes and seen working.
 **Built** = compiles and typechecks, not exercised. **-** = not there.
 
-| Area | Windows | Web | Phone |
+| Area | Windows | Web | Expo phone client |
 |---|---|---|---|
 | Chat, streaming, markdown, copy | Tested | Tested | Built |
 | Steer, redirect, stop | Tested | Tested | Built |
@@ -140,7 +132,9 @@ What has actually been exercised, not what is merely written. **Tested** = drive
 | Sounds | Built (never listened to) | - | - |
 | Dead bridge, recovery, bad token | Tested | Built | Built |
 | Narrow window / shortcuts / header | Tested | - | - |
-| Installer | Built, signed (clean-machine install **not** tested) | - | Unsigned IPA built, **never run** |
+| Installer | Built, signed (clean-machine install **not** tested) | - | Unsigned IPA built |
+
+For native iPhone and Mac verification, see the [Apple checklist](apps/apple/TODO.md).
 
 Windows has 17 unit tests and a 16-check end-to-end script that drives the real window (`scripts/win-e2e.mjs`).
 Last full run: 12 of 16 passed first time; the 4 failures were a real bug (shortcuts went silent when the sidebar hid,
@@ -178,9 +172,8 @@ to your Hermes, not to a service of ours), and this page stays honest about what
 
 ### Getting to a solid 1.0
 
-- **iPhone, tried on real phones.** The first iPhone build exists but has only been compiled, not lived with. Next is
-  running it on devices and fixing what turns up: pairing by QR code, the camera, attaching files, the keyboard, safe
-  areas and the local-network permission prompt.
+- **iPhone, checked against a live bridge.** Verify pairing by QR, attachments, and Live Activity updates on an iPhone
+  running the current native build.
 - **Windows, proven on a clean machine.** Installing from the release on a fresh PC, and running the full set of
   end-to-end checks on every change instead of by hand.
 - **Pairing from the installed app.** Scanning a QR code to connect your phone should work from the installed Windows
@@ -220,10 +213,9 @@ to your Hermes, not to a service of ours), and this page stays honest about what
 - **Inline previews** for PDFs, images and spreadsheets, and a way to browse a session's files.
 - **Voice:** speak to Hermes and have replies read aloud.
 - **A light theme** and accent options, kept as calm as the dark one.
-- **macOS and Linux** desktop apps.
+- **Linux** desktop app.
 - **Multi-window** and a quick-ask hotkey from the tray.
 - **More languages.**
-- **A fully native iPhone app,** if the cross-platform one ever falls short.
 
 ### Project housekeeping
 
@@ -244,14 +236,15 @@ pnpm start              # the bridge: prints a QR code, pairing links and the to
 - **Windows app:** `cd apps/windows && winapp run . --detach` (needs the [WinApp CLI](https://github.com/microsoft/WinAppCli),
   .NET 10 SDK and Developer Mode). Release: `winapp run . -c Release --detach`.
 - **Web / desktop window:** open the `Desktop` link the bridge prints, or `pnpm desktop`.
-- **Phone, Expo Go:** `cd apps/mobile && npx expo start`, scan the QR in Expo Go (limited: some native modules need a dev build).
-- **Phone, unsigned build:** the GitHub workflow above.
+- **iPhone / Mac:** see the [native SwiftUI setup guide](apps/apple/README.md).
+- **Expo client:** `cd apps/mobile && npx expo start`, scan the QR in Expo Go (some native modules need a dev build).
 
 ## Development
 
 ```
 apps/windows/          Native WinUI 3 app (C#); tests in apps/windows.tests (17, xUnit, linking the real source)
 apps/bridge/           Node bridge (TypeScript): gateway -> AG-UI, uploads, pairing, one-file exe build
+apps/apple/            Native SwiftUI iOS/macOS app, FrangeKit tests, and iOS widget extension
 apps/mobile/           Expo app: iOS, Android, web. npm, not pnpm: Metro and pnpm symlinks do not mix
 packages/hermes-gateway/  vendored subset of Hermes' gateway client + generated contract (MIT, see LICENSE-upstream)
 brand/                 logo vectors; apps/windows/Assets/Brand holds the generation sources
@@ -339,7 +332,8 @@ and keeps the protocol knowledge in one place.
 anywhere that can reach the bridge.
 
 **Why is the iOS app an unsigned IPA?** Apple only lets signed apps run, and signing needs an Apple account. Giving you the
-unsigned build lets you sign it with yours. Windows cannot compile iOS, hence the macOS build on GitHub.
+unsigned build lets you sign it with yours. The [native build script](apps/apple/README.md#unsigned-ipa-and-sideloading)
+runs on a Mac with Xcode.
 
 **Why Plus Jakarta Sans and that blue?** The wordmark is outlined from Plus Jakarta Sans 500 (SIL OFL); the palette
 (`#1A1918` charcoal, `#D6D3C8` ink, `#8DB8E8` sky blue) is listed in [`docs/PLATFORM-HANDOFF.md`](docs/PLATFORM-HANDOFF.md).
@@ -352,7 +346,7 @@ Issues and pull requests are welcome. Please:
 
 1. Run the checks that match what you touched (table above) and say what you ran and what you could not.
 2. Keep changes small and in the style of the surrounding code; the Windows app follows the WinUI conventions in
-   [`apps/windows/AGENTS.md`](apps/windows/AGENTS.md), the phone app Expo Router and the rules in [`apps/mobile/AGENTS.md`](apps/mobile/AGENTS.md).
+   [`apps/windows/AGENTS.md`](apps/windows/AGENTS.md), and the Expo client follows [`apps/mobile/AGENTS.md`](apps/mobile/AGENTS.md).
 3. Do not claim a feature works unless you saw it work; the [Status](#status) table is meant to stay honest.
 4. Where an AI assistant wrote or substantially shaped a change, keep its `Co-Authored-By` trailer in the commit message.
 
