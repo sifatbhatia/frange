@@ -16,6 +16,18 @@ struct FrangeApp: App {
                     PairingView(model: pairing)
                 }
             }
+            #if os(iOS)
+            .overlay {
+                GeometryReader { viewport in
+                    Theme.canvas
+                        .frame(width: viewport.size.width, height: viewport.safeAreaInsets.bottom)
+                        .offset(y: viewport.size.height)
+                }
+                .ignoresSafeArea(.keyboard, edges: .bottom)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            }
+            #endif
             .preferredColorScheme(.dark)
             .tint(Theme.accent)
             .onOpenURL { pairing.applyLink($0.absoluteString) }
