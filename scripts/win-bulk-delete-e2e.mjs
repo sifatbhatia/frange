@@ -28,8 +28,11 @@ let createdConfig = false
 const ui = (...args) => run('winapp', ['ui', ...args, '-a', app])
 const check = (name, ok) => { checks.push({ name, ok }); if (!ok) throw new Error(name) }
 const selector = text => {
-  const output = ui('search', text)
-  return [...output.matchAll(/invoke via: ((?:itm|btn)-[a-z0-9-]+)/g)].map(m => m[1])[0]
+  try {
+    const output = ui('search', text)
+    return [...output.matchAll(/invoke via: ((?:itm|btn)-[a-z0-9-]+)/g)].map(m => m[1])[0]
+      ?? output.match(/^\s*((?:itm|btn)-[a-z0-9-]+)\s/m)?.[1]
+  } catch { return null }
 }
 const eventually = async fn => { for (let i = 0; i < 30; i++) { try { const r = fn(); if (r) return r } catch {} await wait(1000) } throw new Error('UI element not found') }
 
@@ -48,6 +51,28 @@ try {
   // The test owns this launch; existing user windows are not closed by the script.
   const launch = run('winapp', ['run', '.', '--detach', '--json', '--devtools', 'off'], 240000)
   app = String(JSON.parse(launch.slice(launch.indexOf('{'))).ProcessId)
+  await eventually(() => selector('Select conversations'))
+  const firstRow = await eventually(() => selector(`${marker}-one`))
+  ui('scroll-into-view', firstRow)
+  ui('invoke', firstRow)
+  await eventually(() => ui('inspect', '--depth', '5').includes('Say something to'))
+  ui('set-value', 'Input', 'slow')
+  ui('focus', 'Input')
+  run('powershell', ['-NoProfile', '-File', path.join(root, 'scripts/foreground-frange.ps1')])
+  ui('send-keys', 'enter', '--via', 'send-input')
+  await eventually(() => selector('Stop'))
+  ui('set-value', 'SearchBox', 'bulk-e2e')
+  ui('focus', 'SearchBox')
+  run('powershell', ['-NoProfile', '-File', path.join(root, 'scripts/foreground-frange.ps1')])
+  ui('send-keys', 'esc', '--via', 'send-input')
+  await wait(1200)
+  check('escape in search does not stop the running reply', !!selector('Stop'))
+  check('escape leaves search and preserves the query', ui('get-focused').includes('Say something') && ui('get-value', 'SearchBox').includes('bulk-e2e'))
+  ui('invoke', await eventually(() => selector('Stop')))
+  await eventually(() => !selector('Stop'))
+  ui('invoke', await eventually(() => selector('New chat')))
+  ui('set-value', 'SearchBox', '')
+  await wait(1500)
   const select = await eventually(() => selector('Select conversations'))
   ui('invoke', select)
   for (const suffix of ['one', 'two']) {
@@ -72,7 +97,10 @@ try {
 } catch (error) {
   checks.push({ name: String(error.message), ok: false })
 } finally {
-  for (const id of ids) { try { await api('POST', '/api/sessions/delete', { sessionId: id }) } catch {} }
+  for (const id of ids) {
+    try { await api('POST', '/api/threads/interrupt', { threadId: id }) } catch {}
+    try { await api('POST', '/api/sessions/delete', { sessionId: id }) } catch {}
+  }
   if (createdConfig && fs.existsSync(configPath) && fs.readFileSync(configPath, 'utf8') === config) fs.unlinkSync(configPath)
   fs.mkdirSync(path.dirname(artifact), { recursive: true })
   fs.writeFileSync(artifact, JSON.stringify({ checkedAt: new Date().toISOString(), checks }, null, 2))

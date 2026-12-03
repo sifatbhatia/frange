@@ -250,6 +250,8 @@ private struct SidebarView: View {
                 .padding(.leading, 12)
                 .padding(.trailing, model.search.isEmpty ? 12 : 0)
                 .frame(minHeight: 44)
+                .contentShape(Capsule())
+                .onTapGesture { searchFocused = true }
                 .sidebarGlass()
 
                 Button {
@@ -262,7 +264,7 @@ private struct SidebarView: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .foregroundStyle(Theme.accent)
+                .foregroundStyle(chat.canChangeThread && !selecting ? Theme.accent : Theme.textFaint)
                 .sidebarGlass(interactive: true)
                 .disabled(!chat.canChangeThread || selecting)
                 .accessibilityLabel("New conversation")

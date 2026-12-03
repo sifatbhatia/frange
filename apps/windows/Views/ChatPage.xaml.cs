@@ -159,6 +159,19 @@ public sealed partial class ChatPage : Page
     /// <summary>Esc stops a running reply. When nothing is running it is left alone so dialogs and menus keep their Esc.</summary>
     private void OnStopAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
     {
+        // Escape leaves search first; it must not stop a reply the user was still reading.
+        if (SearchBox.FocusState != FocusState.Unfocused)
+        {
+            args.Handled = true;
+            Input.Focus(FocusState.Programmatic);
+            return;
+        }
+        if (_selectingConversations && !_deletingConversations)
+        {
+            args.Handled = true;
+            OnCancelSelection(sender, new RoutedEventArgs());
+            return;
+        }
         if (!ViewModel.IsRunning) return;
         args.Handled = true;
         ViewModel.StopCommand.Execute(null);

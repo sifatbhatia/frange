@@ -39,6 +39,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
@@ -438,6 +439,8 @@ fun FrangeField(
     placeholder: String,
     modifier: Modifier = Modifier,
     singleLine: Boolean = true,
+    keyboardOptions: KeyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None),
+    keyboardActions: KeyboardActions = KeyboardActions.Default,
 ) {
     BasicTextField(
         value = value,
@@ -453,7 +456,8 @@ fun FrangeField(
         textStyle = Theme.body.copy(fontSize = 15.sp),
         cursorBrush = SolidColor(Theme.accent),
         singleLine = singleLine,
-        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None),
+        keyboardOptions = keyboardOptions,
+        keyboardActions = keyboardActions,
         decorationBox = { inner ->
             Box {
                 if (value.isEmpty()) Text(placeholder, style = Theme.body.copy(fontSize = 15.sp, color = Theme.textFaint))

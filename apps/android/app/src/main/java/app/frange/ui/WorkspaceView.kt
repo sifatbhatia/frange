@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
@@ -39,10 +41,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.frange.kit.ModelNames
@@ -62,12 +68,18 @@ fun WorkspaceView(vm: WorkspaceViewModel, settings: SettingsModel, disconnect: (
     val wide = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() } >= 840.dp
     val chat = vm.chat
     val sidebar = vm.sidebar
+    val focus = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
 
     val open: (ChatModel.Destination) -> Unit = { destination ->
+        focus.clearFocus()
+        keyboard?.hide()
         chat.open(destination)
         scope.launch { drawerState.close() }
     }
     val newChat: () -> Unit = {
+        focus.clearFocus()
+        keyboard?.hide()
         chat.newChat()
         scope.launch { drawerState.close() }
     }
@@ -172,6 +184,8 @@ private fun SidebarContent(
     var confirmBulkDelete by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val focus = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             FrangeAction(onClick = newChat, enabled = chat.canChangeThread && !selecting) {
@@ -181,6 +195,8 @@ private fun SidebarContent(
                 value = model.search,
                 onValueChange = { model.search = it },
                 placeholder = "Search conversations",
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { focus.clearFocus(); keyboard?.hide() }),
             )
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 if (selecting) {
@@ -191,7 +207,7 @@ private fun SidebarContent(
                         Text("Delete (${selected.size})", style = Theme.monoLabel)
                     }
                 } else {
-                    FrangeAction(onClick = { selecting = true }, enabled = chat.canChangeThread) {
+                    FrangeAction(onClick = { focus.clearFocus(); keyboard?.hide(); selecting = true }, enabled = chat.canChangeThread) {
                         Text("Select conversations", style = Theme.monoLabel)
                     }
                 }
