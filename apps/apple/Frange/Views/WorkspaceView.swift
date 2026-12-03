@@ -102,8 +102,10 @@ private struct SidebarView: View {
 
     var body: some View {
         List {
+            #if os(macOS)
             Button(action: newChat) { Label("New conversation", systemImage: "plus").imageScale(.large) }
                 .disabled(!chat.canChangeThread)
+            #endif
 
             if !model.bots.isEmpty {
                 Section("Bots") {
@@ -189,7 +191,48 @@ private struct SidebarView: View {
         } message: {
             Text("It is removed from Hermes for good.")
         }
+        #if os(iOS)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            HStack(spacing: 10) {
+                HStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass")
+                        .foregroundStyle(Theme.textDim)
+                        .accessibilityHidden(true)
+                    TextField("Search conversations", text: $model.search)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .accessibilityLabel("Search conversations")
+                    if !model.search.isEmpty {
+                        Button { model.search = "" } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .foregroundStyle(Theme.textDim)
+                                .frame(minWidth: 44, minHeight: 44)
+                        }
+                        .accessibilityLabel("Clear search")
+                    }
+                }
+                .padding(.leading, 12)
+                .padding(.trailing, model.search.isEmpty ? 12 : 0)
+                .frame(minHeight: 44)
+                .background(Theme.raised, in: RoundedRectangle(cornerRadius: 10))
+
+                Button(action: newChat) {
+                    Image(systemName: "square.and.pencil")
+                        .font(.title3)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(FrangeAction())
+                .disabled(!chat.canChangeThread)
+                .accessibilityLabel("New conversation")
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+            .background(Theme.sidebar, ignoresSafeAreaEdges: .bottom)
+        }
+        #else
         .searchable(text: $model.search, prompt: "Search conversations")
+        #endif
         .scrollContentBackground(.hidden)
         .frangeHideBottomScrollEdge()
         .background { Theme.sidebar.ignoresSafeArea() }
