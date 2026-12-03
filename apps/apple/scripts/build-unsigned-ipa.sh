@@ -5,8 +5,9 @@ build_dir="${TMPDIR:-/tmp}/frange-iphone-build"
 output="${1:-$project_dir/Frange-unsigned.ipa}"
 mkdir -p "$(dirname "$output")"
 output="$(cd "$(dirname "$output")" && pwd)/$(basename "$output")"
-xcodebuild -project "$project_dir/Frange.xcodeproj" -target 'Frange iOS' -sdk iphoneos -configuration Release CONFIGURATION_BUILD_DIR="$build_dir/products" CODE_SIGNING_ALLOWED=NO build
-app="$build_dir/products/Frange.app"
+# A scheme build (not -target) so the local FrangeKit package is resolved and built.
+xcodebuild -project "$project_dir/Frange.xcodeproj" -scheme 'Frange iOS' -configuration Release     -destination 'generic/platform=iOS' -derivedDataPath "$build_dir/derived" CODE_SIGNING_ALLOWED=NO build
+app="$build_dir/derived/Build/Products/Release-iphoneos/Frange.app"
 if [[ ! -f "$app/PlugIns/FrangeWidgets.appex/Info.plist" ]]; then
     echo "Missing embedded FrangeWidgets.appex in Frange.app" >&2
     exit 1

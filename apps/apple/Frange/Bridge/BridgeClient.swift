@@ -37,7 +37,11 @@ struct BridgeClient: Sendable {
     var unauthorized: @MainActor @Sendable () -> Void = {}
 
     /// host[:port] as the user typed it, for error messages.
-    var host: String { pairing.baseURL.host(percentEncoded: false).map { pairing.baseURL.port.map { "\($0):\($1)" } ?? $0 } ?? pairing.baseURL.absoluteString }
+    var host: String {
+        guard let name = pairing.baseURL.host(percentEncoded: false) else { return pairing.baseURL.absoluteString }
+        if let port = pairing.baseURL.port { return "\(name):\(port)" }
+        return name
+    }
 
     private struct NoBody: Encodable {}
 
