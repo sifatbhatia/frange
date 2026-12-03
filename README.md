@@ -77,6 +77,7 @@ network or [Tailscale](https://tailscale.com) and allow local network access whe
 | **Generated UI** | Hermes can emit a `ui-spec` block; it renders as a live card (calculator, chart…) in a sandbox and can send prompts back. |
 | **Attach** | Paste, drop or pick files of any type, and photos. Images shrink to 2048 px and upload as soon as they are attached; HEIC and other formats Hermes' vision path refuses arrive as files. Up to 25 MB each. Drag and drop works on every app. |
 | **Files from Hermes** | When Hermes sends a file with a `MEDIA:` path (as it does on Telegram), you get the file itself: images inline with a viewer, audio you can play, anything else with Open and Save. Paths are checked with Hermes' own delivery rules plus Frange's, so credentials and system folders are never served. |
+| **Files from coding agents** | Files an agent makes or sends render in the chat the same way: image, audio and resource content blocks arrive inline, and markdown links to local files (`![chart](out/chart.png)`, absolute paths, `file://` — relative ones resolve against the project) become real files when they pass the same checks. Web links and missing files stay plain text. |
 | **Models** | Searchable, grouped by provider, per conversation, including coding agents' own model lists. Pick before the first message or mid-chat. |
 | **History** | Every session from desktop, TUI, CLI, Telegram…, grouped by real last activity, searchable, paged. Delete a conversation after confirming (bot chats cannot be deleted; not while a reply runs). Titled by Hermes: your first words at once, a short summary a moment later. |
 | **Slash commands** | Type `/` for the gateway's own completions (`/help`, `/status`, skills…); the output appears as a note. `/new`, `/clear`, `/model` are handled in the app. |
@@ -141,6 +142,8 @@ What has actually been exercised, not what is merely written. **Tested** = drive
 | HTML/SVG preview, scripts | Tested | Tested | Tested | Built (CI) | Built |
 | Preview-first HTML, code highlighting, 30-line fold | Tested | - | Tested | Built (CI) | - |
 | Files from Hermes (`MEDIA:`) | Tested | Built | Built (device check pending) | Built (CI) | - |
+| Files from coding agents | Tested (Antigravity end to end) | - | Built | Built (CI) | - |
+| Settings: jobs, skills, connection | Tested | - | Built (device check pending) | Built (CI) | - |
 | Generated UI cards | Tested (render + click) | Built | Built | Built (CI) | Built |
 | Loading states (Blocks) | Tested | Tested | Tested | Built (CI) | Built |
 | Notifications | - | - | Tested | Built (CI) | - |
