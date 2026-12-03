@@ -236,12 +236,12 @@ fun InlineText(
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val mediaClick: (app.frange.kit.MediaRef) -> Unit = onMedia ?: { ref ->
         scope.launch {
-            MediaFetcher.file(ref.id, ref.name, java.io.File(context.cacheDir, "media-open"))?.let {
+            MediaFetcher.file(ref.id, ref.name, java.io.File(context.cacheDir, "media/open"))?.let {
                 val uri = FileProvider.getUriForFile(context, "app.frange.fileprovider", it)
                 val intent = android.content.Intent(android.content.Intent.ACTION_VIEW)
                     .setDataAndType(uri, ref.mime)
                     .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                try { context.startActivity(intent) } catch (_: android.content.ActivityNotFoundException) { }
+                try { context.startActivity(intent) } catch (_: Exception) { }
             }
         }
     }
@@ -262,6 +262,8 @@ fun inlineMarkdown(text: String, onMediaLink: ((String) -> Unit)? = null): Annot
 
     while (i < n) {
         when {
+            // image embed `![alt](url)` inline: renders as the alt link — the bang is markup, not text
+            startsWith("![") -> { i++ }
             startsWith("[") -> {
                 val close = text.indexOf("](", i)
                 if (close > i) {

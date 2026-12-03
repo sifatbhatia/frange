@@ -392,7 +392,9 @@ interface Re { s: number; e: number; md: string }
 
 /**
  * Rewrite deliverable `MEDIA:` tags in `text` to standalone `frange-media:` lines.
- * Invalid tags stay as text; protected spans (code, quotes, JSON strings) are untouched.
+ * Tags naming a real file that validation refuses (protected/oversized) become a quiet
+ * "not shared" note; tags with no file behind them stay as written (usually prose).
+ * Protected spans (code, quotes, JSON strings) are untouched.
  */
 export function rewriteMedia(text: string): string {
   if (!text || !text.includes('MEDIA:')) return text
@@ -402,9 +404,16 @@ export function rewriteMedia(text: string): string {
   for (const m of masked.matchAll(MEDIA_TAG_CLEANUP_RE)) {
     const raw = m.groups!.path
     const span: Span = [m.index, m.index + m[0].length]
-    if (!raw.includes('MEDIA:') && existingRegularFile(normalizeMediaTagPath(raw))) knownSpans.push(span)
+    const exists = !raw.includes('MEDIA:') && existingRegularFile(normalizeMediaTagPath(raw))
+    if (exists) knownSpans.push(span)
     const safe = validateMediaPath(raw)
     if (safe) repls.push({ s: span[0], e: span[1], md: markdownFor(safe).md })
+    // A real file that fails validation (protected location, oversized) was a genuine
+    // delivery attempt — show a quiet note rather than the raw machine tag.
+    else if (exists) {
+      const name = path.basename(normalizeMediaTagPath(raw)).replace(/[[\]()*_`]/g, '') || 'file'
+      repls.push({ s: span[0], e: span[1], md: `_${name} — protected file, not shared_` })
+    }
   }
   for (const m of masked.matchAll(MEDIA_EXTENSIONLESS_TAG_RE)) {
     const raw = normalizeMediaTagPath(m.groups!.path)
@@ -416,6 +425,10 @@ export function rewriteMedia(text: string): string {
     if (resolved) {
       const entry = { path: resolved.path, size: statSync(resolved.path).size }
       repls.push({ s: m.index, e: resolved.end, md: markdownFor(entry).md })
+    } else if (!raw.includes('MEDIA:') && existingRegularFile(raw)) {
+      // Same quiet note as above: the file is real but validation refused it.
+      const name = path.basename(raw).replace(/[[\]()*_`]/g, '') || 'file'
+      repls.push({ s: m.index, e: m.index + m[0].length, md: `_${name} — protected file, not shared_` })
     }
   }
   if (!repls.length) return text

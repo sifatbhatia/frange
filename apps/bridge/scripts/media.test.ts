@@ -2,7 +2,7 @@
  * MEDIA tag rewrite + validation tests. Run: npx tsx scripts/media.test.ts
  * Uses real temp files (validation requires the file to exist on disk).
  */
-import { mkdtempSync, writeFileSync, readFileSync, existsSync } from 'node:fs'
+import { mkdtempSync, writeFileSync, readFileSync, existsSync, unlinkSync } from 'node:fs'
 import { tmpdir, homedir } from 'node:os'
 import path from 'node:path'
 import { configureMedia, rewriteMedia, rewriteLocalMarkdownLinks, rewriteAgentMedia, saveMediaBlob, validateMediaPath, mediaEmitWindow, mediaEntry } from '../src/media.js'
@@ -39,8 +39,19 @@ t('tag inside code fence stays literal', out.includes(`MEDIA:${png}`), out)
 out = rewriteMedia(`MEDIA:${ghost}`)
 t('nonexistent file stays as text', out === `MEDIA:${ghost}`, out)
 
-out = rewriteMedia(`MEDIA:${path.join(homedir(), '.hermes-companion', 'bridge.json')}`)
-t('denied path stays as text', !out.includes('frange-media:'), out)
+// Denied-but-real file: write a fixture into the denied data dir so the case
+// holds on any machine, then expect the quiet note — never the raw tag.
+const deniedFile = path.join(homedir(), '.hermes-companion', 'media-test-denied.json')
+writeFileSync(deniedFile, '{}')
+out = rewriteMedia(`MEDIA:${deniedFile}`)
+t('denied real file becomes not-shared note',
+  !out.includes('frange-media:') && !out.includes('MEDIA:') && out.includes('protected file, not shared') && out.includes('media-test-denied.json'), out)
+const deniedExtless = path.join(homedir(), '.hermes-companion', 'media-test-denied.tmp')
+writeFileSync(deniedExtless, 'x')
+out = rewriteMedia(`MEDIA:${deniedExtless}`)
+t('denied unknown-ext file becomes not-shared note',
+  !out.includes('frange-media:') && !out.includes('MEDIA:') && out.includes('protected file, not shared'), out)
+try { unlinkSync(deniedFile); unlinkSync(deniedExtless) } catch { /* best effort */ }
 
 out = rewriteMedia(`MEDIA:${png}MEDIA:${pdf}`)
 t('two glued tags both rewrite',

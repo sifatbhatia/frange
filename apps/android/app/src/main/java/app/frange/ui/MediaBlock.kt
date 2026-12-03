@@ -72,7 +72,7 @@ fun MediaBlock(block: MarkdownBlock.Media) {
 // ── shared actions ───────────────────────────────────────────────────────────
 
 private suspend fun downloadToCache(context: Context, ref: MediaRef): File? =
-    MediaFetcher.file(ref.id, ref.name, File(context.cacheDir, "media-open"))
+    MediaFetcher.file(ref.id, ref.name, File(context.cacheDir, "media/open"))
 
 private fun openExternally(context: Context, file: File, mime: String): Boolean {
     val uri = FileProvider.getUriForFile(context, "app.frange.fileprovider", file)
@@ -82,6 +82,7 @@ private fun openExternally(context: Context, file: File, mime: String): Boolean 
     return try {
         context.startActivity(intent); true
     } catch (_: ActivityNotFoundException) { false }
+      catch (_: IllegalArgumentException) { false }
 }
 
 private fun shareFile(context: Context, file: File, mime: String, name: String) {
@@ -90,7 +91,9 @@ private fun shareFile(context: Context, file: File, mime: String, name: String) 
         .setType(mime)
         .putExtra(Intent.EXTRA_STREAM, uri)
         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    context.startActivity(Intent.createChooser(intent, name))
+    try {
+        context.startActivity(Intent.createChooser(intent, name))
+    } catch (_: Exception) { /* no configured root / no handler — nothing to do */ }
 }
 
 /** Save bytes into a document the user picked (CreateDocument result uri). */

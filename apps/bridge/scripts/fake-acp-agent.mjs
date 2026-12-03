@@ -65,9 +65,10 @@ rl.on('line', async line => {
     const fs = await import('node:fs')
     const path = await import('node:path')
     const cwd = cwds.get(sessionId) || process.cwd()
-    const pngBytes = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d49444154789c626001000000ffff03000006000557bfabd40000000049454e44ae426082', 'hex')
+    const pngBytes = Buffer.from('89504e470d0a1a0a0000000d49484452000000080000000808020000004b6d29dc0000003049444154789c6dc2a11100200003b10e8646a3d168f46ba6eb582cf0b964509d497516d5d954e7509d4b75a03a8fea0f27b167c147e018c90000000049454e44ae426082', 'hex')
     fs.writeFileSync(path.join(cwd, 'chart.png'), pngBytes)
-    fs.writeFileSync(path.join(cwd, 'report.pdf'), '%PDF-1.4 fake')
+    // a real minimal PDF (valid xref) so Open-in-viewer can be tested end to end
+    fs.writeFileSync(path.join(cwd, 'report.pdf'), Buffer.from('JVBERi0xLjQKMSAwIG9iago8PC9UeXBlL0NhdGFsb2cvUGFnZXMgMiAwIFI+PgplbmRvYmoKMiAwIG9iago8PC9UeXBlL1BhZ2VzL0tpZHNbMyAwIFJdL0NvdW50IDE+PgplbmRvYmoKMyAwIG9iago8PC9UeXBlL1BhZ2UvUGFyZW50IDIgMCBSL01lZGlhQm94WzAgMCA2MTIgNzkyXS9Db250ZW50cyA0IDAgUi9SZXNvdXJjZXM8PC9Gb250PDwvRjEgNSAwIFI+Pj4+Pj4KZW5kb2JqCjQgMCBvYmoKPDwvTGVuZ3RoIDUyPj5zdHJlYW0KQlQgL0YxIDI0IFRmIDEwMCA3MDAgVGQgKEZyYW5nZSBQREYgb3BlbiB0ZXN0KSBUaiBFVAplbmRzdHJlYW0KZW5kb2JqCjUgMCBvYmoKPDwvVHlwZS9Gb250L1N1YnR5cGUvVHlwZTEvQmFzZUZvbnQvSGVsdmV0aWNhPj4KZW5kb2JqCnhyZWYKMCA2CjAwMDAwMDAwMDAgNjU1MzUgZiAKMDAwMDAwMDAwOSAwMDAwMCBuIAowMDAwMDAwMDU0IDAwMDAwIG4gCjAwMDAwMDAxMDUgMDAwMDAgbiAKMDAwMDAwMDIxNyAwMDAwMCBuIAowMDAwMDAwMzE2IDAwMDAwIG4gCnRyYWlsZXIKPDwvU2l6ZSA2L1Jvb3QgMSAwIFI+PgpzdGFydHhyZWYKMzc5CiUlRU9GCg==', 'base64'))
     say('Here is the chart you asked for: ')
     say('![chart](char')   // split across chunks on purpose
     say('t.png)')
