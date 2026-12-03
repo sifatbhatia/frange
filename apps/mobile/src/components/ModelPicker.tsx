@@ -13,15 +13,17 @@ interface Props {
   loading: boolean
   error: string | null
   current: { model?: string; provider?: string }
+  /** Set on coding-agent threads so an empty provider list can explain itself. */
+  agentName?: string | null
   onPick: (model: string, provider: string) => void
   onClose: () => void
 }
 
-type Row = { k: 'h'; key: string; name: string } | { k: 'm'; key: string; model: string; provider: string }
+type Row = { k: 'h'; key: string; name: string } | { k: 'm'; key: string; model: string; disp: string; provider: string }
 
 const bare = (slug?: string) => (slug ?? '').replace(/^custom:/, '')
 
-export function ModelPicker({ visible, options, loading, error, current, onPick, onClose }: Props) {
+export function ModelPicker({ visible, options, loading, error, current, agentName, onPick, onClose }: Props) {
   const [query, setQuery] = useState('')
 
   const rows = useMemo<Row[]>(() => {
@@ -32,15 +34,15 @@ export function ModelPicker({ visible, options, loading, error, current, onPick,
       if (p.authenticated === false) continue
       const all = p.models ?? []
       const ordered = [...(p.featured_models ?? []).filter(m => all.includes(m)), ...all.filter(m => !(p.featured_models ?? []).includes(m))]
-      const hit = ordered.filter(m => !q || m.toLowerCase().includes(q) || p.name.toLowerCase().includes(q))
+      const hit = ordered.filter(m => !q || m.toLowerCase().includes(q) || (p.names?.[m] ?? '').toLowerCase().includes(q) || p.name.toLowerCase().includes(q))
       if (!hit.length) continue
       out.push({ k: 'h', key: `h-${p.slug}`, name: p.name })
-      for (const m of hit.slice(0, q ? 200 : 60)) out.push({ k: 'm', key: `${p.slug}/${m}`, model: m, provider: p.slug })
+      for (const m of hit.slice(0, q ? 200 : 60)) out.push({ k: 'm', key: `${p.slug}/${m}`, model: m, disp: p.names?.[m] ?? m, provider: p.slug })
     }
     return out
   }, [options, query, current.provider])
 
-  const isCurrent = (r: Extract<Row, { k: 'm' }>) => r.model === current.model && bare(r.provider) === bare(current.provider)
+  const isCurrent = (r: Extract<Row, { k: 'm' }>) => (r.model === current.model || r.disp === current.model) && (bare(r.provider) === bare(current.provider) || current.provider == null)
 
   return (
     <Modal transparent visible={visible} animationType="fade" onRequestClose={onClose}>
@@ -69,13 +71,21 @@ export function ModelPicker({ visible, options, loading, error, current, onPick,
               keyExtractor={r => r.key}
               keyboardShouldPersistTaps="handled"
               initialNumToRender={24}
-              ListEmptyComponent={<Text style={[styles.note, styles.pad]}>No models match.</Text>}
+              ListEmptyComponent={
+              <Text style={[styles.note, styles.pad]}>
+                {options && options.providers.length === 0
+                  ? agentName
+                    ? `${agentName} doesn't offer a model choice.`
+                    : 'No models available.'
+                  : 'No models match.'}
+              </Text>
+            }
               renderItem={({ item }) =>
                 item.k === 'h' ? (
                   <Text style={styles.group}>{item.name}</Text>
                 ) : (
                   <Pressable onPress={() => onPick(item.model, item.provider)} style={styles.row}>
-                    <Text style={[styles.model, isCurrent(item) && styles.active]} numberOfLines={1}>{item.model}</Text>
+                    <Text style={[styles.model, isCurrent(item) && styles.active]} numberOfLines={1}>{item.disp}</Text>
                     {isCurrent(item) && <Text style={styles.active}>·</Text>}
                   </Pressable>
                 )

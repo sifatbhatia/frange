@@ -25,6 +25,16 @@ final class ProtocolTests: XCTestCase {
         XCTAssertEqual(prompt.promptId, "p1")
     }
 
+    func testModelProviderDecodesOptionalNames() throws {
+        let decoder = JSONDecoder()
+        let response = try decoder.decode(ModelOptionsResponse.self, from: Data(#"{"model":"grok-4.7","provider":"cursor","providers":[{"slug":"cursor","name":"Cursor","is_current":true,"models":["a","grok-4.7[ctx]"],"names":{"a":"Auto","grok-4.7[ctx]":"grok 4.7"}}]}"#.utf8))
+        let provider = response.providers?.first
+        XCTAssertEqual(provider?.names?["a"], "Auto")
+        XCTAssertEqual(provider?.names?["grok-4.7[ctx]"], "grok 4.7")
+        let plain = try decoder.decode(ModelOptionsResponse.self, from: Data(#"{"providers":[{"slug":"test"}]}"#.utf8))
+        XCTAssertNil(plain.providers?.first?.names)
+    }
+
     func testEveryResponseAllowsMissingFields() throws {
         let decoder = JSONDecoder()
         let empty = Data("{}".utf8)

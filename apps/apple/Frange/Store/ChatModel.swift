@@ -458,7 +458,7 @@ final class ChatModel {
     }
 
     func loadModels(refresh: Bool = false) async {
-        guard !loadingModels, agentName == nil else { return }
+        guard !loadingModels else { return }
         loadingModels = true
         defer { loadingModels = false }
         do {
@@ -480,8 +480,8 @@ final class ChatModel {
         completing = true
         defer { completing = false }
         do {
-            _ = try await client.setModel(threadId: threadID, model: model, provider: provider)
-            modelName = model
+            let result = try await client.setModel(threadId: threadID, model: model, provider: provider)
+            modelName = result.info?["model"]?.string ?? model
             exists = true
             showModels = false
             settings.play(.model)
@@ -512,8 +512,7 @@ final class ChatModel {
         if name == "new" || name == "clear" { newChat(); return }
         transcript.appendUser(text)
         if name == "model", !text.contains(where: \.isWhitespace) {
-            if agentName != nil { transcript.appendNote("This coding agent chooses its own model.") }
-            else { showModels = true }
+            showModels = true
             return
         }
         guard agentName == nil else { transcript.appendNote("Hermes slash commands are unavailable for coding agents.", isError: true); return }

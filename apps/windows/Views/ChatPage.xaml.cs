@@ -211,12 +211,10 @@ public sealed partial class ChatPage : Page
 
     private async void OnModelClick(object sender, RoutedEventArgs e)
     {
-        // A coding agent owns its model; there is nothing to pick here.
-        if (ViewModel.IsAgentThread) return;
         try
         {
             var options = await ViewModel.ModelOptionsAsync();
-            var pick = await Views.ModelPicker.PickAsync(XamlRoot, options, ViewModel.ModelName);
+            var pick = await Views.ModelPicker.PickAsync(XamlRoot, options, ViewModel.ModelName, ViewModel.AgentName);
             if (pick is { } choice) await ViewModel.SelectModelAsync(choice.Model, choice.Provider);
         }
         catch (Exception ex)

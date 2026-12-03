@@ -15,13 +15,15 @@ public static class ModelPicker
 
     private static Brush Res(string key) => (Brush)Application.Current.Resources[key];
 
-    public static async Task<(string Model, string? Provider)?> PickAsync(XamlRoot root, JsonNode options, string currentModel)
+    public static async Task<(string Model, string? Provider)?> PickAsync(XamlRoot root, JsonNode options, string currentModel, string? agentName = null)
     {
         Choice? picked = null;
         var search = new TextBox { PlaceholderText = "Search models", Margin = new Thickness(0, 0, 0, 10) };
         var list = new ListView { SelectionMode = ListViewSelectionMode.Single, MaxHeight = 420 };
         var providers = (options["providers"]?.AsArray() ?? []).Where(p => p is not null).Cast<JsonNode>().ToList();
         var current = options["model"]?.GetValue<string>() ?? currentModel;
+        // Agent threads pass "<agent> · <display name>" as the current label; match raw value or display name.
+        var currentDisplay = currentModel.Contains("· ") ? currentModel[(currentModel.IndexOf("· ") + 2)..] : currentModel;
 
         var dialog = new ContentDialog
         {
@@ -41,10 +43,12 @@ public static class ModelPicker
             {
                 var slug = provider["slug"]?.GetValue<string>() ?? "";
                 var name = provider["name"]?.GetValue<string>() ?? slug;
+                var names = provider["names"] as JsonObject;
                 var models = (provider["models"]?.AsArray() ?? []).Select(m => m?.GetValue<string>()).Where(m => !string.IsNullOrEmpty(m)).Cast<string>().ToList();
+                string Display(string m) => names?[m]?.GetValue<string>() ?? ModelNames.Pretty(m);
                 var shown = query.Length == 0
                     ? models.Take(PerProviderCap).ToList()
-                    : models.Where(m => m.Contains(query, StringComparison.OrdinalIgnoreCase) || ModelNames.Pretty(m).Contains(query, StringComparison.OrdinalIgnoreCase)).Take(PerProviderCap).ToList();
+                    : models.Where(m => m.Contains(query, StringComparison.OrdinalIgnoreCase) || Display(m).Contains(query, StringComparison.OrdinalIgnoreCase)).Take(PerProviderCap).ToList();
                 if (shown.Count == 0) continue;
 
                 list.Items.Add(new ListViewItem
@@ -55,15 +59,20 @@ public static class ModelPicker
                 });
                 foreach (var model in shown)
                 {
-                    var active = model == current;
+                    var active = model == current || model == currentDisplay || Display(model) == current || Display(model) == currentDisplay;
                     var row = new Grid();
-                    row.Children.Add(new TextBlock { Text = ModelNames.Pretty(model), FontSize = 15, Foreground = Res(active ? "HermesTextBright" : "HermesText") });
+                    row.Children.Add(new TextBlock { Text = Display(model), FontSize = 15, Foreground = Res(active ? "HermesTextBright" : "HermesText") });
                     if (active) row.Children.Add(new FontIcon { Glyph = "\uE73E", FontSize = 13, HorizontalAlignment = HorizontalAlignment.Right, Foreground = Res("HermesLink") });
                     list.Items.Add(new ListViewItem { Tag = new Choice(model, slug), Padding = new Thickness(12, 8, 12, 8), CornerRadius = new CornerRadius(8), Content = row });
                 }
             }
             if (list.Items.Count == 0)
-                list.Items.Add(new ListViewItem { IsHitTestVisible = false, Content = new TextBlock { Text = "No models match.", Foreground = Res("HermesTextDim") } });
+            {
+                var empty = providers.Count == 0
+                    ? agentName is not null ? $"{agentName} doesn't offer a model choice." : "No models available."
+                    : "No models match.";
+                list.Items.Add(new ListViewItem { IsHitTestVisible = false, Content = new TextBlock { Text = empty, Foreground = Res("HermesTextDim") } });
+            }
         }
 
         search.TextChanged += (_, _) => Fill();

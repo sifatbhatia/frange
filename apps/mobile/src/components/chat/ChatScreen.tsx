@@ -201,6 +201,7 @@ export function ChatScreen({ threadId, isDraft, onActivity, onNewChat, onToggleS
   const [menuOpen, setMenuOpen] = useState(false)
 
   const [model, setModel] = useState<{ model?: string; provider?: string }>({})
+  const [agentName, setAgentName] = useState<string | null>(null)
   const [pendingModel, setPendingModel] = useState<{ model: string; provider: string } | null>(null)
   const [pickerOpen, setPickerOpen] = useState(false)
   const [options, setOptions] = useState<ModelOptions | null>(modelCache.value)
@@ -218,6 +219,7 @@ export function ChatScreen({ threadId, isDraft, onActivity, onNewChat, onToggleS
       .then(opened => {
         if (cancelled) return
         if (!a.isRunning) a.setMessages?.(opened.messages)
+        setAgentName(opened.agent?.name ?? null)
         setModel({ model: opened.info.model, provider: opened.info.provider })
         setLoadState('idle')
         stick.current = true
@@ -326,15 +328,17 @@ export function ChatScreen({ threadId, isDraft, onActivity, onNewChat, onToggleS
     setOptionsError(null)
     try {
       const o = await bridge.modelOptions(pairing, exists ? threadId : undefined)
-      modelCache.value = o
-      modelCache.at = Date.now()
+      if (!agentName) {
+        modelCache.value = o
+        modelCache.at = Date.now()
+      }
       setOptions(o)
     } catch (e) {
       setOptionsError((e as Error).message)
     } finally {
       setOptionsLoading(false)
     }
-  }, [pairing, exists, threadId])
+  }, [pairing, exists, threadId, agentName])
 
   const runSlash = useCallback(async (text: string) => {
     if (!pairing) return
@@ -414,7 +418,7 @@ export function ChatScreen({ threadId, isDraft, onActivity, onNewChat, onToggleS
     if (!pairing) return
     try {
       const res = await bridge.setModel(pairing, threadId, m, provider)
-      setModel({ model: res.model ?? m, provider: res.provider ?? provider })
+      setModel({ model: res.info?.model ?? res.model ?? m, provider: res.provider ?? provider })
     } catch (e) {
       note(`Couldn't switch model — ${(e as Error).message}`)
     }
@@ -423,6 +427,11 @@ export function ChatScreen({ threadId, isDraft, onActivity, onNewChat, onToggleS
   const actions = useMemo(() => ({ sendPrompt: (t: string) => { if (!isRunning) void submit(t, []) } }), [isRunning, submit])
 
   const shownModel = pendingModel?.model ?? model.model
+  const modelLabel = agentName
+    ? shownModel && shownModel !== agentName
+      ? `${agentName} · ${prettyModel(shownModel)}`
+      : agentName
+    : prettyModel(shownModel)
   const empty = rows.length === 0 && loadState !== 'loading'
 
   const renderRow = ({ item, index }: { item: Row; index: number }) => {
@@ -487,7 +496,7 @@ export function ChatScreen({ threadId, isDraft, onActivity, onNewChat, onToggleS
               </>
             )}
             <Pressable onPress={openPicker} hitSlop={8} style={styles.modelBtn} accessibilityLabel="Switch model">
-              <Text style={[styles.modelText, pendingModel && styles.modelPending]} numberOfLines={1}>{prettyModel(shownModel)}</Text>
+              <Text style={[styles.modelText, pendingModel && styles.modelPending]} numberOfLines={1}>{modelLabel}</Text>
               <ChevronDownIcon color={colors.textDim} />
             </Pressable>
           </View>
@@ -555,6 +564,7 @@ export function ChatScreen({ threadId, isDraft, onActivity, onNewChat, onToggleS
           loading={optionsLoading}
           error={optionsError}
           current={pendingModel ?? model}
+          agentName={agentName}
           onPick={pick}
           onClose={() => setPickerOpen(false)}
         />

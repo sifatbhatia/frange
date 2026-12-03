@@ -138,10 +138,12 @@ public struct ModelProvider: Codable, Equatable, Sendable {
     public let slug: String?
     public let name: String?
     public let models: [String]?
+    /// Optional display names keyed by model value (agents can return values that are not human-readable).
+    public let names: [String: String]?
     public let isCurrent: Bool?
     public let warning: String?
 
-    enum CodingKeys: String, CodingKey { case slug, name, models, warning; case isCurrent = "is_current" }
+    enum CodingKeys: String, CodingKey { case slug, name, models, names, warning; case isCurrent = "is_current" }
 }
 
 public struct ModelChangeResponse: Codable, Equatable, Sendable {

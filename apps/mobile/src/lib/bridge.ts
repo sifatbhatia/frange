@@ -63,6 +63,7 @@ export interface OpenedThread {
   messages: HistoryMessage[]
   running: boolean
   info: { model?: string; provider?: string; [k: string]: unknown }
+  agent?: { id: string; name: string }
 }
 
 export interface ModelProvider {
@@ -70,6 +71,7 @@ export interface ModelProvider {
   name: string
   models?: string[]
   is_current?: boolean | null
+  names?: Record<string, string> | null
   authenticated?: boolean | null
   featured_models?: string[] | null
   warning?: string | null
@@ -153,7 +155,7 @@ export const bridge = {
       : bridge.rpc<ModelOptions>(pairing, 'model.options', {}, { timeoutMs: 60_000 }),
 
   setModel: (pairing: Pairing, threadId: string, model: string, provider?: string) =>
-    post<{ model?: string; provider?: string }>(pairing, '/api/threads/model', { threadId, model, provider }),
+    post<{ model?: string; provider?: string; info?: { model?: string } }>(pairing, '/api/threads/model', { threadId, model, provider }),
 
   /** Stage a file out-of-band; the chat message then carries only the returned id. */
   upload: (pairing: Pairing, file: { name: string; mimeType: string; base64: string }) =>

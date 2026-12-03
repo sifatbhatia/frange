@@ -13,6 +13,14 @@ struct ChatView: View {
     @State private var copying = false
     @FocusState private var composerFocused: Bool
 
+    /// Composer model button: agent threads read "<agent> · <model>"; everything else the pretty name.
+    private var modelLabel: String {
+        if let agent = model.agentName, let name = model.modelName, name != agent {
+            return "\(agent) · \(ModelNames.pretty(name))"
+        }
+        return ModelNames.pretty(model.modelName ?? model.agentName)
+    }
+
     var body: some View {
         transcript.safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: 0) {
@@ -135,13 +143,13 @@ struct ChatView: View {
             }
             HStack(spacing: 14) {
                 Button { model.showModels = true } label: {
-                    Label(ModelNames.pretty(model.modelName), systemImage: "chevron.up.chevron.down")
+                    Label(modelLabel, systemImage: "chevron.up.chevron.down")
                         .lineLimit(1)
                 }
                 .font(.system(.footnote, design: .monospaced))
                 .buttonStyle(.bordered)
-                .disabled(model.agentName != nil || model.isRunning)
-                .accessibilityLabel("Choose model, \(ModelNames.pretty(model.modelName))")
+                .disabled(model.isRunning)
+                .accessibilityLabel("Choose model, \(modelLabel)")
 
                 Spacer(minLength: 0)
 
@@ -333,15 +341,20 @@ private struct ModelPicker: View {
     @State private var search = ""
     @State private var refreshVersion = 0
 
+    private func display(_ value: String, in provider: ModelProvider) -> String {
+        provider.names?[value] ?? ModelNames.pretty(value)
+    }
+
     private func choices(for provider: ModelProvider) -> [Choice] {
         (provider.models ?? []).filter {
-            search.isEmpty || $0.localizedCaseInsensitiveContains(search) || ModelNames.pretty($0).localizedCaseInsensitiveContains(search)
+            search.isEmpty || $0.localizedCaseInsensitiveContains(search) || display($0, in: provider).localizedCaseInsensitiveContains(search)
         }.map { Choice(model: $0, provider: provider.slug) }
     }
 
     private var selection: Binding<Choice?> {
         Binding {
-            model.modelProviders.lazy.flatMap { choices(for: $0) }.first { $0.model == model.modelName }
+            model.modelProviders.lazy.flatMap { provider in choices(for: provider).map { (choice: $0, display: display($0.model, in: provider)) } }
+                .first { $0.choice.model == model.modelName || $0.display == model.modelName }?.choice
         } set: { choice in
             guard let choice else { return }
             Task { await model.selectModel(choice.model, provider: choice.provider) }
@@ -363,7 +376,7 @@ private struct ModelPicker: View {
                             if !models.isEmpty {
                                 Section(provider.name ?? provider.slug ?? "Provider") {
                                     ForEach(models, id: \.self) { choice in
-                                        Text(ModelNames.pretty(choice.model)).tag(Optional(choice))
+                                        Text(display(choice.model, in: provider)).tag(Optional(choice))
                                     }
                                 }
                             }
@@ -372,7 +385,9 @@ private struct ModelPicker: View {
                     .pickerStyle(.inline)
                     .disabled(model.completing)
                 }
-                if model.modelProviders.isEmpty && !model.loadingModels { Text("No models available").foregroundStyle(Theme.textDim) }
+                if model.modelProviders.isEmpty && !model.loadingModels {
+                    Text(model.agentName.map { "\($0) doesn't offer a model choice." } ?? "No models available").foregroundStyle(Theme.textDim)
+                }
             }
             .scrollContentBackground(.hidden)
             .background { Theme.canvas.ignoresSafeArea() }

@@ -232,11 +232,12 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
             }
             foreach (var item in history) Items.Add(item);
             ModelName = ModelNames.Pretty(opened["info"]?["model"]?.GetValue<string>());
-            // A coding-agent thread reopens as that agent's, with the agent's name where the model goes.
+            // A coding-agent thread reopens as that agent's; the model slot shows "<agent> · <model>".
             if (opened["agent"]?["name"]?.GetValue<string>() is { } agentName)
             {
                 AgentName = agentName;
-                ModelName = agentName;
+                var display = opened["info"]?["model"]?.GetValue<string>();
+                ModelName = display is not null && display != agentName ? $"{agentName} · {display}" : agentName;
             }
             SessionChanged?.Invoke(botProfile is null ? sessionId : "bot:" + botProfile);
             if (botProfile is not null) Sounds.Play("bot");
@@ -280,7 +281,11 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
         try
         {
             // The bridge creates the gateway session on demand, so this also works before the first message.
-            await Bridge.SetModelAsync(ThreadId, model, provider);
+            var result = await Bridge.SetModelAsync(ThreadId, model, provider);
+            var display = result["info"]?["model"]?.GetValue<string>();
+            ModelName = AgentName is not null && display is not null && display != AgentName
+                ? $"{AgentName} · {display}"
+                : ModelNames.Pretty(display ?? model);
             Sounds.Play("model");
             Exists = true;
         }
