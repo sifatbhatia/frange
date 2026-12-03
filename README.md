@@ -151,10 +151,9 @@ Android was exercised on two Android 15 phones over Tailscale. For iPhone and Ma
 **Apple app** workflow (FrangeKit tests, macOS app and iPhone app); an earlier native build ran on an iPhone, and live checks
 for this revision are pending. See the [Apple checklist](apps/apple/TODO.md).
 
-Windows has 35 unit tests and a 16-check end-to-end script that drives the real window (`scripts/win-e2e.mjs`).
-Last full run: 12 of 16 passed first time; the 4 failures were a real bug (shortcuts went silent when the sidebar hid,
-fixed) and wrong assumptions in the script (fixed); all four then passed individually. A single clean 16/16 run is still
-owed.
+Windows has 35 unit tests and a 19-check end-to-end script that drives the real window (`scripts/win-e2e.mjs`).
+Last full run: all 19 passed in one go. The two checks that stop the bridge are skipped unless you set `KILL_BRIDGE=1`,
+so the script can run while phones use the same bridge. It only ever deletes conversations it created itself.
 
 ### Known limits
 
