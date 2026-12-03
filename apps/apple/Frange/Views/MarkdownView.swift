@@ -66,8 +66,8 @@ struct MarkdownView: View {
         .tint(Theme.accent)
         .textSelection(.enabled)
         #if os(iOS)
-        .sheet(item: $mediaPreview) { url in
-            QuickLookView(url: url)
+        .sheet(item: $mediaPreview) { file in
+            QuickLookView(url: file.url)
         }
         #endif
         .environment(\.openURL, OpenURLAction { url in
@@ -75,7 +75,7 @@ struct MarkdownView: View {
                 Task { @MainActor in
                     guard let file = await MediaOpener.open(url) else { return }
                     #if os(iOS)
-                    mediaPreview = file
+                    mediaPreview = PreviewFile(url: file)
                     #endif
                 }
                 return .handled
@@ -86,7 +86,7 @@ struct MarkdownView: View {
     }
 
     #if os(iOS)
-    @State private var mediaPreview: URL?
+    @State private var mediaPreview: PreviewFile?
     #endif
 
     private func inline(_ text: String) -> Text {
@@ -234,4 +234,10 @@ private func highlighted(_ text: String, language: String) -> AttributedString {
         attr[range].mergeAttributes(container)
     }
     return attr
+}
+
+/// A file shown in QuickLook; `sheet(item:)` needs an Identifiable value.
+private struct PreviewFile: Identifiable {
+    let url: URL
+    var id: URL { url }
 }
