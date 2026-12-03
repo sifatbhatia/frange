@@ -11,6 +11,8 @@ import androidx.lifecycle.AndroidViewModel
 import app.frange.mobile.R
 
 class SettingsModel(app: Application) : AndroidViewModel(app) {
+    val appContext: Context = app.applicationContext
+
     enum class Sound(val res: Int) {
         Send(R.raw.send), Receive(R.raw.receive), Done(R.raw.done), Error(R.raw.error),
         NewChat(R.raw.newchat), Model(R.raw.model), Steer(R.raw.steer), Stop(R.raw.stop),
@@ -26,6 +28,14 @@ class SettingsModel(app: Application) : AndroidViewModel(app) {
         set(value) {
             soundsState.value = value
             prefs.edit().putBoolean("frangeSounds", value).apply()
+        }
+
+    private val notificationsState = mutableStateOf(prefs.getBoolean("frangeNotifications", true))
+    var notifications: Boolean
+        get() = notificationsState.value
+        set(value) {
+            notificationsState.value = value
+            prefs.edit().putBoolean("frangeNotifications", value).apply()
         }
 
     /** Set by the UI to trigger haptics (send, prompts). */

@@ -143,6 +143,20 @@ fun WorkspaceView(vm: WorkspaceViewModel, settings: SettingsModel, disconnect: (
                         ),
                     )
                 }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Notifications", style = Theme.body, modifier = Modifier.weight(1f))
+                    Switch(
+                        checked = settings.notifications,
+                        onCheckedChange = { settings.notifications = it },
+                        colors = SwitchDefaults.colors(
+                            checkedTrackColor = Theme.accent,
+                            checkedThumbColor = Theme.canvas,
+                            uncheckedTrackColor = Theme.raised,
+                            uncheckedThumbColor = Theme.textDim,
+                            uncheckedBorderColor = Theme.border,
+                        ),
+                    )
+                }
                 FrangeAction(onClick = {
                     showSettings = false
                     disconnect()

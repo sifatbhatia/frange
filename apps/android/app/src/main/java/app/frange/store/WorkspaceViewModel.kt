@@ -3,6 +3,7 @@ package app.frange.store
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.frange.bridge.BridgeClient
+import app.frange.kit.RunNotifier
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
@@ -14,6 +15,22 @@ class WorkspaceViewModel(client: BridgeClient, settings: SettingsModel) : ViewMo
 
     init {
         sidebar.initialLoad()
+
+        viewModelScope.launch {
+            RunNotifier.openRequest.collect { request ->
+                if (request == null) return@collect
+                RunNotifier.consumeOpenRequest(request)
+                if (request.threadId == chat.threadID) return@collect
+                when {
+                    request.selection?.startsWith("session:") == true ->
+                        chat.open(ChatModel.Destination.Session(request.selection.removePrefix("session:"), request.title))
+                    request.selection?.startsWith("agentThread:") == true ->
+                        chat.open(ChatModel.Destination.AgentThreadDest(request.selection.removePrefix("agentThread:"), request.title, null))
+                    request.selection?.startsWith("bot:") == true ->
+                        chat.open(ChatModel.Destination.Bot(request.selection.removePrefix("bot:"), request.title))
+                }
+            }
+        }
 
         viewModelScope.launch {
             snapshotFlow { chat.threadID }.collectLatest { chat.loadCurrentModel() }

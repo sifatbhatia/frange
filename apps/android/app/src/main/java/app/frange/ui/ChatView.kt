@@ -2,9 +2,12 @@
 
 package app.frange.ui
 
+import android.Manifest
 import android.app.Activity
 import android.content.ContextWrapper
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -76,6 +79,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import app.frange.RunService
 import app.frange.kit.ChatItem
 import app.frange.mobile.R
 import app.frange.kit.ModelNames
@@ -467,6 +472,24 @@ private fun Composer(
     onFile: () -> Unit,
     onContent: ReceiveContentListener,
 ) {
+    val context = LocalContext.current
+    val notificationPermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) RunService.start(context)
+    }
+    val sendMessage = {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            val prefs = context.getSharedPreferences("app.frange.settings", android.content.Context.MODE_PRIVATE)
+            if (!prefs.getBoolean("frangeNotificationsAsked", false)) {
+                prefs.edit().putBoolean("frangeNotificationsAsked", true).apply()
+                notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+        model.send()
+    }
     Column(
         Modifier
             .fillMaxWidth()
@@ -478,7 +501,7 @@ private fun Composer(
         model.error?.let { Text(it, style = Theme.body.copy(fontSize = 13.sp, color = Theme.error)) }
         val steer = model.lastSteer
         if (steer != null) {
-            FrangeAction(onClick = model::send) {
+            FrangeAction(onClick = sendMessage) {
                 Text("↩ Steered · Redirect", style = Theme.monoLabel.copy(color = Theme.accent))
             }
         }
@@ -582,7 +605,7 @@ private fun Composer(
                 tint = Theme.accent,
                 enabled = !(model.opening || model.stopping || model.steering || model.completing ||
                     (model.draft.trim().isEmpty() && model.attachments.isEmpty() && model.lastSteer == null)),
-                onClick = model::send,
+                onClick = sendMessage,
             )
         }
     }

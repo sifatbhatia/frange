@@ -14,6 +14,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
 import androidx.lifecycle.viewmodel.compose.viewModel
+import app.frange.kit.RunNotifier
 import app.frange.store.PairingModel
 import app.frange.store.SettingsModel
 import app.frange.store.WorkspaceViewModel
@@ -29,6 +30,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         deepLink.value = intent
+        handleRunIntent(intent)
         setContent {
             val pairing: PairingModel = viewModel()
             val settings: SettingsModel = viewModel()
@@ -62,8 +64,29 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        RunNotifier.appInForeground = true
+    }
+
+    override fun onStop() {
+        RunNotifier.appInForeground = false
+        super.onStop()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         deepLink.value = intent
+        handleRunIntent(intent)
+    }
+
+    private fun handleRunIntent(intent: Intent?) {
+        if (intent?.action != RunService.ACTION_OPEN_THREAD) return
+        val threadId = intent.getStringExtra(RunService.EXTRA_THREAD_ID) ?: return
+        RunNotifier.requestOpen(
+            threadId,
+            intent.getStringExtra(RunService.EXTRA_SELECTION),
+            intent.getStringExtra(RunService.EXTRA_TITLE) ?: "Frange",
+        )
     }
 }

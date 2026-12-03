@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import app.frange.RunService
 import app.frange.bridge.BridgeClient
 import app.frange.bridge.BridgeFailure
 import app.frange.kit.*
@@ -127,6 +128,42 @@ class ChatModel(
     private var exists = false
     private var storedSessionID: String? = null
 
+    private fun notifierSelection(): String? =
+        selection ?: storedSessionID?.let { "session:$it" }
+
+    private fun beginRunNotification() {
+        val thread = threadID
+        RunNotifier.begin(thread, title, notifierSelection())
+        RunNotifier.stopHandler = { id ->
+            if (id == thread) stop()
+        }
+        RunService.start(settings.appContext)
+    }
+
+    private fun updateRunNotification(phase: RunNotifier.Phase, detail: String? = null) {
+        val state = RunNotifier.state.value
+        if (state?.threadId == threadID && !state.terminal) {
+            RunNotifier.update(phase, detail, title, notifierSelection())
+        }
+    }
+
+    private fun replyPreview(): String? =
+        transcript.items.asReversed()
+            .mapNotNull { (it.content as? ChatItem.Content.Assistant)?.text }
+            .firstOrNull { it.isNotBlank() }
+            ?.take(80)
+
+    private fun endRunNotification(
+        phase: RunNotifier.Phase,
+        detail: String? = null,
+        includeReply: Boolean = false,
+    ) {
+        val state = RunNotifier.state.value
+        if (state?.threadId == threadID) {
+            RunNotifier.end(phase, detail, if (includeReply) replyPreview() else null)
+        }
+    }
+
     fun newChat() {
         if (!canChangeThread) return
         reset()
@@ -198,10 +235,12 @@ class ChatModel(
                     if (result.running == true) {
                         transcript.beginRun(now())
                         remoteRunning = true
+                        beginRunNotification()
                         watchRemote(destination, threadId)
                     }
                 }
                 title = label
+                if (RunNotifier.state.value?.threadId == threadID) RunNotifier.rename(label)
                 exists = true
                 if (destination is Destination.Bot) settings.play(SettingsModel.Sound.Bot)
             } catch (e: CancellationException) {
@@ -236,6 +275,7 @@ class ChatModel(
                         remoteRunning = false
                         lastSteer = null
                         finishedRuns += 1
+                        endRunNotification(RunNotifier.Phase.Done, includeReply = true)
                         return@launch
                     }
                 }
@@ -243,6 +283,7 @@ class ChatModel(
                 throw e
             } catch (e: Exception) {
                 error = BridgeFailure.friendly(e, client.host)
+                endRunNotification(RunNotifier.Phase.Failed, BridgeFailure.friendly(e, client.host).take(60))
             }
         }
     }
@@ -354,6 +395,7 @@ class ChatModel(
         if (title == "Frange" && text.isNotEmpty()) title = text.take(55)
         transcript.appendUser(text, files.map { it.name })
         transcript.beginRun(now())
+        beginRunNotification()
         settings.play(SettingsModel.Sound.Send)
         settings.hapticFeedback()
         val id = threadID
@@ -374,6 +416,9 @@ class ChatModel(
                     runJob = null
                     lastSteer = null
                     finishedRuns += 1
+                    if (RunNotifier.state.value?.threadId == id && RunNotifier.state.value?.terminal == false) {
+                        endRunNotification(RunNotifier.Phase.Done, includeReply = true)
+                    }
                 }
             }
         }
@@ -414,6 +459,33 @@ class ChatModel(
         val heard = transcript.heardReply
         val lastID = transcript.items.lastOrNull()?.id
         transcript.apply(event, now())
+        when (event) {
+            RunEvent.RunStarted -> updateRunNotification(RunNotifier.Phase.Thinking)
+            is RunEvent.ToolStart -> if (!event.name.startsWith("hermes_prompt_")) {
+                val tool = event.name.removePrefix("hermes_").replace('_', ' ')
+                updateRunNotification(RunNotifier.Phase.Tool, tool.takeIf { it.isNotEmpty() })
+            }
+            is RunEvent.ToolEnd -> {
+                val last = transcript.items.lastOrNull()
+                if (last?.id != lastID && last?.content is ChatItem.Content.PromptItem) {
+                    val prompt = (last.content as ChatItem.Content.PromptItem).prompt
+                    updateRunNotification(
+                        if (prompt.kind == Prompt.Kind.Approval) RunNotifier.Phase.Approval else RunNotifier.Phase.Question,
+                    )
+                }
+            }
+            is RunEvent.ToolResult, RunEvent.ReasoningStart -> updateRunNotification(RunNotifier.Phase.Thinking)
+            is RunEvent.TextStart -> updateRunNotification(RunNotifier.Phase.Replying)
+            is RunEvent.Custom -> if (event.name == "hermes.request.settled") {
+                updateRunNotification(RunNotifier.Phase.Thinking)
+            }
+            RunEvent.RunFinished -> endRunNotification(RunNotifier.Phase.Done, includeReply = true)
+            is RunEvent.RunError -> endRunNotification(
+                RunNotifier.Phase.Failed,
+                event.message.take(60),
+            )
+            else -> Unit
+        }
         if (transcript.heardReply && !heard) settings.play(SettingsModel.Sound.Receive, 0.15f)
         when (event) {
             is RunEvent.ToolEnd -> {
@@ -477,6 +549,7 @@ class ChatModel(
     private suspend fun stopRun() {
         if (!isRunning || stopping) return
         stopping = true
+        endRunNotification(RunNotifier.Phase.Stopped)
         settings.play(SettingsModel.Sound.Stop)
         lastSteer = null
         steerExpiry?.cancel()
@@ -500,6 +573,9 @@ class ChatModel(
     }
 
     fun dispose() {
+        if (RunNotifier.state.value?.threadId == threadID && RunNotifier.state.value?.terminal == false) {
+            endRunNotification(RunNotifier.Phase.Stopped)
+        }
         pendingOpen = null
         remoteTask?.cancel()
         runJob?.cancel()
@@ -518,7 +594,11 @@ class ChatModel(
         if (threadID != thread) return
         val sid = storedSessionID ?: return
         val found = from.firstOrNull { it.id == sid }?.title
-        if (!found.isNullOrEmpty()) title = found
+        if (!found.isNullOrEmpty()) {
+            title = found
+            RunNotifier.attachSelection("session:$sid")
+            if (RunNotifier.state.value?.threadId == threadID) RunNotifier.rename(found)
+        }
     }
 
     fun respond(prompt: Prompt, value: String) {
@@ -537,12 +617,14 @@ class ChatModel(
                     "answered — $answer"
                 }
                 transcript.settlePrompt(prompt.promptId, status)
+                updateRunNotification(RunNotifier.Phase.Thinking)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 val message = BridgeFailure.friendly(e, client.host)
                 if (message.contains("stale", ignoreCase = true) || message.contains("expired", ignoreCase = true)) {
                     transcript.settlePrompt(prompt.promptId, "This request has expired.")
+                    updateRunNotification(RunNotifier.Phase.Thinking)
                 } else {
                     promptErrors = promptErrors + (prompt.promptId to message)
                 }
