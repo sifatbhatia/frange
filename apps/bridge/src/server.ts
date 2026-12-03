@@ -155,7 +155,7 @@ export function startServer(config: BridgeConfig) {
         if (cursor) params.cursor = cursor
         // Hermes keeps two lists: sessions a viewer still has open ("live") and closed ones ("stored").
         // The first page merges both, or a chat you just used would vanish until it aged out of live.
-        type Row = { id: string; resolved_id?: string; title?: string; preview?: string; started_at?: number; last_active?: number; last_active_at?: number }
+        type Row = { id: string; resolved_id?: string; title?: string; preview?: string; last_reply?: string; started_at?: number; last_active?: number; last_active_at?: number; message_count?: number; running?: boolean }
         const [stored, live] = await Promise.all([
           core.gateway.rpc<{ sessions: Row[]; next_cursor?: string | null }>('session.list', params),
           cursor ? Promise.resolve(null) : core.gateway.rpc<{ sessions: Row[] }>('session.list', { limit: 200 }).catch(() => null),
@@ -188,6 +188,19 @@ export function startServer(config: BridgeConfig) {
           sessions = [...sessions].sort((a, b) => at(b) - at(a))
         }
         for (const s of sessions) s.last_active_at = at(s)
+        // The private surface note trails stored user messages; strip it before clients render titles/previews.
+        const clean = (v?: string) => {
+          if (!v) return v
+          const i = v.indexOf('[Companion app]')
+          return (i >= 0 ? v.slice(0, i) : v).trim()
+        }
+        for (const s of sessions) {
+          s.title = clean(s.title)
+          s.preview = clean(s.preview)
+          s.last_reply = clean(s.last_reply)
+        }
+        // Empty shells (never replied to) render as blank rows on every client — drop them.
+        sessions = sessions.filter(s => !(s.message_count === 0 && !s.running && !s.title && !s.preview))
         json(res, 200, { sessions, next_cursor: stored.next_cursor ?? null })
       } catch (e) {
         json(res, 502, { error: (e as Error).message })

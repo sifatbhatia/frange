@@ -158,7 +158,7 @@ private struct SidebarView: View {
                 Section(group.title) {
                     ForEach(group.rows, id: \.id) { session in
                         if let id = session.id {
-                            let title = session.title ?? "Untitled conversation"
+                            let title = [session.title, session.preview].compactMap { $0?.trimmingCharacters(in: .whitespaces) }.first { !$0.isEmpty } ?? "Untitled conversation"
                             row(title, key: "session:" + id, subtitle: session.preview, onDelete: { deleteTarget = "session:" + id }) { open(.session(id: id, title: title)) }
                         }
                     }

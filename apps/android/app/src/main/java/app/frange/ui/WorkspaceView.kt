@@ -251,7 +251,7 @@ private fun SidebarContent(
                 item { SectionHeader(group.first) }
                 items(group.second, key = { "session:" + it.id }) { session ->
                     val id = session.id ?: return@items
-                    val title = session.title ?: "Untitled conversation"
+                    val title = session.title?.ifBlank { null } ?: session.preview?.ifBlank { null } ?: "Untitled conversation"
                     SidebarRow(title, "session:$id", session.preview, chat, onDelete = { deleteTarget = id to title }) {
                         open(ChatModel.Destination.Session(id, title))
                     }
