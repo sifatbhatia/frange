@@ -106,7 +106,7 @@ struct LoadingLabel: View {
     var body: some View {
         HStack(spacing: 8) {
             Blocks()
-            Text(text).font(.system(.caption, design: .monospaced))
+            Text(text).font(.system(.footnote, design: .monospaced))
         }
         .foregroundStyle(Theme.textDim)
     }

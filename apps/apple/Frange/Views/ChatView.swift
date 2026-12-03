@@ -6,6 +6,7 @@ import UniformTypeIdentifiers
 struct ChatView: View {
     @Bindable var model: ChatModel
     let settings: SettingsModel
+    @ScaledMetric(relativeTo: .body) private var bodySize = 18
     @State private var importFiles = false
     @State private var photo: PhotosPickerItem?
     @State private var addingAttachment = false
@@ -20,6 +21,7 @@ struct ChatView: View {
             }
             .background(Theme.canvas, ignoresSafeAreaEdges: .bottom)
         }
+        .font(.system(size: bodySize))
         .foregroundStyle(Theme.text)
         .safeAreaInset(edge: .top, spacing: 0) { Hairline() }
         .background { Theme.canvas.ignoresSafeArea() }
@@ -67,13 +69,6 @@ struct ChatView: View {
                 VStack(alignment: .leading, spacing: 20) {
                     if model.opening {
                         LoadingLabel(text: "Opening conversation…")
-                    } else if model.transcript.items.isEmpty {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text(Date.now, format: .dateTime.weekday(.wide).month(.wide).day())
-                                .font(.system(.caption, design: .monospaced)).foregroundStyle(Theme.textDim)
-                            Text("Frange").font(.system(.subheadline, design: .monospaced)).foregroundStyle(Theme.textBright)
-                        }
-                        .padding(.vertical, 24)
                     } else {
                         ForEach(Array(model.transcript.items.suffix(200))) { item in
                             TranscriptRow(item: item, model: model, copy: copy)
@@ -97,12 +92,12 @@ struct ChatView: View {
 
     private var composer: some View {
         VStack(alignment: .leading, spacing: 9) {
-            if let error = model.error { Text(error).foregroundStyle(Theme.error).font(.caption) }
+            if let error = model.error { Text(error).foregroundStyle(Theme.error).font(.footnote) }
             if let steer = model.lastSteer {
                 Button { Task { await model.send() } } label: {
                     Label("Steered · Redirect", systemImage: "arrow.uturn.backward")
                 }
-                .font(.system(.caption, design: .monospaced))
+                .font(.system(.footnote, design: .monospaced))
                 .buttonStyle(FrangeAction())
                 .accessibilityHint("Interrupts the current reply and resends \(steer.text) as a fresh message")
             }
@@ -111,8 +106,8 @@ struct ChatView: View {
                     ForEach(Array(model.suggestions.enumerated()), id: \.offset) { _, item in
                         Button { model.applySuggestion(item); composerFocused = true } label: {
                             HStack {
-                                Text(item.display ?? item.text ?? "").font(.system(.caption, design: .monospaced))
-                                if let meta = item.meta { Text(meta).font(.caption).foregroundStyle(Theme.textDim) }
+                                Text(item.display ?? item.text ?? "").font(.system(.footnote, design: .monospaced))
+                                if let meta = item.meta { Text(meta).font(.footnote).foregroundStyle(Theme.textDim) }
                             }
                         }.buttonStyle(FrangeAction())
                     }
@@ -127,7 +122,7 @@ struct ChatView: View {
                                 .accessibilityLabel("Remove \(file.name)")
                         }
                     }
-                    .font(.caption)
+                    .font(.footnote)
                 }
             }
             HStack(alignment: .top, spacing: 10) {
@@ -140,9 +135,11 @@ struct ChatView: View {
             }
             HStack(spacing: 14) {
                 Button { model.showModels = true } label: {
-                    Text(ModelNames.pretty(model.modelName)).lineLimit(1)
+                    Label(ModelNames.pretty(model.modelName), systemImage: "chevron.up.chevron.down")
+                        .lineLimit(1)
                 }
-                .buttonStyle(FrangeAction())
+                .font(.system(.footnote, design: .monospaced))
+                .buttonStyle(.bordered)
                 .disabled(model.agentName != nil || model.isRunning)
                 .accessibilityLabel("Choose model, \(ModelNames.pretty(model.modelName))")
 
@@ -150,29 +147,31 @@ struct ChatView: View {
 
                 if addingAttachment { Blocks().accessibilityLabel("Reading attachment") }
                 if copying { Text("Copied").foregroundStyle(Theme.textDim) }
-                Button { importFiles = true } label: { Image(systemName: "paperclip") }
+                Button { importFiles = true } label: { Image(systemName: "paperclip").frame(minWidth: 34, minHeight: 40) }
                     .accessibilityLabel("Attach files")
                     .disabled(addingAttachment || model.isRunning)
-                PhotosPicker(selection: $photo, matching: .images, preferredItemEncoding: .current) { Image(systemName: "photo") }
+                PhotosPicker(selection: $photo, matching: .images, preferredItemEncoding: .current) {
+                    Image(systemName: "photo").frame(minWidth: 34, minHeight: 40)
+                }
                     .accessibilityLabel("Attach a photo")
                     .disabled(addingAttachment || model.isRunning)
                 if model.isRunning || model.stopping {
-                    Button { Task { await model.stop() } } label: { Image(systemName: "stop.fill") }
+                    Button { Task { await model.stop() } } label: { Image(systemName: "stop.fill").frame(minWidth: 34, minHeight: 40) }
                         .accessibilityLabel("Stop reply")
                         .keyboardShortcut(.escape, modifiers: [])
                         .disabled(model.stopping)
                 }
                 Button { Task { await model.send() } } label: {
                     Image(systemName: model.isRunning ? "arrow.turn.down.right" : "arrow.up")
-                        .padding(4)
+                        .frame(minWidth: 34, minHeight: 40)
                 }
                 .accessibilityLabel(model.lastSteer != nil ? "Redirect reply" : model.isRunning ? "Steer reply" : "Send message")
                 .keyboardShortcut(.return, modifiers: [.command])
                 .disabled(model.opening || model.stopping || model.steering || model.completing ||
                           (model.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && model.attachments.isEmpty && model.lastSteer == nil))
             }
-            .font(.system(.caption, design: .monospaced))
-            .buttonStyle(FrangeAction())
+            .font(.body)
+            .buttonStyle(.borderless)
         }
         .padding(12)
         .frame(maxWidth: 720)
@@ -203,7 +202,7 @@ private struct TranscriptRow: View {
                 VStack(alignment: .leading, spacing: 6) {
                     if !text.isEmpty { Text(text).textSelection(.enabled).accessibilityLabel("You: \(text)") }
                     ForEach(Array(files.enumerated()), id: \.offset) { _, file in
-                        Label(file, systemImage: "paperclip").font(.caption).foregroundStyle(Theme.textDim)
+                        Label(file, systemImage: "paperclip").font(.footnote).foregroundStyle(Theme.textDim)
                             .accessibilityLabel("Attachment, \(file)")
                     }
                 }
@@ -216,7 +215,7 @@ private struct TranscriptRow: View {
                         LoadingLabel(text: "Reply arriving…")
                     } else {
                         Button { copy(text) } label: { Label("Copy reply", systemImage: "document.on.document") }
-                            .font(.system(.caption, design: .monospaced))
+                            .font(.system(.footnote, design: .monospaced))
                             .buttonStyle(FrangeAction(tint: Theme.textDim))
                     }
                 }
@@ -225,7 +224,7 @@ private struct TranscriptRow: View {
             WorkFold(work: work)
         case let .note(text, isError):
             Text(text)
-                .font(.subheadline)
+                .font(.callout)
                 .foregroundStyle(isError ? Theme.error : Theme.textDim)
                 .textSelection(.enabled)
         case let .prompt(prompt):
@@ -253,7 +252,7 @@ private struct WorkFold: View {
                         Text(work.label)
                         Spacer(minLength: 0)
                     }
-                    .font(.system(.caption, design: .monospaced))
+                    .font(.system(.footnote, design: .monospaced))
                 }
                 .buttonStyle(FrangeAction(tint: Theme.textDim))
                 .accessibilityHint(expanded ? "Collapses reasoning and tool details" : "Expands reasoning and tool details")
@@ -264,18 +263,18 @@ private struct WorkFold: View {
                             case .reasoning:
                                 Text(entry.text).textSelection(.enabled)
                             case let .tool(name):
-                                Label(name, systemImage: "terminal").font(.system(.caption, design: .monospaced)).foregroundStyle(Theme.textBright)
+                                Label(name, systemImage: "terminal").font(.system(.footnote, design: .monospaced)).foregroundStyle(Theme.textBright)
                                 if !entry.text.isEmpty {
-                                    Text(entry.text).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
+                                    Text(entry.text).font(.system(.footnote, design: .monospaced)).textSelection(.enabled)
                                 }
                                 if let result = entry.result, !result.isEmpty {
-                                    Text(result).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
+                                    Text(result).font(.system(.footnote, design: .monospaced)).textSelection(.enabled)
                                 }
                             }
                         }
                         .padding(.leading, 12)
                     }
-                    .font(.subheadline)
+                    .font(.callout)
                     .foregroundStyle(Theme.textDim)
                 }
             }
@@ -292,14 +291,14 @@ private struct PromptCard: View {
         VStack(alignment: .leading, spacing: 9) {
             Hairline()
             Text(prompt.kind == .approval ? "APPROVAL" : "QUESTION")
-                .font(.system(.caption, design: .monospaced)).foregroundStyle(Theme.accent)
+                .font(.system(.footnote, design: .monospaced)).foregroundStyle(Theme.accent)
                 .accessibilityAddTraits(.isHeader)
             Text(prompt.question).foregroundStyle(Theme.textBright)
             if !prompt.detail.isEmpty {
-                Text(prompt.detail).font(.system(.caption, design: .monospaced)).textSelection(.enabled)
+                Text(prompt.detail).font(.system(.footnote, design: .monospaced)).textSelection(.enabled)
             }
             if let answer = prompt.answer {
-                Text(answer).foregroundStyle(Theme.textDim).font(.caption)
+                Text(answer).foregroundStyle(Theme.textDim).font(.footnote)
             } else {
                 VStack(alignment: .leading, spacing: 9) {
                     ForEach(prompt.choices) { choice in
@@ -316,7 +315,7 @@ private struct PromptCard: View {
                 .disabled(model.responding.contains(prompt.promptId))
             }
             if let error = model.promptErrors[prompt.promptId] {
-                Text(error).font(.caption).foregroundStyle(Theme.error)
+                Text(error).font(.footnote).foregroundStyle(Theme.error)
             }
             Hairline()
         }
@@ -324,33 +323,54 @@ private struct PromptCard: View {
 }
 
 private struct ModelPicker: View {
+    private struct Choice: Hashable {
+        let model: String
+        let provider: String?
+    }
+
     let model: ChatModel
     @Environment(\.dismiss) private var dismiss
     @State private var search = ""
     @State private var refreshVersion = 0
+
+    private func choices(for provider: ModelProvider) -> [Choice] {
+        (provider.models ?? []).filter {
+            search.isEmpty || $0.localizedCaseInsensitiveContains(search) || ModelNames.pretty($0).localizedCaseInsensitiveContains(search)
+        }.map { Choice(model: $0, provider: provider.slug) }
+    }
+
+    private var selection: Binding<Choice?> {
+        Binding {
+            model.modelProviders.lazy.flatMap { choices(for: $0) }.first { $0.model == model.modelName }
+        } set: { choice in
+            guard let choice else { return }
+            Task { await model.selectModel(choice.model, provider: choice.provider) }
+        }
+    }
 
     var body: some View {
         NavigationStack {
             List {
                 if model.loadingModels { LoadingLabel(text: refreshVersion > 0 ? "Refreshing providers…" : "Loading models…") }
                 if let error = model.error { Text(error).foregroundStyle(Theme.error) }
-                ForEach(Array(model.modelProviders.enumerated()), id: \.offset) { _, provider in
-                    let models = (provider.models ?? []).filter { search.isEmpty || $0.localizedCaseInsensitiveContains(search) || ModelNames.pretty($0).localizedCaseInsensitiveContains(search) }
-                    if !models.isEmpty {
-                        Section(provider.name ?? provider.slug ?? "Provider") {
-                            ForEach(models, id: \.self) { value in
-                                Button {
-                                    Task { await model.selectModel(value, provider: provider.slug) }
-                                } label: {
-                                    HStack {
-                                        Text(ModelNames.pretty(value))
-                                        Spacer()
-                                        if model.modelName == value { Image(systemName: "checkmark").accessibilityLabel("Selected") }
+                if !model.modelProviders.isEmpty {
+                    Picker("Current model", selection: selection) {
+                        if selection.wrappedValue == nil {
+                            Text(ModelNames.pretty(model.modelName)).tag(nil as Choice?)
+                        }
+                        ForEach(Array(model.modelProviders.enumerated()), id: \.offset) { _, provider in
+                            let models = choices(for: provider)
+                            if !models.isEmpty {
+                                Section(provider.name ?? provider.slug ?? "Provider") {
+                                    ForEach(models, id: \.self) { choice in
+                                        Text(ModelNames.pretty(choice.model)).tag(Optional(choice))
                                     }
-                                }.buttonStyle(FrangeAction())
+                                }
                             }
                         }
                     }
+                    .pickerStyle(.inline)
+                    .disabled(model.completing)
                 }
                 if model.modelProviders.isEmpty && !model.loadingModels { Text("No models available").foregroundStyle(Theme.textDim) }
             }

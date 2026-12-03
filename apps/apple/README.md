@@ -1,11 +1,57 @@
 # Frange for iPhone and Mac
 
-Open `Frange.xcodeproj` in Xcode 26.5 and choose **Frange iOS** (iOS 17+) or **Frange macOS** (macOS 14+). Both targets use Swift 6 and the local, dependency-free `FrangeKit` package. The shared sounds are bundled directly from the Windows client.
+Frange is a native SwiftUI client for Hermes Agent. It connects to the Frange bridge on your Windows PC or another machine running Hermes; it does not run Hermes locally on your iPhone or Mac.
 
-On the Connect screen, choose **Explore demo** to try the app without a bridge. Send a message to try streaming and the work fold, or send “approval” to try a sample approval card. Conversations, bots, agents, and model choices are simulated. Use **Settings → Leave demo** to return to pairing.
+## Requirements and setup
 
-For a real bridge, connect to the same network or turn on Tailscale, then enter the bridge address and token, paste the pairing link, or scan its QR code on iOS. Frange checks reachability and authenticates before saving the address and token. It stores the token in Keychain, or in a private app file if a re-signed build lacks the Keychain entitlement. **Settings → Disconnect bridge** clears the saved token.
+- **Development:** Xcode 26.5 (Swift 6), on a Mac that supports that Xcode version. Clone the whole repository: both Apple targets bundle sounds from `apps/windows/Assets/Sounds`.
+- **Targets:** Frange iOS requires iOS or iPadOS 17 or later; Frange macOS requires macOS 14 or later.
+- **Bridge:** Start the bridge from Frange for Windows, or run `pnpm start` from this repository on the Hermes host. See the [root README](../../README.md#run-from-source) for host setup.
 
-Run the cross-platform protocol tests with `cd apps/apple/FrangeKit && swift test` from the repository root. Native builds, simulator/device behavior and live bridge behavior require separate verification; see [TODO.md](TODO.md).
+Open `apps/apple/Frange.xcodeproj`. Choose **Frange iOS** and an iPhone simulator or paired device, or **Frange macOS** and **My Mac**; select **Product → Run**. For a physical iPhone, select your development team for both **Frange iOS** and **FrangeWidgets** under **Signing & Capabilities**. If you change the app bundle ID, keep the extension's ID prefixed by the app's new ID (for example, `your.app` and `your.app.widgets`).
 
-To build an unsigned IPA for a signing tool, build the iOS target for `iphoneos` with `CODE_SIGNING_ALLOWED=NO`, then zip the resulting `Frange.app` inside a folder named `Payload`. The user must sign it with their own valid certificate and provisioning profile before installation.
+## Pair with your bridge
+
+1. Put the iPhone or Mac on the same network as the bridge host, or connect both to the same [Tailscale](https://tailscale.com) network. Allow inbound TCP port 8787 on the host firewall for that network. Don't forward it to the public internet.
+2. On **Connect**, choose **Scan QR** on iOS and point at the bridge's pairing QR, paste its pairing link and tap **Use pairing link**, or enter the host and token manually. Examples: `192.168.1.50:8787` on local Wi-Fi or the host's Tailscale IP or MagicDNS name with port `8787`. Don't use `localhost` on the phone to reach your PC.
+3. Tap **Connect**. Allow local network access and, if scanning, camera access. Frange checks reachability and authenticates before saving the connection.
+
+Frange stores the bridge token in Keychain by default, with a private app-file fallback if a re-signed build lacks the entitlement. **Settings → Disconnect bridge** clears the saved token. Treat the pairing QR, link, and token like a password.
+
+## Features
+
+- Stream Hermes and supported coding-agent replies; open and search history, switch bots, and reopen agent threads.
+- Inspect tool calls and reasoning, respond to approvals and questions, and stop or steer an active turn.
+- Pick Hermes models, use slash commands, and add photos or files where supported.
+- Read and copy Markdown and code. Interactive generated cards and HTML/SVG previews use restricted WebKit; the app interface is native SwiftUI.
+- Configure sounds in Settings. iOS also uses haptics for sending and responding to prompts.
+
+### Dynamic Island and Lock Screen
+
+On iOS, Frange starts a Live Activity when its bridge run starts (or when you open a conversation that is already running). Dynamic Island-capable iPhones show a glyph and elapsed time; expanding the activity or viewing it on the Lock Screen shows the thread title and current status. The activity ends when the run finishes, fails, or you stop it. The system must allow Live Activities for Frange.
+
+Treat the Lock Screen as visible to others: the activity can show the conversation title and tool name. Updates are local to the app, not push-driven; iOS may suspend the app in the background and delay subsequent updates. The macOS build does not use ActivityKit.
+
+## Unsigned IPA and sideloading
+
+On a Mac with Xcode installed, run from the repository root:
+
+```sh
+apps/apple/scripts/build-unsigned-ipa.sh /absolute/path/Frange-unsigned.ipa
+unzip -l /absolute/path/Frange-unsigned.ipa | grep 'Payload/Frange.app/PlugIns/FrangeWidgets.appex'
+```
+
+The IPA is **not installable unsigned**. Use Xcode with a development team, or a trusted signing tool and valid profiles that can sign both the app and its embedded widget extension. A signer that strips the extension will remove Live Activities. Enable **Developer Mode** on the iPhone if prompted; development provisioning can expire.
+
+## Layout and testing
+
+| Path | Purpose |
+| --- | --- |
+| `Frange/` | Shared iOS/macOS SwiftUI screens, observable stores, and URLSession bridge client |
+| `FrangeKit/` | Dependency-free protocol types, SSE framing, transcript and Markdown parsing, and tests |
+| `FrangeWidgets/` | iOS WidgetKit extension and ActivityKit attributes shared with the iOS app |
+| `scripts/build-unsigned-ipa.sh` | Device build and unsigned IPA packaging |
+
+Run `swift build && swift test` in `apps/apple/FrangeKit` on Linux or macOS. To smoke-test the app, run both Xcode targets, pair against a live bridge, send a message, and try a turn with an approval. On a Dynamic Island iPhone, expand the activity, check the Lock Screen, and verify dismissal after finish, error, and Stop. Test the signed IPA separately if that is how you will distribute it.
+
+Native build, device layout, accessibility, signed-extension installation, and end-to-end bridge checks for this revision are tracked in [TODO.md](TODO.md); the package tests do not exercise them.

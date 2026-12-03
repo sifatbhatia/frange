@@ -10,12 +10,7 @@ final class PairingModel {
     var link = ""
     var error: String?
     private(set) var busy = false
-    private(set) var connection: Connection?
-
-    enum Connection: Hashable {
-        case bridge(UUID)
-        case demo
-    }
+    private(set) var connection: UUID?
 
     private(set) var client: BridgeClient?
 
@@ -59,15 +54,8 @@ final class PairingModel {
         } catch { self.error = BridgeFailure.friendly(error) }
     }
 
-    func startDemo() {
-        guard !busy else { return }
-        client = nil
-        error = nil
-        connection = .demo
-    }
-
     func disconnect() {
-        if connection != .demo { TokenStore.clear() }
+        TokenStore.clear()
         client = nil
         connection = nil
         token = ""
@@ -75,7 +63,7 @@ final class PairingModel {
     }
 
     private func setBridge(_ pairing: Pairing) {
-        let id = Connection.bridge(UUID())
+        let id = UUID()
         client = BridgeClient(pairing: pairing, unauthorized: { [weak self] in
             guard let self, self.connection == id else { return }
             self.disconnect()

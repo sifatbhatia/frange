@@ -1,4 +1,7 @@
 import Foundation
+#if os(iOS)
+import ActivityKit
+#endif
 import FrangeKit
 import Observation
 import UniformTypeIdentifiers
@@ -37,7 +40,6 @@ struct Attachment: Identifiable, Sendable {
 
 @MainActor @Observable
 final class ChatModel {
-    private static let demoModel = "Frange Preview"
     private(set) var transcript = Transcript()
     private(set) var threadID = UUID().uuidString
     private(set) var selection: String?
@@ -77,7 +79,7 @@ final class ChatModel {
         case newAgent(id: String, name: String, project: String?)
     }
 
-    private let client: BridgeClient?
+    private let client: BridgeClient
     private let settings: SettingsModel
     private var exists = false
     private var storedSessionID: String?
@@ -86,14 +88,14 @@ final class ChatModel {
     @ObservationIgnored private var pendingOpen: UUID?
     @ObservationIgnored private var steerExpiry: Task<Void, Never>?
     private var runTask: Task<Void, Never>?
-    #if DEBUG
-    @ObservationIgnored private var didSendDemoAtLaunch = false
+    #if os(iOS)
+    @ObservationIgnored private var liveActivity: Activity<RunActivityAttributes>?
+    @ObservationIgnored private var liveActivityUpdate: Task<Void, Never>?
     #endif
 
-    init(client: BridgeClient?, settings: SettingsModel) {
+    init(client: BridgeClient, settings: SettingsModel) {
         self.client = client
         self.settings = settings
-        modelName = client == nil ? Self.demoModel : nil
     }
 
     func newChat() {
@@ -106,7 +108,7 @@ final class ChatModel {
         threadID = UUID().uuidString
         title = "Frange"
         selection = nil
-        modelName = client == nil ? Self.demoModel : nil
+        modelName = nil
         agentName = nil
         exists = false
         storedSessionID = nil
@@ -139,45 +141,35 @@ final class ChatModel {
             case let .newAgent(id, name, _): (label, key, fallbackAgent) = (name, "agent:" + id, name)
             }
 
-            if let client {
-                if case let .newAgent(id, _, project) = destination {
-                    let result = try await client.startAgent(id: id, project: project)
-                    guard pendingOpen == ticket, !Task.isCancelled else { return }
-                    guard let threadId = result.threadId, !threadId.isEmpty else { throw BridgeFailure.missing("an agent thread ID") }
-                    reset()
-                    threadID = threadId
-                    selection = "agentThread:" + threadId
-                    agentName = fallbackAgent
-                    modelName = fallbackAgent
-                    agentThreadsVersion += 1
-                } else {
-                    let result = try await fetch(destination, client: client)
-                    guard pendingOpen == ticket, !Task.isCancelled else { return }
-                    guard let threadId = result.threadId, !threadId.isEmpty else { throw BridgeFailure.missing("a thread ID") }
-                    reset()
-                    threadID = threadId
-                    selection = key
-                    if case .session = destination { storedSessionID = result.sessionId }
-                    transcript = Transcript(items: HistoryBuilder.build(result.messages ?? []))
-                    agentName = result.agent?.name ?? result.agent?.id ?? fallbackAgent
-                    modelName = result.info?["model"]?.string ?? agentName
-                    if result.running == true {
-                        transcript.beginRun(at: .now)
-                        remoteRunning = true
-                        watchRemote(destination, client: client, thread: threadId)
-                    }
-                }
-            } else {
+            if case let .newAgent(id, _, project) = destination {
+                let result = try await client.startAgent(id: id, project: project)
+                guard pendingOpen == ticket, !Task.isCancelled else { return }
+                guard let threadId = result.threadId, !threadId.isEmpty else { throw BridgeFailure.missing("an agent thread ID") }
                 reset()
-                selection = key
+                threadID = threadId
+                selection = "agentThread:" + threadId
                 agentName = fallbackAgent
-                modelName = fallbackAgent ?? Self.demoModel
-                if case .session = destination { transcript.appendUser("Can you help me with \(label.lowercased())?") }
-                let message = "This is **\(label)** in Explore demo. Try sending a message to see streamed text, tools and a sample approval."
-                let id = UUID().uuidString
-                apply(.textStart(id: id))
-                apply(.textDelta(id: id, delta: message), feedback: false)
-                apply(.textEnd(id: id))
+                modelName = fallbackAgent
+                agentThreadsVersion += 1
+            } else {
+                let result = try await fetch(destination, client: client)
+                guard pendingOpen == ticket, !Task.isCancelled else { return }
+                guard let threadId = result.threadId, !threadId.isEmpty else { throw BridgeFailure.missing("a thread ID") }
+                reset()
+                threadID = threadId
+                selection = key
+                if case .session = destination { storedSessionID = result.sessionId }
+                transcript = Transcript(items: HistoryBuilder.build(result.messages ?? []))
+                agentName = result.agent?.name ?? result.agent?.id ?? fallbackAgent
+                modelName = result.info?["model"]?.string ?? agentName
+                if result.running == true {
+                    transcript.beginRun(at: .now)
+                    remoteRunning = true
+                    #if os(iOS)
+                    startLiveActivity(title: label)
+                    #endif
+                    watchRemote(destination, client: client, thread: threadId)
+                }
             }
             title = label
             exists = true
@@ -209,13 +201,21 @@ final class ChatModel {
                         if let messages = result.messages { self.transcript = Transcript(items: HistoryBuilder.build(messages)) }
                         else { self.transcript.endRun(at: .now) }
                         self.remoteRunning = false
+                        #if os(iOS)
+                        self.endLiveActivity()
+                        #endif
                         self.lastSteer = nil
                         self.finishedRuns += 1
                         return
                     }
                 }
             } catch {
-                if let self, !Task.isCancelled { self.error = BridgeFailure.friendly(error) }
+                if let self, !Task.isCancelled {
+                    self.error = BridgeFailure.friendly(error)
+                    #if os(iOS)
+                    self.endLiveActivity()
+                    #endif
+                }
             }
         }
     }
@@ -237,7 +237,7 @@ final class ChatModel {
             return
         }
         guard !text.isEmpty || !attachments.isEmpty else { return }
-        guard attachments.isEmpty || agentName == nil || client == nil else { error = "Coding agents do not accept attachments yet."; return }
+        guard attachments.isEmpty || agentName == nil else { error = "Coding agents do not accept attachments yet."; return }
         draft = ""
         suggestions = []
         if attachments.isEmpty, text.hasPrefix("/") {
@@ -255,15 +255,7 @@ final class ChatModel {
         startRun(text, files: [])
     }
 
-    #if DEBUG
-    func sendDemoAtLaunch(_ text: String, showApproval: Bool) {
-        guard client == nil, !didSendDemoAtLaunch, canChangeThread, !text.isEmpty else { return }
-        didSendDemoAtLaunch = true
-        startRun(text, files: [], demoApproval: showApproval)
-    }
-    #endif
-
-    private func startRun(_ text: String, files: [Attachment], demoApproval: Bool = false) {
+    private func startRun(_ text: String, files: [Attachment]) {
         error = nil
         if title == "Frange", !text.isEmpty { title = String(text.prefix(55)) }
         transcript.appendUser(text, files: files.map(\.name))
@@ -271,24 +263,22 @@ final class ChatModel {
         settings.play(.send)
         SettingsModel.haptic()
         let id = threadID
-        let demo = client == nil ? prepareDemo(approval: demoApproval || text.localizedCaseInsensitiveContains("approval")) : nil
 
         runTask = Task {
             defer {
                 transcript.endRun(at: .now)
+                #if os(iOS)
+                endLiveActivity()
+                #endif
                 runTask = nil
                 lastSteer = nil
                 finishedRuns += 1
             }
             do {
-                if let client {
-                    let content = try await upload(files: files, text: text, client: client)
-                    try Task.checkCancellation()
-                    exists = true
-                    try await client.run(threadId: id, content: content) { [weak self] in self?.apply($0) }
-                } else if let demo {
-                    try await runDemo(id: demo.id, approval: demo.approval)
-                }
+                let content = try await upload(files: files, text: text, client: client)
+                try Task.checkCancellation()
+                exists = true
+                try await client.run(threadId: id, content: content) { [weak self] in self?.apply($0) }
             } catch {
                 guard !Task.isCancelled else { return }
                 apply(.runError(BridgeFailure.friendly(error)))
@@ -312,11 +302,34 @@ final class ChatModel {
         return .array(parts)
     }
 
-    private func apply(_ event: RunEvent, feedback: Bool = true) {
+    private func apply(_ event: RunEvent) {
         let heard = transcript.heardReply
         let lastID = transcript.items.last?.id
         transcript.apply(event, at: .now)
-        if feedback, transcript.heardReply, !heard { settings.play(.receive, volume: 0.15) }
+        #if os(iOS)
+        switch event {
+        case .runStarted:
+            if !stopping { startLiveActivity(title: title) }
+        case let .toolStart(_, name) where !name.hasPrefix("hermes_prompt_"):
+            let tool = name.hasPrefix("hermes_") ? String(name.dropFirst("hermes_".count)) : name
+            updateLiveActivity(tool.isEmpty ? "Running a tool" : "Running \(tool)")
+        case .toolEnd:
+            if transcript.items.last?.id != lastID, case let .prompt(prompt) = transcript.items.last?.content {
+                updateLiveActivity(prompt.kind == .approval ? "Needs approval" : "Needs an answer")
+            }
+        case .toolResult, .reasoningStart:
+            updateLiveActivity("Thinking")
+        case .textStart:
+            updateLiveActivity("Replying")
+        case let .custom(name, _) where name == "hermes.request.settled":
+            updateLiveActivity("Thinking")
+        case .runFinished, .runError:
+            endLiveActivity()
+        default:
+            break
+        }
+        #endif
+        if transcript.heardReply, !heard { settings.play(.receive, volume: 0.15) }
         switch event {
         case .toolEnd:
             if transcript.items.last?.id != lastID, case .prompt = transcript.items.last?.content { settings.play(.attention) }
@@ -334,11 +347,9 @@ final class ChatModel {
         let item = transcript.appendUser(text)
         defer { steering = false }
         do {
-            if let client {
-                let response = try await client.steer(threadId: id, text: text)
-                guard response.status == "queued" else {
-                    throw BridgeFailure.badStatus(200, response.reason ?? "This turn cannot take a note. Stop it, then send again.")
-                }
+            let response = try await client.steer(threadId: id, text: text)
+            guard response.status == "queued" else {
+                throw BridgeFailure.badStatus(200, response.reason ?? "This turn cannot take a note. Stop it, then send again.")
             }
             guard isRunning else { return }
             let note = SteerNote(text: text, itemID: item)
@@ -369,6 +380,9 @@ final class ChatModel {
     func stop() async {
         guard isRunning, !stopping else { return }
         stopping = true
+        #if os(iOS)
+        endLiveActivity()
+        #endif
         defer { stopping = false }
         settings.play(.stop)
         lastSteer = nil
@@ -376,10 +390,8 @@ final class ChatModel {
         let task = runTask
         task?.cancel()
         remoteTask?.cancel()
-        if let client {
-            do { try await client.interrupt(threadId: threadID) }
-            catch { self.error = BridgeFailure.friendly(error) }
-        }
+        do { try await client.interrupt(threadId: threadID) }
+        catch { self.error = BridgeFailure.friendly(error) }
         await task?.value
         if remoteRunning {
             remoteRunning = false
@@ -389,6 +401,9 @@ final class ChatModel {
     }
 
     func dispose() {
+        #if os(iOS)
+        endLiveActivity()
+        #endif
         pendingOpen = nil
         remoteTask?.cancel()
         runTask?.cancel()
@@ -397,7 +412,7 @@ final class ChatModel {
 
     func updateTitle(from rows: [SessionSummary]) async {
         let thread = threadID
-        if storedSessionID == nil, selection == nil, exists, let client,
+        if storedSessionID == nil, selection == nil, exists,
            let result = try? await client.threads(), threadID == thread {
             storedSessionID = result.threads?.first { $0.threadId == thread }?.sessionId
         }
@@ -413,23 +428,29 @@ final class ChatModel {
         defer { responding.remove(prompt.promptId) }
         SettingsModel.haptic()
         do {
-            try await client?.respond(threadId: threadID, prompt: prompt, value: answer)
+            try await client.respond(threadId: threadID, prompt: prompt, value: answer)
             let status: String
             if prompt.kind == .approval {
                 let label = prompt.choices.first { $0.value == answer }?.label.lowercased() ?? answer
                 status = answer == "deny" ? "denied" : "approved — \(label)"
             } else { status = "answered — \(answer)" }
             transcript.settlePrompt(prompt.promptId, answer: status)
+            #if os(iOS)
+            updateLiveActivity("Thinking")
+            #endif
         } catch {
             let message = BridgeFailure.friendly(error)
             if message.localizedCaseInsensitiveContains("stale") || message.localizedCaseInsensitiveContains("expired") {
                 transcript.settlePrompt(prompt.promptId, answer: "This request has expired.")
+                #if os(iOS)
+                updateLiveActivity("Thinking")
+                #endif
             } else { promptErrors[prompt.promptId] = message }
         }
     }
 
     func loadCurrentModel() async {
-        guard modelName == nil, !exists, let client else { return }
+        guard modelName == nil, !exists else { return }
         let thread = threadID
         let response: ModelOptionsResponse? = try? await client.rpc("model.options", params: [:])
         guard !Task.isCancelled, threadID == thread, modelName == nil else { return }
@@ -442,14 +463,10 @@ final class ChatModel {
         defer { loadingModels = false }
         do {
             let response: ModelOptionsResponse?
-            if let client {
-                if exists {
-                    response = try await client.models(threadId: threadID, refresh: refresh)
-                } else {
-                    response = try await client.rpc("model.options", params: refresh ? ["refresh": .bool(true)] : [:], timeoutMs: refresh ? 180_000 : nil)
-                }
+            if exists {
+                response = try await client.models(threadId: threadID, refresh: refresh)
             } else {
-                response = Demo.decode(ModelOptionsResponse.self, #"{"providers":[{"name":"Demo","slug":"demo","models":["Frange Preview","Research Preview"]}]}"#)
+                response = try await client.rpc("model.options", params: refresh ? ["refresh": .bool(true)] : [:], timeoutMs: refresh ? 180_000 : nil)
             }
             modelProviders = response?.providers ?? []
             if modelName == nil { modelName = response?.model }
@@ -463,7 +480,7 @@ final class ChatModel {
         completing = true
         defer { completing = false }
         do {
-            _ = try await client?.setModel(threadId: threadID, model: model, provider: provider)
+            _ = try await client.setModel(threadId: threadID, model: model, provider: provider)
             modelName = model
             exists = true
             showModels = false
@@ -476,14 +493,9 @@ final class ChatModel {
         guard text.hasPrefix("/"), !text.contains("\n"), !isRunning else { return }
         do {
             try await Task.sleep(for: .milliseconds(140))
-            let result: SlashCompletions?
-            if let client { result = try await client.rpc("complete.slash", params: ["text": .string(text)], threadId: exists && agentName == nil ? threadID : nil) }
-            else { result = Demo.decode(SlashCompletions.self, #"{"items":[{"text":"/new","display":"/new"},{"text":"/model","display":"/model"}]}"#) }
+            let result: SlashCompletions? = try await client.rpc("complete.slash", params: ["text": .string(text)], threadId: exists && agentName == nil ? threadID : nil)
             guard !Task.isCancelled, draft == text else { return }
-            suggestions = Array((result?.items ?? []).filter { item in
-                guard let completion = item.text, !completion.isEmpty else { return false }
-                return client != nil || completion.hasPrefix(text)
-            }.prefix(6))
+            suggestions = Array((result?.items ?? []).filter { $0.text?.isEmpty == false }.prefix(6))
         } catch {}
     }
 
@@ -507,7 +519,6 @@ final class ChatModel {
         guard agentName == nil else { transcript.appendNote("Hermes slash commands are unavailable for coding agents.", isError: true); return }
         completing = true
         defer { completing = false }
-        guard let client else { transcript.appendNote("\(text) ran in demo."); return }
         do {
             let result: SlashResult? = try await client.rpc("slash.exec", params: ["command": .string(text)], threadId: threadID)
             exists = true
@@ -521,40 +532,42 @@ final class ChatModel {
         } catch { transcript.appendNote(BridgeFailure.friendly(error), isError: true) }
     }
 
-    private func prepareDemo(approval: Bool) -> (id: String, approval: Bool) {
-        let id = UUID().uuidString
-        apply(.reasoningStart)
-        apply(.reasoningDelta("Preparing an offline preview."))
-        apply(.reasoningEnd)
-        apply(.toolStart(id: id + "-tool", name: "hermes_demo"))
-        apply(.toolArgs(id: id + "-tool", delta: #"{"mode":"offline"}"#))
-        if approval {
-            apply(.toolResult(id: id + "-tool", content: "No requests left this device."))
-            apply(.toolStart(id: id + "-prompt", name: "hermes_prompt_approval"))
-            apply(.toolArgs(id: id + "-prompt", delta: #"{"promptId":"\#(id)","description":"Try an approval in demo","choices":["once","deny"]}"#))
-            apply(.toolEnd(id: id + "-prompt"))
-        }
-        return (id, approval)
+    #if os(iOS)
+    private func startLiveActivity(title: String) {
+        guard liveActivity == nil, ActivityAuthorizationInfo().areActivitiesEnabled else { return }
+        let attributes = RunActivityAttributes(title: String(title.prefix(100)), startedAt: .now)
+        liveActivity = try? Activity.request(
+            attributes: attributes,
+            content: ActivityContent(state: .init(status: "Thinking"), staleDate: nil),
+            pushType: nil
+        )
     }
 
-    private func runDemo(id: String, approval: Bool) async throws {
-        if approval {
-            while transcript.items.contains(where: {
-                if case let .prompt(prompt) = $0.content { return prompt.promptId == id && prompt.isOpen }
-                return false
-            }) { try await Task.sleep(for: .milliseconds(100)) }
-        } else {
-            try await Task.sleep(for: .milliseconds(550))
-            apply(.toolResult(id: id + "-tool", content: "No requests left this device."))
+    private func updateLiveActivity(_ status: String) {
+        guard let activity = liveActivity else { return }
+        let previous = liveActivityUpdate
+        let content = ActivityContent(state: RunActivityAttributes.ContentState(status: String(status.prefix(100))), staleDate: nil)
+        let id = activity.id
+        liveActivityUpdate = Task.detached {
+            await previous?.value
+            for running in Activity<RunActivityAttributes>.activities where running.id == id {
+                await running.update(content)
+            }
         }
-        apply(.textStart(id: id))
-        let reply = "This is a **simulated reply**. Try the work fold above, or type “approval” to try an approval card.\n\n### A quick example\n\n- Start with what matters most.\n- Keep the next step small.\n\n~~~swift\nprint(\"Hello, Frange\")\n~~~"
-        for (index, word) in reply.components(separatedBy: " ").enumerated() {
-            try Task.checkCancellation()
-            apply(.textDelta(id: id, delta: (index == 0 ? "" : " ") + word))
-            try await Task.sleep(for: .milliseconds(35))
-        }
-        apply(.textEnd(id: id))
-        apply(.runFinished)
     }
+
+    private func endLiveActivity() {
+        guard let activity = liveActivity else { return }
+        let previous = liveActivityUpdate
+        liveActivity = nil
+        liveActivityUpdate = nil
+        let id = activity.id
+        Task.detached {
+            await previous?.value
+            for running in Activity<RunActivityAttributes>.activities where running.id == id {
+                await running.end(nil, dismissalPolicy: .immediate)
+            }
+        }
+    }
+    #endif
 }

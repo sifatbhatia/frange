@@ -2,6 +2,7 @@ import SwiftUI
 
 struct PairingView: View {
     @Bindable var model: PairingModel
+    @ScaledMetric(relativeTo: .body) private var bodySize = 18
     #if os(iOS)
     @State private var scanning = false
     #endif
@@ -27,8 +28,8 @@ struct PairingView: View {
                     .onSubmit { Task { await model.connect() } }
 
                 HStack {
-                    Button("Connect") { Task { await model.connect() } }.buttonStyle(FrangeAction())
-                    if model.busy { LoadingLabel(text: "Connecting…") }
+                    Button("Connect") { Task { await model.connect() } }.buttonStyle(.borderedProminent)
+                    if model.busy { ProgressView("Connecting…") }
                 }
                 .disabled(model.busy)
 
@@ -41,23 +42,22 @@ struct PairingView: View {
                     .accessibilityLabel("Pairing link")
                     .onSubmit { model.applyLink(model.link) }
                 HStack {
-                    Button("Use pairing link") { model.applyLink(model.link) }.buttonStyle(FrangeAction()).disabled(model.link.isEmpty)
+                    Button("Use pairing link") { model.applyLink(model.link) }.buttonStyle(.bordered).disabled(model.link.isEmpty)
                     #if os(iOS)
                     Spacer()
                     Button { scanning = true } label: { Label("Scan QR", systemImage: "qrcode.viewfinder") }
-                        .buttonStyle(FrangeAction())
+                        .buttonStyle(.bordered)
+                        .imageScale(.large)
                     #endif
                 }
                 .disabled(model.busy)
-                Button("Explore demo") { model.startDemo() }
-                    .buttonStyle(FrangeAction(tint: Theme.textDim))
-                    .disabled(model.busy)
             }
             .padding(26)
             .frame(maxWidth: 490)
             .frame(maxWidth: .infinity, alignment: .center)
         }
         .frangeHideBottomScrollEdge()
+        .font(.system(size: bodySize))
         .background(Theme.canvas, ignoresSafeAreaEdges: .all)
         .foregroundStyle(Theme.text)
         #if os(iOS)
@@ -82,14 +82,10 @@ struct PairingView: View {
 private extension View {
     func frangePairingField() -> some View {
         self
-            .textFieldStyle(.plain)
-            .font(.system(.body, design: .monospaced))
             .autocorrectionDisabled()
             #if os(iOS)
             .textInputAutocapitalization(.never)
             #endif
-            .padding(10)
-            .background(Theme.raised)
-            .overlay(Rectangle().strokeBorder(Theme.border, lineWidth: 1))
+            .textFieldStyle(.roundedBorder)
     }
 }

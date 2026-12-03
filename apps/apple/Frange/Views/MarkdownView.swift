@@ -110,10 +110,10 @@ private struct CodeBlock: View {
                 }
                 Button("Copy") { copy(text) }.accessibilityLabel("Copy code block")
             }
-            .font(.system(.caption, design: .monospaced))
+            .font(.system(.footnote, design: .monospaced))
             .buttonStyle(FrangeAction())
             ScrollView(.horizontal) {
-                Text(text).font(.system(.subheadline, design: .monospaced)).textSelection(.enabled)
+                Text(text).font(.system(.callout, design: .monospaced)).textSelection(.enabled)
             }
             if showPreview { WebCard(document: .preview(text), initialHeight: 300) }
         }

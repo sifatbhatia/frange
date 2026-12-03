@@ -8,11 +8,10 @@
 - [x] Model selection, slash commands, file imports and photo attachments.
 - [x] Generated UI and HTML/SVG previews with restricted WebKit; sounds and settings.
 - [x] FrangeKit automated protocol and transcript tests on Linux.
-- [ ] Build both Xcode targets and smoke-test pairing and Explore demo in the iOS simulator and on macOS.
+- [x] Use system navigation, sidebar search and model selection, with Dynamic Type sizing.
+- [x] Add the iOS Live Activity widget and embed it in the unsigned IPA build.
+- [ ] Build the current iOS (including FrangeWidgets) and macOS targets in Xcode; smoke-test pairing and native layout.
 - [ ] Verify with a live bridge: streaming, resume, prompts, stop/steer/redirect, bots, agents, model changes, attachments, and interactive cards.
 - [ ] Verify VoiceOver, Dynamic Type, Reduce Motion, camera, haptics, and sounds on device.
-- [ ] Unsigned IPA built for on-device signing; verify installation and live Windows bridge.
-
-Live Hermes verification requires booting Windows and running the bridge; the macOS and Windows environments cannot run simultaneously on this laptop.
-
-- [x] Add temporary offline demo conversations, bots, agents, model choices, approvals and simulated responses.
+- [ ] Verify signed IPA installation with the widget retained; on an iPhone, check the Dynamic Island and Lock Screen for tool, approval, finish, error, and Stop states.
+- [ ] Verify activity behavior when iOS suspends the app and the bridge run continues.
