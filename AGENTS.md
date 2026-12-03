@@ -117,7 +117,7 @@ Gateway facts that bit us (all verified):
 - The agent believes it is in Desktop (emits `::preview`, writes HTML). The bridge appends a one-time `[Companion app]…` note to a thread's first prompt; the app strips it from display.
 - AG-UI user parts: `{type:'image'|'document', source:{type:'url'|'data', value, mimeType}, metadata:{filename}}`. The CopilotKit runtime echoes the full run input in `RUN_STARTED`, so files are uploaded out-of-band (`POST /api/uploads`) and referenced as `upload:<id>`.
 - Translator splits assistant output into text/tool segments (`m<n>`/`t<n>`) so tool calls and prompts keep their order.
-- `session.delete`, `archive`, `set_hidden` do not exist on this backend; test sessions cannot be removed over the gateway.
+- Delete is the fenced `session.mutate` operation `delete` (whole lineage; refused while a turn runs); the bridge exposes it as `POST /api/sessions/delete`. Never call it through `ensure()`, which would create a new session for an unknown id.
 
 Mobile: Expo SDK 58, npm (not pnpm). `npx expo lint`, `npx tsc --noEmit`, `npx expo-doctor` all clean. Android + iOS bundles compile (`expo export`). Not yet exercised on a device.
 
@@ -134,3 +134,10 @@ Native WinUI 3 client, same bridge. Read `apps/windows/README.md` (run, test, pa
   title (`session.resume {title}`), never by a stored id or by recency. `GET /api/bots`, `POST /api/bots/open`.
 - Verify any availability claim with the real registries (Verisign / Google RDAP), not `rdap.org` (it redirects every name).
 - Shell tools turn a leading `/` into a Git path: use `MSYS_NO_PATHCONV=1` when typing `/commands` through `winapp ui`.
+
+## Apple app CI
+
+`apps/apple` (native SwiftUI, Swift 6 strict) cannot be compiled on Windows. Every push touching it runs the
+"Apple app" GitHub Actions workflow: FrangeKit tests, the macOS app and the iPhone app (+ widget, uploaded as
+`Frange-unsigned-ipa`). Builds must use `-scheme` (schemes are auto-created), not `-target`, or the local
+FrangeKit package is not resolved. Read errors with `gh run view <id> --log-failed` or the run summary.
