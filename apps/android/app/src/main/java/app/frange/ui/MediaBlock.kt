@@ -129,9 +129,13 @@ private fun ErrorLine(name: String) {
 @Composable
 private fun MediaImage(ref: MediaRef, label: String) {
     val context = LocalContext.current
-    val bytes by produceState<ByteArray?>(null, ref.id) { value = MediaFetcher.bytes(ref.id) }
+    // Keep loading separate from a failed fetch, otherwise null spins forever.
+    val result by produceState<Pair<Boolean, ByteArray?>>(false to null, ref.id) {
+        value = true to MediaFetcher.bytes(ref.id)
+    }
+    val (finished, bytes) = result
     when (val b = bytes) {
-        null -> Blocks(Modifier.padding(4.dp))
+        null -> if (finished) ErrorLine(ref.name) else Blocks(Modifier.padding(4.dp))
         else -> {
             val bmp = remember(b) {
                 // Downsample to ~2× screen width: full-res photos decode huge.
@@ -145,7 +149,8 @@ private fun MediaImage(ref: MediaRef, label: String) {
                     BitmapFactory.Options().apply { inSampleSize = sample },
                 )
             }
-            if (bmp == null) { ErrorLine(ref.name); return }
+            // Keep an unsupported image available to open or save externally.
+            if (bmp == null) { MediaFileRow(ref); return }
             var viewer by remember { mutableStateOf(false) }
             Column {
                 Image(

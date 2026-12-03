@@ -9,7 +9,7 @@
 import { EventType, type BaseEvent } from '@ag-ui/client'
 import type { GatewayEvent } from '@hermes-companion/gateway'
 import { UiSpecParser } from './ui-spec.js'
-import { mediaEmitWindow, rewriteLocalMarkdownLinks, rewriteMedia } from './media.js'
+import { mediaEmitWindow, rewriteAgentMedia } from './media.js'
 
 export interface TurnTranslateState {
   /** Turn-unique prefix; text and tool messages are numbered segments of it. */
@@ -68,7 +68,7 @@ export function emitStreamText(state: TurnTranslateState, emit: Emit, text: stri
   state.mediaBuf += text
   const [safe, hold] = mediaEmitWindow(state.mediaBuf)
   state.mediaBuf = hold
-  const delta = rewriteLocalMarkdownLinks(rewriteMedia(safe), cwd)
+  const delta = rewriteAgentMedia(safe, cwd)
   if (!delta) return
   if (!state.textOpen) {
     state.textOpen = true
@@ -83,7 +83,7 @@ export function flushMedia(state: TurnTranslateState, emit: Emit, cwd?: string) 
   if (!state.mediaBuf) return
   const rest = state.mediaBuf
   state.mediaBuf = ''
-  const delta = rewriteLocalMarkdownLinks(rewriteMedia(rest), cwd)
+  const delta = rewriteAgentMedia(rest, cwd)
   if (!delta) return
   if (!state.textOpen) {
     state.textOpen = true

@@ -88,10 +88,20 @@ public static class MediaView
                 return;
             }
             var bmp = new BitmapImage();
-            using var stream = new InMemoryRandomAccessStream();
-            await stream.WriteAsync(bytes.AsBuffer());
-            stream.Seek(0);
-            await bmp.SetSourceAsync(stream);
+            try
+            {
+                using var stream = new InMemoryRandomAccessStream();
+                await stream.WriteAsync(bytes.AsBuffer());
+                stream.Seek(0);
+                await bmp.SetSourceAsync(stream);
+            }
+            catch
+            {
+                // Unsupported or invalid image data can still be saved or opened.
+                host.Children.Clear();
+                host.Children.Add(FileChip(media));
+                return;
+            }
             image.Source = bmp;
             frame.Visibility = Visibility.Visible;
             host.Children.Remove(spinner);

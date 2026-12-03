@@ -18,7 +18,7 @@ import { HermesAgent } from './agent.js'
 import { openAgentSession } from './acp-run.js'
 import { findWebRoot, serveStatic } from './static.js'
 import { printBanner } from './pairing.js'
-import { configureMedia, serveMedia } from './media.js'
+import { configureMedia, presentMediaImages, serveMedia } from './media.js'
 
 function tokenMatches(header: string | undefined, token: string): boolean {
   const given = Buffer.from(header ?? '')
@@ -273,7 +273,9 @@ export function startServer(config: BridgeConfig) {
           const name = core.agents.get(agentThread.agent)?.name ?? agentThread.agent
           const opts = agentThread.acpSessionId ? core.acp.modelOptions(agentThread.agent, agentThread.acpSessionId) : null
           const model = opts ? opts.options.find(o => o.value === opts.current)?.name ?? opts.current : agentThread.model
-          json(res, 200, { threadId: id, sessionId: agentThread.sessionId, messages: core.transcripts.read(id), running: false, info: { model: model ?? name }, agent: { id: agentThread.agent, name } })
+          const messages = core.transcripts.read(id).map(row => row.role === 'assistant' && typeof row.content === 'string'
+            ? { ...row, content: presentMediaImages(row.content) } : row)
+          json(res, 200, { threadId: id, sessionId: agentThread.sessionId, messages, running: false, info: { model: model ?? name }, agent: { id: agentThread.agent, name } })
           return
         }
         json(res, 200, await core.threads.open(id))

@@ -509,9 +509,28 @@ export function rewriteLocalMarkdownLinks(text: string, cwd?: string): string {
   return out + text.slice(pos)
 }
 
+/** Put delivered image embeds on their own lines for the native markdown renderers.
+ * Do not touch examples inside code or quoted text. The padding also matters when
+ * the image is emitted in a separate streaming delta from the surrounding prose. */
+export function presentMediaImages(text: string): string {
+  if (!text.includes('frange-media:')) return text
+  const masked = maskProtectedSpans(text)
+  const image = /!\[[^\]\n]*\]\(frange-media:[^)\s]+\)/g
+  let out = ''
+  let pos = 0
+  for (const m of masked.matchAll(image)) {
+    const before = text.slice(pos, m.index)
+    const after = text.slice(m.index + m[0].length)
+    out += before + (before.endsWith('\n\n') ? '' : '\n\n') + text.slice(m.index, m.index + m[0].length)
+    if (!after.startsWith('\n\n')) out += '\n\n'
+    pos = m.index + m[0].length
+  }
+  return pos ? out + text.slice(pos) : text
+}
+
 /** MEDIA: tags and local markdown links in one pass, as streamed agent text needs. */
 export function rewriteAgentMedia(text: string, cwd?: string): string {
-  return rewriteLocalMarkdownLinks(rewriteMedia(text), cwd)
+  return presentMediaImages(rewriteLocalMarkdownLinks(rewriteMedia(text), cwd))
 }
 
 // ── Streaming window ─────────────────────────────────────────────────────────

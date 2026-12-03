@@ -67,6 +67,8 @@ t('stream: report file link rewritten',
   textDeltas.includes('[report.pdf](frange-media:'), textDeltas.slice(0, 400))
 const imageCount = (textDeltas.match(/!\[[^\]]*\]\(frange-media:/g) ?? []).length
 t('stream: image content block + tool-result image both render inline', imageCount >= 2, `count=${imageCount}`)
+t('stream: image embedded in prose becomes a standalone block',
+  /(?:^|\n)\s*!\[chart\]\(frange-media:[^)]+\)\s*(?:\n|$)/.test(textDeltas))
 
 // ── Stored transcript ────────────────────────────────────────────────────────
 
@@ -75,6 +77,8 @@ const assistantText = rows.filter(r => r.role === 'assistant').map(r => String(r
 t('stored: media links present', assistantText.includes('frange-media:'), assistantText.slice(0, 300))
 t('stored: no raw relative links remain',
   !assistantText.includes('[report.pdf](report.pdf)') && !assistantText.includes('![chart](chart.png)'), assistantText.slice(0, 300))
+t('stored: image embedded in prose becomes a standalone block',
+  /(?:^|\n)\s*!\[chart\]\(frange-media:[^)]+\)\s*(?:\n|$)/.test(assistantText))
 
 // ── The media itself ─────────────────────────────────────────────────────────
 
@@ -97,4 +101,7 @@ t('user row stored', rows.some(r => r.role === 'user' && String(r.content).inclu
 mkdirSync(path.join(cwd), { recursive: true }) // noop, cwd exists
 
 console.log(`\n${pass} passed, ${fail} failed`)
+const artifactDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../artifacts')
+mkdirSync(artifactDir, { recursive: true })
+writeFileSync(path.join(artifactDir, 'acp-media-e2e-result.json'), JSON.stringify({ pass, fail, stream: textDeltas, stored: assistantText }, null, 2))
 process.exit(fail ? 1 : 0)

@@ -14,7 +14,7 @@ namespace Hermes.Services;
 public static class MediaService
 {
     private static readonly ConcurrentDictionary<string, byte[]> BytesCache = new();
-    private static readonly ConcurrentDictionary<string, Task<StorageFile?>> Pending = new();
+    private static readonly ConcurrentDictionary<string, Lazy<Task<StorageFile?>>> Pending = new();
     private static HttpClient? _http;
     private static string? _base;
 
@@ -60,12 +60,22 @@ public static class MediaService
     }
 
     /// <summary>The media id as a cached file (downloaded on first call). Null on failure.</summary>
-    public static Task<StorageFile?> FileAsync(MediaRef media) =>
-        Pending.GetOrAdd(media.Id, _ => DownloadAsync(media));
+    public static async Task<StorageFile?> FileAsync(MediaRef media)
+    {
+        var pending = Pending.GetOrAdd(media.Id, _ => new Lazy<Task<StorageFile?>>(() => DownloadAsync(media)));
+        try { return await pending.Value; }
+        finally
+        {
+            // Only remove this exact task: another caller may have started a retry.
+            ((ICollection<KeyValuePair<string, Lazy<Task<StorageFile?>>>>)Pending)
+                .Remove(new(media.Id, pending));
+        }
+    }
 
     private static async Task<StorageFile?> DownloadAsync(MediaRef media)
     {
         if (!Ready()) return null;
+        StorageFile? partial = null;
         try
         {
             var dir = await CacheDir();
@@ -74,13 +84,17 @@ public static class MediaService
             if (existing is StorageFile cached) return cached;
             using var response = await _http!.GetAsync($"{_base}/api/media/{media.Id}", HttpCompletionOption.ResponseHeadersRead);
             if (!response.IsSuccessStatusCode) return null;
-            var file = await dir.CreateFileAsync(name, CreationCollisionOption.ReplaceExisting);
+            var file = partial = await dir.CreateFileAsync(name, CreationCollisionOption.ReplaceExisting);
             await using (var input = await response.Content.ReadAsStreamAsync())
             await using (var output = await file.OpenStreamForWriteAsync())
                 await input.CopyToAsync(output);
             return file;
         }
-        catch { return null; }
+        catch
+        {
+            if (partial is not null) { try { await partial.DeleteAsync(); } catch { } }
+            return null;
+        }
     }
 
     /// <summary>Save the file where the user picked (FileSavePicker). Returns false on cancel/failure.</summary>

@@ -50,6 +50,7 @@ private struct MediaImageView: View {
     let ref: MediaRef
     @State private var image: PlatformImage?
     @State private var failed = false
+    @State private var unsupported = false
     @State private var viewer = false
 
     var body: some View {
@@ -70,13 +71,18 @@ private struct MediaImageView: View {
                     .accessibilityAddTraits(.isButton)
             } else if failed {
                 mediaError(ref.name)
+            } else if unsupported {
+                MediaChipView(ref: ref)
             } else {
                 LoadingLabel(text: "Loading \(ref.name)…")
             }
         }
         .task(id: ref.id) {
-            guard image == nil, !failed else { return }
-            do { image = try await MediaStore.shared.image(ref) }
+            guard image == nil, !failed, !unsupported else { return }
+            do {
+                image = try await MediaStore.shared.image(ref)
+                unsupported = image == nil
+            }
             catch { failed = true }
         }
         #if os(iOS)
