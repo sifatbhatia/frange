@@ -1,7 +1,7 @@
 # Frange
 
-A calm, text-first client for [Hermes Agent](https://github.com/NousResearch/hermes-agent): native **Windows**, **iPhone**, and **Mac**
-apps, plus **web** and **Android** clients, that share one bridge. One chat column, hairlines instead of boxes,
+A calm, text-first client for [Hermes Agent](https://github.com/NousResearch/hermes-agent): native **Windows**, **iPhone**,
+**Mac**, and **Android** apps, plus a **web** client, that share one bridge. One chat column, hairlines instead of boxes,
 one soft blue accent. Everything Hermes does is here: streaming replies, tools, approvals, files of any type, every past
 session from every surface, your bots, model switching, and generated interactive UI.
 
@@ -14,9 +14,9 @@ session from every surface, your bots, model switching, and generated interactiv
   <img src="docs/screenshots/working.png" width="49%" alt="Working state">
 </p>
 
-> **Status: 1.0 pre-release, built in the open.** The Windows app is tested end to end against a real Hermes. The web
-> app is tested in a browser. An earlier native build ran on an iPhone; the current Apple revision's Live Activity
-> and live-bridge checks are pending. See [Status](#status) for what is proven and what is not, and the
+> **Status: 1.0 pre-release, built in the open.** The Windows and Android apps are tested end to end against a real
+> Hermes. The web app is tested in a browser. An earlier native build ran on an iPhone; the current Apple revision's
+> live checks are pending. See [Status](#status) for what is proven and what is not, and the
 > [Roadmap](#roadmap) for what comes next.
 
 ## Contents
@@ -44,20 +44,26 @@ The package is signed with a development certificate (that is why step 2 trusts 
 
 The SwiftUI app in [`apps/apple`](apps/apple/README.md) requires iOS 17+ or macOS 14+. To build it, open
 `apps/apple/Frange.xcodeproj` in Xcode 26.5 and run **Frange iOS** or **Frange macOS**. On iPhone, enable Live Activities
-to see run status and elapsed time on the Lock Screen and, on supported devices, in Dynamic Island.
+to see the Frange mark, live title, run phase and elapsed time on the Lock Screen and, on supported devices, in Dynamic Island;
+approvals alert, and Done/Error stays for four minutes.
+
+The **Apple app** GitHub Actions workflow compiles the FrangeKit tests, the macOS app and the iPhone app on every change and
+publishes `Frange-unsigned-ipa`. It is unsigned: sign both the app and its embedded **FrangeWidgets** extension before
+sideloading; see the [Apple build and signing guide](apps/apple/README.md#unsigned-ipa-and-sideloading). To create the same
+artifact locally on a Mac, run `apps/apple/scripts/build-unsigned-ipa.sh`.
 
 Run the bridge on the Hermes host (from Frange for Windows or with `pnpm start`). On your iPhone, scan the bridge's
 pairing QR, or on either Apple platform paste its pairing link or enter `<host>:8787` and the token. Use the same
 network or [Tailscale](https://tailscale.com) and allow local network access when prompted.
 
-To create the native unsigned IPA on a Mac, run `apps/apple/scripts/build-unsigned-ipa.sh`. Sign both the app and its
-embedded **FrangeWidgets** extension before sideloading; see the [Apple build and signing guide](apps/apple/README.md#unsigned-ipa-and-sideloading).
-The existing GitHub **iOS unsigned IPA** workflow builds the separate Expo client, not the SwiftUI app.
-
 ### Android / web
 
-- **Web:** run the bridge and open the `Desktop` link it prints; use the browser's *Install app*.
-- **Android:** `cd apps/mobile && npx expo run:android` (dev build) or `eas build -p android`. Not yet exercised on a device.
+- **Android:** the native Kotlin app in [`apps/android`](apps/android/README.md) needs Android 9+. Download the
+  `Frange-debug-apk` artifact from the **Android app** GitHub Actions workflow run (debug-signed; Android asks to allow
+  installs from that source), or build with `apps/android/gradlew :app:assembleDebug` and `adb install`. It has been
+  tested on Android 15 phones over Tailscale.
+- **Web:** run the bridge and open the `Desktop` link it prints; use the browser's *Install app*. The Expo client in
+  `apps/mobile` still serves the web app; its Android path is superseded by the native app.
 
 ## What it does
 
@@ -66,16 +72,18 @@ The existing GitHub **iOS unsigned IPA** workflow builds the separate Expo clien
 | **Talk** | Streaming replies; a Blocks loader the moment you press send, beside "Working…", under a reply that is still arriving, and while a chat opens. A folded "Worked for N seconds" line for thinking and tools; markdown, tables, code with copy. |
 | **Steer** | Type while a reply runs. **Enter** adds a note to it (it reads it at its next tool result); **Enter again** redirects (stops, then sends it as a new message). **Stop** ends it. On the phone, Send steers and a hint offers "tap to redirect instead". |
 | **Bots** | Every Hermes profile is a bot with one permanent chat ("Bot Chat", resolved by title, never by remembered id). Open any bot from the sidebar. All bots share your providers, MCP servers and models ([`share-default-capabilities.py`](scripts/share-default-capabilities.py)). |
-| **Preview** | An HTML or SVG code block gets a **Preview** control that renders it in place, in an isolated frame, with no way to reach the app. |
+| **Preview** | HTML and SVG replies render as the preview by default, with **Source** and **Copy** underneath. Scripts run, including the three/echarts/chart.js import map; while the block is still being written you get a quiet loader instead of scrolling code. |
+| **Code** | Syntax highlighting in a muted palette, a language header, **Copy**, and a fold after 30 lines. |
 | **Generated UI** | Hermes can emit a `ui-spec` block; it renders as a live card (calculator, chart…) in a sandbox and can send prompts back. |
-| **Attach** | Paste, drop or pick files of any type, and photos. Images go to vision; every other file lands in the session workspace for Hermes' tools. Up to 25 MB each. |
-| **Models** | Searchable, grouped by provider, per conversation. Pick before the first message or mid-chat. |
-| **History** | Every session from desktop, TUI, CLI, Telegram…, grouped by day, searchable, paged. Titled by Hermes: your first words at once, a short summary a moment later. |
+| **Attach** | Paste, drop or pick files of any type, and photos. Images shrink to 2048 px and upload as soon as they are attached; HEIC and other formats Hermes' vision path refuses arrive as files. Up to 25 MB each. Drag and drop works on every app. |
+| **Models** | Searchable, grouped by provider, per conversation, including coding agents' own model lists. Pick before the first message or mid-chat. |
+| **History** | Every session from desktop, TUI, CLI, Telegram…, grouped by real last activity, searchable, paged. Delete a conversation after confirming (bot chats cannot be deleted; not while a reply runs). Titled by Hermes: your first words at once, a short summary a moment later. |
 | **Slash commands** | Type `/` for the gateway's own completions (`/help`, `/status`, skills…); the output appears as a note. `/new`, `/clear`, `/model` are handled in the app. |
 | **Approvals** | Questions and approvals appear inline and can be answered from any device. |
-| **Sound** | Thirteen short, quiet sounds (made with [earshot](https://github.com/Leonxlnx/earshot), under 0.6 s each): send, first words, done, error, new chat, model, steer, stop, copy, bot, connected, lost, attention. Quieter while you watch. Off in Settings. Windows only so far. |
-| **Coding agents** | Talk to the coding-agent CLIs installed on your PC from the same app: OpenCode, Devin, Cursor, Codex, Claude Code and any other [ACP](https://agentclientprotocol.com) agent. Streaming text, thinking, tool calls with their arguments and results, plans, and permission questions that appear as the same approval card. Stop ends a turn. Threads reopen with their history. They work in a scratch folder or a project you list yourself (see below). |
-| **Settings** | Connection, sounds, scheduled jobs (pause/resume), installed skills. |
+| **Notifications** | iPhone uses a Live Activity / Dynamic Island. Android shows an ongoing notification with a timer and Stop, keeps the reply streaming in the background, heads-up for approvals, and Done/Error when it finishes away from the app. |
+| **Sound** | Thirteen short, quiet sounds (made with [earshot](https://github.com/Leonxlnx/earshot), under 0.6 s each): send, first words, done, error, new chat, model, steer, stop, copy, bot, connected, lost, attention. Quieter while you watch. Off in Settings. Built for Windows, Android and Apple. |
+| **Coding agents** | Talk to the coding-agent CLIs installed on your PC from the same app: OpenCode, Devin, Cursor, Codex, Claude Code, Antigravity (agy) and any other [ACP](https://agentclientprotocol.com) agent. Streaming text, thinking, tool calls with their arguments and results, plans, permission questions that appear as the same approval card, and model switching. Stop ends a turn. Threads reopen with their history. They work in a scratch folder or a project you list yourself (see below). |
+| **Settings** | Connection, sounds, notifications, scheduled jobs (pause/resume), installed skills. |
 
 Windows extras: a custom header in the app's colour, `Ctrl+N` new chat, `Ctrl+K` search, `Ctrl+B` sidebar, `Esc` stop,
 `Tab` takes the first slash completion, a window that collapses its sidebar below 900 px, and respect for Windows'
@@ -85,8 +93,9 @@ Windows extras: a custom header in the app's colour, `Ctrl+N` new chat, `Ctrl+K`
 
 ```
 Frange (Windows) ─┐
-web app ──────────┼──HTTP + SSE (bearer token)──▶ bridge (Node) ──hermes-gateway-v1 (WebSocket)──▶ Hermes gateway
-phone app ────────┘                                    │
+iPhone / Mac ─────┤
+Android ──────────┼──HTTP + SSE (bearer token)──▶ bridge (Node) ──hermes-gateway-v1 (WebSocket)──▶ Hermes gateway
+web app ──────────┘                                    │
                                                        └─ one connection per profile (bots)
 ```
 
@@ -104,7 +113,8 @@ phone app ────────┘                                    │
 - **Windows app** (`apps/windows`): WinUI 3 / Windows App SDK in C#. Pure HTTP client of the bridge. Generated UI and HTML
   previews render in WebView2 with devtools, context menus and host objects off, https-only links, and a size cap.
 - **Native Apple app** (`apps/apple`): SwiftUI for iPhone and Mac, a shared Swift protocol package, and a WidgetKit Live Activity extension on iOS.
-- **Web and Android clients** (`apps/mobile`): Expo SDK 58 (React Native 0.88). This project can also build the separate Expo iOS client.
+- **Native Android app** (`apps/android`): Kotlin + Jetpack Compose, minSdk 28, with a foreground-service notification that keeps replies streaming in the background.
+- **Web client** (`apps/mobile`): Expo SDK 58 (React Native 0.88). Its Android and iOS paths are superseded by the native apps.
 - **Brand** (`brand/`): emblem, app icon, mono variants, outlined wordmark, lockup, all as vectors; icons for every
   platform are generated from them.
 
@@ -116,27 +126,32 @@ needs is in [`docs/PLATFORM-HANDOFF.md`](docs/PLATFORM-HANDOFF.md). Picking the 
 What has actually been exercised, not what is merely written. **Tested** = driven against a real Hermes and seen working.
 **Built** = compiles and typechecks, not exercised. **-** = not there.
 
-| Area | Windows | Web | Expo phone client |
-|---|---|---|---|
-| Chat, streaming, markdown, copy | Tested | Tested | Built |
-| Steer, redirect, stop | Tested | Tested | Built |
-| Bots (all 10 profiles open and reply) | Tested | Tested | Built |
-| Coding agents: start, stream, tool calls, reopen | Tested (OpenCode) | Tested (fake agent) | Built |
-| Slash commands | Tested | Built | Built |
-| Model picker, per-provider lists | Tested | Built | Built |
-| History, search, titles | Tested | Tested | Built |
-| Attachments (pick, paste, drop) | Built (file dialog not driven) | Built | Built |
-| HTML preview | Tested | Tested | Built |
-| Generated UI cards | Tested (render + click) | Built | Built |
-| Loading states (Blocks) | Tested | Tested | Built |
-| Sounds | Built (never listened to) | - | - |
-| Dead bridge, recovery, bad token | Tested | Built | Built |
-| Narrow window / shortcuts / header | Tested | - | - |
-| Installer | Built, signed (clean-machine install **not** tested) | - | Unsigned IPA built |
+| Area | Windows | Web | Android | iPhone/Mac | Expo phone client |
+|---|---|---|---|---|---|
+| Chat, streaming, markdown, copy | Tested | Tested | Tested | Built (CI) | Built |
+| Steer, redirect, stop | Tested | Tested | Tested | Built (CI) | Built |
+| Bots (all 10 profiles open and reply) | Tested | Tested | Tested (opened) | Built (CI) | Built |
+| Coding agents: start, stream, tool calls, reopen | Tested (OpenCode) | Tested (fake agent) | Tested (Antigravity) | Built (CI) | Built |
+| Slash commands | Tested | Built | Tested | Built (CI) | Built |
+| Model picker, per-provider lists | Tested | Built | Tested | Built (CI) | Built |
+| History, search, titles | Tested | Tested | Tested | Built (CI) | Built |
+| Conversation delete | Built | Built | Tested | Built (CI) | Built |
+| Attachments (pick, paste, drop) | Built (file dialog not driven) | Built | Tested (photo/file pickers; drop built) | Built (CI) | Built |
+| HTML/SVG preview, scripts | Tested | Tested | Tested | Built (CI) | Built |
+| Preview-first HTML, code highlighting, 30-line fold | Tested | - | Tested | Built (CI) | - |
+| Generated UI cards | Tested (render + click) | Built | Built | Built (CI) | Built |
+| Loading states (Blocks) | Tested | Tested | Tested | Built (CI) | Built |
+| Notifications | - | - | Tested | Built (CI) | - |
+| Sounds | Built (never listened to) | - | Built | Built (CI) | - |
+| Dead bridge, recovery, bad token | Tested | Built | Built | Built (CI) | Built |
+| Narrow window / shortcuts / header | Tested | - | - | - | - |
+| Installer | Built, signed (clean-machine install **not** tested) | - | Debug APK from CI (a local build of the same code was tested) | Unsigned IPA built in CI | - |
 
-For native iPhone and Mac verification, see the [Apple checklist](apps/apple/TODO.md).
+Android was exercised on two Android 15 phones over Tailscale. For iPhone and Mac, the current revision is compiled by the
+**Apple app** workflow (FrangeKit tests, macOS app and iPhone app); an earlier native build ran on an iPhone, and live checks
+for this revision are pending. See the [Apple checklist](apps/apple/TODO.md).
 
-Windows has 17 unit tests and a 16-check end-to-end script that drives the real window (`scripts/win-e2e.mjs`).
+Windows has 35 unit tests and a 16-check end-to-end script that drives the real window (`scripts/win-e2e.mjs`).
 Last full run: 12 of 16 passed first time; the 4 failures were a real bug (shortcuts went silent when the sidebar hid,
 fixed) and wrong assumptions in the script (fixed); all four then passed individually. A single clean 16/16 run is still
 owed.
@@ -156,11 +171,11 @@ owed.
   (`GET /api/threads/model?threadId=…&refresh=1`); there is no button yet.
 - A bot that has never had a permanent chat gets one created on first open. That path worked for the profiles tried here
   but is untested for profiles the gateway does not serve.
-- **Coding agents are new.** Verified end to end with OpenCode and Devin through the bridge, and a test agent for
-  permission questions and Stop; Cursor and Codex answered a test prompt through the same client. Claude Code's adapter starts
-  but needs `claude auth login` on the PC. Not yet: files and images sent to an agent, steering a running turn (ACP has no
-  equivalent), choosing the agent's model from the app, and picking a project from the app. Adapters for Claude Code and Codex
-  download from npm on first use (pinned versions).
+- **Coding agents are new.** Verified end to end with OpenCode and Devin through the bridge, a test agent for
+  permission questions and Stop, and Antigravity on the phone; Cursor and Codex answered a test prompt through the same
+  client. Claude Code's adapter starts but needs `claude auth login` on the PC. Model choice works from the app. Not yet:
+  files and images sent to an agent, steering a running turn (ACP has no equivalent), and picking a project from the app.
+  Adapters for Claude Code and Codex download from npm on first use (pinned versions).
 
 ## Roadmap
 
@@ -180,8 +195,6 @@ to your Hermes, not to a service of ours), and this page stays honest about what
   app, not only when running from source.
 - **Model lists you can refresh.** A refresh button in the model picker, so a newly added provider shows its models
   straight away.
-- **The phone matches Windows.** Sounds, redirecting a running reply, slash commands and the bots list, all checked on a
-  phone.
 
 ### Next: easier to install and to reach
 
@@ -190,7 +203,8 @@ to your Hermes, not to a service of ours), and this page stays honest about what
 - **Installers you don't have to trust by hand.** Signing with a trusted certificate so installing needs no extra step,
   then winget and the Microsoft Store.
 - **iPhone through TestFlight and the App Store**, as a signed build, alongside the sideloadable one.
-- **Android**, with a downloadable APK.
+- **A signed Android release.** A debug APK already comes from CI (the same code, built locally, ran on two phones); a signed or Play
+  release has not.
 - **Coding agents, further:** send files and images to them, an approval mode (ask / auto-accept edits / full access) per
   thread, choose a project and add agents from the app, import an agent's existing sessions, and a diff view for edits.
 - **Safe access away from home.** Step-by-step guides for Tailscale and tunnels, and secure (HTTPS) pairing links, so your
@@ -200,7 +214,7 @@ to your Hermes, not to a service of ours), and this page stays honest about what
 ### Then: polish and depth
 
 - **Long conversations open whole and fast**, however many messages they hold.
-- **Notifications** on Windows and on your phone when Hermes needs an answer or finishes while you are away.
+- **Notifications on Windows** when Hermes needs an answer or finishes while you are away (iPhone and Android have them).
 - **Accessibility pass:** a screen-reader walkthrough, a high-contrast theme, keyboard-only use and text scaling.
 - **Windows on ARM.**
 - **A cleaner hand-off to Hermes.** Today Frange adds a short private hint to the first message of a chat so Hermes
@@ -235,29 +249,32 @@ pnpm start              # the bridge: prints a QR code, pairing links and the to
 
 - **Windows app:** `cd apps/windows && winapp run . --detach` (needs the [WinApp CLI](https://github.com/microsoft/WinAppCli),
   .NET 10 SDK and Developer Mode). Release: `winapp run . -c Release --detach`.
+- **Android app:** `apps/android/gradlew :app:assembleDebug` then `adb install` (or grab `Frange-debug-apk` from CI).
 - **Web / desktop window:** open the `Desktop` link the bridge prints, or `pnpm desktop`.
 - **iPhone / Mac:** see the [native SwiftUI setup guide](apps/apple/README.md).
-- **Expo client:** `cd apps/mobile && npx expo start`, scan the QR in Expo Go (some native modules need a dev build).
+- **Expo client:** `cd apps/mobile && npx expo start` for the web app; its Android path is superseded.
 
 ## Development
 
 ```
-apps/windows/          Native WinUI 3 app (C#); tests in apps/windows.tests (17, xUnit, linking the real source)
+apps/windows/          Native WinUI 3 app (C#); tests in apps/windows.tests (35, xUnit, linking the real source)
+apps/android/          Native Kotlin + Compose app; JVM tests in apps/android/app/src/test (51)
 apps/bridge/           Node bridge (TypeScript): gateway -> AG-UI, uploads, pairing, one-file exe build
 apps/apple/            Native SwiftUI iOS/macOS app, FrangeKit tests, and iOS widget extension
-apps/mobile/           Expo app: iOS, Android, web. npm, not pnpm: Metro and pnpm symlinks do not mix
+apps/mobile/           Expo web client. npm, not pnpm: Metro and pnpm symlinks do not mix
 packages/hermes-gateway/  vendored subset of Hermes' gateway client + generated contract (MIT, see LICENSE-upstream)
 brand/                 logo vectors; apps/windows/Assets/Brand holds the generation sources
 scripts/               icons, sounds, installer, profile sync, end-to-end tests
 docs/                  PLATFORM-HANDOFF.md, screenshots
 HANDOFF.md            moving to macOS and a native iPhone app: API, events, design, what is verified, open items
-.github/workflows/     ios-unsigned.yml
+.github/workflows/     android.yml, apple.yml, ios-unsigned.yml, ios-simulator-smoke.yml
 ```
 
 | Command | What it does |
 |---|---|
 | `pnpm typecheck && npm --prefix apps/mobile run lint` | typecheck bridge/packages and lint the Expo app |
 | `dotnet test apps/windows.tests/Frange.Tests.csproj` | Windows unit tests |
+| `cd apps/android && gradlew testDebugUnitTest lintDebug` | Android unit tests and lint |
 | `node scripts/win-e2e.mjs` | 16 end-to-end checks driving the real Windows app (needs it built and Hermes running; `ONLY="regex"` runs a subset) |
 | `node scripts/win-smoke.mjs` | the quick 6-check version |
 | `node scripts/make-icons.cjs` | every icon size from `brand/` |
