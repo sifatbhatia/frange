@@ -45,7 +45,7 @@ struct ChatView: View {
                         guard model.threadID == thread else { return }
                         model.add(attachment)
                     }
-                } catch { model.error = BridgeFailure.friendly(error) }
+                } catch { model.error = BridgeFailure.friendly(error, host: model.bridgeHost) }
             }
         }
         .task(id: photo) {
@@ -65,7 +65,7 @@ struct ChatView: View {
                 let mime = type?.preferredMIMEType ?? "image/jpeg"
                 model.add(try Attachment.make(name: name, mimeType: mime, data: data))
             } catch {
-                if !Task.isCancelled { model.error = BridgeFailure.friendly(error) }
+                if !Task.isCancelled { model.error = BridgeFailure.friendly(error, host: model.bridgeHost) }
             }
         }
         .task(id: model.draft) { await model.completeSlash(model.draft) }

@@ -15,9 +15,18 @@ enum BridgeFailure: LocalizedError {
         }
     }
 
-    static func friendly(_ error: any Error) -> String {
-        if let error = error as? URLError, [.cannotConnectToHost, .cannotFindHost, .notConnectedToInternet, .networkConnectionLost, .timedOut].contains(error.code) {
-            return "Couldn’t reach the bridge. Check that it’s running and that this device is on the same network or connected to Tailscale."
+    static func friendly(_ error: any Error, host: String? = nil) -> String {
+        if let error = error as? URLError {
+            let at = host.flatMap { $0.isEmpty ? nil : $0 } ?? "the bridge"
+            switch error.code {
+            case .cannotFindHost, .dnsLookupFailed:
+                return "Couldn’t find \(at). If it’s a Tailscale name, check Tailscale is on, or use the PC’s 100.x address."
+            case .cannotConnectToHost:
+                return "\(at) answered, but the bridge isn’t running there. Start Frange on the PC or run pnpm start."
+            case .notConnectedToInternet, .networkConnectionLost, .timedOut:
+                return "Couldn’t reach the bridge. Check that it’s running and that this device is on the same network or connected to Tailscale."
+            default: break
+            }
         }
         return error.localizedDescription
     }
@@ -26,6 +35,9 @@ enum BridgeFailure: LocalizedError {
 struct BridgeClient: Sendable {
     let pairing: Pairing
     var unauthorized: @MainActor @Sendable () -> Void = {}
+
+    /// host[:port] as the user typed it, for error messages.
+    var host: String { pairing.baseURL.host(percentEncoded: false).map { pairing.baseURL.port.map { "\($0):\($1)" } ?? $0 } ?? pairing.baseURL.absoluteString }
 
     private struct NoBody: Encodable {}
 

@@ -45,6 +45,8 @@ class ChatModel(
     private val settings: SettingsModel,
     private val scope: CoroutineScope,
 ) {
+    val bridgeHost: String get() = client.host
+
     var transcript by mutableStateOf(newTranscript())
         private set
     var transcriptTick by mutableLongStateOf(0L)
@@ -191,7 +193,7 @@ class ChatModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                if (pendingOpen == ticket) error = BridgeFailure.friendly(e)
+                if (pendingOpen == ticket) error = BridgeFailure.friendly(e, client.host)
             } finally {
                 if (pendingOpen == ticket) opening = false
             }
@@ -226,7 +228,7 @@ class ChatModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                error = BridgeFailure.friendly(e)
+                error = BridgeFailure.friendly(e, client.host)
             }
         }
     }
@@ -295,7 +297,7 @@ class ChatModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                if (isActive) apply(RunEvent.RunError(BridgeFailure.friendly(e)))
+                if (isActive) apply(RunEvent.RunError(BridgeFailure.friendly(e, client.host)))
             } finally {
                 if (runJob === coroutineContext.job) {
                     transcript.endRun(now())
@@ -377,7 +379,7 @@ class ChatModel(
         } catch (e: Exception) {
             transcript.removeUser(item)
             if (draft.isEmpty()) draft = text
-            error = BridgeFailure.friendly(e)
+            error = BridgeFailure.friendly(e, client.host)
         } finally {
             steering = false
         }
@@ -411,7 +413,7 @@ class ChatModel(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            error = BridgeFailure.friendly(e)
+            error = BridgeFailure.friendly(e, client.host)
         }
         job?.join()
         if (remoteRunning) {
@@ -461,7 +463,7 @@ class ChatModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                val message = BridgeFailure.friendly(e)
+                val message = BridgeFailure.friendly(e, client.host)
                 if (message.contains("stale", ignoreCase = true) || message.contains("expired", ignoreCase = true)) {
                     transcript.settlePrompt(prompt.promptId, "This request has expired.")
                 } else {
@@ -502,7 +504,7 @@ class ChatModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                error = BridgeFailure.friendly(e)
+                error = BridgeFailure.friendly(e, client.host)
             } finally {
                 loadingModels = false
             }
@@ -522,7 +524,7 @@ class ChatModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                error = BridgeFailure.friendly(e)
+                error = BridgeFailure.friendly(e, client.host)
             } finally {
                 completing = false
             }
@@ -590,7 +592,7 @@ class ChatModel(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            transcript.appendNote(BridgeFailure.friendly(e), isError = true)
+            transcript.appendNote(BridgeFailure.friendly(e, client.host), isError = true)
         } finally {
             completing = false
         }

@@ -72,7 +72,7 @@ class SidebarModel(private val client: BridgeClient, private val scope: Coroutin
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            if (searchVersion == version) error = BridgeFailure.friendly(e)
+            if (searchVersion == version) error = BridgeFailure.friendly(e, client.host)
         } finally {
             if (searchVersion == version) loading = false
         }
@@ -94,7 +94,7 @@ class SidebarModel(private val client: BridgeClient, private val scope: Coroutin
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            if (searchVersion == version) error = BridgeFailure.friendly(e)
+            if (searchVersion == version) error = BridgeFailure.friendly(e, client.host)
         } finally {
             if (searchVersion == version) loading = false
         }
@@ -124,7 +124,7 @@ class SidebarModel(private val client: BridgeClient, private val scope: Coroutin
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            error = BridgeFailure.friendly(e)
+            error = BridgeFailure.friendly(e, client.host)
             false
         }
     }

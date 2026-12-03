@@ -80,6 +80,7 @@ final class ChatModel {
     }
 
     private let client: BridgeClient
+    var bridgeHost: String { client.host }
     private let settings: SettingsModel
     private var exists = false
     private var storedSessionID: String?
@@ -175,7 +176,7 @@ final class ChatModel {
             exists = true
             if case .bot = destination { settings.play(.bot) }
         } catch {
-            if pendingOpen == ticket, !Task.isCancelled { self.error = BridgeFailure.friendly(error) }
+            if pendingOpen == ticket, !Task.isCancelled { self.error = BridgeFailure.friendly(error, host: client.host) }
         }
     }
 
@@ -211,7 +212,7 @@ final class ChatModel {
                 }
             } catch {
                 if let self, !Task.isCancelled {
-                    self.error = BridgeFailure.friendly(error)
+                    self.error = BridgeFailure.friendly(error, host: client.host)
                     #if os(iOS)
                     self.endLiveActivity()
                     #endif
@@ -281,7 +282,7 @@ final class ChatModel {
                 try await client.run(threadId: id, content: content) { [weak self] in self?.apply($0) }
             } catch {
                 guard !Task.isCancelled else { return }
-                apply(.runError(BridgeFailure.friendly(error)))
+                apply(.runError(BridgeFailure.friendly(error, host: client.host)))
             }
         }
     }
@@ -363,7 +364,7 @@ final class ChatModel {
         } catch {
             transcript.removeUser(id: item)
             if draft.isEmpty { draft = text }
-            self.error = BridgeFailure.friendly(error)
+            self.error = BridgeFailure.friendly(error, host: client.host)
         }
     }
 
@@ -391,7 +392,7 @@ final class ChatModel {
         task?.cancel()
         remoteTask?.cancel()
         do { try await client.interrupt(threadId: threadID) }
-        catch { self.error = BridgeFailure.friendly(error) }
+        catch { self.error = BridgeFailure.friendly(error, host: client.host) }
         await task?.value
         if remoteRunning {
             remoteRunning = false
@@ -439,7 +440,7 @@ final class ChatModel {
             updateLiveActivity("Thinking")
             #endif
         } catch {
-            let message = BridgeFailure.friendly(error)
+            let message = BridgeFailure.friendly(error, host: client.host)
             if message.localizedCaseInsensitiveContains("stale") || message.localizedCaseInsensitiveContains("expired") {
                 transcript.settlePrompt(prompt.promptId, answer: "This request has expired.")
                 #if os(iOS)
@@ -471,7 +472,7 @@ final class ChatModel {
             modelProviders = response?.providers ?? []
             if modelName == nil { modelName = response?.model }
         } catch {
-            if !Task.isCancelled { self.error = BridgeFailure.friendly(error) }
+            if !Task.isCancelled { self.error = BridgeFailure.friendly(error, host: client.host) }
         }
     }
 
@@ -485,7 +486,7 @@ final class ChatModel {
             exists = true
             showModels = false
             settings.play(.model)
-        } catch { self.error = BridgeFailure.friendly(error) }
+        } catch { self.error = BridgeFailure.friendly(error, host: client.host) }
     }
 
     func completeSlash(_ text: String) async {
@@ -528,7 +529,7 @@ final class ChatModel {
                     .compactMap { $0 }.first { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
                 transcript.appendNote(output ?? "\(text) ran.")
             }
-        } catch { transcript.appendNote(BridgeFailure.friendly(error), isError: true) }
+        } catch { transcript.appendNote(BridgeFailure.friendly(error, host: client.host), isError: true) }
     }
 
     #if os(iOS)

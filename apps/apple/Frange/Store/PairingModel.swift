@@ -51,7 +51,7 @@ final class PairingModel {
             token = ""
             setBridge(pairing)
         } catch is CancellationError {
-        } catch { self.error = BridgeFailure.friendly(error) }
+        } catch { self.error = BridgeFailure.friendly(error, host: host) }
     }
 
     func disconnect() {

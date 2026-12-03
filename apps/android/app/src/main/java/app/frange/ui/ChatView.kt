@@ -103,7 +103,7 @@ fun ChatView(model: ChatModel, settings: SettingsModel) {
             } ?: throw app.frange.bridge.BridgeFailure.EmptyFile()
             model.add(Attachment.make(name, mime, data))
         } catch (e: Exception) {
-            model.error = app.frange.bridge.BridgeFailure.friendly(e)
+            model.error = app.frange.bridge.BridgeFailure.friendly(e, model.bridgeHost)
         } finally {
             addingAttachment = false
         }

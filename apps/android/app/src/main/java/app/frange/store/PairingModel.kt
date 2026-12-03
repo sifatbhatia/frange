@@ -75,7 +75,7 @@ class PairingModel(app: Application) : AndroidViewModel(app) {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                error = BridgeFailure.friendly(e)
+                error = BridgeFailure.friendly(e, host)
             } finally {
                 busy = false
             }

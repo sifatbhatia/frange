@@ -2,6 +2,7 @@ package app.frange.bridge
 
 import app.frange.kit.*
 import java.io.IOException
+import java.net.ConnectException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import java.util.UUID
@@ -28,17 +29,27 @@ sealed class BridgeFailure(message: String) : Exception(message) {
     class EmptyFile : BridgeFailure("This file is empty.")
 
     companion object {
-        fun friendly(error: Throwable): String {
+        private const val UNREACHABLE =
+            "Couldn’t reach the bridge. Check that it’s running and that this device is on the same network or connected to Tailscale."
+
+        fun friendly(error: Throwable, host: String? = null): String {
             if (error is BridgeFailure) return error.message ?: "Something went wrong."
+            val at = host?.takeIf { it.isNotBlank() } ?: "the bridge"
+            val refused =
+                "$at answered, but the bridge isn’t running there. Start Frange on the PC or run pnpm start."
+            fun isRefused(text: String) = "refused" in text || "econnrefused" in text
             return when (error) {
-                is UnknownHostException, is SocketTimeoutException ->
-                    "Couldn’t reach the bridge. Check that it’s running and that this device is on the same network or connected to Tailscale."
+                is UnknownHostException ->
+                    "Couldn’t find $at. If it’s a Tailscale name, check Tailscale is on, or use the PC’s 100.x address."
+                is SocketTimeoutException -> UNREACHABLE
+                is ConnectException ->
+                    if (isRefused(error.message.orEmpty().lowercase())) refused else UNREACHABLE
                 is IOException -> {
                     val text = error.message.orEmpty().lowercase()
-                    if ("connect" in text || "unreachable" in text || "refused" in text || "timed out" in text || "reset" in text) {
-                        "Couldn’t reach the bridge. Check that it’s running and that this device is on the same network or connected to Tailscale."
-                    } else {
-                        error.message ?: "A network error occurred."
+                    when {
+                        isRefused(text) -> refused
+                        "connect" in text || "unreachable" in text || "timed out" in text || "reset" in text -> UNREACHABLE
+                        else -> error.message ?: "A network error occurred."
                     }
                 }
                 else -> error.message ?: "Something went wrong."
@@ -52,6 +63,9 @@ class BridgeClient(
     private val token: String,
     val unauthorized: () -> Unit = {},
 ) {
+    /** host[:port] as the user typed it, for error messages. */
+    val host: String = baseURL.substringAfter("://").substringBefore("/")
+
     private val base = OkHttpClient()
 
     private fun client(timeoutSeconds: Long): OkHttpClient =

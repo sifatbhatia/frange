@@ -46,7 +46,7 @@ final class SidebarModel {
             error = nil
         } catch is CancellationError {
         } catch {
-            if searchVersion == version, !Task.isCancelled { self.error = BridgeFailure.friendly(error) }
+            if searchVersion == version, !Task.isCancelled { self.error = BridgeFailure.friendly(error, host: client.host) }
         }
     }
 
@@ -65,7 +65,7 @@ final class SidebarModel {
             error = nil
         } catch is CancellationError {
         } catch {
-            if searchVersion == version, !Task.isCancelled { self.error = BridgeFailure.friendly(error) }
+            if searchVersion == version, !Task.isCancelled { self.error = BridgeFailure.friendly(error, host: client.host) }
         }
     }
 
@@ -96,7 +96,7 @@ final class SidebarModel {
             await refreshAgentThreads()
             return true
         } catch {
-            self.error = BridgeFailure.friendly(error)
+            self.error = BridgeFailure.friendly(error, host: client.host)
             return false
         }
     }
