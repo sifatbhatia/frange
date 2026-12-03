@@ -37,8 +37,12 @@ import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.FileProvider
 import app.frange.kit.Markdown
 import app.frange.kit.MarkdownBlock
+import app.frange.kit.MediaFetcher
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
 
 @Composable
 fun MarkdownView(text: String, copy: (String) -> Unit, modifier: Modifier = Modifier) {
@@ -69,6 +73,7 @@ fun MarkdownView(text: String, copy: (String) -> Unit, modifier: Modifier = Modi
                 is MarkdownBlock.UnorderedList -> MarkdownList(block.items, null)
                 is MarkdownBlock.OrderedList -> MarkdownList(block.items, block.start)
                 is MarkdownBlock.Table -> MarkdownTable(block.header, block.rows)
+                is MarkdownBlock.Media -> MediaBlock(block)
                 MarkdownBlock.Rule -> Hairline()
             }
         }
@@ -225,14 +230,32 @@ fun InlineText(
     text: String,
     color: androidx.compose.ui.graphics.Color = Theme.text,
     style: androidx.compose.ui.text.TextStyle = androidx.compose.ui.text.TextStyle.Default,
+    onMedia: ((app.frange.kit.MediaRef) -> Unit)? = null,
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val mediaClick: (app.frange.kit.MediaRef) -> Unit = onMedia ?: { ref ->
+        scope.launch {
+            MediaFetcher.file(ref.id, ref.name, java.io.File(context.cacheDir, "media-open"))?.let {
+                val uri = FileProvider.getUriForFile(context, "app.frange.fileprovider", it)
+                val intent = android.content.Intent(android.content.Intent.ACTION_VIEW)
+                    .setDataAndType(uri, ref.mime)
+                    .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                try { context.startActivity(intent) } catch (_: android.content.ActivityNotFoundException) { }
+            }
+        }
+    }
     SelectionContainer {
-        Text(inlineMarkdown(text), style = Theme.body.merge(style).copy(color = color))
+        Text(
+            inlineMarkdown(text) { url -> app.frange.kit.MediaRef.parse(url)?.let(mediaClick) },
+            style = Theme.body.merge(style).copy(color = color),
+        )
     }
 }
 
-/** Minimal inline markdown: links, bold, italic, strikethrough, inline code. */
-fun inlineMarkdown(text: String): AnnotatedString = buildAnnotatedString {
+/** Minimal inline markdown: links, bold, italic, strikethrough, inline code.
+ * `onMediaLink` receives raw `frange-media:` URLs for clickable handling. */
+fun inlineMarkdown(text: String, onMediaLink: ((String) -> Unit)? = null): AnnotatedString = buildAnnotatedString {
     var i = 0
     val n = text.length
     fun startsWith(s: String, at: Int = i) = text.startsWith(s, at)
@@ -247,7 +270,16 @@ fun inlineMarkdown(text: String): AnnotatedString = buildAnnotatedString {
                         val label = text.substring(i + 1, close)
                         val url = text.substring(close + 2, end)
                         val scheme = url.substringBefore(':').lowercase()
-                        if (scheme in listOf("https", "http", "mailto")) {
+                        if (scheme == "frange-media" && onMediaLink != null) {
+                            withLink(
+                                androidx.compose.ui.text.LinkAnnotation.Clickable(
+                                    "frange-media",
+                                    styles = TextLinkStyles(
+                                        SpanStyle(color = Theme.accent, textDecoration = TextDecoration.Underline)
+                                    ),
+                                ) { onMediaLink(url) }
+                            ) { append(label) }
+                        } else if (scheme in listOf("https", "http", "mailto")) {
                             withLink(
                                 LinkAnnotation.Url(
                                     url,

@@ -20,6 +20,7 @@ Never speak the Hermes gateway protocol from a client.
 | `POST /api/sessions/delete {sessionId}` | permanently delete a conversation (a Hermes session id or an agent threadId; `400` for bot chats, `409` while a reply is running) |
 | `POST /api/prompts/respond` | answer an approval or a question |
 | `POST /api/uploads {name,mimeType,base64}` | stage a file, then send `upload:<id>` in the message |
+| `GET /api/media/<id>` | file behind a `frange-media:<id>` link (assistant `MEDIA:<path>` tags are rewritten to these; `Range: bytes=a-b` → 206) |
 | `GET /api/bots`, `POST /api/bots/open {profile}` | Bot Mode roster and each bot's permanent chat |
 | `POST /api/rpc {method,params,threadId?}` | any gateway method (`complete.slash`, `slash.exec`, `cron.manage`, `skills.manage`) |
 

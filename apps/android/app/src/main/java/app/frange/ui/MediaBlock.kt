@@ -1,0 +1,375 @@
+package app.frange.ui
+
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.graphics.BitmapFactory
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.core.content.FileProvider
+import app.frange.kit.MarkdownBlock
+import app.frange.kit.MediaFetcher
+import app.frange.kit.MediaRef
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.io.File
+
+/** `frange-media:` block: image (tap → viewer), audio (inline player), else a file chip. */
+@Composable
+fun MediaBlock(block: MarkdownBlock.Media) {
+    val ref = block.ref
+    when {
+        ref.isImage -> MediaImage(ref, block.name)
+        ref.isAudio -> MediaAudioRow(ref)
+        else -> MediaFileRow(ref)
+    }
+}
+
+// ── shared actions ───────────────────────────────────────────────────────────
+
+private suspend fun downloadToCache(context: Context, ref: MediaRef): File? =
+    MediaFetcher.file(ref.id, ref.name, File(context.cacheDir, "media-open"))
+
+private fun openExternally(context: Context, file: File, mime: String): Boolean {
+    val uri = FileProvider.getUriForFile(context, "app.frange.fileprovider", file)
+    val intent = Intent(Intent.ACTION_VIEW)
+        .setDataAndType(uri, mime)
+        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    return try {
+        context.startActivity(intent); true
+    } catch (_: ActivityNotFoundException) { false }
+}
+
+private fun shareFile(context: Context, file: File, mime: String, name: String) {
+    val uri = FileProvider.getUriForFile(context, "app.frange.fileprovider", file)
+    val intent = Intent(Intent.ACTION_SEND)
+        .setType(mime)
+        .putExtra(Intent.EXTRA_STREAM, uri)
+        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    context.startActivity(Intent.createChooser(intent, name))
+}
+
+/** Save bytes into a document the user picked (CreateDocument result uri). */
+private suspend fun saveToUri(context: Context, ref: MediaRef, uri: android.net.Uri): Boolean {
+    val b = MediaFetcher.bytes(ref.id) ?: return false
+    return try {
+        context.contentResolver.openOutputStream(uri)?.use { it.write(b); true } == true
+    } catch (_: Exception) { false }
+}
+
+@Composable
+private fun rememberSaver(onDone: (Boolean) -> Unit): (MediaRef) -> Unit {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var pending by remember { mutableStateOf<MediaRef?>(null) }
+    val launcher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("*/*")
+    ) { uri ->
+        val ref = pending
+        pending = null
+        if (uri != null && ref != null) scope.launch { onDone(saveToUri(context, ref, uri)) }
+    }
+    return { ref -> pending = ref; launcher.launch(ref.name) }
+}
+
+@Composable
+private fun ErrorLine(name: String) {
+    Text("Couldn't load $name", style = Theme.monoLabel.copy(color = Theme.textFaint))
+}
+
+// ── image ────────────────────────────────────────────────────────────────────
+
+@Composable
+private fun MediaImage(ref: MediaRef, label: String) {
+    val context = LocalContext.current
+    val bytes by produceState<ByteArray?>(null, ref.id) { value = MediaFetcher.bytes(ref.id) }
+    when (val b = bytes) {
+        null -> Blocks(Modifier.padding(4.dp))
+        else -> {
+            val bmp = remember(b) {
+                // Downsample to ~2× screen width: full-res photos decode huge.
+                val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeByteArray(b, 0, b.size, opts)
+                val target = context.resources.displayMetrics.widthPixels * 2
+                var sample = 1
+                while (opts.outWidth / (sample * 2) >= target) sample *= 2
+                BitmapFactory.decodeByteArray(
+                    b, 0, b.size,
+                    BitmapFactory.Options().apply { inSampleSize = sample },
+                )
+            }
+            if (bmp == null) { ErrorLine(ref.name); return }
+            var viewer by remember { mutableStateOf(false) }
+            Column {
+                Image(
+                    bitmap = bmp.asImageBitmap(),
+                    contentDescription = label,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 480.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .border(1.dp, Theme.border, RoundedCornerShape(10.dp))
+                        .clickable { viewer = true },
+                )
+                Text(
+                    "$label · ${MediaRef.formatBytes(ref.size)}",
+                    style = Theme.monoLabel.copy(color = Theme.textFaint),
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+            if (viewer) MediaViewer(ref, bmp) { viewer = false }
+        }
+    }
+}
+
+/** Full-screen viewer: pinch/double-tap zoom on a dark canvas, Save + Share top bar. */
+@Composable
+private fun MediaViewer(ref: MediaRef, bitmap: android.graphics.Bitmap, onClose: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var scale by remember { mutableFloatStateOf(1f) }
+    var offset by remember { mutableStateOf(Offset.Zero) }
+    var notice by remember { mutableStateOf<String?>(null) }
+    val save = rememberSaver { ok -> notice = if (ok) "Saved" else "Save failed" }
+
+    Dialog(
+        onDismissRequest = onClose,
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+    ) {
+        Column(Modifier.fillMaxSize().background(Color(0xFF0D0C0B))) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(ref.name, style = Theme.monoLabel, modifier = Modifier.weight(1f))
+                if (notice != null) {
+                    Text(notice!!, style = Theme.monoLabel.copy(color = Theme.textFaint))
+                    Box(Modifier.width(10.dp))
+                }
+                FrangeAction(onClick = { save(ref) }) { Text("Save", style = Theme.monoLabel) }
+                Box(Modifier.width(14.dp))
+                FrangeAction(onClick = {
+                    scope.launch {
+                        downloadToCache(context, ref)?.let { shareFile(context, it, ref.mime, ref.name) }
+                    }
+                }) { Text("Share", style = Theme.monoLabel) }
+                Box(Modifier.width(14.dp))
+                FrangeAction(onClick = onClose) { Text("Close", style = Theme.monoLabel) }
+            }
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .pointerInput(Unit) {
+                        detectTransformGestures { _, pan, zoom, _ ->
+                            scale = (scale * zoom).coerceIn(1f, 8f)
+                            offset = if (scale > 1f) offset + pan else Offset.Zero
+                        }
+                    }
+                    .pointerInput(Unit) {
+                        detectTapGestures(
+                            onDoubleTap = {
+                                if (scale > 1f) { scale = 1f; offset = Offset.Zero }
+                                else scale = 2.5f
+                            },
+                        )
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Image(
+                    bitmap = bitmap.asImageBitmap(),
+                    contentDescription = ref.name,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            scaleX = scale; scaleY = scale
+                            translationX = offset.x; translationY = offset.y
+                        },
+                )
+            }
+        }
+    }
+}
+
+// ── audio ────────────────────────────────────────────────────────────────────
+
+@Composable
+private fun MediaAudioRow(ref: MediaRef) {
+    val context = LocalContext.current
+    var playing by remember { mutableStateOf(false) }
+    var position by remember { mutableIntStateOf(0) }
+    var duration by remember { mutableIntStateOf(-1) }
+    var failed by remember { mutableStateOf(false) }
+    val url = MediaFetcher.url(ref.id)
+    val auth = MediaFetcher.authHeader()
+    val player = remember { android.media.MediaPlayer() }
+
+    DisposableEffect(ref.id) {
+        onDispose { runCatching { player.release() } }
+    }
+    LaunchedEffect(playing) {
+        while (playing && !failed) {
+            runCatching { position = player.currentPosition }
+            delay(500)
+        }
+    }
+    if (failed || url == null || auth == null) { ErrorLine(ref.name); return }
+
+    fun time(ms: Int): String {
+        if (ms < 0) return "--:--"
+        val s = ms / 1000
+        return "%d:%02d".format(s / 60, s % 60)
+    }
+
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(Theme.bg)
+            .border(1.dp, Theme.border, RoundedCornerShape(10.dp))
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        FrangeAction(
+            tint = Theme.accent,
+            onClick = {
+                if (playing) {
+                    player.pause(); playing = false
+                } else {
+                    runCatching {
+                        if (!player.isPlaying && position == 0) {
+                            player.reset()
+                            player.setDataSource(context, android.net.Uri.parse(url), mapOf("Authorization" to auth))
+                            player.setOnPreparedListener { p ->
+                                duration = p.duration; p.start(); playing = true
+                            }
+                            player.setOnCompletionListener { playing = false; position = 0 }
+                            player.setOnErrorListener { _, _, _ -> failed = true; true }
+                            player.prepareAsync()
+                        } else {
+                            player.start(); playing = true
+                        }
+                    }.onFailure { failed = true }
+                }
+            },
+        ) {
+            Text(if (playing) "❚❚" else "▶", style = Theme.monoLabel.copy(color = Theme.accent, fontSize = 14.sp))
+        }
+        Column(Modifier.weight(1f)) {
+            Text(ref.name, style = Theme.monoLabel)
+            Slider(
+                value = if (duration > 0) position.toFloat() / duration else 0f,
+                onValueChange = { f ->
+                    if (duration > 0) {
+                        position = (f * duration).toInt()
+                        runCatching { player.seekTo(position) }
+                    }
+                },
+                colors = SliderDefaults.colors(
+                    thumbColor = Theme.accent, activeTrackColor = Theme.accent,
+                    inactiveTrackColor = Theme.border,
+                ),
+            )
+        }
+        Text("${time(position)} / ${time(duration)}", style = Theme.monoLabel)
+    }
+}
+
+// ── generic file chip ────────────────────────────────────────────────────────
+
+@Composable
+private fun MediaFileRow(ref: MediaRef) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var notice by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    val save = rememberSaver { ok -> notice = if (ok) "Saved" else "Save failed" }
+
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(Theme.bg)
+            .border(1.dp, Theme.border, RoundedCornerShape(10.dp))
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("📄", style = Theme.monoLabel)
+            Box(Modifier.width(10.dp))
+            Text(
+                ref.name + if (ref.size >= 0) " · ${MediaRef.formatBytes(ref.size)}" else "",
+                style = Theme.monoLabel,
+                modifier = Modifier.weight(1f),
+            )
+            if (notice != null) {
+                Text(notice!!, style = Theme.monoLabel.copy(color = Theme.textFaint))
+                Box(Modifier.width(10.dp))
+            }
+            FrangeAction(
+                enabled = !busy,
+                onClick = {
+                    busy = true
+                    scope.launch {
+                        val f = downloadToCache(context, ref)
+                        notice = when {
+                            f == null -> "Couldn't load ${ref.name}"
+                            !openExternally(context, f, ref.mime) -> "No app can open ${ref.name}"
+                            else -> null
+                        }
+                        busy = false
+                    }
+                },
+            ) { Text("Open", style = Theme.monoLabel.copy(color = Theme.accent)) }
+            Box(Modifier.width(14.dp))
+            FrangeAction(onClick = { save(ref) }) {
+                Text("Save", style = Theme.monoLabel.copy(color = Theme.accent))
+            }
+        }
+    }
+}

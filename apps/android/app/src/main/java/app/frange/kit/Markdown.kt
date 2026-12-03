@@ -9,6 +9,8 @@ sealed interface MarkdownBlock {
     data class UnorderedList(val items: List<String>) : MarkdownBlock
     data class OrderedList(val start: Int, val items: List<String>) : MarkdownBlock
     data class Table(val header: List<String>, val rows: List<List<String>>) : MarkdownBlock
+    /** A line that is exactly one `frange-media:` image/link tag. */
+    data class Media(val name: String, val ref: MediaRef, val embed: Boolean) : MarkdownBlock
     data object Rule : MarkdownBlock
 }
 
@@ -32,7 +34,7 @@ object Markdown {
 
         fun startsBlock(at: Int): Boolean {
             val line = lines[at]
-            return hasTable(at) ||
+            return hasTable(at) || MediaRef.tagLine(line) != null ||
                 fence.containsMatchIn(line) || heading.containsMatchIn(line) || rule.matches(line) ||
                 quote.matches(line) || unordered.matches(line) || ordered.matches(line)
         }
@@ -50,7 +52,11 @@ object Markdown {
             val unorderedMatch = unordered.find(line)
             val orderedMatch = ordered.find(line)
 
-            if (fenceMatch != null) {
+            val mediaTag = MediaRef.tagLine(line)
+            if (mediaTag != null) {
+                blocks.add(MarkdownBlock.Media(mediaTag.first, mediaTag.second, mediaTag.third))
+                i += 1
+            } else if (fenceMatch != null) {
                 val marker = fenceMatch.groupValues[1]
                 val language = fenceMatch.groupValues[2]
                 i += 1

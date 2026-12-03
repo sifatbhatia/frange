@@ -9,6 +9,7 @@
 import { EventType, type BaseEvent } from '@ag-ui/client'
 import type { GatewayEvent } from '@hermes-companion/gateway'
 import { UiSpecParser } from './ui-spec.js'
+import { mediaEmitWindow, rewriteMedia } from './media.js'
 
 export interface TurnTranslateState {
   /** Turn-unique prefix; text and tool messages are numbered segments of it. */
@@ -25,6 +26,8 @@ export interface TurnTranslateState {
   toolArgsSent: Set<string>
   /** The iteration step currently open (agent.step has no explicit end event). */
   openStep: string | null
+  /** Stream text held back while a `MEDIA:` tag on the current line may still be growing. */
+  mediaBuf: string
   usage?: unknown
 }
 
@@ -40,6 +43,7 @@ export function newTurnState(rng: () => string): TurnTranslateState {
     uiParser: new UiSpecParser(),
     toolArgsSent: new Set(),
     openStep: null,
+    mediaBuf: '',
   }
 }
 
@@ -57,17 +61,36 @@ export function advanceSegment(state: TurnTranslateState) {
   state.messageId = `${state.base}-m${state.seg}`
 }
 
+/** Emit stream text, holding back a `MEDIA:` tag on the current line that may still
+ * be growing across deltas (never split a tag); complete tags are rewritten to
+ * `frange-media:` links. Opens the text message when needed. */
+function emitStreamText(state: TurnTranslateState, emit: Emit, text: string) {
+  state.mediaBuf += text
+  const [safe, hold] = mediaEmitWindow(state.mediaBuf)
+  state.mediaBuf = hold
+  const delta = rewriteMedia(safe)
+  if (!delta) return
+  if (!state.textOpen) {
+    state.textOpen = true
+    emit({ type: EventType.TEXT_MESSAGE_START, messageId: state.messageId, role: 'assistant', timestamp: now() } as BaseEvent)
+  }
+  emit({ type: EventType.TEXT_MESSAGE_CONTENT, messageId: state.messageId, delta, timestamp: now() } as BaseEvent)
+}
+
+/** The text message is ending: emit any held `MEDIA:` tail (terminated or not). */
+function flushMedia(state: TurnTranslateState, emit: Emit) {
+  if (!state.mediaBuf) return
+  const rest = state.mediaBuf
+  state.mediaBuf = ''
+  emitStreamText(state, emit, rest)
+}
+
 /** A tool call (or prompt) is starting: end any open text/reasoning so order is preserved. */
 export function beginTools(state: TurnTranslateState, emit: Emit): string {
   for (const piece of state.uiParser.flush()) {
-    if (piece.kind === 'text' && piece.text) {
-      if (!state.textOpen) {
-        state.textOpen = true
-        emit({ type: EventType.TEXT_MESSAGE_START, messageId: state.messageId, role: 'assistant', timestamp: now() } as BaseEvent)
-      }
-      emit({ type: EventType.TEXT_MESSAGE_CONTENT, messageId: state.messageId, delta: piece.text, timestamp: now() } as BaseEvent)
-    }
+    if (piece.kind === 'text' && piece.text) emitStreamText(state, emit, piece.text)
   }
+  flushMedia(state, emit)
   if (state.reasoningOpen) {
     state.reasoningOpen = false
     emit({ type: EventType.REASONING_MESSAGE_END, messageId: `${state.messageId}-reasoning`, timestamp: now() } as BaseEvent)
@@ -120,7 +143,7 @@ export function translateGatewayEvent(
       // and surfaces them as activity events.
       for (const piece of state.uiParser.feed(text)) {
         if (piece.kind === 'text' && piece.text) {
-          emit({ type: EventType.TEXT_MESSAGE_CONTENT, messageId: state.messageId, delta: piece.text, timestamp: now() } as BaseEvent)
+          emitStreamText(state, emit, piece.text)
         } else if (piece.kind === 'activity') {
           emit({
             type: EventType.ACTIVITY_SNAPSHOT,
@@ -239,11 +262,7 @@ export function translateGatewayEvent(
       // Flush anything the ui-spec parser still holds (an unterminated block renders as text).
       for (const piece of state.uiParser.flush()) {
         if (piece.kind === 'text' && piece.text) {
-          if (!state.textOpen) {
-            state.textOpen = true
-            emit({ type: EventType.TEXT_MESSAGE_START, messageId: state.messageId, role: 'assistant', timestamp: now() } as BaseEvent)
-          }
-          emit({ type: EventType.TEXT_MESSAGE_CONTENT, messageId: state.messageId, delta: piece.text, timestamp: now() } as BaseEvent)
+          emitStreamText(state, emit, piece.text)
         } else if (piece.kind === 'activity') {
           emit({
             type: EventType.ACTIVITY_SNAPSHOT,
@@ -254,6 +273,7 @@ export function translateGatewayEvent(
           } as BaseEvent)
         }
       }
+      flushMedia(state, emit)
       if (state.openStep) {
         emit({ type: EventType.STEP_FINISHED, stepName: state.openStep, timestamp: now() } as BaseEvent)
         state.openStep = null

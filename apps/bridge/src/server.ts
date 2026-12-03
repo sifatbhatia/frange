@@ -18,6 +18,7 @@ import { HermesAgent } from './agent.js'
 import { openAgentSession } from './acp-run.js'
 import { findWebRoot, serveStatic } from './static.js'
 import { printBanner } from './pairing.js'
+import { configureMedia, serveMedia } from './media.js'
 
 function tokenMatches(header: string | undefined, token: string): boolean {
   const given = Buffer.from(header ?? '')
@@ -41,6 +42,7 @@ function json(res: ServerResponse, status: number, body: unknown) {
 }
 
 export function startServer(config: BridgeConfig) {
+  configureMedia(config.token)
   const core = new BridgeCore(config.dataDir)
   core.start()
 
@@ -126,6 +128,13 @@ export function startServer(config: BridgeConfig) {
       } catch (e) {
         json(res, 502, { error: (e as Error).message })
       }
+      return
+    }
+
+    // MEDIA: file delivery: assistant `MEDIA:<path>` tags are rewritten to
+    // `frange-media:<id>` links; this serves the underlying file (single Range supported).
+    if (path.startsWith('/api/media/') && req.method === 'GET') {
+      serveMedia(req, res, decodeURIComponent(path.slice('/api/media/'.length)))
       return
     }
 

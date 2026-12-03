@@ -84,6 +84,7 @@ class PairingModel(app: Application) : AndroidViewModel(app) {
 
     fun disconnect() {
         TokenStore.clear(getApplication())
+        app.frange.kit.MediaFetcher.clear()
         client = null
         connection = null
         token = ""
@@ -92,6 +93,7 @@ class PairingModel(app: Application) : AndroidViewModel(app) {
 
     private fun setBridge(pairing: Pairing) {
         val id = UUID.randomUUID()
+        app.frange.kit.MediaFetcher.configure(pairing.baseURL, pairing.token, getApplication())
         client = BridgeClient(pairing.baseURL, pairing.token) {
             viewModelScope.launch {
                 if (connection != id) return@launch

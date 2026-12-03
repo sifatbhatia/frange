@@ -92,6 +92,7 @@ Errors are `{"error": "..."}` with 4xx/5xx; **401 means re-pair**.
 | `GET /api/threads/model?threadId[&refresh=1]` | model options for a thread; `refresh=1` re-asks every provider (slow, up to ~3 min) |
 | `POST /api/threads/model {threadId,model,provider?}` | switch the model (works before the first message) |
 | `POST /api/uploads {name,mimeType,base64}` | stage a file (max 25 MB). Returns `{id,size}`; reference it in a message as `upload:<id>` |
+| `GET /api/media/<id>` | serves the file behind a `frange-media:<id>` markdown link. The bridge rewrites deliverable `MEDIA:<path>` tags in assistant text (live + history) into these links; id = HMAC of the real path, path re-validated per request (Hermes denylist + `~/.hermes-companion` + `%WINDIR%`, ≤100 MB). Single `Range: bytes=a-b` → 206; `Content-Disposition: inline` |
 | `GET /api/bots` | Bot Mode roster: `{bots:[{name,title,description,model,isDefault,canonicalId,preview}]}` |
 | `POST /api/bots/open {profile}` | open a bot's permanent chat (same shape as threads/open) |
 | `POST /api/rpc {method,params,threadId?,timeoutMs?}` | any Hermes gateway method. Slash commands: `complete.slash {text}` and `slash.exec {command}` (with `threadId`) |
