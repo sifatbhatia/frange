@@ -314,10 +314,10 @@ final class ChatModel {
             attachments = []
             do {
                 try await ensureUploaded(&files)
-            } catch {
+            } catch let failure {
                 attachments = files
                 if draft.isEmpty { draft = text }
-                error = BridgeFailure.friendly(error, host: client.host)
+                self.error = BridgeFailure.friendly(failure, host: client.host)
                 return
             }
             startRun(text, files: files)
