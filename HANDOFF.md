@@ -165,7 +165,7 @@ title every time. Never cache a session id as the bot's identity and never pick 
 
 ### Coding agents (ACP), already done in the bridge
 
-The bridge drives OpenCode, Devin, Cursor, Codex, Claude Code, Gemini CLI, Copilot and Goose (whatever is installed) over
+The bridge drives OpenCode, Devin, Cursor, Codex, Claude Code, Antigravity (agy), Copilot and Goose (whatever is installed) over
 ACP and turns their updates into the same AG-UI events, so the native app needs no special streaming code.
 Verified: OpenCode and Devin run real tasks end to end; Cursor and Codex answer a prompt; permission questions and Stop
 verified with a fake agent (`apps/bridge/scripts/fake-acp-agent.mjs`). Claude Code needs `claude auth login` on the PC.

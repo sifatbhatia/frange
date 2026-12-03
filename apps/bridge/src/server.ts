@@ -15,6 +15,7 @@ import { createCopilotNodeListener } from '@copilotkit/runtime/v2/node'
 import type { BridgeConfig } from './config.js'
 import { BridgeCore } from './core.js'
 import { HermesAgent } from './agent.js'
+import { openAgentSession } from './acp-run.js'
 import { findWebRoot, serveStatic } from './static.js'
 import { printBanner } from './pairing.js'
 
@@ -154,11 +155,27 @@ export function startServer(config: BridgeConfig) {
         if (cursor) params.cursor = cursor
         // Hermes keeps two lists: sessions a viewer still has open ("live") and closed ones ("stored").
         // The first page merges both, or a chat you just used would vanish until it aged out of live.
-        type Row = { id: string; title?: string; preview?: string; started_at?: number; last_active_at?: number }
+        type Row = { id: string; resolved_id?: string; title?: string; preview?: string; started_at?: number; last_active?: number; last_active_at?: number }
         const [stored, live] = await Promise.all([
           core.gateway.rpc<{ sessions: Row[]; next_cursor?: string | null }>('session.list', params),
           cursor ? Promise.resolve(null) : core.gateway.rpc<{ sessions: Row[] }>('session.list', { limit: 200 }).catch(() => null),
         ])
+        // Live rows carry no real activity time (Hermes falls back to started_at), and sessions the bridge
+        // keeps open stay live forever — so the registry's per-thread activity stamps are the tiebreaker,
+        // and we stamp every row so clients group and sort by when the thread was last touched.
+        const activity = new Map<string, number>()
+        for (const r of core.registry.list()) {
+          if (r.agent) continue
+          const at = r.updatedAt ?? r.createdAt
+          activity.set(r.sessionId, Math.max(at, activity.get(r.sessionId) ?? 0))
+          activity.set(r.threadId, Math.max(at, activity.get(r.threadId) ?? 0))
+        }
+        const at = (s: Row) => Math.max(
+          s.last_active_at ?? 0,
+          s.last_active ?? 0,
+          (activity.get(s.id) ?? activity.get(s.resolved_id ?? '') ?? 0) / 1000,
+          s.started_at ?? 0,
+        )
         let sessions = stored.sessions ?? []
         if (live) {
           const seen = new Set(sessions.map(s => s.id))
@@ -168,9 +185,9 @@ export function startServer(config: BridgeConfig) {
             if (q && !`${s.title ?? ''} ${s.preview ?? ''}`.toLowerCase().includes(q)) continue
             sessions.push(s)
           }
-          const at = (s: Row) => s.last_active_at ?? s.started_at ?? 0
           sessions = [...sessions].sort((a, b) => at(b) - at(a))
         }
+        for (const s of sessions) s.last_active_at = at(s)
         json(res, 200, { sessions, next_cursor: stored.next_cursor ?? null })
       } catch (e) {
         json(res, 502, { error: (e as Error).message })
@@ -186,7 +203,9 @@ export function startServer(config: BridgeConfig) {
         const agentThread = core.registry.get(id)
         if (agentThread?.agent) {
           const name = core.agents.get(agentThread.agent)?.name ?? agentThread.agent
-          json(res, 200, { threadId: id, sessionId: agentThread.sessionId, messages: core.transcripts.read(id), running: false, info: { model: name }, agent: { id: agentThread.agent, name } })
+          const opts = agentThread.acpSessionId ? core.acp.modelOptions(agentThread.agent, agentThread.acpSessionId) : null
+          const model = opts ? opts.options.find(o => o.value === opts.current)?.name ?? opts.current : agentThread.model
+          json(res, 200, { threadId: id, sessionId: agentThread.sessionId, messages: core.transcripts.read(id), running: false, info: { model: model ?? name }, agent: { id: agentThread.agent, name } })
           return
         }
         json(res, 200, await core.threads.open(id))
@@ -317,8 +336,30 @@ export function startServer(config: BridgeConfig) {
         const threadId = url.searchParams.get('threadId') ?? ''
         const agentThread = core.registry.get(threadId)
         if (agentThread?.agent) {
-          // A coding agent chooses its own model; the picker has nothing to offer.
-          json(res, 200, { providers: [], model: core.agents.get(agentThread.agent)?.name ?? agentThread.agent })
+          const agentId = agentThread.agent
+          const def = core.agents.get(agentId)
+          try {
+            // Reuse the run's open/resume path so a fresh session also re-applies the stored choice.
+            const session = await openAgentSession(core, agentThread)
+            const opts = core.acp.modelOptions(agentId, session.sessionId)
+            if (!opts) {
+              json(res, 200, { providers: [], model: agentThread.model ?? def?.name ?? agentId })
+              return
+            }
+            json(res, 200, {
+              providers: [{
+                slug: agentId,
+                name: def?.name ?? agentId,
+                models: opts.options.map(o => o.value),
+                names: Object.fromEntries(opts.options.map(o => [o.value, o.name])),
+                isCurrent: true,
+              }],
+              model: opts.current ?? agentThread.model ?? null,
+              provider: agentId,
+            })
+          } catch (e) {
+            json(res, 502, { error: (e as Error).message })
+          }
           return
         }
         // ?refresh=1 re-asks every provider for its live model list (a profile keeps the last answer in its own cache file).
@@ -333,9 +374,29 @@ export function startServer(config: BridgeConfig) {
     if (path === '/api/threads/model' && req.method === 'POST') {
       try {
         const body = JSON.parse(await readBody(req))
+        const threadId = String(body.threadId ?? '')
+        const agentThread = core.registry.get(threadId)
+        if (agentThread?.agent) {
+          const agentId = agentThread.agent
+          if (core.acp.isBusy(agentId, agentThread.acpSessionId ?? '')) {
+            json(res, 409, { error: 'Wait for the reply to finish.' })
+            return
+          }
+          const value = String(body.model ?? '')
+          try {
+            const session = await openAgentSession(core, agentThread)
+            const display = await core.acp.setModel(agentId, session.sessionId, value)
+            const current = core.registry.get(threadId) ?? agentThread
+            core.registry.put({ ...current, model: value, updatedAt: Date.now() })
+            json(res, 200, { model: value, provider: agentId, info: { model: display } })
+          } catch (e) {
+            json(res, 502, { error: (e as Error).message })
+          }
+          return
+        }
         const payload: Record<string, unknown> = { model: String(body.model ?? '') }
         if (body.provider) payload.provider = String(body.provider)
-        json(res, 200, await core.threads.mutate(String(body.threadId ?? ''), 'model', payload))
+        json(res, 200, await core.threads.mutate(threadId, 'model', payload))
       } catch (e) {
         json(res, 502, { error: (e as Error).message })
       }

@@ -70,6 +70,9 @@ export class HermesAgent extends AbstractAgent {
       const finish = (failed?: string) => {
         if (finished) return
         finished = true
+        // History sorting trusts the registry's activity stamp: a run settling is activity.
+        const settled = core.registry.get(threadId)
+        if (settled && !settled.agent) core.registry.put({ ...settled, updatedAt: Date.now() })
         if (failed) {
           emit({ type: EventType.RUN_ERROR, message: failed, timestamp: Date.now() } as BaseEvent)
         } else {
@@ -126,6 +129,7 @@ export class HermesAgent extends AbstractAgent {
 
         // 1. Resolve the thread's live session (created lazily, re-attached after restarts).
         const record = await core.threads.ensure(threadId)
+        core.registry.put({ ...record, updatedAt: Date.now() })
         const sessionId = record.sessionId
         const gateway = core.gatewayFor(record.profile)
 

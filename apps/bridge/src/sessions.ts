@@ -20,6 +20,8 @@ export interface ThreadRecord {
   cwd?: string
   /** The agent's own session id, used to resume it after a restart. */
   acpSessionId?: string
+  /** The model the user picked on this agent thread (a config-option value, not a display name). */
+  model?: string
   updatedAt?: number
 }
 

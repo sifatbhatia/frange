@@ -99,7 +99,7 @@ phone app ────────┘                                    │
   JSON-RPC over an agent process's stdin/stdout. It starts each agent on demand (one process per agent), opens sessions,
   sends prompts and turns the agent's streamed updates into the same events a Hermes turn produces, so every app renders
   them unchanged. The agent runs in its own process with its own login, tools and sandbox; Frange offers it no filesystem or
-  terminal. Built-in launch lines (pinned) cover OpenCode, Devin, Cursor, Codex, Claude Code, Gemini CLI, GitHub Copilot and
+  terminal. Built-in launch lines (pinned) cover OpenCode, Devin, Cursor, Codex, Claude Code, Antigravity (agy), GitHub Copilot and
   Goose; whatever is installed shows up. The client is about 200 lines with no new dependency.
 - **Windows app** (`apps/windows`): WinUI 3 / Windows App SDK in C#. Pure HTTP client of the bridge. Generated UI and HTML
   previews render in WebView2 with devtools, context menus and host objects off, https-only links, and a size cap.

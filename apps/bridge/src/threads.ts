@@ -192,13 +192,20 @@ export class ThreadService {
     this.bind(record)
     const base = this.fences.get(sessionId)?.generation ?? 0
     let last: unknown
-    for (const generation of [base, base + 1, base + 2]) {
+    const tried = new Set<number>()
+    for (const generation of [base, base + 1, base + 2, base + 3, base + 4]) {
+      const current = Math.max(generation, this.fences.get(sessionId)?.generation ?? 0)
+      if (tried.has(current)) continue
+      tried.add(current)
       try {
-        const result = await this.gatewayOf(sessionId).rpc<{ status: string }>('session.steer', { session_id: sessionId, text, execution_generation: generation })
-        this.learnFences(sessionId, { execution_generation: generation })
+        const result = await this.gatewayOf(sessionId).rpc<{ status: string }>('session.steer', { session_id: sessionId, text, execution_generation: current })
+        this.learnFences(sessionId, { execution_generation: current })
+        this.registry.put({ ...record, updatedAt: Date.now() })
         return result
       } catch (e) {
         last = e
+        const data = (e as { data?: Record<string, unknown> }).data
+        if (typeof data?.execution_generation === 'number') this.learnFences(sessionId, data)
         if (!/stale_generation/.test(String((e as Error).message))) throw e
       }
     }
@@ -216,9 +223,26 @@ export class ThreadService {
       this.adopt(sessionId, await attempt())
     } catch (e) {
       const data = (e as { data?: Record<string, unknown> }).data
-      if (typeof data?.execution_generation !== 'number') throw e
-      this.learnFences(sessionId, data)
-      this.adopt(sessionId, await attempt())
+      if (typeof data?.execution_generation === 'number') {
+        this.learnFences(sessionId, data)
+        this.adopt(sessionId, await attempt())
+        return
+      }
+      if (!/stale_generation/.test(String((e as Error).message))) throw e
+      const base = this.fences.get(sessionId)?.generation ?? 0
+      let last: unknown = e
+      for (const generation of [base + 1, base + 2, base + 3]) {
+        try {
+          this.adopt(sessionId, await this.gatewayOf(sessionId).rpc('session.interrupt', { session_id: sessionId, execution_generation: generation }))
+          return
+        } catch (e2) {
+          last = e2
+          const data2 = (e2 as { data?: Record<string, unknown> }).data
+          if (typeof data2?.execution_generation === 'number') this.learnFences(sessionId, data2)
+          if (!/stale_generation/.test(String((e2 as Error).message))) throw e2
+        }
+      }
+      throw last
     }
   }
 

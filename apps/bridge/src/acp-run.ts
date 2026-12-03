@@ -185,6 +185,20 @@ function translate(update: Json, turn: Turn) {
   }
 }
 
+/**
+ * The agent session behind a thread: resumed when possible, persisted on the record, and — when a
+ * fresh session had to be created — the thread's stored model choice is re-applied right away.
+ */
+export async function openAgentSession(core: BridgeCore, record: ThreadRecord): Promise<{ sessionId: string; fresh: boolean }> {
+  const session = await core.acp.openSession(record.agent!, record.cwd ?? core.agents.resolveCwd(), record.acpSessionId)
+  const current = core.registry.get(record.threadId) ?? record
+  core.registry.put({ ...current, acpSessionId: session.sessionId, updatedAt: Date.now() })
+  if (session.fresh && current.model) {
+    await core.acp.setModel(record.agent!, session.sessionId, current.model).catch(() => {})
+  }
+  return session
+}
+
 /** Run one prompt on the thread's agent. Resolves when the turn is over; `failed` carries a message for the app. */
 export async function runAcp(core: BridgeCore, record: ThreadRecord, input: RunAgentInput, emit: Emit): Promise<{ failed?: string }> {
   const agentId = record.agent!
@@ -192,10 +206,9 @@ export async function runAcp(core: BridgeCore, record: ThreadRecord, input: RunA
   if (!prompt.trim()) return { failed: 'empty prompt' }
   const text = skippedFiles ? `${prompt}\n\n(Files attached in the app are not sent to coding agents yet.)` : prompt
 
-  const cwd = record.cwd ?? core.agents.resolveCwd()
   let session: { sessionId: string; fresh: boolean }
   try {
-    session = await core.acp.openSession(agentId, cwd, record.acpSessionId)
+    session = await openAgentSession(core, record)
   } catch (e) {
     return { failed: (e as Error).message }
   }
@@ -203,7 +216,7 @@ export async function runAcp(core: BridgeCore, record: ThreadRecord, input: RunA
     const current = core.registry.get(record.threadId) ?? record
     core.registry.put({ ...current, ...changes, updatedAt: now() })
   }
-  touch({ acpSessionId: session.sessionId, title: record.title ?? prompt.replace(/\s+/g, ' ').trim().slice(0, 60) })
+  touch({ title: record.title ?? prompt.replace(/\s+/g, ' ').trim().slice(0, 60) })
 
   const turn: Turn = {
     state: newTurnState(() => randomUUID()),

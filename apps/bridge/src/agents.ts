@@ -41,7 +41,7 @@ const BUILTIN: AgentDef[] = [
   { id: 'cursor', name: 'Cursor', command: 'cursor-agent', args: ['acp'] },
   { id: 'claude', name: 'Claude Code', command: 'npx', args: ['-y', '@agentclientprotocol/claude-agent-acp@0.114.0'], requires: 'claude', note: 'Uses your Claude Code login. The adapter downloads on first use.' },
   { id: 'codex', name: 'Codex', command: 'npx', args: ['-y', '@agentclientprotocol/codex-acp@2.12.1'], requires: 'codex', note: 'Uses your Codex login. The adapter downloads on first use.' },
-  { id: 'gemini', name: 'Gemini CLI', command: 'gemini', args: ['--acp'] },
+  { id: 'agy', name: 'Antigravity', command: 'agy', args: ['acp'] },
   { id: 'copilot', name: 'GitHub Copilot', command: 'copilot', args: ['--acp'], probe: true },
   { id: 'goose', name: 'Goose', command: 'goose', args: ['acp'] },
 ]
@@ -130,12 +130,28 @@ interface PendingPermission {
 
 const keyOf = (agentId: string, sessionId: string) => `${agentId}\u0000${sessionId}`
 
+/** A select-style config option or the unstable `models` block, reduced to value/name pairs. */
+export interface AgentModelOptions {
+  /** configId of the model configOption, when the choice goes through session/set_config_option. */
+  configId?: string
+  current?: string
+  options: { value: string; name: string }[]
+}
+
+/** The configOption that selects a model: category 'model', preferring the canonical id 'model'. */
+function modelOption(configOptions: Json[] | undefined): Json | undefined {
+  const ofCategory = (configOptions ?? []).filter(o => String(o?.category ?? '') === 'model')
+  return ofCategory.find(o => String(o?.id ?? '') === 'model') ?? ofCategory[0]
+}
+
 export class AcpHost {
   private readonly connections = new Map<string, Promise<AcpConnection>>()
   private readonly sinks = new Map<string, RunSink>()
   /** Sessions already open on the current process of each agent. */
   private readonly open = new Set<string>()
   private readonly permissions = new Map<string, PendingPermission>()
+  /** Latest configOptions/models each agent reported for a session (session/new, session/load, updates). */
+  private readonly modelState = new Map<string, { configOptions?: Json[]; models?: Json }>()
 
   constructor(private readonly catalog: AgentCatalog) {}
 
@@ -148,13 +164,17 @@ export class AcpHost {
     const def = this.catalog.get(agentId)
     if (!def) throw new Error(`unknown agent "${agentId}"`)
     const started = AcpConnection.start(def, {
-      onUpdate: (sessionId, update) => this.sinks.get(keyOf(agentId, sessionId))?.update(update),
+      onUpdate: (sessionId, update) => {
+        if (update.sessionUpdate === 'config_option_update') this.noteModelState(agentId, sessionId, update)
+        this.sinks.get(keyOf(agentId, sessionId))?.update(update)
+      },
       onPermission: (sessionId, request) => this.sinks.get(keyOf(agentId, sessionId))?.permission(request) ?? Promise.resolve(null),
       onExit: (code, stderr) => {
         this.connections.delete(agentId)
         const message = `${def.name} stopped${code === null ? '' : ` (code ${code})`}${stderr.trim() ? `: ${stderr.trim().split('\n').slice(-2).join(' | ')}` : ''}`
         for (const [key, sink] of this.sinks) if (key.startsWith(`${agentId}\u0000`)) sink.exit(message)
         for (const key of [...this.open]) if (key.startsWith(`${agentId}\u0000`)) this.open.delete(key)
+        for (const key of [...this.modelState.keys()]) if (key.startsWith(`${agentId}\u0000`)) this.modelState.delete(key)
       },
     })
     this.connections.set(agentId, started)
@@ -169,14 +189,16 @@ export class AcpHost {
     if (previous && conn.capabilities.loadSession) {
       try {
         // Replayed history arrives as updates before any sink is registered, so it is dropped.
-        await conn.request('session/load', { sessionId: previous, cwd, mcpServers: [] }, 60_000)
+        const loaded = await conn.request<Json>('session/load', { sessionId: previous, cwd, mcpServers: [] }, 60_000)
         this.open.add(keyOf(agentId, previous))
+        this.noteModelState(agentId, previous, loaded ?? {})
         return { sessionId: previous, fresh: false }
       } catch { /* the agent no longer has it: start over below */ }
     }
     try {
       const created = await conn.request<Json>('session/new', { cwd, mcpServers: [] }, 60_000)
       const sessionId = String(created.sessionId)
+      this.noteModelState(agentId, sessionId, created)
       this.open.add(keyOf(agentId, sessionId))
       return { sessionId, fresh: true }
     } catch (e) {
@@ -220,6 +242,61 @@ export class AcpHost {
     this.permissions.delete(id)
     pending.resolve(chosen ? String(chosen.optionId) : null)
     return true
+  }
+
+  private noteModelState(agentId: string, sessionId: string, payload: Json) {
+    const key = keyOf(agentId, sessionId)
+    const state = this.modelState.get(key) ?? {}
+    if (Array.isArray(payload.configOptions)) state.configOptions = payload.configOptions as Json[]
+    if (payload.models && typeof payload.models === 'object') state.models = payload.models as Json
+    this.modelState.set(key, state)
+  }
+
+  /** True while a prompt is streaming on this session (its sink is registered). */
+  isBusy(agentId: string, sessionId: string): boolean {
+    return this.sinks.has(keyOf(agentId, sessionId))
+  }
+
+  /** The model choices an agent offers on a session, or null when it does not offer one. */
+  modelOptions(agentId: string, sessionId: string): AgentModelOptions | null {
+    const state = this.modelState.get(keyOf(agentId, sessionId))
+    const config = modelOption(state?.configOptions)
+    if (config && Array.isArray(config.options)) {
+      const options = (config.options as Json[])
+        .map(o => ({ value: String(o?.value ?? ''), name: String(o?.name ?? o?.value ?? '') }))
+        .filter(o => o.value)
+      if (options.length) {
+        return { configId: String(config.id ?? 'model'), current: typeof config.currentValue === 'string' ? config.currentValue : undefined, options }
+      }
+    }
+    const models = state?.models
+    if (models && Array.isArray(models.availableModels)) {
+      const options = (models.availableModels as Json[])
+        .map(m => ({ value: String(m?.modelId ?? ''), name: String(m?.name ?? m?.modelId ?? '') }))
+        .filter(o => o.value)
+      if (options.length) {
+        return { current: typeof models.currentModelId === 'string' ? models.currentModelId : undefined, options }
+      }
+    }
+    return null
+  }
+
+  /** Change the session's model and return its display name; throws when the agent has no model choice. */
+  async setModel(agentId: string, sessionId: string, value: string): Promise<string> {
+    const conn = await this.connect(agentId)
+    const state = this.modelState.get(keyOf(agentId, sessionId))
+    const config = modelOption(state?.configOptions)
+    if (config) {
+      const result = await conn.request<Json>('session/set_config_option', { sessionId, configId: String(config.id ?? 'model'), value }, 30_000)
+      if (result && Array.isArray(result.configOptions)) this.noteModelState(agentId, sessionId, result)
+      else config.currentValue = value
+    } else if (state?.models && Array.isArray(state.models.availableModels)) {
+      await conn.request('session/set_model', { sessionId, modelId: value }, 30_000)
+      state.models.currentModelId = value
+    } else {
+      throw new Error(`${this.catalog.get(agentId)?.name ?? agentId} doesn't offer a model choice.`)
+    }
+    return this.modelOptions(agentId, sessionId)?.options.find(o => o.value === value)?.name ?? value
   }
 
   stopAll() {
