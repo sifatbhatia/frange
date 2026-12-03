@@ -98,6 +98,9 @@ private struct SidebarView: View {
     @State private var selected: Set<String> = []
     @State private var confirmBulkDelete = false
     @State private var deleting = false
+    #if os(iOS)
+    @FocusState private var searchFocused: Bool
+    #endif
 
     private struct Bucket {
         let title: String
@@ -215,6 +218,13 @@ private struct SidebarView: View {
             Text("These conversations are removed from Hermes for good.")
         }
         #if os(iOS)
+        .scrollDismissesKeyboard(.interactively)
+        .toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("Done") { searchFocused = false }
+            }
+        }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             HStack(spacing: 10) {
                 HStack(spacing: 8) {
@@ -222,6 +232,9 @@ private struct SidebarView: View {
                         .foregroundStyle(Theme.textDim)
                         .accessibilityHidden(true)
                     TextField("Search conversations", text: $model.search)
+                        .focused($searchFocused)
+                        .submitLabel(.search)
+                        .onSubmit { searchFocused = false }
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .accessibilityLabel("Search conversations")
@@ -237,21 +250,25 @@ private struct SidebarView: View {
                 .padding(.leading, 12)
                 .padding(.trailing, model.search.isEmpty ? 12 : 0)
                 .frame(minHeight: 44)
-                .background(Theme.raised, in: RoundedRectangle(cornerRadius: 10))
+                .sidebarGlass()
 
-                Button(action: newChat) {
+                Button {
+                    searchFocused = false
+                    newChat()
+                } label: {
                     Image(systemName: "square.and.pencil")
                         .font(.title3)
                         .frame(width: 44, height: 44)
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(FrangeAction())
+                .buttonStyle(.plain)
+                .foregroundStyle(Theme.accent)
+                .sidebarGlass(interactive: true)
                 .disabled(!chat.canChangeThread || selecting)
                 .accessibilityLabel("New conversation")
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 8)
-            .background(Theme.sidebar, ignoresSafeAreaEdges: .bottom)
         }
         #else
         .searchable(text: $model.search, prompt: "Search conversations")
@@ -264,6 +281,9 @@ private struct SidebarView: View {
     private func row(_ title: String, key: String, subtitle: String?, available: Bool = true, onDelete: (() -> Void)? = nil, action: @escaping () -> Void) -> some View {
         let current = chat.selection == key
         return Button {
+            #if os(iOS)
+            searchFocused = false
+            #endif
             if selecting, onDelete != nil {
                 if selected.contains(key) { selected.remove(key) } else { selected.insert(key) }
             } else if !selecting { action() }
@@ -349,3 +369,20 @@ private struct SidebarView: View {
         return buckets
     }
 }
+
+#if os(iOS)
+private extension View {
+    @ViewBuilder
+    func sidebarGlass(interactive: Bool = false) -> some View {
+        if #available(iOS 26, *) {
+            if interactive {
+                glassEffect(.regular.interactive(), in: Capsule())
+            } else {
+                glassEffect(.regular, in: Capsule())
+            }
+        } else {
+            background(.ultraThinMaterial, in: Capsule())
+        }
+    }
+}
+#endif
