@@ -8,6 +8,7 @@ const send = m => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...m }) 
 const update = (sessionId, u) => send({ method: 'session/update', params: { sessionId, update: u } })
 const waiting = new Map() // request id -> resolve
 const cancels = new Map() // session id -> resolve
+const cwds = new Map() // session id -> cwd
 let nextId = 1000
 
 const rl = readline.createInterface({ input: process.stdin })
@@ -16,7 +17,7 @@ rl.on('line', async line => {
   if (msg.method === undefined && msg.id !== undefined) return waiting.get(msg.id)?.(msg.result) // reply to our permission request
   const { id, method, params } = msg
   if (method === 'initialize') return send({ id, result: { protocolVersion: 1, agentInfo: { name: 'fake', version: '0' }, agentCapabilities: { loadSession: false }, authMethods: [] } })
-  if (method === 'session/new') return send({ id, result: { sessionId: 'fake-' + Math.random().toString(36).slice(2, 8) } })
+  if (method === 'session/new') { cwds.set(params.sessionId ?? '', '') ; const sid = 'fake-' + Math.random().toString(36).slice(2, 8); cwds.set(sid, params.cwd ?? ''); return send({ id, result: { sessionId: sid } }) }
   if (method === 'session/cancel') return cancels.get(params.sessionId)?.()
   if (method !== 'session/prompt') return send({ id, error: { code: -32601, message: 'no such method' } })
 
@@ -54,6 +55,26 @@ rl.on('line', async line => {
       update(sessionId, { sessionUpdate: 'tool_call_update', toolCallId: 'tc1', status: 'failed' })
       say(outcome.outcome === 'cancelled' ? 'cancelled' : 'denied')
     }
+    return send({ id, result: { stopReason: 'end_turn' } })
+  }
+
+  if (text.startsWith('media')) {
+    // Exercises the bridge's agent-media pipeline: real files in the cwd, a relative
+    // markdown link split across chunks, image + resource content blocks, a tool result
+    // carrying an image, and a resource_link.
+    const fs = await import('node:fs')
+    const path = await import('node:path')
+    const cwd = cwds.get(sessionId) || process.cwd()
+    const pngBytes = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d49444154789c626001000000ffff03000006000557bfabd40000000049454e44ae426082', 'hex')
+    fs.writeFileSync(path.join(cwd, 'chart.png'), pngBytes)
+    fs.writeFileSync(path.join(cwd, 'report.pdf'), '%PDF-1.4 fake')
+    say('Here is the chart you asked for: ')
+    say('![chart](char')   // split across chunks on purpose
+    say('t.png)')
+    say(' and the report: [report.pdf](report.pdf) done.\n')
+    update(sessionId, { sessionUpdate: 'agent_message_chunk', content: { type: 'image', data: pngBytes.toString('base64'), mimeType: 'image/png' } })
+    update(sessionId, { sessionUpdate: 'tool_call', toolCallId: 'tc-media', title: 'Take screenshot', kind: 'execute', status: 'completed', rawInput: { command: 'shot' }, content: [{ type: 'content', content: { type: 'image', data: pngBytes.toString('base64'), mimeType: 'image/png' } }] })
+    update(sessionId, { sessionUpdate: 'agent_message_chunk', content: { type: 'resource_link', uri: path.join(cwd, 'report.pdf'), name: 'report.pdf', mimeType: 'application/pdf' } })
     return send({ id, result: { stopReason: 'end_turn' } })
   }
   say('echo: ' + text)

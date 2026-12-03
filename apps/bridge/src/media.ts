@@ -11,8 +11,8 @@
  * `frange-media:<id>`; the id is an unguessable HMAC of the real path, served by
  * `GET /api/media/<id>`. Tags that fail validation stay as text, like Hermes.
  */
-import { createHmac } from 'node:crypto'
-import { createReadStream, readdirSync, realpathSync, statSync } from 'node:fs'
+import { createHmac, randomUUID } from 'node:crypto'
+import { createReadStream, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { homedir } from 'node:os'
 import path from 'node:path'
@@ -84,13 +84,72 @@ export interface MediaEntry {
 
 const registry = new Map<string, MediaEntry>()
 let secret = ''
+let registryFile: string | null = null
+let cacheDir: string | null = null
 
-export function configureMedia(token: string) { secret = token }
+/** Registry entries survive bridge restarts, so media links in stored history keep serving. */
+function persistRegistry() {
+  if (!registryFile) return
+  try {
+    const rows = [...registry.entries()].slice(-2000)
+    writeFileSync(registryFile, JSON.stringify(rows))
+  } catch { /* next register retries */ }
+}
+
+export function configureMedia(token: string, dataDir?: string) {
+  secret = token
+  if (!dataDir) return
+  registryFile = path.join(dataDir, 'media-registry.json')
+  cacheDir = path.join(dataDir, 'media-cache')
+  try {
+    const rows = JSON.parse(readFileSync(registryFile, 'utf8')) as [string, MediaEntry][]
+    for (const [id, entry] of rows) if (entry?.path) registry.set(id, entry)
+  } catch { /* first run */ }
+  try {
+    mkdirSync(cacheDir, { recursive: true })
+    // Cache files are re-fetchable in spirit but not in practice: drop them after two weeks.
+    const cutoff = Date.now() - 14 * 24 * 3600 * 1000
+    for (const name of readdirSync(cacheDir)) {
+      const file = path.join(cacheDir, name)
+      try { if (statSync(file).mtimeMs < cutoff) rmSync(file) } catch { /* keep */ }
+    }
+  } catch { /* cache stays unavailable; blobs are skipped */ }
+  rootsCache = null
+}
 
 function register(entry: MediaEntry): string {
   const id = createHmac('sha256', secret).update(entry.path).digest('base64url').slice(0, 22)
-  registry.set(id, entry)
+  if (!registry.has(id)) registry.set(id, entry)
+  while (registry.size > 2000) registry.delete(registry.keys().next().value!)
+  persistRegistry()
   return id
+}
+
+const EXT_FOR_MIME: Record<string, string> = {
+  'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp', 'image/svg+xml': 'svg',
+  'audio/mpeg': 'mp3', 'audio/wav': 'wav', 'audio/ogg': 'ogg', 'audio/mp4': 'm4a', 'audio/flac': 'flac',
+  'application/pdf': 'pdf', 'text/plain': 'txt', 'text/markdown': 'md', 'application/json': 'json',
+  'video/mp4': 'mp4', 'video/webm': 'webm',
+}
+
+/**
+ * Bytes an agent streamed (image/audio/resource content blocks) become a file in the
+ * bridge's own cache — the only allowlisted folder under the otherwise denied data dir —
+ * registered like any delivered file. Returns the markdown to drop into the chat text.
+ */
+export function saveMediaBlob(bytes: Buffer, name: string, mime: string): { md: string; id: string } | null {
+  if (!cacheDir || bytes.length === 0 || bytes.length > MAX_BYTES) return null
+  const clean = name.replace(/[\\/:*?"<>|[\]()*_`]/g, '').trim() || 'file'
+  const base = clean.includes('.') ? clean : `${clean}.${EXT_FOR_MIME[mime] ?? 'bin'}`
+  try {
+    mkdirSync(cacheDir, { recursive: true })
+    const file = path.join(cacheDir, `${randomUUID().slice(0, 8)}-${base}`)
+    writeFileSync(file, bytes)
+    const entry: MediaEntry = { path: file, name: base, mime, size: bytes.length }
+    const id = register(entry)
+    const url = `frange-media:${id}?n=${encodeURIComponent(base)}&t=${encodeURIComponent(mime)}&s=${bytes.length}`
+    return { md: mime.startsWith('image/') ? `![${base}](${url})` : `[${base}](${url})`, id }
+  } catch { return null }
 }
 
 export function mediaEntry(id: string): MediaEntry | undefined { return registry.get(id) }
@@ -185,6 +244,10 @@ function mediaRoots(): Roots {
     for (const d of HERMES_CACHE_SUBDIRS) allowed.push(path.join(r, 'cache', d))
     allowed.push(path.join(r, 'downloads', 'connectors'))
   }
+  // The bridge's own blob cache: files here were written by the bridge itself from
+  // agent-streamed bytes. Allowlisted before the denylist, so the rest of the data
+  // dir (bridge.json, transcripts) stays unservable.
+  if (cacheDir) allowed.push(cacheDir)
   rootsCache = { denied, allowed, homes: [...homes] }
   return rootsCache
 }
@@ -370,19 +433,135 @@ export function rewriteMedia(text: string): string {
   return out
 }
 
+// ── Markdown links to local files ────────────────────────────────────────────
+//
+// Coding agents reference the files they produce in markdown: `![chart](out/chart.png)`,
+// `[report](file:///C:/proj/report.pdf)`. When the target is a local file that passes
+// media validation (relative targets resolve against the agent's working directory),
+// the target becomes a `frange-media:` URL so every app renders it inline. Links that
+// are not local validated files — web URLs, missing files, denied paths — stay as written.
+
+const MD_LINK_RE = /(!?)\[([^\]\n]*)\]\((<[^>\n]*>|[^)\s]+)(?:\s+"[^"\n]*")?\)/g
+const SCHEME_RE = /^([a-zA-Z][a-zA-Z0-9+.-]*):/
+
+/** Null when the target is not a local file reference (web url, data uri, another scheme). */
+function localTargetPath(rawTarget: string, cwd?: string): string | null {
+  let t = rawTarget.trim()
+  if (t.startsWith('<') && t.endsWith('>')) t = t.slice(1, -1)
+  if (!t) return null
+  const scheme = SCHEME_RE.exec(t)
+  if (scheme) {
+    if (/^file$/i.test(scheme[1])) {
+      t = t.slice(scheme[0].length)
+      while (t.startsWith('/')) t = t.slice(1)
+      // file:///C:/x keeps the drive slash prefix above; posix paths need it back.
+      if (!/^[A-Za-z]:/.test(t)) t = `/${t}`
+    } else if (!/^[A-Za-z]$/.test(scheme[1]) || t.length < 3 || (t[2] !== '/' && t[2] !== '\\')) {
+      return null // https:, data:, mailto:, frange-media:, … — not a bare drive letter either
+    }
+  }
+  try { t = decodeURIComponent(t) } catch { /* malformed % — treat literally */ }
+  const expanded = expanduser(t)
+  if (path.isAbsolute(expanded) || /^[A-Za-z]:[\\/]/.test(expanded)) return expanded
+  if (!cwd) return null
+  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(t)) return null
+  return path.resolve(cwd, expanded)
+}
+
+export function rewriteLocalMarkdownLinks(text: string, cwd?: string): string {
+  if (!text || !text.includes('](')) return text
+  const masked = maskProtectedSpans(text)
+  let out = ''
+  let pos = 0
+  let changed = false
+  for (const m of masked.matchAll(MD_LINK_RE)) {
+    const safe = validateMediaPath(localTargetPath(m[3], cwd) ?? '')
+    if (!safe) continue
+    const entry: MediaEntry = {
+      path: safe.path,
+      name: path.basename(safe.path),
+      mime: MIME_BY_EXT[path.extname(safe.path).slice(1).toLowerCase()] ?? 'application/octet-stream',
+      size: safe.size,
+    }
+    const id = register(entry)
+    const url = `frange-media:${id}?n=${encodeURIComponent(entry.name)}&t=${encodeURIComponent(entry.mime)}&s=${safe.size}`
+    out += text.slice(pos, m.index) + `${m[1]}[${m[2]}](${url})`
+    pos = m.index + m[0].length
+    changed = true
+  }
+  if (!changed) return text
+  return out + text.slice(pos)
+}
+
+/** MEDIA: tags and local markdown links in one pass, as streamed agent text needs. */
+export function rewriteAgentMedia(text: string, cwd?: string): string {
+  return rewriteLocalMarkdownLinks(rewriteMedia(text), cwd)
+}
+
 // ── Streaming window ─────────────────────────────────────────────────────────
 
 /**
+ * The position where an incomplete markdown link/image starts, or -1: scanning
+ * forward, a `[`/`![` whose closing `](target)` has not finished before the end
+ * of the buffer may still be growing across deltas. Newlines end the link text,
+ * so brackets in ordinary prose never hold anything back.
+ */
+function mdLinkHoldStart(buf: string): number {
+  let i = 0
+  while (i < buf.length) {
+    if (buf[i] === '\\') { i += 2; continue }
+    const isImage = buf.startsWith('![', i)
+    if (buf[i] !== '[' && !isImage) { i++; continue }
+    const start = i
+    const open = isImage ? i + 1 : i
+    let close = -1
+    for (let j = open + 1; j < buf.length; j++) {
+      if (buf[j] === '\n') break
+      if (buf[j] === ']') { close = j; break }
+    }
+    if (close === -1) {
+      // No closing bracket yet. If a newline already ended the text it can never be
+      // a link; otherwise the bracket may still be streaming in — hold from it.
+      const rest = buf.slice(open + 1)
+      if (!rest.includes('\n') && rest.length < 200) return start
+      i = open + 1
+      continue
+    }
+    if (close + 1 >= buf.length) return start // the '(' may still be streaming in
+    if (buf[close + 1] !== '(') { i = close + 1; continue }
+    // Inside the target: complete only at its ')' before any newline.
+    let end = -1
+    for (let j = close + 2; j < buf.length; j++) {
+      if (buf[j] === '\n') break
+      if (buf[j] === ')') { end = j; break }
+    }
+    if (end === -1) {
+      const rest = buf.slice(close + 2)
+      if (!rest.includes('\n') && rest.length < 2000) return start
+      i = close + 2
+      continue
+    }
+    i = end + 1
+  }
+  return -1
+}
+
+/**
  * Split accumulated stream text into a safe-to-emit prefix and a held tail: the
- * tail starts at the last `MEDIA:` (plus up to 3 emphasis chars before it) that
- * has no newline after it — that tag may still be growing across deltas.
+ * tail starts at the last `MEDIA:` (plus up to 3 emphasis chars before it) or at an
+ * unfinished markdown link — either may still be growing across deltas.
  */
 export function mediaEmitWindow(buf: string): [string, string] {
+  let hold = -1
   const i = buf.toUpperCase().lastIndexOf('MEDIA:')
-  if (i === -1 || buf.indexOf('\n', i) !== -1) return [buf, '']
-  let s = i
-  for (let k = 0; k < 3 && s > 0 && '`"\'*_'.includes(buf[s - 1]); k++) s--
-  return [buf.slice(0, s), buf.slice(s)]
+  if (i !== -1 && buf.indexOf('\n', i) === -1) {
+    hold = i
+    for (let k = 0; k < 3 && hold > 0 && '`"\'*_'.includes(buf[hold - 1]); k++) hold--
+  }
+  const link = mdLinkHoldStart(buf)
+  if (link !== -1 && (hold === -1 || link < hold)) hold = link
+  if (hold === -1) return [buf, '']
+  return [buf.slice(0, hold), buf.slice(hold)]
 }
 
 // ── Serving ──────────────────────────────────────────────────────────────────

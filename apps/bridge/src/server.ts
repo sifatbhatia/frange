@@ -42,7 +42,7 @@ function json(res: ServerResponse, status: number, body: unknown) {
 }
 
 export function startServer(config: BridgeConfig) {
-  configureMedia(config.token)
+  configureMedia(config.token, config.dataDir)
   const core = new BridgeCore(config.dataDir)
   core.start()
 

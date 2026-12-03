@@ -12,7 +12,7 @@ import { randomUUID } from 'node:crypto'
 import type { HermesGateway } from './hermes.js'
 import type { SessionRegistry, ThreadRecord } from './sessions.js'
 import { UiSpecParser } from './ui-spec.js'
-import { rewriteMedia } from './media.js'
+import { rewriteAgentMedia } from './media.js'
 
 interface Fences {
   revision: number
@@ -363,7 +363,7 @@ export function toAguiMessages(rows: TranscriptRow[]): AguiHistoryMessage[] {
         // Live runs turn ```ui-spec blocks into activities; do the same for stored text.
         // Deliverable MEDIA: tags first become frange-media: links, as in the stream.
         const parser = new UiSpecParser()
-        const pieces = [...parser.feed(rewriteMedia(text)), ...parser.flush()]
+        const pieces = [...parser.feed(rewriteAgentMedia(text)), ...parser.flush()]
         let plain = ''
         let n = 0
         const flush = () => {

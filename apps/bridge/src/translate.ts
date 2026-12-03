@@ -9,7 +9,7 @@
 import { EventType, type BaseEvent } from '@ag-ui/client'
 import type { GatewayEvent } from '@hermes-companion/gateway'
 import { UiSpecParser } from './ui-spec.js'
-import { mediaEmitWindow, rewriteMedia } from './media.js'
+import { mediaEmitWindow, rewriteLocalMarkdownLinks, rewriteMedia } from './media.js'
 
 export interface TurnTranslateState {
   /** Turn-unique prefix; text and tool messages are numbered segments of it. */
@@ -61,14 +61,14 @@ export function advanceSegment(state: TurnTranslateState) {
   state.messageId = `${state.base}-m${state.seg}`
 }
 
-/** Emit stream text, holding back a `MEDIA:` tag on the current line that may still
- * be growing across deltas (never split a tag); complete tags are rewritten to
- * `frange-media:` links. Opens the text message when needed. */
-function emitStreamText(state: TurnTranslateState, emit: Emit, text: string) {
+/** Emit stream text, holding back a `MEDIA:` tag or markdown link on the current line
+ * that may still be growing across deltas (never split one); complete ones are rewritten
+ * to `frange-media:` links. Opens the text message when needed. */
+export function emitStreamText(state: TurnTranslateState, emit: Emit, text: string, cwd?: string) {
   state.mediaBuf += text
   const [safe, hold] = mediaEmitWindow(state.mediaBuf)
   state.mediaBuf = hold
-  const delta = rewriteMedia(safe)
+  const delta = rewriteLocalMarkdownLinks(rewriteMedia(safe), cwd)
   if (!delta) return
   if (!state.textOpen) {
     state.textOpen = true
@@ -77,12 +77,19 @@ function emitStreamText(state: TurnTranslateState, emit: Emit, text: string) {
   emit({ type: EventType.TEXT_MESSAGE_CONTENT, messageId: state.messageId, delta, timestamp: now() } as BaseEvent)
 }
 
-/** The text message is ending: emit any held `MEDIA:` tail (terminated or not). */
-function flushMedia(state: TurnTranslateState, emit: Emit) {
+/** The text message is ending: emit any held tail (terminated or not) without
+ * windowing — an incomplete tag or link simply stays literal text. */
+export function flushMedia(state: TurnTranslateState, emit: Emit, cwd?: string) {
   if (!state.mediaBuf) return
   const rest = state.mediaBuf
   state.mediaBuf = ''
-  emitStreamText(state, emit, rest)
+  const delta = rewriteLocalMarkdownLinks(rewriteMedia(rest), cwd)
+  if (!delta) return
+  if (!state.textOpen) {
+    state.textOpen = true
+    emit({ type: EventType.TEXT_MESSAGE_START, messageId: state.messageId, role: 'assistant', timestamp: now() } as BaseEvent)
+  }
+  emit({ type: EventType.TEXT_MESSAGE_CONTENT, messageId: state.messageId, delta, timestamp: now() } as BaseEvent)
 }
 
 /** A tool call (or prompt) is starting: end any open text/reasoning so order is preserved. */

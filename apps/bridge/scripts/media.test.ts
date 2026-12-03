@@ -2,10 +2,10 @@
  * MEDIA tag rewrite + validation tests. Run: npx tsx scripts/media.test.ts
  * Uses real temp files (validation requires the file to exist on disk).
  */
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, writeFileSync, readFileSync, existsSync } from 'node:fs'
 import { tmpdir, homedir } from 'node:os'
 import path from 'node:path'
-import { configureMedia, rewriteMedia, validateMediaPath, mediaEmitWindow, mediaEntry } from '../src/media.js'
+import { configureMedia, rewriteMedia, rewriteLocalMarkdownLinks, rewriteAgentMedia, saveMediaBlob, validateMediaPath, mediaEmitWindow, mediaEntry } from '../src/media.js'
 
 configureMedia('test-secret')
 let pass = 0, fail = 0
@@ -83,6 +83,93 @@ t('holds emphasis prefix with tag', hold === `**MEDIA:${png}`);
 
 [safe, hold] = mediaEmitWindow(`no tags here`)
 t('no tag → all safe', safe === 'no tags here' && hold === '');
+
+// ── rewriteLocalMarkdownLinks ────────────────────────────────────────────────
+
+const winPng = png.replace(/\\/g, '/')
+let link = rewriteLocalMarkdownLinks(`see ![chart](${winPng}) here`)
+t('markdown image with abs path → frange-media',
+  link.includes(`![chart](frange-media:`) && !link.includes(winPng), link)
+
+link = rewriteLocalMarkdownLinks(`get [the report](${winPng.replace('chart.png', 'report.pdf')}) now`)
+t('markdown file link with abs path → frange-media',
+  link.includes(`[the report](frange-media:`), link)
+
+link = rewriteLocalMarkdownLinks(`![chart](file:///${winPng})`)
+t('file:// uri rewrites', link.includes('frange-media:'), link)
+
+link = rewriteLocalMarkdownLinks(`![chart](chart.png)`, dir)
+t('relative target resolves against cwd', link.includes('frange-media:'), link)
+
+link = rewriteLocalMarkdownLinks(`![chart](chart.png)`)
+t('relative target without cwd stays', link === `![chart](chart.png)`, link)
+
+link = rewriteLocalMarkdownLinks(`[docs](https://example.com/x.png)`)
+t('web link untouched', link === `[docs](https://example.com/x.png)`, link)
+
+link = rewriteLocalMarkdownLinks(`![chart](${winPng.replace('chart.png', 'nope.png')})`)
+t('missing file link untouched', !link.includes('frange-media:'), link)
+
+link = rewriteLocalMarkdownLinks('```\n![chart](' + winPng + ')\n```')
+t('link inside code fence stays literal', link.includes(winPng), link)
+
+link = rewriteLocalMarkdownLinks(`![a](${winPng}) and ![b](${winPng})`)
+t('two links in one line both rewrite', (link.match(/frange-media:/g) ?? []).length === 2, link)
+
+const spacedLink = rewriteLocalMarkdownLinks(`![doc](<${spaced.replace(/\\/g, '/')}>)`)
+t('angle-bracketed path with spaces rewrites', spacedLink.includes('frange-media:'), spacedLink)
+
+// rewriteAgentMedia combines both passes and is idempotent
+let combo = rewriteAgentMedia(`MEDIA:${pdf}\n![chart](${winPng})`)
+t('agent combo: tag + link both rewrite', (combo.match(/frange-media:/g) ?? []).length === 2, combo)
+t('agent combo idempotent', rewriteAgentMedia(combo) === combo, rewriteAgentMedia(combo))
+
+// ── mediaEmitWindow: markdown link hold-back ─────────────────────────────────
+
+;[safe, hold] = mediaEmitWindow(`text before [partial link`)
+t('holds unclosed bracket', safe === 'text before ' && hold === '[partial link', `${JSON.stringify(safe)} / ${JSON.stringify(hold)}`);
+
+;[safe, hold] = mediaEmitWindow(`text [link](C:/partial/pa`)
+t('holds unclosed target', hold === '[link](C:/partial/pa', `${JSON.stringify(safe)} / ${JSON.stringify(hold)}`);
+
+;[safe, hold] = mediaEmitWindow(`text [link](C:/done.png) after`)
+t('complete link releases', hold === '', `${JSON.stringify(safe)} / ${JSON.stringify(hold)}`);
+
+;[safe, hold] = mediaEmitWindow(`brackets in [prose] keep flowing`)
+t('bracketed prose is not held', hold === '', `${JSON.stringify(safe)} / ${JSON.stringify(hold)}`);
+
+;[safe, hold] = mediaEmitWindow(`ends at bracket [x]`)
+t('buffer ending after ] holds (paren may come)', hold === '[x]', `${JSON.stringify(safe)} / ${JSON.stringify(hold)}`);
+
+;[safe, hold] = mediaEmitWindow(`newline ends it [nope\nrest`)
+t('newline inside brackets releases', hold === '', `${JSON.stringify(safe)} / ${JSON.stringify(hold)}`);
+
+// ── blob cache + persistence ─────────────────────────────────────────────────
+
+const dataDir = mkdtempSync(path.join(tmpdir(), 'frange-bridgetest-'))
+configureMedia('test-secret', dataDir)
+
+const blob = saveMediaBlob(Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]), 'shot', 'image/png')
+t('blob saves and yields image markdown', !!blob && blob.md.startsWith('![') && blob.md.includes('shot.png'), blob?.md ?? 'null')
+
+if (blob) {
+  const id = /frange-media:([A-Za-z0-9_-]{22})/.exec(blob.md)?.[1] ?? ''
+  const entry = mediaEntry(id)
+  t('blob entry registered under media-cache', !!entry && entry.path.includes('media-cache'), entry?.path ?? 'none')
+  t('blob cache file passes validation', !!entry && validateMediaPath(entry.path)?.path === entry.path, entry?.path ?? 'none')
+}
+
+t('oversize blob refused', saveMediaBlob(Buffer.alloc(101 * 1024 * 1024), 'big.bin', 'application/octet-stream') === null)
+
+const regFile = path.join(dataDir, 'media-registry.json')
+t('registry persisted to disk', existsSync(regFile) && readFileSync(regFile, 'utf8').includes('shot.png'),
+  existsSync(regFile) ? 'file missing entry' : 'no file')
+
+// A restart (fresh configure with the same dir) keeps serving stored links.
+const persistedId = blob ? /frange-media:([A-Za-z0-9_-]{22})/.exec(blob.md)?.[1] ?? '' : ''
+configureMedia('test-secret', dataDir)
+t('registry survives reconfigure', !!persistedId && mediaEntry(persistedId)?.name === 'shot.png',
+  mediaEntry(persistedId)?.name ?? 'missing')
 
 console.log(`\n${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)

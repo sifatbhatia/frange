@@ -7,8 +7,9 @@ import { EventType, type BaseEvent, type RunAgentInput } from '@ag-ui/client'
 import type { Json } from './acp.js'
 import type { RunSink } from './agents.js'
 import type { BridgeCore } from './core.js'
+import { rewriteAgentMedia, saveMediaBlob } from './media.js'
 import type { ThreadRecord } from './sessions.js'
-import { advanceSegment, beginTools, newTurnState, type Emit, type TurnTranslateState } from './translate.js'
+import { advanceSegment, beginTools, emitStreamText, flushMedia, newTurnState, type Emit, type TurnTranslateState } from './translate.js'
 
 const now = () => Date.now()
 const asRecord = (v: unknown): Json => (v && typeof v === 'object' ? (v as Json) : {})
@@ -30,6 +31,43 @@ function promptText(input: RunAgentInput): { text: string; skippedFiles: boolean
 const chunkText = (content: unknown): string => {
   const c = asRecord(content)
   return c.type === 'text' && typeof c.text === 'string' ? c.text : ''
+}
+
+/**
+ * A non-text content block (image/audio/embedded resource/resource link) becomes the
+ * markdown that drops it into the chat: blobs are cached by the bridge as servable
+ * media, links to local files are upgraded later by the media rewrite. Text-only
+ * embedded resources are the agent quoting context, not deliverables — skipped.
+ */
+function mediaBlockMarkdown(content: unknown): string | null {
+  const c = asRecord(content)
+  const blobName = (uri: unknown, fallback: string) => {
+    const u = firstString(uri)
+    const base = u ? decodeURIComponent(u.split('/').pop() ?? '').replace(/[\\?#].*$/, '') : ''
+    return base || fallback
+  }
+  if (c.type === 'image' || c.type === 'audio') {
+    const data = firstString(c.data)
+    if (!data || data.length > 140_000_000) return null
+    const mime = firstString(c.mimeType) ?? (c.type === 'image' ? 'image/png' : 'audio/mpeg')
+    const saved = saveMediaBlob(Buffer.from(data, 'base64'), blobName(c.uri, c.type), mime)
+    return saved?.md ?? null
+  }
+  if (c.type === 'resource') {
+    const res = asRecord(c.resource)
+    const blob = firstString(res.blob)
+    if (!blob || blob.length > 140_000_000) return null
+    const mime = firstString(res.mimeType) ?? 'application/octet-stream'
+    const saved = saveMediaBlob(Buffer.from(blob, 'base64'), blobName(res.uri, 'file'), mime)
+    return saved?.md ?? null
+  }
+  if (c.type === 'resource_link') {
+    const uri = firstString(c.uri)
+    if (!uri) return null
+    const name = firstString(c.name) ?? blobName(uri, uri)
+    return `[${name.replace(/[[\]]/g, '')}](${uri.includes(' ') ? `<${uri}>` : uri})`
+  }
+  return null
 }
 
 /** A short label for a tool call: the agent's own title when it is brief, otherwise its kind. */
@@ -71,6 +109,10 @@ interface Turn {
   /** The turn as stored rows, written to the thread's transcript when it ends. */
   rows: Json[]
   current: { kind: 'assistant' | 'reasoning'; row: Json } | null
+  /** The agent's working directory — relative markdown link targets resolve against it. */
+  cwd?: string
+  /** Count of media segments emitted after tool results, for unique message ids. */
+  mediaSeg: number
 }
 
 /** Grow the current stored text row, or start one when the kind of text changes. */
@@ -107,6 +149,7 @@ function showTool(turn: Turn, id: string) {
 
 function closeText(turn: Turn) {
   const { state, emit } = turn
+  flushMedia(state, emit, turn.cwd)
   if (state.reasoningOpen) {
     state.reasoningOpen = false
     emit({ type: EventType.REASONING_MESSAGE_END, messageId: `${state.messageId}-reasoning`, timestamp: now() } as BaseEvent)
@@ -117,28 +160,51 @@ function closeText(turn: Turn) {
   }
 }
 
+/** Media blocks a tool result carries (screenshots, generated files). */
+function resultMediaMarkdown(update: Json): string[] {
+  const out: string[] = []
+  for (const item of (Array.isArray(update.content) ? update.content : []) as Json[]) {
+    const block = item.type === 'content' ? item.content : item
+    const md = mediaBlockMarkdown(block)
+    if (md) out.push(md)
+  }
+  return out
+}
+
 function emitResult(turn: Turn, id: string, update: Json) {
   const content = resultText(update)
   turn.emit({ type: EventType.TOOL_CALL_RESULT, messageId: `res-${id}`, toolCallId: id, content, timestamp: now() } as BaseEvent)
   turn.rows.push({ role: 'tool', id: `res-${id}`, toolCallId: id, content, ts: now() / 1000 })
+  const media = resultMediaMarkdown(update)
+  if (!media.length) return
+  // A self-contained message right after the tool card, so the file renders inline in
+  // the chat rather than as text inside the result. One-off id: the segment machinery
+  // is untouched and the agent's next text still advances out of the tool segment.
+  const messageId = `${turn.state.base}-media-${turn.mediaSeg++}`
+  const text = media.map(md => `\n\n${md}\n\n`).join('')
+  turn.emit({ type: EventType.TEXT_MESSAGE_START, messageId, role: 'assistant', timestamp: now() } as BaseEvent)
+  turn.emit({ type: EventType.TEXT_MESSAGE_CONTENT, messageId, delta: text, timestamp: now() } as BaseEvent)
+  turn.emit({ type: EventType.TEXT_MESSAGE_END, messageId, timestamp: now() } as BaseEvent)
+  addText(turn, 'assistant', text)
 }
 
 function translate(update: Json, turn: Turn) {
   const { state, emit } = turn
   switch (update.sessionUpdate) {
     case 'agent_message_chunk': {
-      const text = chunkText(update.content)
-      if (!text) return
+      let text = chunkText(update.content)
+      if (!text) {
+        // Images, audio and files the agent sends arrive as content blocks of their own.
+        const md = mediaBlockMarkdown(update.content)
+        if (!md) return
+        text = `\n\n${md}\n\n`
+      }
       advanceSegment(state)
       if (state.reasoningOpen) {
         state.reasoningOpen = false
         emit({ type: EventType.REASONING_MESSAGE_END, messageId: `${state.messageId}-reasoning`, timestamp: now() } as BaseEvent)
       }
-      if (!state.textOpen) {
-        state.textOpen = true
-        emit({ type: EventType.TEXT_MESSAGE_START, messageId: state.messageId, role: 'assistant', timestamp: now() } as BaseEvent)
-      }
-      emit({ type: EventType.TEXT_MESSAGE_CONTENT, messageId: state.messageId, delta: text, timestamp: now() } as BaseEvent)
+      emitStreamText(state, emit, text, turn.cwd)
       addText(turn, 'assistant', text)
       return
     }
@@ -218,6 +284,7 @@ export async function runAcp(core: BridgeCore, record: ThreadRecord, input: RunA
   }
   touch({ title: record.title ?? prompt.replace(/\s+/g, ' ').trim().slice(0, 60) })
 
+  const cwd = record.cwd ?? core.agents.resolveCwd()
   const turn: Turn = {
     state: newTurnState(() => randomUUID()),
     emit,
@@ -225,9 +292,19 @@ export async function runAcp(core: BridgeCore, record: ThreadRecord, input: RunA
     onTitle: title => { if (!core.registry.get(record.threadId)?.title) touch({ title: title.slice(0, 80) }) },
     rows: [],
     current: null,
+    cwd,
+    mediaSeg: 0,
   }
   const userRow: Json = { role: 'user', id: randomUUID(), content: prompt, ts: now() / 1000 }
-  const store = () => core.transcripts.append(record.threadId, [userRow, ...turn.rows])
+  // Rows accumulate raw stream text; markdown links and MEDIA: tags become frange-media
+  // links here, catching any that were split across stream chunks. Idempotent over what
+  // the live stream already rewrote.
+  const store = () => core.transcripts.append(
+    record.threadId,
+    [userRow, ...turn.rows.map(r => (r.role === 'assistant' && typeof r.content === 'string' && r.content
+      ? { ...r, content: rewriteAgentMedia(String(r.content), cwd) }
+      : r))],
+  )
   let stopped: string | undefined
 
   const sink: RunSink = {
