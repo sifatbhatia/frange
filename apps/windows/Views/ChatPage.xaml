@@ -590,22 +590,26 @@
                             Foreground="{StaticResource HermesTextDim}"
                             Text="{x:Bind local:Ui.ModelLabel(ViewModel.ModelName, ViewModel.IsAgentThread), Mode=OneWay}" />
                     </Button>
-                    <StackPanel
-                        Grid.Column="2"
-                        HorizontalAlignment="Right"
-                        Orientation="Horizontal"
-                        Spacing="10">
+                    <Grid Grid.Column="2" ColumnSpacing="10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
                         <views:BlocksSpinner
                             VerticalAlignment="Center"
                             Size="12"
                             Visibility="{x:Bind local:Ui.Show(ViewModel.IsRunning), Mode=OneWay}" />
                         <TextBlock
+                            Grid.Column="1"
+                            HorizontalAlignment="Right"
                             VerticalAlignment="Center"
                             FontFamily="Cascadia Mono"
                             FontSize="12"
                             Foreground="{StaticResource HermesTextFaint}"
+                            MaxLines="1"
+                            TextTrimming="CharacterEllipsis"
                             Text="{x:Bind ViewModel.Hint, Mode=OneWay}" />
-                    </StackPanel>
+                    </Grid>
                 </Grid>
             </StackPanel>
         </Grid>
