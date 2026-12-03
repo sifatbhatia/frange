@@ -4,10 +4,14 @@ import Foundation
 
 struct RunActivityAttributes: ActivityAttributes {
     struct ContentState: Codable, Hashable {
-        let status: String
+        enum Phase: String, Codable, Hashable { case thinking, replying, tool, approval, question, done, failed, stopped }
+        var phase: Phase
+        var detail: String?
+        var title: String
+        var endedAt: Date?
     }
 
-    let title: String
     let startedAt: Date
+    let agent: String?
 }
 #endif

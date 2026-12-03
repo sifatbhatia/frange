@@ -28,7 +28,7 @@ Frange stores the bridge token in Keychain by default, with a private app-file f
 
 ### Dynamic Island and Lock Screen
 
-On iOS, Frange starts a Live Activity when its bridge run starts (or when you open a conversation that is already running). Dynamic Island-capable iPhones show a glyph and elapsed time; expanding the activity or viewing it on the Lock Screen shows the thread title and current status. The activity ends when the run finishes, fails, or you stop it. The system must allow Live Activities for Frange.
+On iOS, Frange starts a Live Activity when a run starts (or when you open a conversation that is already running) — for Hermes threads and coding-agent threads alike. The compact view shows the Frange emblem plus an elapsed clock; when a run needs you (an approval or a question) the clock is replaced by a raised-hand glyph and the island expands with an alert so the screen lights up. Expanded and Lock Screen views show the live thread title (updated when Hermes renames it), the agent name for agent threads, the elapsed clock, and the current phase — Thinking, Replying, Running a tool, Needs your approval / Has a question (with an "Open Frange to answer" hint), Done, Error, or Stopped. Finishing shows the final state for four minutes with the clock frozen at the total duration; Stop dismisses immediately. The system must allow Live Activities for Frange.
 
 Treat the Lock Screen as visible to others: the activity can show the conversation title and tool name. Updates are local to the app, not push-driven; iOS may suspend the app in the background and delay subsequent updates. The macOS build does not use ActivityKit.
 

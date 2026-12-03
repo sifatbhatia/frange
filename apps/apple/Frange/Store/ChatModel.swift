@@ -92,6 +92,7 @@ final class ChatModel {
     #if os(iOS)
     @ObservationIgnored private var liveActivity: Activity<RunActivityAttributes>?
     @ObservationIgnored private var liveActivityUpdate: Task<Void, Never>?
+    @ObservationIgnored private var liveState: RunActivityAttributes.ContentState?
     #endif
 
     init(client: BridgeClient, settings: SettingsModel) {
@@ -203,7 +204,7 @@ final class ChatModel {
                         else { self.transcript.endRun(at: .now) }
                         self.remoteRunning = false
                         #if os(iOS)
-                        self.endLiveActivity()
+                        self.endLiveActivity(phase: .done)
                         #endif
                         self.lastSteer = nil
                         self.finishedRuns += 1
@@ -212,9 +213,10 @@ final class ChatModel {
                 }
             } catch {
                 if let self, !Task.isCancelled {
-                    self.error = BridgeFailure.friendly(error, host: client.host)
+                    let message = BridgeFailure.friendly(error, host: client.host)
+                    self.error = message
                     #if os(iOS)
-                    self.endLiveActivity()
+                    self.endLiveActivity(phase: .failed, detail: String(message.prefix(60)))
                     #endif
                 }
             }
@@ -269,7 +271,7 @@ final class ChatModel {
             defer {
                 transcript.endRun(at: .now)
                 #if os(iOS)
-                endLiveActivity()
+                endLiveActivity(phase: .done)
                 #endif
                 runTask = nil
                 lastSteer = nil
@@ -313,19 +315,29 @@ final class ChatModel {
             if !stopping { startLiveActivity(title: title) }
         case let .toolStart(_, name) where !name.hasPrefix("hermes_prompt_"):
             let tool = name.hasPrefix("hermes_") ? String(name.dropFirst("hermes_".count)) : name
-            updateLiveActivity(tool.isEmpty ? "Running a tool" : "Running \(tool)")
+            updateLiveActivity(phase: .tool, detail: tool.isEmpty ? nil : tool.replacingOccurrences(of: "_", with: " "))
         case .toolEnd:
             if transcript.items.last?.id != lastID, case let .prompt(prompt) = transcript.items.last?.content {
-                updateLiveActivity(prompt.kind == .approval ? "Needs approval" : "Needs an answer")
+                let approval = prompt.kind == .approval
+                updateLiveActivity(
+                    phase: approval ? .approval : .question,
+                    alert: AlertConfiguration(
+                        title: "Frange",
+                        body: "\(liveState?.title ?? title) \(approval ? "needs your approval" : "has a question")",
+                        sound: .default
+                    )
+                )
             }
         case .toolResult, .reasoningStart:
-            updateLiveActivity("Thinking")
+            updateLiveActivity(phase: .thinking)
         case .textStart:
-            updateLiveActivity("Replying")
+            updateLiveActivity(phase: .replying)
         case let .custom(name, _) where name == "hermes.request.settled":
-            updateLiveActivity("Thinking")
-        case .runFinished, .runError:
-            endLiveActivity()
+            updateLiveActivity(phase: .thinking)
+        case .runFinished:
+            endLiveActivity(phase: .done)
+        case let .runError(message):
+            endLiveActivity(phase: .failed, detail: String(message.prefix(60)))
         default:
             break
         }
@@ -382,7 +394,7 @@ final class ChatModel {
         guard isRunning, !stopping else { return }
         stopping = true
         #if os(iOS)
-        endLiveActivity()
+        endLiveActivity(phase: .stopped)
         #endif
         defer { stopping = false }
         settings.play(.stop)
@@ -403,7 +415,7 @@ final class ChatModel {
 
     func dispose() {
         #if os(iOS)
-        endLiveActivity()
+        endLiveActivity(phase: .stopped)
         #endif
         pendingOpen = nil
         remoteTask?.cancel()
@@ -420,6 +432,9 @@ final class ChatModel {
         guard threadID == thread, let storedSessionID,
               let title = rows.first(where: { $0.id == storedSessionID })?.title, !title.isEmpty else { return }
         self.title = title
+        #if os(iOS)
+        mutateLiveActivity { $0.title = title }
+        #endif
     }
 
     func respond(_ prompt: Prompt, value: String) async {
@@ -437,14 +452,14 @@ final class ChatModel {
             } else { status = "answered — \(answer)" }
             transcript.settlePrompt(prompt.promptId, answer: status)
             #if os(iOS)
-            updateLiveActivity("Thinking")
+            updateLiveActivity(phase: .thinking)
             #endif
         } catch {
             let message = BridgeFailure.friendly(error, host: client.host)
             if message.localizedCaseInsensitiveContains("stale") || message.localizedCaseInsensitiveContains("expired") {
                 transcript.settlePrompt(prompt.promptId, answer: "This request has expired.")
                 #if os(iOS)
-                updateLiveActivity("Thinking")
+                updateLiveActivity(phase: .thinking)
                 #endif
             } else { promptErrors[prompt.promptId] = message }
         }
@@ -535,37 +550,59 @@ final class ChatModel {
     #if os(iOS)
     private func startLiveActivity(title: String) {
         guard liveActivity == nil, ActivityAuthorizationInfo().areActivitiesEnabled else { return }
-        let attributes = RunActivityAttributes(title: String(title.prefix(100)), startedAt: .now)
+        let state = RunActivityAttributes.ContentState(phase: .thinking, detail: nil, title: String(title.prefix(100)), endedAt: nil)
+        liveState = state
+        let attributes = RunActivityAttributes(startedAt: .now, agent: agentName)
         liveActivity = try? Activity.request(
             attributes: attributes,
-            content: ActivityContent(state: .init(status: "Thinking"), staleDate: nil),
+            content: ActivityContent(state: state, staleDate: nil),
             pushType: nil
         )
     }
 
-    private func updateLiveActivity(_ status: String) {
-        guard let activity = liveActivity else { return }
+    /// Applies a mutation and pushes an update only when the state actually changed (keeps streaming cheap).
+    private func mutateLiveActivity(_ mutate: (inout RunActivityAttributes.ContentState) -> Void, alert: AlertConfiguration? = nil) {
+        guard let activity = liveActivity, var state = liveState else { return }
+        mutate(&state)
+        guard state != liveState || alert != nil else { return }
+        liveState = state
         let previous = liveActivityUpdate
-        let content = ActivityContent(state: RunActivityAttributes.ContentState(status: String(status.prefix(100))), staleDate: nil)
+        let content = ActivityContent(state: state, staleDate: nil)
         let id = activity.id
         liveActivityUpdate = Task.detached {
             await previous?.value
             for running in Activity<RunActivityAttributes>.activities where running.id == id {
-                await running.update(content)
+                await running.update(content, alertConfiguration: alert)
             }
         }
     }
 
-    private func endLiveActivity() {
+    private func updateLiveActivity(phase: RunActivityAttributes.ContentState.Phase, detail: String? = nil, alert: AlertConfiguration? = nil) {
+        mutateLiveActivity({ state in
+            state.phase = phase
+            state.detail = detail
+            state.endedAt = nil
+        }, alert: alert)
+    }
+
+    /// Pushes one final content state and dismisses: 4 min for done/failed, immediate for stopped.
+    private func endLiveActivity(phase: RunActivityAttributes.ContentState.Phase, detail: String? = nil) {
         guard let activity = liveActivity else { return }
+        var state = liveState ?? RunActivityAttributes.ContentState(phase: .thinking, detail: nil, title: String(title.prefix(100)), endedAt: nil)
+        state.phase = phase
+        state.detail = detail
+        state.endedAt = .now
+        liveState = nil
         let previous = liveActivityUpdate
         liveActivity = nil
         liveActivityUpdate = nil
+        let content = ActivityContent(state: state, staleDate: nil)
+        let dismissal: ActivityUIDismissalPolicy = phase == .stopped ? .immediate : .after(.now + 4 * 60)
         let id = activity.id
         Task.detached {
             await previous?.value
             for running in Activity<RunActivityAttributes>.activities where running.id == id {
-                await running.end(nil, dismissalPolicy: .immediate)
+                await running.end(content, dismissalPolicy: dismissal)
             }
         }
     }
