@@ -19,16 +19,11 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalNavigationDrawer
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.rememberDrawerState
@@ -121,50 +116,12 @@ fun WorkspaceView(vm: WorkspaceViewModel, settings: SettingsModel, disconnect: (
     }
 
     if (showSettings) {
-        ModalBottomSheet(
-            onDismissRequest = { showSettings = false },
-            containerColor = Theme.canvas,
-            contentColor = Theme.text,
-        ) {
-            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Text("Settings", style = Theme.body.copy(fontWeight = FontWeight.SemiBold, color = Theme.textBright))
-                Hairline()
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Play sounds", style = Theme.body, modifier = Modifier.weight(1f))
-                    Switch(
-                        checked = settings.sounds,
-                        onCheckedChange = { settings.sounds = it },
-                        colors = SwitchDefaults.colors(
-                            checkedTrackColor = Theme.accent,
-                            checkedThumbColor = Theme.canvas,
-                            uncheckedTrackColor = Theme.raised,
-                            uncheckedThumbColor = Theme.textDim,
-                            uncheckedBorderColor = Theme.border,
-                        ),
-                    )
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Notifications", style = Theme.body, modifier = Modifier.weight(1f))
-                    Switch(
-                        checked = settings.notifications,
-                        onCheckedChange = { settings.notifications = it },
-                        colors = SwitchDefaults.colors(
-                            checkedTrackColor = Theme.accent,
-                            checkedThumbColor = Theme.canvas,
-                            uncheckedTrackColor = Theme.raised,
-                            uncheckedThumbColor = Theme.textDim,
-                            uncheckedBorderColor = Theme.border,
-                        ),
-                    )
-                }
-                FrangeAction(onClick = {
-                    showSettings = false
-                    disconnect()
-                }, tint = Theme.error) {
-                    Text("Disconnect bridge", style = Theme.body)
-                }
-            }
-        }
+        SettingsSheet(
+            client = vm.client,
+            settings = settings,
+            onDismiss = { showSettings = false },
+            disconnect = disconnect,
+        )
     }
 }
 

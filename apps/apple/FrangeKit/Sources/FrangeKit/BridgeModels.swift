@@ -28,6 +28,8 @@ public enum JSONValue: Codable, Equatable, Sendable {
     public subscript(key: String) -> JSONValue? { object?[key] }
     public var object: [String: JSONValue]? { if case let .object(value) = self { return value }; return nil }
     public var string: String? { if case let .string(value) = self { return value }; return nil }
+    public var array: [JSONValue]? { if case let .array(value) = self { return value }; return nil }
+    public var bool: Bool? { if case let .bool(value) = self { return value }; return nil }
 }
 
 public struct BridgeErrorResponse: Codable, Equatable, Sendable {

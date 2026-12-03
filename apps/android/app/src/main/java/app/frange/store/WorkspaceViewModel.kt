@@ -9,7 +9,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.snapshotFlow
 
-class WorkspaceViewModel(client: BridgeClient, settings: SettingsModel) : ViewModel() {
+class WorkspaceViewModel(val client: BridgeClient, settings: SettingsModel) : ViewModel() {
     val sidebar = SidebarModel(client, viewModelScope)
     val chat = ChatModel(client, settings, viewModelScope)
 

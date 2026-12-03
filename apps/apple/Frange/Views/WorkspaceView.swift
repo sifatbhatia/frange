@@ -7,10 +7,12 @@ struct WorkspaceView: View {
     @State private var compactColumn: NavigationSplitViewColumn = .detail
     @State private var showSettings = false
     let settings: SettingsModel
+    let client: BridgeClient
     let disconnect: () -> Void
 
     init(client: BridgeClient, settings: SettingsModel, disconnect: @escaping () -> Void) {
         self.settings = settings
+        self.client = client
         self.disconnect = disconnect
         _sidebar = State(initialValue: SidebarModel(client: client))
         _chat = State(initialValue: ChatModel(client: client, settings: settings))
@@ -66,7 +68,7 @@ struct WorkspaceView: View {
         }
         .onDisappear { chat.dispose() }
         .sheet(isPresented: $showSettings) {
-            SettingsView(settings: settings) {
+            SettingsView(client: client, settings: settings) {
                 showSettings = false
                 disconnect()
             }
@@ -256,36 +258,5 @@ private struct SidebarView: View {
             else { buckets.append(Bucket(title: title, rows: [session])) }
         }
         return buckets
-    }
-}
-
-private struct SettingsView: View {
-    @Environment(\.dismiss) private var dismiss
-    @Bindable var settings: SettingsModel
-    let disconnect: () -> Void
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                Toggle("Play sounds", isOn: $settings.sounds)
-                Button("Disconnect bridge", role: .destructive, action: disconnect)
-            }
-            .scrollContentBackground(.hidden)
-            .padding()
-            .background { Theme.canvas.ignoresSafeArea() }
-            .navigationTitle("Settings")
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
-            #if os(iOS)
-            .toolbarBackground(Theme.sidebar, for: .navigationBar)
-            .toolbarBackground(.visible, for: .navigationBar)
-            #endif
-        }
-        .background { Theme.canvas.ignoresSafeArea() }
-        #if os(iOS)
-        .presentationBackground(Theme.canvas)
-        #endif
-        #if os(macOS)
-        .frame(minWidth: 340, minHeight: 220)
-        #endif
     }
 }
