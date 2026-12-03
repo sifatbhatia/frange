@@ -1,5 +1,13 @@
 # Handoff: moving Frange to macOS and a native iPhone app
 
+> **STATUS UPDATE (Dec 2026): this handoff is largely COMPLETE.** The native Apple app exists at `apps/apple`
+> (SwiftUI, macOS + iOS + widget, compiles green in the `Apple app` GitHub Actions workflow on every push — there is
+> no local compiler on Windows). A native **Android** app also exists now at `apps/android` (Kotlin/Jetpack Compose,
+> installed and verified on two phones), with an `Android app` workflow building the APK. Sections 1, 10 and 14 below
+> describe work that is DONE. Sections 4-9 and 12 remain accurate references for how the system fits together.
+> For what is actually open today, read `AGENTS.md` and the updated section 13.
+
+
 Written at the end of the Windows-side work so you can pick it up cold on a Mac with Xcode. Read this top to
 bottom once, then use it as a reference. It says what exists, what was proven, what was not, and what to build next.
 
@@ -44,8 +52,10 @@ apps/bridge/     Node/TypeScript bridge. src/: server.ts (routes), agent.ts (AG-
                  (coding agents), attachments.ts, uploads.ts, pairing.ts (QR banner), static.ts (serves the web app)
 apps/windows/    WinUI 3 app (C#). THE REFERENCE. ViewModels/ChatViewModel.cs is the event handler to port;
                  Services/HistoryBuilder.cs turns stored history into items; Services/BridgeClient.cs is the whole API surface
-apps/windows.tests/   17 unit tests (history parsing, model names, pairing, durations)
-apps/mobile/     Expo app (iOS/Android/web). src/lib/bridge.ts is the same API client in TypeScript
+apps/windows.tests/   unit tests (history parsing, model names, pairing, durations)
+apps/apple/      native SwiftUI app (macOS + iOS + widget) — EXISTS since the Mac transition; CI compiles it
+apps/android/    native Kotlin/Compose app — exists, verified on-device
+apps/mobile/     Expo app (web/browsers). src/lib/bridge.ts is the same API client in TypeScript
 packages/hermes-gateway/   vendored Hermes gateway client + generated contract (MIT, LICENSE-upstream)
 brand/           emblem, app icon, mono variants, outlined wordmark, lockup (SVG)
 scripts/         make-icons.cjs, make-sounds.sh, win-e2e.mjs, install-windows.ps1, share-default-capabilities.py
@@ -307,9 +317,14 @@ file dialogs in the Windows attach button; the web app's slash/model/attachments
 
 **Product**
 - Native iPhone app (this handoff). Phone parity with Windows: sounds, redirect, slash, bots, agents.
-- Coding agents: files/images to agents, approval modes, project picker and adding agents from the app, steering.
+- Coding agents: files/images TO agents (files FROM agents are done — they render inline in chat on every platform),
+  approval modes, project picker and adding agents from the app, steering.
 - Installed Windows app: a "Pair a phone" screen (address + QR) and bundling the web app into the installed bridge.
-- Refresh button in the model picker (the bridge supports it); long-chat virtualisation; notifications; Android.
+- DONE since this list was written: refresh button in the model picker (all apps), notifications (Android foreground-service
+  notification with Stop + done/approval alerts; Windows toasts for approvals and finished replies), native Android app,
+  thread deletion everywhere, model switching for coding agents, mobile settings (connection/jobs/skills).
+- Still open: long-chat virtualisation; iPhone device pass for the Live Activity redesign and media rendering (compiles in CI,
+  never visually checked); Android split-screen drag-and-drop not yet tried with real apps; signed Android release/Play listing.
 
 **Release hygiene**
 - Real code-signing certificate for Windows (the current package uses a development certificate trusted by `install-windows.ps1`).

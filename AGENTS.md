@@ -118,8 +118,14 @@ Gateway facts that bit us (all verified):
 - AG-UI user parts: `{type:'image'|'document', source:{type:'url'|'data', value, mimeType}, metadata:{filename}}`. The CopilotKit runtime echoes the full run input in `RUN_STARTED`, so files are uploaded out-of-band (`POST /api/uploads`) and referenced as `upload:<id>`.
 - Translator splits assistant output into text/tool segments (`m<n>`/`t<n>`) so tool calls and prompts keep their order.
 - Delete is the fenced `session.mutate` operation `delete` (whole lineage; refused while a turn runs); the bridge exposes it as `POST /api/sessions/delete`. Never call it through `ensure()`, which would create a new session for an unknown id.
+- Media (files FROM Hermes and coding agents): `MEDIA:<path>` tags and markdown links to local files become `frange-media:<id>` URLs served by the bridge (`src/media.ts`; rendering in every client). Validation mirrors Hermes: system/credential denylist, allowlist beats it, `.env*` basenames never, 100 MB cap. The agent scratch workspace `~/.hermes-companion/workspace` and the media blob cache are carved out of the otherwise-denied data dir — files agents produce there are servable, `bridge.json`/transcripts never are. Registry persists in `media-registry.json` (survives restarts, revalidated at serve time); blob cache files expire after 14 days. A MEDIA tag naming a real but refused file becomes a quiet "_name — protected file, not shared_" note; tags with no file behind them stay as written. ACP content blocks (image/audio/blob resource) are cached and injected as media; media in tool results becomes a separate assistant message. Tests: `npx tsx scripts/media.test.ts` and `scripts/acp-media.test.ts` in apps/bridge.
+- The bridge keeps ONE LONG-LIVED PROCESS per coding agent id. Edits to an agent's binary/script/config only take effect after that process exits — kill it (or it never picks up the change); starting a new thread does NOT respawn it.
+- `cron.manage` pause/resume pass the JOB ID in the `name` parameter (confusing, matches Hermes). `skills.manage {action:'list'}` returns groups as an object map of name -> skills.
 
-Mobile: Expo SDK 58, npm (not pnpm). `npx expo lint`, `npx tsc --noEmit`, `npx expo-doctor` all clean. Android + iOS bundles compile (`expo export`). Not yet exercised on a device.
+Mobile is now native apps plus the legacy Expo web build:
+- `apps/android` — Kotlin/Jetpack Compose, package `app.frange.mobile`. Build+install: `cd apps/android && ./gradlew.bat assembleDebug installDebug`; unit tests `./gradlew.bat testDebugUnitTest`. Verify on a real device; emulator coverage is zero. Gotcha that bit us: the FileProvider only shares `cacheDir/media/` (`res/xml/file_paths.xml`) — anything staged for ACTION_VIEW/ACTION_SEND must live under it (media staging uses `media/open/`) or the tap dies silently with no error.
+- `apps/mobile` (Expo) still serves browsers/web.
+- `.github/workflows/android.yml` builds the debug APK artifact on every push.
 
 ## Frange for Windows (apps/windows) and Bot Mode
 
@@ -140,4 +146,4 @@ Native WinUI 3 client, same bridge. Read `apps/windows/README.md` (run, test, pa
 `apps/apple` (native SwiftUI, Swift 6 strict) cannot be compiled on Windows. Every push touching it runs the
 "Apple app" GitHub Actions workflow: FrangeKit tests, the macOS app and the iPhone app (+ widget, uploaded as
 `Frange-unsigned-ipa`). Builds must use `-scheme` (schemes are auto-created), not `-target`, or the local
-FrangeKit package is not resolved. Read errors with `gh run view <id> --log-failed` or the run summary.
+FrangeKit package is not resolved. Read errors with `gh run view <id> --log-failed` or the run summary. NEW SWIFT FILES MUST BE ADDED to `apps/apple/Frange.xcodeproj/project.pbxproj` BY HAND — a file reference plus a build reference in BOTH the macOS and iOS targets — or CI fails with "cannot find 'X' in scope".
