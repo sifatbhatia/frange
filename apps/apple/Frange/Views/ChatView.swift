@@ -11,7 +11,13 @@ struct ChatView: View {
     @State private var photo: PhotosPickerItem?
     @State private var addingAttachment = false
     @State private var copying = false
+    @State private var dropTargeted = false
     @FocusState private var composerFocused: Bool
+
+    private var sendDisabled: Bool {
+        model.opening || model.stopping || model.steering || model.completing ||
+        (model.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && model.attachments.isEmpty && model.lastSteer == nil)
+    }
 
     /// Composer model button: agent threads read "<agent> · <model>"; everything else the pretty name.
     private var modelLabel: String {
@@ -33,6 +39,26 @@ struct ChatView: View {
         .foregroundStyle(Theme.text)
         .safeAreaInset(edge: .top, spacing: 0) { Hairline() }
         .background { Theme.canvas.ignoresSafeArea() }
+        .overlay {
+            if dropTargeted {
+                ZStack {
+                    Theme.canvas.opacity(0.9)
+                    Text("Drop to attach")
+                        .font(.system(.footnote, design: .monospaced))
+                        .foregroundStyle(Theme.accent)
+                }
+                .overlay(Rectangle().stroke(Theme.accent, lineWidth: 0.5))
+                .padding(10)
+                .allowsHitTesting(false)
+            }
+        }
+        .dropDestination(for: Dropped.self) { items, _ in
+            handleDrop(items)
+            return true
+        } isTargeted: { dropTargeted = $0 }
+        #if os(macOS)
+        .pasteDestination(for: Dropped.self) { items in handleDrop(items) }
+        #endif
         .sheet(isPresented: $model.showModels) { ModelPicker(model: model) }
         .fileImporter(isPresented: $importFiles, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
             Task { @MainActor in
@@ -164,19 +190,23 @@ struct ChatView: View {
                     .accessibilityLabel("Attach a photo")
                     .disabled(addingAttachment || model.isRunning)
                 if model.isRunning || model.stopping {
-                    Button { Task { await model.stop() } } label: { Image(systemName: "stop.fill").frame(minWidth: 34, minHeight: 40) }
+                    Button { Task { await model.stop() } } label: {
+                        Image(systemName: "stop.fill").font(.system(size: 17))
+                            .frame(width: 44, height: 44).contentShape(Rectangle())
+                    }
                         .accessibilityLabel("Stop reply")
                         .keyboardShortcut(.escape, modifiers: [])
                         .disabled(model.stopping)
+                        .foregroundStyle(model.stopping ? Theme.textFaint : Theme.error)
                 }
                 Button { Task { await model.send() } } label: {
-                    Image(systemName: model.isRunning ? "arrow.turn.down.right" : "arrow.up")
-                        .frame(minWidth: 34, minHeight: 40)
+                    Image(systemName: "paperplane.fill").font(.system(size: 17))
+                        .frame(width: 44, height: 44).contentShape(Rectangle())
                 }
                 .accessibilityLabel(model.lastSteer != nil ? "Redirect reply" : model.isRunning ? "Steer reply" : "Send message")
                 .keyboardShortcut(.return, modifiers: [.command])
-                .disabled(model.opening || model.stopping || model.steering || model.completing ||
-                          (model.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && model.attachments.isEmpty && model.lastSteer == nil))
+                .disabled(sendDisabled)
+                .foregroundStyle(sendDisabled ? Theme.textFaint : Theme.accent)
             }
             .font(.body)
             .buttonStyle(.borderless)
@@ -184,6 +214,22 @@ struct ChatView: View {
         .padding(12)
         .frame(maxWidth: 720)
         .frame(maxWidth: .infinity)
+    }
+
+    /// Dropped/pasted content: text goes to the draft, files and images become attachments.
+    private func handleDrop(_ items: [Dropped]) {
+        for item in items {
+            switch item {
+            case let .text(text):
+                model.draft += text
+            case let .file(attachment):
+                if model.isRunning {
+                    model.error = "Files can be sent once the reply has finished."
+                } else {
+                    model.add(attachment)
+                }
+            }
+        }
     }
 
     private func copy(_ text: String) {
@@ -414,5 +460,19 @@ private struct ModelPicker: View {
         #if os(macOS)
         .frame(minWidth: 440, minHeight: 450)
         #endif
+    }
+}
+
+/// What a drop or paste carries. Text is tried first; anything else is read into an attachment
+/// while the system's temporary copy still exists (inside the importing closure).
+enum Dropped: Transferable {
+    case text(String)
+    case file(Attachment)
+
+    static var transferRepresentation: some TransferRepresentation {
+        DataRepresentation(importedContentType: .plainText) { data in Dropped.text(String(decoding: data, as: UTF8.self)) }
+        FileRepresentation(importedContentType: .item) { received in
+            Dropped.file(try await Attachment.read(received.file))
+        }
     }
 }

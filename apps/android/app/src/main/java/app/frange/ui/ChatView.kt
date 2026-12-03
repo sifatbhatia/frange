@@ -1,13 +1,23 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 
 package app.frange.ui
 
+import android.app.Activity
+import android.content.ContextWrapper
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.content.ReceiveContentListener
+import androidx.compose.foundation.content.TransferableContent
+import androidx.compose.foundation.content.consume
+import androidx.compose.foundation.content.contentReceiver
+import androidx.compose.foundation.draganddrop.dragAndDropTarget
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,19 +27,23 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -39,12 +53,19 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draganddrop.DragAndDropEvent
+import androidx.compose.ui.draganddrop.DragAndDropTarget
+import androidx.compose.ui.draganddrop.toAndroidDragEvent
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -53,6 +74,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.frange.kit.ChatItem
+import app.frange.mobile.R
 import app.frange.kit.ModelNames
 import app.frange.kit.ModelProvider
 import app.frange.kit.Prompt
@@ -109,6 +131,32 @@ fun ChatView(model: ChatModel, settings: SettingsModel) {
         }
     }
 
+    fun addUri(uri: Uri) {
+        if (model.isRunning) {
+            model.error = "Files can be sent once the reply has finished."
+        } else {
+            scope.launch { readAttachment(uri) }
+        }
+    }
+
+    /** Files/pasted content arriving through the keyboard or a drop. Text is left for the field to consume. */
+    val contentReceiver = remember {
+        object : ReceiveContentListener {
+            override fun onReceive(content: TransferableContent): TransferableContent? {
+                var remaining: TransferableContent? = content
+                val clip = content.clipEntry.clipData
+                for (i in 0 until clip.itemCount) {
+                    val uri = clip.getItemAt(i).uri
+                    if (uri != null) {
+                        addUri(uri)
+                        remaining = remaining?.consume { it.uri == uri }
+                    }
+                }
+                return remaining
+            }
+        }
+    }
+
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) scope.launch { readAttachment(uri) }
     }
@@ -118,21 +166,88 @@ fun ChatView(model: ChatModel, settings: SettingsModel) {
 
     LaunchedEffect(model.draft) { model.completeSlash(model.draft) }
 
-    Column(Modifier.fillMaxSize().background(Theme.canvas)) {
-        Transcript(model, ::copy, Modifier.weight(1f))
-        Hairline()
-        Composer(
-            model = model,
-            copying = copying,
-            addingAttachment = addingAttachment,
-            onPhoto = { photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-            onFile = { filePicker.launch(arrayOf("*/*")) },
-        )
+    var dropping by remember { mutableStateOf(false) }
+    val activity = remember(context) { context.findActivity() }
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Theme.canvas)
+            .dragAndDropTarget(
+                shouldStartDragAndDrop = { event -> event.toAndroidDragEvent().clipDescription != null },
+                target = object : DragAndDropTarget {
+                    override fun onStarted(event: DragAndDropEvent) { dropping = true }
+                    override fun onEnded(event: DragAndDropEvent) { dropping = false }
+                    override fun onDrop(event: DragAndDropEvent): Boolean {
+                        val drag = event.toAndroidDragEvent()
+                        val clip = drag.clipData ?: return false
+                        val uris = mutableListOf<Uri>()
+                        var handled = false
+                        for (i in 0 until clip.itemCount) {
+                            val item = clip.getItemAt(i)
+                            val uri = item.uri
+                            val text = item.text
+                            when {
+                                uri != null -> { handled = true; uris += uri }
+                                text != null -> { handled = true; model.draft += text }
+                            }
+                        }
+                        if (uris.isEmpty()) return handled
+                        if (model.isRunning) {
+                            model.error = "Files can be sent once the reply has finished."
+                            return true
+                        }
+                        // Another app's content URIs are readable only while these permissions are held,
+                        // so release them after the reads finish, not when the drop returns.
+                        val perms = activity?.requestDragAndDropPermissions(drag)
+                        scope.launch {
+                            try {
+                                for (uri in uris) readAttachment(uri)
+                            } finally {
+                                perms?.release()
+                            }
+                        }
+                        return true
+                    }
+                },
+            ),
+    ) {
+        Column(Modifier.fillMaxSize()) {
+            Transcript(model, ::copy, Modifier.weight(1f))
+            Hairline()
+            Composer(
+                model = model,
+                copying = copying,
+                addingAttachment = addingAttachment,
+                onPhoto = { photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                onFile = { filePicker.launch(arrayOf("*/*")) },
+                onContent = contentReceiver,
+            )
+        }
+        if (dropping) {
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .padding(10.dp)
+                    .background(Theme.canvas.copy(alpha = 0.92f))
+                    .drawBehind {
+                        drawRect(Theme.accent, style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("Drop to attach", style = Theme.monoLabel.copy(color = Theme.accent))
+            }
+        }
     }
 
     if (model.showModels) {
         ModelPickerSheet(model)
     }
+}
+
+private tailrec fun android.content.Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }
 
 @Composable
@@ -325,6 +440,7 @@ private fun Composer(
     addingAttachment: Boolean,
     onPhoto: () -> Unit,
     onFile: () -> Unit,
+    onContent: ReceiveContentListener,
 ) {
     Column(
         Modifier
@@ -374,7 +490,10 @@ private fun Composer(
                 BasicTextField(
                     value = model.draft,
                     onValueChange = { model.draft = it },
-                    modifier = Modifier.fillMaxWidth().heightIn(max = 150.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 150.dp)
+                        .contentReceiver(onContent),
                     textStyle = Theme.body,
                     cursorBrush = SolidColor(Theme.accent),
                 )
@@ -400,25 +519,50 @@ private fun Composer(
                 Text("Photo", style = Theme.monoLabel)
             }
             if (model.isRunning || model.stopping) {
-                FrangeAction(onClick = model::stop, enabled = !model.stopping, tint = Theme.error) {
-                    Text("Stop", style = Theme.monoLabel)
-                }
-            }
-            FrangeAction(
-                onClick = model::send,
-                enabled = !(model.opening || model.stopping || model.steering || model.completing ||
-                    (model.draft.trim().isEmpty() && model.attachments.isEmpty() && model.lastSteer == null)),
-            ) {
-                Text(
-                    when {
-                        model.lastSteer != null -> "Redirect"
-                        model.isRunning -> "Steer"
-                        else -> "Send"
-                    },
-                    style = Theme.monoLabel,
+                ComposerIcon(
+                    icon = R.drawable.ic_stop,
+                    label = "Stop",
+                    tint = Theme.error,
+                    enabled = !model.stopping,
+                    onClick = model::stop,
                 )
             }
+            ComposerIcon(
+                icon = R.drawable.ic_send,
+                label = when {
+                    model.lastSteer != null -> "Redirect"
+                    model.isRunning -> "Steer"
+                    else -> "Send"
+                },
+                tint = Theme.accent,
+                enabled = !(model.opening || model.stopping || model.steering || model.completing ||
+                    (model.draft.trim().isEmpty() && model.attachments.isEmpty() && model.lastSteer == null)),
+                onClick = model::send,
+            )
         }
+    }
+}
+
+/** Tinted glyph button for the composer: ~22dp icon on a 48dp target, no background. */
+@Composable
+private fun ComposerIcon(icon: Int, label: String, tint: Color, enabled: Boolean, onClick: () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val color = when {
+        !enabled -> Theme.textFaint
+        pressed -> Theme.accentPressed
+        else -> tint
+    }
+    Box(
+        Modifier
+            .size(48.dp)
+            .minimumInteractiveComponentSize()
+            .clip(RoundedCornerShape(4.dp))
+            .clickable(interactionSource = interaction, indication = null, enabled = enabled, onClick = onClick)
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(painterResource(icon), contentDescription = null, tint = color, modifier = Modifier.size(22.dp))
     }
 }
 

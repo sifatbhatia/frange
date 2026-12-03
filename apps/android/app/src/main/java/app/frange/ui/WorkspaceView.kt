@@ -337,7 +337,7 @@ private fun SidebarRow(
                 .then(
                     if (onDelete != null) {
                         Modifier.combinedClickable(
-                            interactionSource = androidx.compose.foundation.interaction.MutableInteractionSource(),
+                            interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
                             indication = null,
                             enabled = chat.canChangeThread && available,
                             onClick = action,
