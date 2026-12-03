@@ -31,6 +31,28 @@ export interface StagedPrompt {
 
 const ATTACH_TIMEOUT_MS = 180_000
 
+/** The only formats `image.attach_bytes` accepts (hermes session_images.py). */
+const IMAGE_EXTS: Record<string, string> = {
+  'image/png': 'png',
+  'image/jpeg': 'jpg',
+  'image/gif': 'gif',
+  'image/webp': 'webp',
+}
+
+function imageExt(mime: string | undefined, name: string): string | null {
+  const fromMime = IMAGE_EXTS[(mime ?? '').toLowerCase().split(';')[0].trim()]
+  if (fromMime) return fromMime
+  const suffix = name.split('.').pop()?.toLowerCase() ?? ''
+  if (!['png', 'jpg', 'jpeg', 'gif', 'webp'].includes(suffix)) return null
+  return suffix === 'jpeg' ? 'jpg' : suffix
+}
+
+/** Rewrites the suffix to match the image type the gateway will see. */
+function withExt(name: string, ext: string): string {
+  const base = name.includes('.') ? name.slice(0, name.lastIndexOf('.')) : name
+  return `${base}.${ext}`
+}
+
 function nameOf(part: ContentPart, index: number): string {
   const meta = part.metadata ?? {}
   const given = (meta.filename ?? meta.name) as unknown
@@ -69,24 +91,34 @@ export async function stagePrompt(
       failed.push(name)
       continue
     }
+    const attachAsFile = async () => {
+      const res = await gateway.rpc<{ ref_text?: string }>(
+        'file.attach',
+        { session_id: sessionId, data_url: `data:${src.mimeType || 'application/octet-stream'};base64,${src.value}`, name },
+        ATTACH_TIMEOUT_MS,
+      )
+      if (res?.ref_text) refs.push(res.ref_text)
+      else failed.push(name)
+    }
     try {
-      if (part.type === 'image') {
-        const res = await gateway.rpc<{ text?: string; path?: string }>(
-          'image.attach_bytes',
-          { session_id: sessionId, content_base64: src.value, filename: name },
-          ATTACH_TIMEOUT_MS,
-        )
-        // The queued image reaches vision-capable models natively; the marker + path lets a
-        // text-only model hand the file to a vision tool instead of claiming nothing arrived.
-        refs.push([res?.text ?? `[User attached image: ${name}]`, res?.path ? `(saved at ${res.path})` : ''].filter(Boolean).join(' '))
+      const ext = part.type === 'image' ? imageExt(src.mimeType, name) : null
+      if (part.type === 'image' && ext) {
+        name = withExt(name, ext)
+        try {
+          const res = await gateway.rpc<{ text?: string; path?: string }>(
+            'image.attach_bytes',
+            { session_id: sessionId, content_base64: src.value, filename: name, ext },
+            ATTACH_TIMEOUT_MS,
+          )
+          // The queued image reaches vision-capable models natively; the marker + path lets a
+          // text-only model hand the file to a vision tool instead of claiming nothing arrived.
+          refs.push([res?.text ?? `[User attached image: ${name}]`, res?.path ? `(saved at ${res.path})` : ''].filter(Boolean).join(' '))
+        } catch (e) {
+          console.warn(`[attach] ${name} image.attach_bytes failed, trying file.attach:`, (e as Error).message)
+          await attachAsFile()
+        }
       } else {
-        const res = await gateway.rpc<{ ref_text?: string }>(
-          'file.attach',
-          { session_id: sessionId, data_url: `data:${src.mimeType || 'application/octet-stream'};base64,${src.value}`, name },
-          ATTACH_TIMEOUT_MS,
-        )
-        if (res?.ref_text) refs.push(res.ref_text)
-        else failed.push(name)
+        await attachAsFile()
       }
     } catch (e) {
       console.warn(`[attach] ${name} failed:`, (e as Error).message)

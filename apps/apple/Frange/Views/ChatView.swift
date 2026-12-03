@@ -89,7 +89,8 @@ struct ChatView: View {
                 let type = photo.supportedContentTypes.first { $0.conforms(to: .image) }
                 let name = "Photo." + (type?.preferredFilenameExtension ?? "jpg")
                 let mime = type?.preferredMIMEType ?? "image/jpeg"
-                model.add(try Attachment.make(name: name, mimeType: mime, data: data))
+                let prepared = await Task.detached { ImagePrep.prepare(name: name, mime: mime, data: data) }.value
+                model.add(try Attachment.make(name: prepared.name, mimeType: prepared.mime, data: prepared.data))
             } catch {
                 if !Task.isCancelled { model.error = BridgeFailure.friendly(error, host: model.bridgeHost) }
             }
@@ -151,9 +152,28 @@ struct ChatView: View {
                 ScrollView(.horizontal) {
                     HStack {
                         ForEach(model.attachments) { file in
-                            Button { model.remove(file) } label: { Label(file.name, systemImage: "xmark.circle") }
-                                .buttonStyle(FrangeAction())
-                                .accessibilityLabel("Remove \(file.name)")
+                            switch file.upload {
+                            case .uploading:
+                                HStack(spacing: 6) {
+                                    Blocks().accessibilityHidden(true)
+                                    Button { model.remove(file) } label: { Label(file.name, systemImage: "xmark.circle") }
+                                        .buttonStyle(FrangeAction())
+                                        .accessibilityLabel("Remove \(file.name)")
+                                }
+                            case let .failed(message):
+                                HStack(spacing: 6) {
+                                    Button { model.retryUpload(file) } label: { Label("\(file.name) — retry", systemImage: "exclamationmark.triangle") }
+                                        .buttonStyle(FrangeAction(tint: Theme.error))
+                                        .accessibilityLabel("Upload failed: \(message). Retry \(file.name)")
+                                    Button { model.remove(file) } label: { Image(systemName: "xmark.circle") }
+                                        .buttonStyle(FrangeAction())
+                                        .accessibilityLabel("Remove \(file.name)")
+                                }
+                            case .ready:
+                                Button { model.remove(file) } label: { Label(file.name, systemImage: "xmark.circle") }
+                                    .buttonStyle(FrangeAction())
+                                    .accessibilityLabel("Remove \(file.name)")
+                            }
                         }
                     }
                     .font(.footnote)
@@ -184,7 +204,7 @@ struct ChatView: View {
                 Button { importFiles = true } label: { Image(systemName: "paperclip").frame(minWidth: 34, minHeight: 40) }
                     .accessibilityLabel("Attach files")
                     .disabled(addingAttachment || model.isRunning)
-                PhotosPicker(selection: $photo, matching: .images, preferredItemEncoding: .current) {
+                PhotosPicker(selection: $photo, matching: .images, preferredItemEncoding: .compatible) {
                     Image(systemName: "photo").frame(minWidth: 34, minHeight: 40)
                 }
                     .accessibilityLabel("Attach a photo")

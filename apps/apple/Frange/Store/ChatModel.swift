@@ -8,10 +8,20 @@ import UniformTypeIdentifiers
 
 struct Attachment: Identifiable, Sendable {
     static let maxBytes = 25 * 1024 * 1024
+    /// Bridge keeps uploads for 60 min; re-upload a little before that.
+    static let uploadTTL: TimeInterval = 50 * 60
     let id = UUID()
     let name: String
     let mimeType: String
     let data: Data
+    /// Out-of-band `/api/uploads` progress; chips read this, Send waits on it.
+    var upload: Upload = .uploading
+
+    enum Upload: Sendable, Equatable {
+        case uploading
+        case ready(String, Date)
+        case failed(String)
+    }
 
     static func read(_ url: URL) async throws -> Attachment {
         try await Task.detached(priority: .userInitiated) {
@@ -27,6 +37,10 @@ struct Attachment: Identifiable, Sendable {
                 if data.count > maxBytes { throw BridgeFailure.largeFile }
             }
             let mime = UTType(filenameExtension: url.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
+            if mime.hasPrefix("image/") {
+                let prepared = ImagePrep.prepare(name: url.lastPathComponent, mime: mime, data: data)
+                return try Attachment.make(name: prepared.name, mimeType: prepared.mime, data: prepared.data)
+            }
             return try Attachment.make(name: url.lastPathComponent, mimeType: mime, data: data)
         }.value
     }
@@ -89,6 +103,7 @@ final class ChatModel {
     @ObservationIgnored private var pendingOpen: UUID?
     @ObservationIgnored private var steerExpiry: Task<Void, Never>?
     private var runTask: Task<Void, Never>?
+    @ObservationIgnored private var uploadTasks: [UUID: Task<Void, Never>] = [:]
     #if os(iOS)
     @ObservationIgnored private var liveActivity: Activity<RunActivityAttributes>?
     @ObservationIgnored private var liveActivityUpdate: Task<Void, Never>?
@@ -117,6 +132,8 @@ final class ChatModel {
         remoteRunning = false
         transcript = Transcript()
         draft = ""
+        uploadTasks.values.forEach { $0.cancel() }
+        uploadTasks = [:]
         attachments = []
         suggestions = []
         promptErrors = [:]
@@ -226,9 +243,56 @@ final class ChatModel {
     func add(_ attachment: Attachment) {
         attachments.append(attachment)
         error = nil
+        queueUpload(attachment)
     }
 
-    func remove(_ attachment: Attachment) { attachments.removeAll { $0.id == attachment.id } }
+    func remove(_ attachment: Attachment) {
+        uploadTasks[attachment.id]?.cancel()
+        uploadTasks[attachment.id] = nil
+        attachments.removeAll { $0.id == attachment.id }
+    }
+
+    /// Retries a failed upload (chip tap).
+    func retryUpload(_ attachment: Attachment) {
+        queueUpload(attachment)
+    }
+
+    private func setUpload(_ id: UUID, _ state: Attachment.Upload) {
+        guard let index = attachments.firstIndex(where: { $0.id == id }) else { return }
+        attachments[index].upload = state
+    }
+
+    private func queueUpload(_ attachment: Attachment) {
+        uploadTasks[attachment.id]?.cancel()
+        setUpload(attachment.id, .uploading)
+        uploadTasks[attachment.id] = Task {
+            do {
+                let id = try await client.upload(name: attachment.name, mimeType: attachment.mimeType, data: attachment.data)
+                setUpload(attachment.id, .ready(id, .now))
+            } catch is CancellationError {
+                setUpload(attachment.id, .uploading)
+            } catch {
+                setUpload(attachment.id, .failed(BridgeFailure.friendly(error, host: client.host)))
+            }
+            uploadTasks[attachment.id] = nil
+        }
+    }
+
+    /// Waits for eager uploads; throws the first failure so Send can bail without starting a run.
+    private func ensureUploaded(_ files: inout [Attachment]) async throws {
+        for index in files.indices {
+            _ = await uploadTasks[files[index].id]?.value
+            switch files[index].upload {
+            case let .failed(message):
+                throw BridgeFailure.failed(message)
+            case let .ready(_, at) where Date().timeIntervalSince(at) < Attachment.uploadTTL:
+                continue
+            default:
+                let id = try await client.upload(name: files[index].name, mimeType: files[index].mimeType, data: files[index].data)
+                files[index].upload = .ready(id, .now)
+            }
+        }
+    }
 
     func send() async {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -246,8 +310,16 @@ final class ChatModel {
         if attachments.isEmpty, text.hasPrefix("/") {
             await slash(text)
         } else {
-            let files = attachments
+            var files = attachments
             attachments = []
+            do {
+                try await ensureUploaded(&files)
+            } catch {
+                attachments = files
+                if draft.isEmpty { draft = text }
+                error = BridgeFailure.friendly(error, host: client.host)
+                return
+            }
             startRun(text, files: files)
         }
     }
@@ -295,7 +367,12 @@ final class ChatModel {
         if !text.isEmpty { parts.append(.object(["type": .string("text"), "text": .string(text)])) }
         for file in files {
             try Task.checkCancellation()
-            let id = try await client.upload(name: file.name, mimeType: file.mimeType, data: file.data)
+            let id: String
+            if case let .ready(uploadId, at) = file.upload, Date().timeIntervalSince(at) < Attachment.uploadTTL {
+                id = uploadId
+            } else {
+                id = try await client.upload(name: file.name, mimeType: file.mimeType, data: file.data)
+            }
             parts.append(.object([
                 "type": .string(file.mimeType.hasPrefix("image/") ? "image" : "document"),
                 "source": .object(["type": .string("url"), "value": .string("upload:" + id), "mimeType": .string(file.mimeType)]),
@@ -421,6 +498,8 @@ final class ChatModel {
         remoteTask?.cancel()
         runTask?.cancel()
         steerExpiry?.cancel()
+        uploadTasks.values.forEach { $0.cancel() }
+        uploadTasks = [:]
     }
 
     func updateTitle(from rows: [SessionSummary]) async {

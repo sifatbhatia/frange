@@ -27,6 +27,7 @@ sealed class BridgeFailure(message: String) : Exception(message) {
     class Missing(field: String) : BridgeFailure("The bridge did not return $field.")
     class LargeFile : BridgeFailure("Frange can send files up to 25 MB.")
     class EmptyFile : BridgeFailure("This file is empty.")
+    class Failed(message: String) : BridgeFailure(message)
 
     companion object {
         private const val UNREACHABLE =

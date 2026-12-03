@@ -49,18 +49,17 @@ data class WebDocument(val source: String, val interactive: Boolean) {
             return make(content.html ?: "", content.css ?: "", (functions + expressions).joinToString("\n"), interactive = true)
         }
 
-        fun preview(html: String) = make(html, "", "", interactive = false)
+        fun preview(html: String) = make(html, "", "", interactive = true)
 
         private fun jsString(text: String): String =
             JsonPrimitive(text).toString().replace("<", "\\u003c")
 
         private fun make(html: String, css: String, script: String, interactive: Boolean): WebDocument {
-            val scriptPolicy = if (interactive) "'unsafe-inline' https://cdn.jsdelivr.net" else "'none'"
             return WebDocument(
                 """
                 <!doctype html><html><head><meta charset="utf-8">
                 <meta name="viewport" content="width=device-width,initial-scale=1">
-                <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src $scriptPolicy; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; form-action 'none'; base-uri 'none'">
+                <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' https: blob:; style-src 'unsafe-inline' https:; img-src data: blob: https:; font-src data: https:; connect-src https:; media-src data: blob: https:; frame-src 'none'; form-action 'none'; base-uri 'none'">
                 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","echarts":"https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.esm.min.js","chart.js":"https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"}}</script>
                 <style>html,body{margin:0;padding:0;background:#1A1918;color:#D6D3C8;font-family:system-ui,sans-serif}*{box-sizing:border-box}$css</style>
                 </head><body>$html<script>$script</script></body></html>
@@ -135,18 +134,18 @@ class EmbeddedWebView @JvmOverloads constructor(
 
     init {
         settings.apply {
-            javaScriptEnabled = document.interactive
+            javaScriptEnabled = true
             javaScriptCanOpenWindowsAutomatically = false
             allowFileAccess = false
             allowContentAccess = false
             allowFileAccessFromFileURLs = false
             allowUniversalAccessFromFileURLs = false
-            domStorageEnabled = document.interactive
+            domStorageEnabled = true
             setGeolocationEnabled(false)
             mediaPlaybackRequiresUserGesture = true
         }
         isVerticalScrollBarEnabled = false
-        if (document.interactive) addJavascriptInterface(Bridge(), "FrangeBridge")
+        addJavascriptInterface(Bridge(), "FrangeBridge")
         webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val uri = request.url
@@ -157,16 +156,14 @@ class EmbeddedWebView @JvmOverloads constructor(
             }
 
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest) =
-                if (request.isForMainFrame && request.url.toString() != "about:blank") {
+                if (request.isForMainFrame && request.url.scheme != "data" && request.url.toString() != "about:blank") {
                     android.webkit.WebResourceResponse("text/plain", "utf-8", null)
                 } else {
                     super.shouldInterceptRequest(view, request)
                 }
 
             override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
-                if (document.interactive) {
-                    view.evaluateJavascript(PAGE_HELPERS + MESSAGE_HELPERS, null)
-                }
+                view.evaluateJavascript(PAGE_HELPERS + MESSAGE_HELPERS, null)
             }
         }
     }

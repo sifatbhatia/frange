@@ -2,7 +2,7 @@ import Foundation
 import FrangeKit
 
 enum BridgeFailure: LocalizedError {
-    case unauthorized, invalidResponse, badStatus(Int, String?), missing(String), largeFile, emptyFile
+    case unauthorized, invalidResponse, badStatus(Int, String?), missing(String), largeFile, emptyFile, failed(String)
 
     var errorDescription: String? {
         switch self {
@@ -12,6 +12,7 @@ enum BridgeFailure: LocalizedError {
         case let .missing(field): return "The bridge did not return \(field)."
         case .largeFile: return "Frange can send files up to 25 MB."
         case .emptyFile: return "This file is empty."
+        case let .failed(message): return message
         }
     }
 

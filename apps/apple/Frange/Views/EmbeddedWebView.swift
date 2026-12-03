@@ -51,7 +51,7 @@ struct WebDocument: Equatable {
         return make(html: content.html ?? "", css: content.css ?? "", script: (functions + expressions).joined(separator: "\n"), interactive: true)
     }
 
-    static func preview(_ html: String) -> WebDocument { make(html: html, css: "", script: "", interactive: false) }
+    static func preview(_ html: String) -> WebDocument { make(html: html, css: "", script: "", interactive: true) }
 
     private static func jsString(_ text: String) -> String {
         guard let data = try? JSONEncoder().encode(text) else { return "\"\"" }
@@ -59,11 +59,10 @@ struct WebDocument: Equatable {
     }
 
     private static func make(html: String, css: String, script: String, interactive: Bool) -> WebDocument {
-        let scriptPolicy = interactive ? "'unsafe-inline' https://cdn.jsdelivr.net" : "'none'"
         return WebDocument(source: """
         <!doctype html><html><head><meta charset="utf-8">
         <meta name="viewport" content="width=device-width,initial-scale=1">
-        <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src \(scriptPolicy); style-src 'unsafe-inline'; img-src data: blob:; font-src data:; form-action 'none'; base-uri 'none'">
+        <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' https: blob:; style-src 'unsafe-inline' https:; img-src data: blob: https:; font-src data: https:; connect-src https:; media-src data: blob: https:; frame-src 'none'; form-action 'none'; base-uri 'none'">
         <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","echarts":"https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.esm.min.js","chart.js":"https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"}}</script>
         <style>html,body{margin:0;padding:0;background:#1A1918;color:#D6D3C8;font-family:system-ui,sans-serif}*{box-sizing:border-box}\(css)</style>
         </head><body>\(html)<script>\(script)</script></body></html>
@@ -85,15 +84,13 @@ private struct EmbeddedWebView {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
         config.preferences.javaScriptCanOpenWindowsAutomatically = false
-        config.defaultWebpagePreferences.allowsContentJavaScript = document.interactive
+        config.defaultWebpagePreferences.allowsContentJavaScript = true
         let controller = config.userContentController
-        if document.interactive {
-            for handler in Coordinator.Handler.allCases {
-                controller.add(coordinator, contentWorld: Self.messageWorld, name: handler.rawValue)
-            }
-            controller.addUserScript(WKUserScript(source: Self.pageHelpers, injectionTime: .atDocumentStart, forMainFrameOnly: true))
-            controller.addUserScript(WKUserScript(source: Self.messageHelpers, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: Self.messageWorld))
+        for handler in Coordinator.Handler.allCases {
+            controller.add(coordinator, contentWorld: Self.messageWorld, name: handler.rawValue)
         }
+        controller.addUserScript(WKUserScript(source: Self.pageHelpers, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        controller.addUserScript(WKUserScript(source: Self.messageHelpers, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: Self.messageWorld))
         let view = WKWebView(frame: .zero, configuration: config)
         view.navigationDelegate = coordinator
         return view

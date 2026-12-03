@@ -26,8 +26,19 @@ data class Attachment(
 ) {
     val id: String = UUID.randomUUID().toString()
 
+    /** Out-of-band `/api/uploads` progress; chips read this, Send waits on it. */
+    var upload by mutableStateOf<Upload>(Upload.Uploading)
+
+    sealed interface Upload {
+        data object Uploading : Upload
+        data class Ready(val uploadId: String, val at: Long) : Upload
+        data class Failed(val message: String) : Upload
+    }
+
     companion object {
         const val MAX_BYTES = 25 * 1024 * 1024
+        /** Bridge keeps uploads for 60 min; re-upload a little before that. */
+        const val UPLOAD_TTL_MS = 50L * 60 * 1000
 
         fun make(name: String, mimeType: String, data: ByteArray): Attachment {
             if (data.size > MAX_BYTES) throw BridgeFailure.LargeFile()
@@ -96,6 +107,7 @@ class ChatModel(
     private var pendingOpen: UUID? = null
     private var steerExpiry: Job? = null
     private var runJob by mutableStateOf<Job?>(null)
+    private val uploadJobs = mutableMapOf<String, Job>()
 
     val isRunning: Boolean get() = runJob != null || remoteRunning
     val canChangeThread: Boolean get() = !isRunning && !stopping && !opening && !completing && !steering
@@ -132,6 +144,8 @@ class ChatModel(
         remoteRunning = false
         transcript = newTranscript()
         draft = ""
+        uploadJobs.values.forEach { it.cancel() }
+        uploadJobs.clear()
         attachments = emptyList()
         suggestions = emptyList()
         promptErrors = emptyMap()
@@ -236,10 +250,54 @@ class ChatModel(
     fun add(attachment: Attachment) {
         attachments = attachments + attachment
         error = null
+        queueUpload(attachment)
     }
 
     fun remove(attachment: Attachment) {
+        uploadJobs.remove(attachment.id)?.cancel()
         attachments = attachments.filter { it.id != attachment.id }
+    }
+
+    /** Retries a failed upload (chip tap). */
+    fun retryUpload(attachment: Attachment) {
+        queueUpload(attachment)
+    }
+
+    private fun queueUpload(attachment: Attachment) {
+        uploadJobs[attachment.id]?.cancel()
+        attachment.upload = Attachment.Upload.Uploading
+        uploadJobs[attachment.id] = scope.launch {
+            try {
+                val id = client.upload(attachment.name, attachment.mimeType, attachment.data)
+                attachment.upload = Attachment.Upload.Ready(id, System.currentTimeMillis())
+            } catch (e: CancellationException) {
+                attachment.upload = Attachment.Upload.Uploading
+                throw e
+            } catch (e: Exception) {
+                attachment.upload = Attachment.Upload.Failed(BridgeFailure.friendly(e, client.host))
+            } finally {
+                uploadJobs.remove(attachment.id)
+            }
+        }
+    }
+
+    /** Waits for eager uploads; throws the first failure so Send can bail without starting a run. */
+    private suspend fun ensureUploaded(files: List<Attachment>) {
+        for (file in files) {
+            uploadJobs[file.id]?.join()
+            when (val state = file.upload) {
+                is Attachment.Upload.Failed -> throw BridgeFailure.Failed(state.message)
+                is Attachment.Upload.Ready ->
+                    if (System.currentTimeMillis() - state.at >= Attachment.UPLOAD_TTL_MS) {
+                        val id = client.upload(file.name, file.mimeType, file.data)
+                        file.upload = Attachment.Upload.Ready(id, System.currentTimeMillis())
+                    }
+                Attachment.Upload.Uploading -> {
+                    val id = client.upload(file.name, file.mimeType, file.data)
+                    file.upload = Attachment.Upload.Ready(id, System.currentTimeMillis())
+                }
+            }
+        }
     }
 
     fun send() {
@@ -269,7 +327,19 @@ class ChatModel(
         } else {
             val files = attachments
             attachments = emptyList()
-            startRun(text, files)
+            scope.launch {
+                try {
+                    ensureUploaded(files)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    attachments = files
+                    if (draft.isEmpty()) draft = text
+                    error = BridgeFailure.friendly(e, client.host)
+                    return@launch
+                }
+                startRun(text, files)
+            }
         }
     }
 
@@ -319,7 +389,12 @@ class ChatModel(
         }
         for (file in files) {
             if (!scope.isActive) throw CancellationException()
-            val id = client.upload(file.name, file.mimeType, file.data)
+            val ready = file.upload as? Attachment.Upload.Ready
+            val id = if (ready != null && System.currentTimeMillis() - ready.at < Attachment.UPLOAD_TTL_MS) {
+                ready.uploadId
+            } else {
+                client.upload(file.name, file.mimeType, file.data)
+            }
             parts.add(
                 jsonObject(
                     "type" to jsonString(if (file.mimeType.startsWith("image/")) "image" else "document"),
@@ -429,6 +504,8 @@ class ChatModel(
         remoteTask?.cancel()
         runJob?.cancel()
         steerExpiry?.cancel()
+        uploadJobs.values.forEach { it.cancel() }
+        uploadJobs.clear()
     }
 
     suspend fun updateTitle(from: List<SessionSummary>) {

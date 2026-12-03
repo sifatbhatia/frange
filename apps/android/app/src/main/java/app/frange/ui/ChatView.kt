@@ -82,8 +82,10 @@ import app.frange.kit.Work
 import app.frange.store.Attachment
 import app.frange.store.ChatModel
 import app.frange.store.SettingsModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 fun ChatView(model: ChatModel, settings: SettingsModel) {
@@ -106,24 +108,32 @@ fun ChatView(model: ChatModel, settings: SettingsModel) {
     suspend fun readAttachment(uri: Uri) {
         addingAttachment = true
         try {
-            val resolver = context.contentResolver
-            val name = runCatching {
-                resolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
-                    ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
-            }.getOrNull() ?: uri.lastPathSegment ?: "file"
-            val mime = resolver.getType(uri) ?: "application/octet-stream"
-            val data = resolver.openInputStream(uri)?.use { stream ->
-                val out = java.io.ByteArrayOutputStream()
-                val buffer = ByteArray(256 * 1024)
-                while (true) {
-                    val read = stream.read(buffer)
-                    if (read < 0) break
-                    if (out.size() + read > Attachment.MAX_BYTES) throw app.frange.bridge.BridgeFailure.LargeFile()
-                    out.write(buffer, 0, read)
+            val attachment = withContext(Dispatchers.IO) {
+                val resolver = context.contentResolver
+                val name = runCatching {
+                    resolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
+                        ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+                }.getOrNull() ?: uri.lastPathSegment ?: "file"
+                val mime = resolver.getType(uri) ?: "application/octet-stream"
+                val data = resolver.openInputStream(uri)?.use { stream ->
+                    val out = java.io.ByteArrayOutputStream()
+                    val buffer = ByteArray(256 * 1024)
+                    while (true) {
+                        val read = stream.read(buffer)
+                        if (read < 0) break
+                        if (out.size() + read > Attachment.MAX_BYTES) throw app.frange.bridge.BridgeFailure.LargeFile()
+                        out.write(buffer, 0, read)
+                    }
+                    out.toByteArray()
+                } ?: throw app.frange.bridge.BridgeFailure.EmptyFile()
+                if (mime.startsWith("image/")) {
+                    val prepared = app.frange.kit.ImagePrep.prepare(resolver, uri, name, mime, data)
+                    Attachment.make(prepared.name, prepared.mime, prepared.data)
+                } else {
+                    Attachment.make(name, mime, data)
                 }
-                out.toByteArray()
-            } ?: throw app.frange.bridge.BridgeFailure.EmptyFile()
-            model.add(Attachment.make(name, mime, data))
+            }
+            model.add(attachment)
         } catch (e: Exception) {
             model.error = app.frange.bridge.BridgeFailure.friendly(e, model.bridgeHost)
         } finally {
@@ -472,8 +482,28 @@ private fun Composer(
         if (model.attachments.isNotEmpty()) {
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 for (file in model.attachments) {
-                    FrangeAction(onClick = { model.remove(file) }) {
-                        Text("⊘ ${file.name}", style = Theme.monoLabel)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        when (val state = file.upload) {
+                            Attachment.Upload.Uploading -> {
+                                Blocks()
+                                FrangeAction(onClick = { model.remove(file) }) {
+                                    Text("⊘ ${file.name}", style = Theme.monoLabel)
+                                }
+                            }
+                            is Attachment.Upload.Failed -> {
+                                FrangeAction(onClick = { model.retryUpload(file) }) {
+                                    Text("! ${file.name} — retry", style = Theme.monoLabel.copy(color = Theme.error))
+                                }
+                                FrangeAction(onClick = { model.remove(file) }) {
+                                    Text("⊘", style = Theme.monoLabel)
+                                }
+                            }
+                            is Attachment.Upload.Ready -> {
+                                FrangeAction(onClick = { model.remove(file) }) {
+                                    Text("⊘ ${file.name}", style = Theme.monoLabel)
+                                }
+                            }
+                        }
                     }
                 }
             }
