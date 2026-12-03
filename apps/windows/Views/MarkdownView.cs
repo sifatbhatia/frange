@@ -63,8 +63,7 @@ public sealed class MarkdownView : UserControl
         var index = 0;
         foreach (var block in Markdig.Markdown.Parse(text, Pipeline))
         {
-            var start = Math.Min(block.Span.Start, text.Length);
-            var source = text.Substring(start, Math.Min(block.Span.Length, text.Length - start));
+            var source = SourceKey(block, text);
             if (index < _sources.Count && _sources[index] == source)
             {
                 index++;
@@ -88,6 +87,20 @@ public sealed class MarkdownView : UserControl
             _root.Children.RemoveAt(index);
             _sources.RemoveAt(index);
         }
+    }
+
+    /// <summary>
+    /// Identity of a rendered block for change detection. For fenced code we key on
+    /// info + body + closed state (not the raw span): the moment the closing fence
+    /// arrives the element is rebuilt once (loading row → final view), but the
+    /// fence line itself never re-triggers a rebuild — the preview is not re-created.
+    /// </summary>
+    private static string SourceKey(Block block, string text)
+    {
+        if (block is FencedCodeBlock f)
+            return "\u0001" + (f.Info ?? "") + "\u0001" + (f.ClosingFencedCharCount > 0 ? "c" : "o") + "\u0001" + f.Lines.ToString();
+        var start = Math.Min(block.Span.Start, text.Length);
+        return text.Substring(start, Math.Min(block.Span.Length, text.Length - start));
     }
 
     private UIElement? RenderBlock(Block block)
@@ -243,18 +256,29 @@ public sealed class MarkdownView : UserControl
         return panel;
     }
 
-    private UIElement CodeBlockView(LeafBlock block)
+    private static bool IsHtmlBlock(string language, string code)
     {
-        var language = (block as FencedCodeBlock)?.Info ?? "";
-        var code = block.Lines.ToString().TrimEnd('\n', '\r');
+        if (language is "html" or "htm" or "svg") return true;
+        if (language.Length > 0 && language != "xml") return false;
+        var t = code.TrimStart().ToLowerInvariant();
+        return t.StartsWith("<!doctype html") || t.StartsWith("<html") || t.StartsWith("<svg");
+    }
 
-        var copy = new Button
+    private Button QuietAction(string label, bool accent = false)
+    {
+        var button = new Button
         {
-            Content = "Copy",
+            Content = label,
             Style = (Style)Application.Current.Resources["QuietButtonStyle"],
-            Foreground = Res("HermesTextDim"),
+            Foreground = Res(accent ? "HermesLink" : "HermesTextDim"),
             FontSize = 13,
         };
+        return button;
+    }
+
+    private Button CopyButton(string code)
+    {
+        var copy = QuietAction("Copy");
         copy.Click += async (_, _) =>
         {
             var package = new DataPackage();
@@ -262,85 +286,220 @@ public sealed class MarkdownView : UserControl
             Clipboard.SetContent(package);
             Hermes.Services.Sounds.Play("copy");
             copy.Content = "Copied";
-            await Task.Delay(1400);
+            await Task.Delay(1000);
             copy.Content = "Copy";
         };
+        return copy;
+    }
 
-        var header = new Grid { Margin = new Thickness(16, 10, 16, 0) };
-        header.Children.Add(new TextBlock { Text = string.IsNullOrWhiteSpace(language) ? "text" : language, FontSize = 12, Foreground = Res("HermesTextFaint"), VerticalAlignment = VerticalAlignment.Center });
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, HorizontalAlignment = HorizontalAlignment.Right };
-        header.Children.Add(actions);
+    private UIElement CodeBlockView(LeafBlock block)
+    {
+        var language = ((block as FencedCodeBlock)?.Info ?? "").Trim().ToLowerInvariant();
+        var code = block.Lines.ToString().TrimEnd('\n', '\r');
+        var closed = block is not FencedCodeBlock f || f.ClosingFencedCharCount > 0;
 
-        // HTML and SVG can be previewed in place, in the same isolated web view generated cards use.
-        var previewable = language.Trim().ToLowerInvariant() is "html" or "htm" or "svg";
-        Button? preview = null;
-        GeneratedUiView? live = null;
-        var stack = new StackPanel();
-        if (previewable)
+        if (IsHtmlBlock(language, code))
+            return closed ? HtmlPreviewView(code) : StreamingRow(code);
+
+        return CodeContainer(language, code);
+    }
+
+    /// Quiet loading row while an HTML/SVG fence is still open during streaming.
+    private UIElement StreamingRow(string code)
+    {
+        var lines = code.Length == 0 ? 1 : code.Split('\n').Length;
+        return new StackPanel
         {
-            preview = new Button
+            Orientation = Orientation.Horizontal,
+            Spacing = 10,
+            Margin = new Thickness(0, 4, 0, 4),
+            Children =
             {
-                Content = "Preview",
-                Style = (Style)Application.Current.Resources["QuietButtonStyle"],
-                Foreground = Res("HermesLink"),
-                FontSize = 13,
-            };
-            preview.Click += (_, _) =>
-            {
-                if (live is null)
+                new BlocksSpinner { Size = 14 },
+                new TextBlock
                 {
-                    live = new GeneratedUiView
-                    {
-                        Margin = new Thickness(16, 0, 16, 14),
-                        Spec = new System.Text.Json.Nodes.JsonObject
-                        {
-                            ["status"] = "ready",
-                            ["html"] = code,
-                            ["css"] = "",
-                            ["initialHeight"] = 360,
-                        },
-                    };
-                    stack.Children.Add(live);
-                    preview.Content = "Hide preview";
-                }
-                else
-                {
-                    stack.Children.Remove(live);
-                    live = null;
-                    preview.Content = "Preview";
-                }
-            };
-            actions.Children.Add(preview);
-        }
-        actions.Children.Add(copy);
+                    Text = $"Writing HTML · {lines} lines",
+                    FontFamily = new FontFamily("Cascadia Mono, Consolas"),
+                    FontSize = 12,
+                    Foreground = Res("HermesTextDim"),
+                    VerticalAlignment = VerticalAlignment.Center,
+                },
+            },
+        };
+    }
 
-        var body = new ScrollViewer
+    /// HTML/SVG: the rendered preview is the block; the source sits behind a toggle.
+    private UIElement HtmlPreviewView(string code)
+    {
+        var stack = new StackPanel { Spacing = 8 };
+        stack.Children.Add(new GeneratedUiView
+        {
+            WebMinHeight = 120,
+            WebMaxHeight = 1400,
+            Spec = new System.Text.Json.Nodes.JsonObject
+            {
+                ["status"] = "ready",
+                ["html"] = code,
+                ["css"] = "",
+                ["initialHeight"] = 360,
+            },
+        });
+
+        var actions = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 4,
+            HorizontalAlignment = HorizontalAlignment.Right,
+        };
+        var source = QuietAction("Source");
+        actions.Children.Add(source);
+        actions.Children.Add(CopyButton(code));
+        stack.Children.Add(actions);
+
+        UIElement? codeView = null;
+        source.Click += (_, _) =>
+        {
+            if (codeView is null)
+            {
+                codeView = CodeContainer("html", code);
+                stack.Children.Add(codeView);
+                source.Content = "Hide source";
+            }
+            else
+            {
+                stack.Children.Remove(codeView);
+                codeView = null;
+                source.Content = "Source";
+            }
+        };
+        return stack;
+    }
+
+    /// Framed code container: header (language + copy), hairline, highlighted mono body, 30-line fold.
+    private UIElement CodeContainer(string language, string code)
+    {
+        var stack = new StackPanel();
+
+        var header = new Grid { Margin = new Thickness(12, 8, 12, 8) };
+        header.Children.Add(new TextBlock
+        {
+            Text = language.Length == 0 ? "code" : language,
+            FontFamily = new FontFamily("Cascadia Mono, Consolas"),
+            FontSize = 12,
+            Foreground = Res("HermesTextFaint"),
+            VerticalAlignment = VerticalAlignment.Center,
+        });
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, HorizontalAlignment = HorizontalAlignment.Right };
+        actions.Children.Add(CopyButton(code));
+        header.Children.Add(actions);
+        stack.Children.Add(header);
+        stack.Children.Add(new Border { Height = 1, Background = Res("HermesBorder") });
+
+        var body = new TextBlock
+        {
+            FontFamily = new FontFamily("Cascadia Mono, Consolas"),
+            FontSize = 13,
+            LineHeight = 19,
+            IsTextSelectionEnabled = true,
+            Foreground = Res("HermesText"),
+            Margin = new Thickness(12, 10, 12, 12),
+        };
+        var scroll = new ScrollViewer
         {
             HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
             VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
             HorizontalScrollMode = ScrollMode.Auto,
-            Content = new TextBlock
-            {
-                Text = code,
-                FontFamily = new FontFamily("Cascadia Mono, Consolas"),
-                FontSize = 14,
-                LineHeight = 21,
-                IsTextSelectionEnabled = true,
-                Foreground = Res("HermesText"),
-                Margin = new Thickness(16, 6, 16, 14),
-            },
+            VerticalScrollMode = ScrollMode.Disabled,
+            Content = body,
         };
+        stack.Children.Add(scroll);
 
-        stack.Children.Insert(0, body);
-        stack.Children.Insert(0, header);
+        var lines = code.Split('\n');
+        if (lines.Length > 30)
+        {
+            var collapsed = string.Join('\n', lines[..30]);
+            SetCode(body, collapsed, language);
+            var fold = QuietAction($"Show all {lines.Length} lines", accent: true);
+            var expanded = false;
+            fold.Click += (_, _) =>
+            {
+                expanded = !expanded;
+                if (expanded)
+                {
+                    SetCode(body, code, language);
+                    fold.Content = "Show less";
+                }
+                else
+                {
+                    SetCode(body, collapsed, language);
+                    fold.Content = $"Show all {lines.Length} lines";
+                }
+            };
+            stack.Children.Add(fold);
+        }
+        else
+        {
+            SetCode(body, code, language);
+        }
+
         return new Border
         {
-            Background = Res("HermesRaised"),
+            Background = Res("HermesBg"),
             BorderBrush = Res("HermesBorder"),
             BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(14),
+            CornerRadius = new CornerRadius(10),
             Child = stack,
         };
+    }
+
+    // Span cache: keyed on (language, code) so re-renders while streaming stay cheap.
+    private static readonly Dictionary<string, Services.Highlight.Span[]> SpanCache = new();
+
+    private static Services.Highlight.Span[] CachedSpans(string code, string language)
+    {
+        var key = language + "" + code;
+        if (!SpanCache.TryGetValue(key, out var spans))
+        {
+            if (SpanCache.Count > 128) SpanCache.Clear();
+            SpanCache[key] = spans = Services.Highlight.Spans(code, language).ToArray();
+        }
+        return spans;
+    }
+
+    private static Brush BrushFor(Services.Highlight.Kind kind) => kind switch
+    {
+        Services.Highlight.Kind.Keyword => Res("SynKeyword"),
+        Services.Highlight.Kind.String => Res("SynString"),
+        Services.Highlight.Kind.Number => Res("SynNumber"),
+        Services.Highlight.Kind.Comment => Res("SynComment"),
+        Services.Highlight.Kind.Type => Res("SynType"),
+        Services.Highlight.Kind.Attribute => Res("SynAttribute"),
+        Services.Highlight.Kind.Function => Res("SynFunction"),
+        _ => Res("SynPunctuation"),
+    };
+
+    private static void SetCode(TextBlock textBlock, string code, string language)
+    {
+        textBlock.Inlines.Clear();
+        var pos = 0;
+        foreach (var span in CachedSpans(code, language))
+        {
+            if (span.Start > pos)
+                textBlock.Inlines.Add(new Run { Text = code.Substring(pos, span.Start - pos) });
+            if (span.End > span.Start)
+            {
+                var run = new Run
+                {
+                    Text = code.Substring(span.Start, span.End - span.Start),
+                    Foreground = BrushFor(span.Kind),
+                };
+                if (span.Kind == Services.Highlight.Kind.Comment) run.FontStyle = Windows.UI.Text.FontStyle.Italic;
+                textBlock.Inlines.Add(run);
+            }
+            pos = Math.Max(pos, span.End);
+        }
+        if (pos < code.Length)
+            textBlock.Inlines.Add(new Run { Text = code.Substring(pos) });
     }
 
     private UIElement TableView(Table table)

@@ -59,21 +59,40 @@ public sealed class GeneratedUiView : UserControl
 
     private static Brush Res(string key) => (Brush)Application.Current.Resources[key];
 
+    /// <summary>Height clamp for the measured web view; previews use a tighter range.</summary>
+    public double WebMinHeight { get; set; } = 60;
+    public double WebMaxHeight { get; set; } = 1600;
+
     private readonly Border _frame;
-    private readonly TextBlock _placeholder;
+    private readonly StackPanel _placeholder;
+    private readonly TextBlock _placeholderText;
     private WebView2? _web;
     private string? _loadedDocument;
     private bool _navigated;
 
     public GeneratedUiView()
     {
-        _placeholder = new TextBlock { FontSize = 15, Foreground = Res("HermesTextDim"), Text = "building interactive answer…" };
+        _placeholderText = new TextBlock
+        {
+            FontSize = 12,
+            FontFamily = new FontFamily("Cascadia Mono, Consolas"),
+            Foreground = Res("HermesTextDim"),
+            Text = "Building card…",
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        _placeholder = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 10,
+            Margin = new Thickness(16, 14, 16, 14),
+            Children = { new BlocksSpinner { Size = 14 }, _placeholderText },
+        };
         _frame = new Border
         {
-            CornerRadius = new CornerRadius(22),
+            CornerRadius = new CornerRadius(12),
             BorderThickness = new Thickness(1),
-            BorderBrush = Res("HermesBorderStrong"),
-            Padding = new Thickness(20),
+            BorderBrush = Res("HermesBorder"),
+            Background = Res("HermesBg"),
             Child = _placeholder,
         };
         Content = _frame;
@@ -94,7 +113,7 @@ public sealed class GeneratedUiView : UserControl
         var ready = spec["status"]?.GetValue<string>() == "ready" && (HasText(spec["html"]) || HasText(spec["css"]));
         if (!ready)
         {
-            _placeholder.Text = (spec["placeholderMessages"] as JsonArray)?.FirstOrDefault()?.GetValue<string>() ?? "building interactive answer…";
+            _placeholderText.Text = (spec["placeholderMessages"] as JsonArray)?.FirstOrDefault()?.GetValue<string>() ?? "Building card…";
             return;
         }
         var document = BuildDocument(spec);
@@ -123,8 +142,7 @@ public sealed class GeneratedUiView : UserControl
             if (_web is null)
             {
                 var height = spec["initialHeight"] is JsonValue h && h.TryGetValue<double>(out var initial) ? initial : 240;
-                _web = new WebView2 { Height = Math.Clamp(height, 60, 1600), DefaultBackgroundColor = Colors.Transparent };
-                _frame.Padding = new Thickness(0);
+                _web = new WebView2 { Height = Math.Clamp(height, WebMinHeight, WebMaxHeight), DefaultBackgroundColor = Colors.Transparent };
                 _frame.Child = _web;
                 await _web.EnsureCoreWebView2Async();
 
@@ -151,7 +169,14 @@ public sealed class GeneratedUiView : UserControl
         }
         catch (Exception ex)
         {
-            _frame.Child = new TextBlock { Text = $"Couldn’t show this card — {ex.Message}", Foreground = Res("HermesError"), TextWrapping = TextWrapping.Wrap };
+            _frame.Child = new TextBlock
+            {
+                Text = $"Couldn’t show this card — {ex.Message}",
+                Foreground = Res("HermesError"),
+                FontSize = 13,
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(16, 12, 16, 12),
+            };
         }
     }
 
@@ -162,7 +187,7 @@ public sealed class GeneratedUiView : UserControl
         switch (message?["type"]?.GetValue<string>())
         {
             case "resize" when message["height"] is JsonValue h && h.TryGetValue<double>(out var height) && _web is not null:
-                _web.Height = Math.Clamp(height, 60, 1600);
+                _web.Height = Math.Clamp(height, WebMinHeight, WebMaxHeight);
                 break;
             case "openLink":
                 OpenHttps(message["url"]?.GetValue<string>());

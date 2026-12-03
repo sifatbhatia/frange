@@ -26,6 +26,14 @@
             <SolidColorBrush x:Key="HermesTextFaint" Color="#6E6C65" />
             <SolidColorBrush x:Key="HermesLink" Color="#8DB8E8" />
             <SolidColorBrush x:Key="HermesError" Color="#E07B6A" />
+            <SolidColorBrush x:Key="SynKeyword" Color="#8DB8E8" />
+            <SolidColorBrush x:Key="SynString" Color="#B5C99A" />
+            <SolidColorBrush x:Key="SynNumber" Color="#D9A86C" />
+            <SolidColorBrush x:Key="SynComment" Color="#6E6C65" />
+            <SolidColorBrush x:Key="SynType" Color="#C3A6D8" />
+            <SolidColorBrush x:Key="SynAttribute" Color="#94BFB8" />
+            <SolidColorBrush x:Key="SynFunction" Color="#E0C98A" />
+            <SolidColorBrush x:Key="SynPunctuation" Color="#9A978D" />
 
             <!-- Replace the Windows accent (burgundy on this machine) with the app's sky blue for every control that reads it:
                  switches, focus rings, selection, default buttons. -->
