@@ -65,11 +65,17 @@ public sealed partial class ChatPage : Page
             _stick = true;
         };
         ViewModel.RunFinished += () => _ = RefreshSidebarAfterRunAsync();
+        Notifications.OpenThread += OnToastOpenThread;
 
         await ViewModel.InitAsync();
         await Sidebar.LoadAsync();
         Input.Focus(FocusState.Programmatic);
         HookPaging();
+        if (Notifications.PendingThreadId is { } pending)
+        {
+            Notifications.PendingThreadId = null;
+            OnToastOpenThread(pending);
+        }
     }
 
     // ----- Layout -----
@@ -103,12 +109,26 @@ public sealed partial class ChatPage : Page
     {
         var mine = ++_titleRefresh;
         await Sidebar.LoadAsync();
+        // Sidebar rows are keyed by session id; a fresh chat's ThreadId only maps once the run minted a session.
+        ViewModel.ThreadTitle ??= Sidebar.FindRow(ViewModel.SessionId ?? ViewModel.ThreadId)?.Title;
         foreach (var wait in new[] { 2500, 5000 })
         {
             await Task.Delay(wait);
             if (mine != _titleRefresh) return;
             await Sidebar.LoadAsync();
+            ViewModel.ThreadTitle = Sidebar.FindRow(ViewModel.SessionId ?? ViewModel.ThreadId)?.Title ?? ViewModel.ThreadTitle;
         }
+    }
+
+    /// <summary>A clicked toast activates the window (done by Notifications) and opens that conversation.</summary>
+    private void OnToastOpenThread(string threadId)
+    {
+        DispatcherQueue.TryEnqueue(async () =>
+        {
+            ViewModel.ThreadTitle = Sidebar.FindRow(threadId)?.Title ?? ViewModel.ThreadTitle;
+            await ViewModel.OpenAsync(threadId);
+            Input.Focus(FocusState.Programmatic);
+        });
     }
 
     private void OnToggleSidebar(object sender, RoutedEventArgs e) => SetSidebar(!_sidebarOpen);
@@ -192,6 +212,7 @@ public sealed partial class ChatPage : Page
     private async void OnSessionClick(object sender, ItemClickEventArgs e)
     {
         if (e.ClickedItem is not SidebarRow row) return;
+        ViewModel.ThreadTitle = row.Title;
         if (row.AgentId is { } agent) await ViewModel.StartAgentAsync(agent, row.Title);
         else if (row.BotProfile is { } bot) await ViewModel.OpenAsync(row.Id, bot);
         else await ViewModel.OpenAsync(row.Id);
@@ -281,7 +302,8 @@ public sealed partial class ChatPage : Page
         try
         {
             var options = await ViewModel.ModelOptionsAsync();
-            var pick = await Views.ModelPicker.PickAsync(XamlRoot, options, ViewModel.ModelName, ViewModel.AgentName);
+            var pick = await Views.ModelPicker.PickAsync(XamlRoot, options, ViewModel.ModelName, ViewModel.AgentName,
+                refresh: () => ViewModel.ModelOptionsAsync(refresh: true));
             if (pick is { } choice) await ViewModel.SelectModelAsync(choice.Model, choice.Provider);
         }
         catch (Exception ex)

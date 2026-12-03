@@ -23,6 +23,7 @@ public sealed partial class SettingsPage : Page
         if (bridge is null) return;
         AddressText.Text = bridge.Pairing.BaseUrl;
         SoundsToggle.IsOn = Sounds.Enabled;
+        NotificationsToggle.IsOn = Notifications.Enabled;
         await Task.WhenAll(CheckAsync(bridge), LoadJobsAsync(bridge), LoadSkillsAsync(bridge));
     }
 
@@ -31,6 +32,8 @@ public sealed partial class SettingsPage : Page
         Sounds.Enabled = SoundsToggle.IsOn;
         if (SoundsToggle.IsOn) Sounds.Play("send");
     }
+
+    private void OnNotificationsToggled(object sender, RoutedEventArgs e) => Notifications.Enabled = NotificationsToggle.IsOn;
 
     private void OnBack(object sender, RoutedEventArgs e)
     {

@@ -43,6 +43,18 @@
                 Text="A soft tick when you send, a chime when a reply finishes while you are in another window, and a bell when Hermes needs an answer."
                 TextWrapping="Wrap" />
 
+            <TextBlock Margin="0,28,0,4" FontSize="12" Foreground="{StaticResource HermesTextFaint}" Text="NOTIFICATIONS" />
+            <ToggleSwitch
+                x:Name="NotificationsToggle"
+                OffContent="Off"
+                OnContent="On"
+                Toggled="OnNotificationsToggled" />
+            <TextBlock
+                FontSize="13"
+                Foreground="{StaticResource HermesTextFaint}"
+                Text="A toast when Hermes needs an answer or a reply finishes while Frange is behind another window. Clicking it opens the conversation."
+                TextWrapping="Wrap" />
+
             <TextBlock Margin="0,28,0,4" FontSize="12" Foreground="{StaticResource HermesTextFaint}" Text="SCHEDULED JOBS" />
             <TextBlock x:Name="JobsNote" FontSize="14" Foreground="{StaticResource HermesTextDim}" Text="Loading…" />
             <StackPanel x:Name="JobsPanel" Spacing="14" />

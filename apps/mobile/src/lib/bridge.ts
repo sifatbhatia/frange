@@ -152,10 +152,11 @@ export const bridge = {
   /** A bot's one permanent chat; returns the thread to open. */
   openBot: (pairing: Pairing, profile: string) => post<OpenedThread>(pairing, '/api/bots/open', { profile }),
 
-  modelOptions: (pairing: Pairing, threadId?: string) =>
+  /** The provider/model list; `refresh` re-asks every provider instead of using the cache (can take a while). */
+  modelOptions: (pairing: Pairing, threadId?: string, refresh = false) =>
     threadId
-      ? request<ModelOptions>(pairing, `/api/threads/model?threadId=${encodeURIComponent(threadId)}`)
-      : bridge.rpc<ModelOptions>(pairing, 'model.options', {}, { timeoutMs: 60_000 }),
+      ? request<ModelOptions>(pairing, `/api/threads/model?threadId=${encodeURIComponent(threadId)}${refresh ? '&refresh=1' : ''}`)
+      : bridge.rpc<ModelOptions>(pairing, 'model.options', refresh ? { refresh: true } : {}, { timeoutMs: refresh ? 180_000 : 60_000 }),
 
   setModel: (pairing: Pairing, threadId: string, model: string, provider?: string) =>
     post<{ model?: string; provider?: string; info?: { model?: string } }>(pairing, '/api/threads/model', { threadId, model, provider }),

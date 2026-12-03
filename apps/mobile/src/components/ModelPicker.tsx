@@ -17,13 +17,16 @@ interface Props {
   agentName?: string | null
   onPick: (model: string, provider: string) => void
   onClose: () => void
+  /** Re-asks every provider for its live list (slow); omit to hide the action. */
+  onRefresh?: () => void
+  refreshing?: boolean
 }
 
 type Row = { k: 'h'; key: string; name: string } | { k: 'm'; key: string; model: string; disp: string; provider: string }
 
 const bare = (slug?: string) => (slug ?? '').replace(/^custom:/, '')
 
-export function ModelPicker({ visible, options, loading, error, current, agentName, onPick, onClose }: Props) {
+export function ModelPicker({ visible, options, loading, error, current, agentName, onPick, onClose, onRefresh, refreshing }: Props) {
   const [query, setQuery] = useState('')
 
   const rows = useMemo<Row[]>(() => {
@@ -59,8 +62,19 @@ export function ModelPicker({ visible, options, loading, error, current, agentNa
               autoCapitalize="none"
               autoCorrect={false}
             />
+            {onRefresh && (
+              <Pressable onPress={onRefresh} disabled={refreshing} hitSlop={10}>
+                <Text style={[styles.close, refreshing && styles.dim]}>refresh</Text>
+              </Pressable>
+            )}
             <Pressable onPress={onClose} hitSlop={10}><Text style={styles.close}>close</Text></Pressable>
           </View>
+          {refreshing && (
+            <View style={styles.refreshing}>
+              <ActivityIndicator size="small" color={colors.textDim} />
+              <Text style={styles.note}>Refreshing providers…</Text>
+            </View>
+          )}
           {loading && !options ? (
             <ActivityIndicator color={colors.textDim} style={styles.pad} />
           ) : error ? (
@@ -113,6 +127,8 @@ const styles = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.lg, borderBottomWidth: 1, borderBottomColor: colors.border },
   search: { flex: 1, ...typography.body, color: colors.textBright, paddingVertical: spacing.md, outlineStyle: 'none' } as any,
   close: { ...typography.small, color: colors.textDim },
+  dim: { color: colors.textFaint },
+  refreshing: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.lg, paddingVertical: spacing.sm },
   group: { ...typography.small, fontSize: 12, color: colors.textFaint, paddingHorizontal: spacing.lg, paddingTop: spacing.lg, paddingBottom: spacing.xs },
   row: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: spacing.lg, paddingVertical: 9 },
   model: { ...typography.small, color: colors.text, flex: 1, fontSize: 14.5 },

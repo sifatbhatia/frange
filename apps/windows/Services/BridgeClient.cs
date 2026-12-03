@@ -94,14 +94,28 @@ public sealed class BridgeClient
     public Task<JsonNode> OpenThreadAsync(string sessionId, CancellationToken ct = default) =>
         SendAsync(HttpMethod.Post, "/api/threads/open", new JsonObject { ["sessionId"] = sessionId }, ct);
 
+    /// <summary>
+    /// The hermes session a client-minted thread became (null while unknown or after a bridge restart).
+    /// Opening a conversation takes the session id, so toasts and titles need this mapping.
+    /// </summary>
+    public async Task<string?> SessionIdForAsync(string threadId, CancellationToken ct = default)
+    {
+        var result = await SendAsync(HttpMethod.Get, "/api/threads", null, ct);
+        foreach (var record in result["threads"]?.AsArray() ?? [])
+            if (record?["threadId"]?.GetValue<string>() == threadId)
+                return record["sessionId"]?.GetValue<string>();
+        return null;
+    }
+
     /// <summary>Permanently delete a hermes session or a coding-agent thread (the id the sidebar shows).</summary>
     public Task<JsonNode> DeleteSessionAsync(string sessionId, CancellationToken ct = default) =>
         SendAsync(HttpMethod.Post, "/api/sessions/delete", new JsonObject { ["sessionId"] = sessionId }, ct);
 
-    public Task<JsonNode> ModelOptionsAsync(string? threadId = null, CancellationToken ct = default) =>
+    /// <summary>The provider/model list; <paramref name="refresh"/> re-asks every provider instead of using the cache (can take a while).</summary>
+    public Task<JsonNode> ModelOptionsAsync(string? threadId = null, bool refresh = false, CancellationToken ct = default) =>
         threadId is null
-            ? RpcAsync("model.options", new JsonObject(), null, ct)
-            : SendAsync(HttpMethod.Get, $"/api/threads/model?threadId={Uri.EscapeDataString(threadId)}", null, ct);
+            ? RpcAsync("model.options", refresh ? new JsonObject { ["refresh"] = true } : new JsonObject(), null, refresh ? 180_000 : null, ct)
+            : SendAsync(HttpMethod.Get, $"/api/threads/model?threadId={Uri.EscapeDataString(threadId)}{(refresh ? "&refresh=1" : "")}", null, ct);
 
     public Task<JsonNode> SetModelAsync(string threadId, string model, string? provider, CancellationToken ct = default) =>
         SendAsync(HttpMethod.Post, "/api/threads/model", new JsonObject { ["threadId"] = threadId, ["model"] = model, ["provider"] = provider }, ct);
@@ -138,10 +152,11 @@ public sealed class BridgeClient
     }
 
     /// <summary>Any hermes-gateway-v1 method; pass a thread id to target that conversation's session.</summary>
-    public async Task<JsonNode> RpcAsync(string method, JsonObject args, string? threadId = null, CancellationToken ct = default)
+    public async Task<JsonNode> RpcAsync(string method, JsonObject args, string? threadId = null, int? timeoutMs = null, CancellationToken ct = default)
     {
         var body = new JsonObject { ["method"] = method, ["params"] = args };
         if (threadId is not null) body["threadId"] = threadId;
+        if (timeoutMs is { } ms) body["timeoutMs"] = ms;
         var result = await SendAsync(HttpMethod.Post, "/api/rpc", body, ct);
         return result["result"] ?? new JsonObject();
     }

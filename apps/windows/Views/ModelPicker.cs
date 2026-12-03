@@ -15,7 +15,8 @@ public static class ModelPicker
 
     private static Brush Res(string key) => (Brush)Application.Current.Resources[key];
 
-    public static async Task<(string Model, string? Provider)?> PickAsync(XamlRoot root, JsonNode options, string currentModel, string? agentName = null)
+    /// <param name="refresh">Re-asks every provider for its live list (slow); null hides the Refresh button.</param>
+    public static async Task<(string Model, string? Provider)?> PickAsync(XamlRoot root, JsonNode options, string currentModel, string? agentName = null, Func<Task<JsonNode>>? refresh = null)
     {
         Choice? picked = null;
         var search = new TextBox { PlaceholderText = "Search models", Margin = new Thickness(0, 0, 0, 10) };
@@ -25,6 +26,35 @@ public static class ModelPicker
         // Agent threads pass "<agent> · <display name>" as the current label; match raw value or display name.
         var currentDisplay = currentModel.Contains("· ") ? currentModel[(currentModel.IndexOf("· ") + 2)..] : currentModel;
 
+        var refreshing = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 8,
+            Margin = new Thickness(0, 0, 0, 10),
+            Visibility = Visibility.Collapsed,
+            Children =
+            {
+                new BlocksSpinner { Size = 14, VerticalAlignment = VerticalAlignment.Center },
+                new TextBlock { Text = "Refreshing providers…", FontSize = 12, FontFamily = new FontFamily("Cascadia Mono"), Foreground = Res("HermesTextDim"), VerticalAlignment = VerticalAlignment.Center },
+            },
+        };
+        var refreshError = new TextBlock { FontSize = 13, Foreground = Res("HermesError"), Margin = new Thickness(0, 0, 0, 8), Visibility = Visibility.Collapsed };
+        var refreshButton = new Button
+        {
+            Content = new TextBlock { Text = "Refresh", FontSize = 13, FontFamily = new FontFamily("Cascadia Mono"), Foreground = Res("HermesTextDim") },
+            Style = (Style)Application.Current.Resources["QuietButtonStyle"],
+            Padding = new Thickness(8, 2, 0, 2),
+            VerticalAlignment = VerticalAlignment.Center,
+            Visibility = refresh is null ? Visibility.Collapsed : Visibility.Visible,
+        };
+        var searchRow = new Grid { Margin = new Thickness(0, 0, 0, 10), ColumnSpacing = 8 };
+        searchRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        searchRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        search.Margin = new Thickness(0);
+        searchRow.Children.Add(search);
+        Grid.SetColumn(refreshButton, 1);
+        searchRow.Children.Add(refreshButton);
+
         var dialog = new ContentDialog
         {
             XamlRoot = root,
@@ -32,7 +62,35 @@ public static class ModelPicker
             CloseButtonText = "Close",
             DefaultButton = ContentDialogButton.None,
             Background = Res("HermesRaised"),
-            Content = new StackPanel { Width = 460, Children = { search, list } },
+            Content = new StackPanel { Width = 460, Children = { searchRow, refreshing, refreshError, list } },
+        };
+
+        var running = false;
+        refreshButton.Click += async (_, _) =>
+        {
+            if (running || refresh is null) return;
+            running = true;
+            refreshButton.IsEnabled = false;
+            refreshError.Visibility = Visibility.Collapsed;
+            refreshing.Visibility = Visibility.Visible;
+            try
+            {
+                var fresh = await refresh();
+                providers.Clear();
+                foreach (var provider in (fresh["providers"]?.AsArray() ?? []).Where(p => p is not null)) providers.Add(provider!);
+                Fill();
+            }
+            catch (Exception ex)
+            {
+                refreshError.Text = ex.Message;
+                refreshError.Visibility = Visibility.Visible;
+            }
+            finally
+            {
+                running = false;
+                refreshing.Visibility = Visibility.Collapsed;
+                refreshButton.IsEnabled = true;
+            }
         };
 
         void Fill()

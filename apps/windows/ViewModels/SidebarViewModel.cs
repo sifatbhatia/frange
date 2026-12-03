@@ -28,6 +28,9 @@ public sealed partial class SidebarViewModel(BridgeClient bridge) : ObservableOb
     [ObservableProperty]
     public partial string? Error { get; set; }
 
+    /// <summary>The loaded row for a conversation id, or null (used to name toasts).</summary>
+    public SidebarRow? FindRow(string id) => _rows.FirstOrDefault(r => r.Id == id) ?? _agentThreads.FirstOrDefault(r => r.Id == id);
+
     public bool HasError => !string.IsNullOrEmpty(Error);
     public bool IsEmpty => Entries.Count == 0 && !HasError;
 

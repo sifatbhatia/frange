@@ -207,6 +207,7 @@ export function ChatScreen({ threadId, isDraft, onActivity, onNewChat, onToggleS
   const [options, setOptions] = useState<ModelOptions | null>(modelCache.value)
   const [optionsLoading, setOptionsLoading] = useState(false)
   const [optionsError, setOptionsError] = useState<string | null>(null)
+  const [refreshingModels, setRefreshingModels] = useState(false)
 
   const listRef = useRef<FlatList<Row>>(null)
   const stick = useRef(true)
@@ -339,6 +340,24 @@ export function ChatScreen({ threadId, isDraft, onActivity, onNewChat, onToggleS
       setOptionsLoading(false)
     }
   }, [pairing, exists, threadId, agentName])
+
+  const refreshModels = useCallback(async () => {
+    if (!pairing || refreshingModels) return
+    setRefreshingModels(true)
+    setOptionsError(null)
+    try {
+      const o = await bridge.modelOptions(pairing, exists ? threadId : undefined, true)
+      if (!agentName) {
+        modelCache.value = o
+        modelCache.at = Date.now()
+      }
+      setOptions(o)
+    } catch (e) {
+      setOptionsError((e as Error).message)
+    } finally {
+      setRefreshingModels(false)
+    }
+  }, [pairing, exists, threadId, agentName, refreshingModels])
 
   const runSlash = useCallback(async (text: string) => {
     if (!pairing) return
@@ -567,6 +586,8 @@ export function ChatScreen({ threadId, isDraft, onActivity, onNewChat, onToggleS
           agentName={agentName}
           onPick={pick}
           onClose={() => setPickerOpen(false)}
+          onRefresh={refreshModels}
+          refreshing={refreshingModels}
         />
 
         <Modal transparent visible={menuOpen} animationType="none" onRequestClose={() => setMenuOpen(false)}>

@@ -21,8 +21,25 @@ public partial class App : Application
     /// </summary>
     public static Window Window { get; private set; } = null!;
 
-    /// <summary>True while the Hermes window is the one in front.</summary>
-    public static bool IsActive { get; private set; } = true;
+    /// <summary>True while a Hermes window is the one in front.</summary>
+    public static bool IsActive
+    {
+        get
+        {
+            // Window.Activated does not always fire for programmatic minimizes,
+            // so ask Win32 who owns the foreground window directly.
+            var hwnd = GetForegroundWindow();
+            if (hwnd == 0) return false;
+            GetWindowThreadProcessId(hwnd, out var pid);
+            return pid == Environment.ProcessId;
+        }
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern nint GetForegroundWindow();
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(nint hWnd, out int processId);
 
     /// <summary>The paired bridge, once connected.</summary>
     public static Hermes.Services.BridgeClient? Bridge { get; set; }
@@ -69,7 +86,15 @@ public partial class App : Application
     {
         Window = new MainWindow();
         DispatcherQueue = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
-        Window.Activated += (_, e) => IsActive = e.WindowActivationState != WindowActivationState.Deactivated;
+        Services.Notifications.Register();
+        // A toast click can be what started the process: its thread id waits for the chat page.
+        var activated = Microsoft.Windows.AppLifecycle.AppInstance.GetCurrent().GetActivatedEventArgs();
+        if (activated.Kind == Microsoft.Windows.AppLifecycle.ExtendedActivationKind.AppNotification &&
+            activated.Data is Microsoft.Windows.AppNotifications.AppNotificationActivatedEventArgs toast &&
+            toast.Arguments.TryGetValue("thread", out var threadId) && threadId.Length > 0)
+        {
+            Services.Notifications.PendingThreadId = threadId;
+        }
         Window.Activate();
     }
 }

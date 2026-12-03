@@ -23,6 +23,15 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
 
     public BridgeClient Bridge { get; } = bridge;
     public string ThreadId { get; private set; } = NewId();
+
+    /// <summary>
+    /// The hermes session behind this thread. Fresh chats mint ThreadId client-side and the
+    /// session only exists once the first run starts; opening conversations and toasts need it.
+    /// </summary>
+    public string? SessionId { get; private set; }
+
+    /// <summary>The sidebar's name for this conversation once known; set by the page when a row is opened or a title lands.</summary>
+    public string? ThreadTitle { get; set; }
     public ObservableCollection<ChatItem> Items { get; } = [];
     public ObservableCollection<AttachmentItem> Attachments { get; } = [];
     public ObservableCollection<SlashSuggestion> Suggestions { get; } = [];
@@ -222,6 +231,7 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
             var opened = botProfile is null ? await Bridge.OpenThreadAsync(sessionId) : await Bridge.OpenBotAsync(botProfile);
             if (version != _openVersion) return;
             ThreadId = opened["threadId"]!.GetValue<string>();
+            SessionId = opened["sessionId"]?.GetValue<string>() ?? sessionId;
             Exists = true;
             var history = HistoryBuilder.Build(opened["messages"]?.AsArray() ?? []);
             // A long-lived chat (a bot's permanent one runs to thousands of rows) would build every element at once.
@@ -271,7 +281,7 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
     }
 
     /// <summary>The provider list for the model picker, for this conversation if it exists.</summary>
-    public Task<JsonNode> ModelOptionsAsync() => Exists ? Bridge.ModelOptionsAsync(ThreadId) : Bridge.ModelOptionsAsync();
+    public Task<JsonNode> ModelOptionsAsync(bool refresh = false) => Exists ? Bridge.ModelOptionsAsync(ThreadId, refresh) : Bridge.ModelOptionsAsync(null, refresh);
 
     public async Task SelectModelAsync(string model, string? provider)
     {
@@ -555,6 +565,15 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
             // Only worth a sound if you went elsewhere while Hermes worked.
             // A quiet chime while you watch, a clearer one if you went elsewhere.
             if (finished) Sounds.Play("done", App.IsActive ? 0.14 : 0.3);
+            // The session is minted lazily by the first run; pick it up so toasts can reopen the chat.
+            if (SessionId is null && AgentName is null)
+                try { SessionId = await Bridge.SessionIdForAsync(ThreadId); } catch { }
+            // And a toast when the window is not in front (stopped runs say nothing).
+            if (!App.IsActive)
+            {
+                if (finished) Notifications.Show($"Done · {ToastTitle()}", ReplyPreview(), OpenId());
+                else if (Error is not null) Notifications.Show($"Error · {ToastTitle()}", null, OpenId());
+            }
         }
     }
 
@@ -738,5 +757,28 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
         _promptItems[promptId] = item;
         Items.Add(item);
         Sounds.Play("attention");
+        if (!App.IsActive)
+            Notifications.Show($"{ToastTitle()} {(isApproval ? "needs your approval" : "has a question")}", null, OpenId());
+    }
+
+    /// <summary>The id a clicked toast reopens: agent threads open by thread id, hermes chats by session id.</summary>
+    private string OpenId() => AgentName is not null ? ThreadId : SessionId ?? ThreadId;
+
+    /// <summary>Toasts name the conversation: the sidebar title, else the first message, else the app name.</summary>
+    private string ToastTitle()
+    {
+        var title = ThreadTitle;
+        if (string.IsNullOrWhiteSpace(title)) title = Items.OfType<UserItem>().FirstOrDefault(u => !u.IsSteer)?.Text;
+        title = System.Text.RegularExpressions.Regex.Replace(title ?? "", @"\s+", " ").Trim();
+        if (title.Length > 60) title = title[..60].TrimEnd() + "…";
+        return title.Length == 0 ? "Frange" : title;
+    }
+
+    /// <summary>The first ~80 chars of the last reply, one line, for the "Done" toast.</summary>
+    private string? ReplyPreview()
+    {
+        var text = System.Text.RegularExpressions.Regex.Replace(Items.OfType<AssistantItem>().LastOrDefault()?.Text ?? "", @"\s+", " ").Trim();
+        if (text.Length == 0) return null;
+        return text.Length > 80 ? text[..80].TrimEnd() + "…" : text;
     }
 }

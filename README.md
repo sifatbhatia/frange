@@ -167,8 +167,8 @@ owed.
   can run to thousands of rows.
 - **The installed Windows app's bridge does not serve the web app** (the web build is not bundled), so phone pairing
   by QR needs `pnpm start` from source for now.
-- **Model lists are cached by Hermes per profile.** After adding a provider key, ask for a refresh
-  (`GET /api/threads/model?threadId=…&refresh=1`); there is no button yet.
+- **Model lists are cached by Hermes per profile.** After adding a provider key, use **Refresh** in any app's model
+  picker to ask every provider again.
 - A bot that has never had a permanent chat gets one created on first open. That path worked for the profiles tried here
   but is untested for profiles the gateway does not serve.
 - **Coding agents are new.** Verified end to end with OpenCode and Devin through the bridge, a test agent for
