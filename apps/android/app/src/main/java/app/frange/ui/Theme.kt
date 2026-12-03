@@ -56,6 +56,15 @@ object Theme {
     val accentPressed = Color(0xFF6F9BC9)
     val error = Color(0xFFE07B6A)
 
+    val synKeyword = Color(0xFF8DB8E8)
+    val synString = Color(0xFFB5C99A)
+    val synNumber = Color(0xFFD9A86C)
+    val synComment = Color(0xFF6E6C65)
+    val synType = Color(0xFFC3A6D8)
+    val synAttribute = Color(0xFF94BFB8)
+    val synFunction = Color(0xFFE0C98A)
+    val synPunctuation = Color(0xFF9A978D)
+
     val mono = FontFamily.Monospace
     val monoLabel = TextStyle(fontFamily = mono, fontSize = 12.sp, color = textDim)
     val body = TextStyle(fontSize = 17.sp, color = text)

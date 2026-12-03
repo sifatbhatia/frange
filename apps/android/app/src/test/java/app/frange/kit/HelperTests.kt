@@ -117,7 +117,7 @@ class HelperTests {
                 MarkdownBlock.OrderedList(4, listOf("numbered")),
                 MarkdownBlock.Table(listOf("A", "B"), listOf(listOf("a", "b"))),
                 MarkdownBlock.Rule,
-                MarkdownBlock.Code("swift", "let x = 1"),
+                MarkdownBlock.Code("swift", "let x = 1", closed = false),
             ),
             Markdown.parse(markdown)
         )
@@ -127,5 +127,21 @@ class HelperTests {
             Markdown.parse("~~~\n~~~\nafter")
         )
         assertEquals(listOf(MarkdownBlock.Quote("")), Markdown.parse(">"))
+    }
+
+    @Test
+    fun codeFenceTracksClosed() {
+        assertEquals(
+            listOf(MarkdownBlock.Code("html", "<p>x</p>", closed = true)),
+            Markdown.parse("```html\n<p>x</p>\n```"),
+        )
+        assertEquals(
+            listOf(MarkdownBlock.Code("html", "<p>x</p>\n<p>y", closed = false)),
+            Markdown.parse("```html\n<p>x</p>\n<p>y"),
+        )
+        assertEquals(
+            listOf(MarkdownBlock.Code("", "a", closed = false)),
+            Markdown.parse("~~~\na"),
+        )
     }
 }

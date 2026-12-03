@@ -16,6 +16,7 @@ import androidx.compose.foundation.content.consume
 import androidx.compose.foundation.content.contentReceiver
 import androidx.compose.foundation.draganddrop.dragAndDropTarget
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -63,6 +64,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -266,6 +269,18 @@ private fun Transcript(model: ChatModel, copy: (String) -> Unit, modifier: Modif
     // Read the mutation tick so mutations recompose this list.
     @Suppress("UNUSED_EXPRESSION") model.transcriptTick
     val items = remember(model.transcript, model.transcriptTick) { model.transcript.items.takeLast(200) }
+
+    // Hide the keyboard when the USER starts dragging; programmatic scrolls don't reach this.
+    val focusManager = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    LaunchedEffect(state) {
+        state.interactionSource.interactions.collect { interaction ->
+            if (interaction is DragInteraction.Start) {
+                focusManager.clearFocus()
+                keyboard?.hide()
+            }
+        }
+    }
 
     LaunchedEffect(items.lastOrNull()?.id, model.isRunning) {
         if (model.isRunning && items.isNotEmpty()) state.animateScrollToItem(items.size)

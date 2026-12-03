@@ -9,16 +9,20 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.border
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.text.AnnotatedString
@@ -50,7 +54,7 @@ fun MarkdownView(text: String, copy: (String) -> Unit, modifier: Modifier = Modi
                         fontSize = if (block.level <= 2) 19.sp else 17.sp,
                     ),
                 )
-                is MarkdownBlock.Code -> CodeBlock(block.language, block.text, copy)
+                is MarkdownBlock.Code -> CodeBlock(block, copy)
                 is MarkdownBlock.Quote -> Row(
                     Modifier.drawBehind {
                         drawRect(
@@ -106,38 +110,113 @@ private fun MarkdownTable(header: List<String>, rows: List<List<String>>) {
     }
 }
 
+private val HTML_LANGUAGES = setOf("html", "htm", "svg")
+
+/** html/htm/svg fences, plus unlabeled/xml fences whose content is a page or an SVG. */
+fun isHtmlBlock(language: String, text: String): Boolean {
+    val lang = language.trim().lowercase()
+    if (lang in HTML_LANGUAGES) return true
+    if (lang.isNotEmpty() && lang != "xml") return false
+    val head = text.trimStart().lowercase()
+    return head.startsWith("<!doctype html") || head.startsWith("<html") || head.startsWith("<svg")
+}
+
 @Composable
-private fun CodeBlock(language: String, text: String, copy: (String) -> Unit) {
-    var showPreview by remember { mutableStateOf(false) }
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .background(Theme.bg)
-            .drawBehind {
-                val stroke = 1.dp.toPx()
-                drawRect(Theme.border, size = size.copy(width = size.width, height = size.height), style = androidx.compose.ui.graphics.drawscope.Stroke(stroke))
+private fun CodeBlock(block: MarkdownBlock.Code, copy: (String) -> Unit) {
+    if (!isHtmlBlock(block.language, block.text)) {
+        CodeBlockContainer(block.language, block.text, copy)
+        return
+    }
+    if (!block.closed) {
+        // Still streaming: quiet row instead of half-written markup scrolling past.
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Blocks()
+            Text("Writing HTML · ${block.text.lines().size} lines", style = Theme.monoLabel)
+        }
+        return
+    }
+    var showSource by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth()) {
+        WebCard(WebDocument.preview(block.text), initialHeight = 300.0)
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.End) {
+            FrangeAction(onClick = { showSource = !showSource }) {
+                Text(if (showSource) "Hide source" else "Source", style = Theme.monoLabel)
             }
-            .padding(10.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(language.ifEmpty { "text" }, style = Theme.monoLabel)
-            Box(Modifier.weight(1f))
-            if (language.lowercase() in listOf("html", "htm", "svg")) {
-                FrangeAction(onClick = { showPreview = !showPreview }) {
-                    Text(if (showPreview) "Hide preview" else "Preview", style = Theme.monoLabel)
-                }
-            }
-            FrangeAction(onClick = { copy(text) }) {
+            Box(Modifier.width(14.dp))
+            FrangeAction(onClick = { copy(block.text) }) {
                 Text("Copy", style = Theme.monoLabel)
             }
         }
-        Row(Modifier.horizontalScroll(rememberScrollState())) {
-            SelectionContainer {
-                Text(text, style = Theme.monoLabel.copy(fontSize = 13.sp, color = Theme.text))
+        if (showSource) {
+            Box(Modifier.padding(top = 8.dp)) { CodeBlockContainer(block.language, block.text, copy) }
+        }
+    }
+}
+
+@Composable
+private fun CodeBlockContainer(language: String, text: String, copy: (String) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    var copied by remember { mutableStateOf(false) }
+    LaunchedEffect(copied) {
+        if (copied) { kotlinx.coroutines.delay(1000); copied = false }
+    }
+    val lines = text.lines()
+    val shown = if (expanded || lines.size <= 30) text else lines.take(30).joinToString("\n")
+    val styled = remember(shown, language) { highlighted(shown, language) }
+
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(Theme.bg)
+            .border(1.dp, Theme.border, RoundedCornerShape(10.dp)),
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(language.lowercase().ifEmpty { "code" }, style = Theme.monoLabel.copy(color = Theme.textFaint))
+            Box(Modifier.weight(1f))
+            FrangeAction(onClick = { copy(text); copied = true }) {
+                Text(if (copied) "Copied" else "Copy", style = Theme.monoLabel)
             }
         }
-        if (showPreview) WebCard(WebDocument.preview(text), initialHeight = 300.0)
+        Hairline()
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(12.dp)) {
+            SelectionContainer {
+                Text(
+                    styled,
+                    style = Theme.monoLabel.copy(fontSize = 13.sp, lineHeight = 19.sp, color = Theme.text),
+                )
+            }
+        }
+        if (!expanded && lines.size > 30) {
+            FrangeAction(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) {
+                Text("Show all ${lines.size} lines", style = Theme.monoLabel.copy(color = Theme.accent))
+            }
+        } else if (expanded && lines.size > 30) {
+            FrangeAction(onClick = { expanded = false }, modifier = Modifier.fillMaxWidth()) {
+                Text("Show less", style = Theme.monoLabel.copy(color = Theme.accent))
+            }
+        }
+    }
+}
+
+/** Builds the highlighted text once per (text, language). */
+fun highlighted(text: String, language: String): AnnotatedString = buildAnnotatedString {
+    append(text)
+    for (span in app.frange.kit.Highlight.spans(text, language)) {
+        val style = when (span.kind) {
+            app.frange.kit.Highlight.Kind.Keyword -> SpanStyle(color = Theme.synKeyword)
+            app.frange.kit.Highlight.Kind.String -> SpanStyle(color = Theme.synString)
+            app.frange.kit.Highlight.Kind.Number -> SpanStyle(color = Theme.synNumber)
+            app.frange.kit.Highlight.Kind.Comment -> SpanStyle(color = Theme.synComment, fontStyle = FontStyle.Italic)
+            app.frange.kit.Highlight.Kind.Type -> SpanStyle(color = Theme.synType)
+            app.frange.kit.Highlight.Kind.Attribute -> SpanStyle(color = Theme.synAttribute)
+            app.frange.kit.Highlight.Kind.Function -> SpanStyle(color = Theme.synFunction)
+            app.frange.kit.Highlight.Kind.Punctuation -> SpanStyle(color = Theme.synPunctuation)
+        }
+        addStyle(style, span.start, span.end)
     }
 }
 

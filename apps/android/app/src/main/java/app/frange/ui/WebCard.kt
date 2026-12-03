@@ -8,15 +8,23 @@ import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import app.frange.kit.ActivityContent
@@ -33,8 +41,29 @@ fun ActivityCardView(content: ActivityContent, sendPrompt: (String) -> Unit) {
         )
         content.html != null || content.css != null ->
             WebCard(WebDocument.activity(content), content.initialHeight ?: 240.0, sendPrompt)
-        else -> LoadingLabel(content.placeholderMessages?.firstOrNull() ?: "Building interactive answer…")
+        else -> Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Blocks()
+            Text(
+                content.placeholderMessages?.firstOrNull() ?: "Building card…",
+                style = Theme.monoLabel,
+            )
+        }
     }
+}
+
+/** Shared chrome for rendered web content: full width, rounded clip, hairline. */
+@Composable
+fun CardFrame(content: @Composable () -> Unit) {
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(Theme.bg)
+            .border(1.dp, Theme.border, RoundedCornerShape(12.dp)),
+    ) { content() }
 }
 
 data class WebDocument(val source: String, val interactive: Boolean) {
@@ -73,17 +102,14 @@ data class WebDocument(val source: String, val interactive: Boolean) {
 @Composable
 fun WebCard(document: WebDocument, initialHeight: Double, sendPrompt: ((String) -> Unit)? = null) {
     var measuredHeight by remember { mutableStateOf<Double?>(null) }
-    val height = measuredHeight?.coerceIn(80.0, 1600.0) ?: initialHeight.coerceIn(80.0, 1600.0)
-    AndroidView(
-        factory = { context -> EmbeddedWebView.create(context, document) },
-        update = { view -> view.update(document, sendPrompt) { h -> measuredHeight = h } },
-        modifier = Modifier
-            .height(height.dp)
-            .drawBehind {
-                val stroke = 1.dp.toPx()
-                drawRect(Theme.border, style = androidx.compose.ui.graphics.drawscope.Stroke(stroke))
-            },
-    )
+    val height = measuredHeight?.coerceIn(120.0, 1400.0) ?: initialHeight.coerceIn(120.0, 1400.0)
+    CardFrame {
+        AndroidView(
+            factory = { context -> EmbeddedWebView.create(context, document) },
+            update = { view -> view.update(document, sendPrompt) { h -> measuredHeight = h } },
+            modifier = Modifier.height(height.dp),
+        )
+    }
 }
 
 /** Port of EmbeddedWebView.swift: script handlers, navigation lockdown, resize reporting. */

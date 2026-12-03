@@ -3,7 +3,8 @@ package app.frange.kit
 sealed interface MarkdownBlock {
     data class Paragraph(val text: String) : MarkdownBlock
     data class Heading(val level: Int, val text: String) : MarkdownBlock
-    data class Code(val language: String, val text: String) : MarkdownBlock
+    /** [closed] is false while the message ends inside an open fence (streaming). */
+    data class Code(val language: String, val text: String, val closed: Boolean = true) : MarkdownBlock
     data class Quote(val text: String) : MarkdownBlock
     data class UnorderedList(val items: List<String>) : MarkdownBlock
     data class OrderedList(val start: Int, val items: List<String>) : MarkdownBlock
@@ -59,7 +60,9 @@ object Markdown {
                     if (candidate.length >= marker.length && candidate.all { it == marker[0] }) break
                     i += 1
                 }
-                blocks.add(MarkdownBlock.Code(language, lines.subList(start, i).joinToString("\n")))
+                blocks.add(
+                    MarkdownBlock.Code(language, lines.subList(start, i).joinToString("\n"), closed = i < lines.size)
+                )
                 if (i < lines.size) i += 1
             } else if (headingMatch != null) {
                 blocks.add(MarkdownBlock.Heading(headingMatch.groupValues[1].length, headingMatch.groupValues[2]))
