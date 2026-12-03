@@ -4,10 +4,13 @@
  * and inline code/bold/italic/strike/links. Unterminated constructs (a fence still
  * streaming in) render as what they are going to be, never as raw syntax.
  */
-import { memo, useMemo, useState, type ReactNode } from 'react'
+import { memo, useCallback, useMemo, useState, type ReactNode } from 'react'
 import { Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { colors, radii, spacing, typography } from '../lib/theme'
 import { copyText } from '../lib/clipboard'
+import { usePairing } from '../lib/pairing-context'
+import { mediaTagLine, openMediaLink } from '../lib/media'
+import { MediaBlock } from './MediaBlock'
 import { GenerativeUIActivityView } from './chat/GenerativeUIActivityView'
 
 type Block =
@@ -102,7 +105,7 @@ function openUrl(url: string) {
   if (/^(https?:|mailto:)/i.test(url)) Linking.openURL(url).catch(() => {})
 }
 
-function renderInline(src: string, keyPrefix = ''): ReactNode[] {
+function renderInline(src: string, keyPrefix = '', onLink: (url: string) => void = openUrl): ReactNode[] {
   const nodes: ReactNode[] = []
   let last = 0
   let k = 0
@@ -111,11 +114,11 @@ function renderInline(src: string, keyPrefix = ''): ReactNode[] {
     if (at > last) nodes.push(src.slice(last, at))
     const key = `${keyPrefix}${k++}`
     if (m[2] !== undefined) nodes.push(<Text key={key} style={styles.inlineCode}>{m[2]}</Text>)
-    else if (m[3] !== undefined || m[4] !== undefined) nodes.push(<Text key={key} style={styles.bold}>{renderInline(m[3] ?? m[4], `${key}.`)}</Text>)
+    else if (m[3] !== undefined || m[4] !== undefined) nodes.push(<Text key={key} style={styles.bold}>{renderInline(m[3] ?? m[4], `${key}.`, onLink)}</Text>)
     else if (m[5] !== undefined) nodes.push(<Text key={key} style={styles.strike}>{m[5]}</Text>)
-    else if (m[6] !== undefined || m[7] !== undefined) nodes.push(<Text key={key} style={styles.italic}>{renderInline(m[6] ?? m[7], `${key}.`)}</Text>)
-    else if (m[8] !== undefined) nodes.push(<Text key={key} style={styles.link} onPress={() => openUrl(m[9])}>{m[8]}</Text>)
-    else if (m[10] !== undefined) nodes.push(<Text key={key} style={styles.link} onPress={() => openUrl(m[10])}>{m[10]}</Text>)
+    else if (m[6] !== undefined || m[7] !== undefined) nodes.push(<Text key={key} style={styles.italic}>{renderInline(m[6] ?? m[7], `${key}.`, onLink)}</Text>)
+    else if (m[8] !== undefined) nodes.push(<Text key={key} style={styles.link} onPress={() => onLink(m[9])}>{m[8]}</Text>)
+    else if (m[10] !== undefined) nodes.push(<Text key={key} style={styles.link} onPress={() => onLink(m[10])}>{m[10]}</Text>)
     last = at + m[0].length
   }
   if (last < src.length) nodes.push(src.slice(last))
@@ -176,18 +179,30 @@ function Table({ head, rows }: { head: string[]; rows: string[][] }) {
 
 function MarkdownImpl({ children }: { children: string }) {
   const blocks = useMemo(() => parseBlocks(children), [children])
+  const { pairing } = usePairing()
+  const onLink = useCallback(
+    (url: string) => {
+      if (url.startsWith('frange-media:')) {
+        if (pairing) void openMediaLink(pairing, url)
+      } else openUrl(url)
+    },
+    [pairing],
+  )
   return (
     <View style={styles.root}>
       {blocks.map((b, i) => {
         switch (b.t) {
-          case 'p':
-            return <Text key={i} selectable style={styles.p}>{renderInline(b.text)}</Text>
+          case 'p': {
+            const media = Platform.OS === 'web' ? mediaTagLine(b.text) : null
+            if (media) return <MediaBlock key={i} media={media.ref} name={media.name} />
+            return <Text key={i} selectable style={styles.p}>{renderInline(b.text, '', onLink)}</Text>
+          }
           case 'h':
-            return <Text key={i} selectable style={[styles.p, styles.h, b.level <= 2 ? styles.h1 : null]}>{renderInline(b.text)}</Text>
+            return <Text key={i} selectable style={[styles.p, styles.h, b.level <= 2 ? styles.h1 : null]}>{renderInline(b.text, '', onLink)}</Text>
           case 'code':
             return <CodeBlock key={i} lang={b.lang} text={b.text} />
           case 'quote':
-            return <View key={i} style={styles.quote}><Text selectable style={[styles.p, styles.quoteText]}>{renderInline(b.text)}</Text></View>
+            return <View key={i} style={styles.quote}><Text selectable style={[styles.p, styles.quoteText]}>{renderInline(b.text, '', onLink)}</Text></View>
           case 'ul':
           case 'ol':
             return (
@@ -195,7 +210,7 @@ function MarkdownImpl({ children }: { children: string }) {
                 {b.items.map((it, j) => (
                   <View key={j} style={styles.li}>
                     <Text style={styles.bullet}>{b.t === 'ul' ? '–' : `${b.start + j}.`}</Text>
-                    <Text selectable style={[styles.p, styles.liText]}>{renderInline(it)}</Text>
+                    <Text selectable style={[styles.p, styles.liText]}>{renderInline(it, `${i}.${j}.`, onLink)}</Text>
                   </View>
                 ))}
               </View>

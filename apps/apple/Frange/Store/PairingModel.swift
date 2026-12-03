@@ -60,6 +60,7 @@ final class PairingModel {
         connection = nil
         token = ""
         error = nil
+        Task { await MediaStore.shared.configure(nil) }
     }
 
     private func setBridge(_ pairing: Pairing) {
@@ -70,6 +71,7 @@ final class PairingModel {
             self.error = BridgeFailure.unauthorized.localizedDescription
         })
         connection = id
+        Task { await MediaStore.shared.configure(pairing) }
     }
 }
 

@@ -108,6 +108,10 @@ public sealed class MarkdownView : UserControl
         switch (block)
         {
             case ParagraphBlock p:
+                // A paragraph that is exactly one frange-media image/link renders as a media block.
+                if (TryMediaInline(p.Inline, out var mediaLink) &&
+                    Services.MediaRef.Parse(mediaLink.Url) is { } media)
+                    return MediaView.Create(media, media.Name);
                 return Text(p.Inline, 17);
             case HeadingBlock h:
             {
@@ -194,6 +198,18 @@ public sealed class MarkdownView : UserControl
                 }
                 case LinkInline link:
                 {
+                    if (link.Url?.StartsWith("frange-media:") == true)
+                    {
+                        var mediaLink = new Hyperlink { Foreground = Res("HermesLink") };
+                        mediaLink.Click += async (_, _) =>
+                        {
+                            if (Services.MediaRef.Parse(link.Url) is { } m)
+                                await Services.MediaService.OpenAsync(m);
+                        };
+                        AddInlines(mediaLink.Inlines, link, bold, italic, strike);
+                        target.Add(mediaLink);
+                        break;
+                    }
                     if (link.IsImage || !Uri.TryCreate(link.Url, UriKind.Absolute, out var uri) || (uri.Scheme != "http" && uri.Scheme != "https" && uri.Scheme != "mailto"))
                     {
                         AddInlines(target, link, bold, italic, strike);
@@ -219,6 +235,29 @@ public sealed class MarkdownView : UserControl
                     break;
             }
         }
+    }
+
+    /// True when the paragraph's only content is one `frange-media:` link/image tag.
+    private static bool TryMediaInline(ContainerInline? inline, out LinkInline link)
+    {
+        link = null!;
+        if (inline is null) return false;
+        foreach (var child in inline)
+        {
+            switch (child)
+            {
+                case LinkInline l when l.Url?.StartsWith("frange-media:") == true:
+                    if (link is not null) return false;
+                    link = l;
+                    break;
+                case LiteralInline lit when string.IsNullOrWhiteSpace(lit.Content.ToString()):
+                case LineBreakInline:
+                    break;
+                default:
+                    return false;
+            }
+        }
+        return link is not null;
     }
 
     private static Run Styled(Run run, bool bold, bool italic, bool strike)

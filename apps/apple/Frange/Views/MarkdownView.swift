@@ -56,6 +56,8 @@ struct MarkdownView: View {
                         }
                         .padding(8)
                     }
+                case let .media(name, ref, _):
+                    MediaBlockView(name: name, ref: ref)
                 case .rule:
                     Hairline()
                 }
@@ -63,11 +65,29 @@ struct MarkdownView: View {
         }
         .tint(Theme.accent)
         .textSelection(.enabled)
+        #if os(iOS)
+        .sheet(item: $mediaPreview) { url in
+            QuickLookView(url: url)
+        }
+        #endif
         .environment(\.openURL, OpenURLAction { url in
+            if url.scheme?.lowercased() == "frange-media" {
+                Task { @MainActor in
+                    guard let file = await MediaOpener.open(url) else { return }
+                    #if os(iOS)
+                    mediaPreview = file
+                    #endif
+                }
+                return .handled
+            }
             guard let scheme = url.scheme?.lowercased(), ["https", "http", "mailto"].contains(scheme) else { return .discarded }
             return .systemAction
         })
     }
+
+    #if os(iOS)
+    @State private var mediaPreview: URL?
+    #endif
 
     private func inline(_ text: String) -> Text {
         let parsed = try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))

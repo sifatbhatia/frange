@@ -9,6 +9,8 @@ public enum MarkdownBlock: Equatable, Sendable {
     case unorderedList([String])
     case orderedList(start: Int, items: [String])
     case table(header: [String], rows: [[String]])
+    /// A paragraph that is exactly one `![n](frange-media:…)` / `[n](…)` tag.
+    case media(name: String, ref: MediaRef, embed: Bool)
     case rule
 }
 
@@ -93,7 +95,12 @@ public enum Markdown {
                 let start = i
                 i += 1
                 while i < lines.count, !trimmed(lines[i]).isEmpty, !startsBlock(at: i) { i += 1 }
-                blocks.append(.paragraph(lines[start..<i].joined(separator: "\n")))
+                let text = lines[start..<i].joined(separator: "\n")
+                if let media = MediaRef.tag(text) {
+                    blocks.append(.media(name: media.name, ref: media.ref, embed: media.embed))
+                } else {
+                    blocks.append(.paragraph(text))
+                }
             }
         }
 
