@@ -52,11 +52,13 @@ jobs:
           set +e
           mkdir -p "$RUNNER_TEMP/out"
           log="$RUNNER_TEMP/out/build.log"
+          # Schemes are not shared in the repo; list them so a missing one is obvious in the log.
+          xcodebuild -list -project apps/apple/Frange.xcodeproj
           case "${{ matrix.kind }}" in
             kit)
               (cd apps/apple/FrangeKit && swift build && swift test) > "$log" 2>&1 ;;
             mac)
-              xcodebuild -project apps/apple/Frange.xcodeproj -target 'Frange macOS' \
+              xcodebuild -project apps/apple/Frange.xcodeproj -scheme 'Frange macOS' -destination 'generic/platform=macOS' -derivedDataPath "$RUNNER_TEMP/derived" \
                 -configuration Debug CODE_SIGNING_ALLOWED=NO build > "$log" 2>&1 ;;
             ios)
               apps/apple/scripts/build-unsigned-ipa.sh "$RUNNER_TEMP/out/Frange-unsigned.ipa" > "$log" 2>&1 ;;
