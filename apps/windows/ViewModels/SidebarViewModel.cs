@@ -19,6 +19,7 @@ public sealed partial class SidebarViewModel(BridgeClient bridge) : ObservableOb
     private int _generation;
     private string? _activeId;
     private CancellationTokenSource? _debounce;
+    private bool _selecting;
 
     public ObservableCollection<SidebarEntry> Entries { get; } = [];
 
@@ -220,6 +221,12 @@ public sealed partial class SidebarViewModel(BridgeClient bridge) : ObservableOb
     /// <summary>The id the open conversation is shown under, or null for a fresh chat.</summary>
     public string? ActiveId => _activeId;
 
+    public void SetSelecting(bool selecting)
+    {
+        _selecting = selecting;
+        Rebuild();
+    }
+
     /// <summary>Delete a conversation for good, then reload so groups and other rows settle.</summary>
     public async Task DeleteAsync(SidebarRow row)
     {
@@ -262,19 +269,19 @@ public sealed partial class SidebarViewModel(BridgeClient bridge) : ObservableOb
     private void Rebuild()
     {
         var desired = new List<SidebarEntry>();
-        if (_bots.Count > 0)
+        if (!_selecting && _bots.Count > 0)
         {
             desired.Add(new SidebarHeader("Bots"));
             desired.AddRange(_bots);
         }
-        if (_agents.Count > 0)
+        if (!_selecting && _agents.Count > 0)
         {
             desired.Add(new SidebarHeader("Coding agents"));
             desired.AddRange(_agents);
         }
         if (_agentThreads.Count > 0)
         {
-            desired.Add(new SidebarHeader("With agents"));
+            if (!_selecting) desired.Add(new SidebarHeader("With agents"));
             desired.AddRange(_agentThreads);
         }
         string? last = null;
@@ -283,7 +290,7 @@ public sealed partial class SidebarViewModel(BridgeClient bridge) : ObservableOb
             var group = Group(row.LastActive);
             if (group != last)
             {
-                desired.Add(new SidebarHeader(group));
+                if (!_selecting) desired.Add(new SidebarHeader(group));
                 last = group;
             }
             desired.Add(row);

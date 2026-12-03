@@ -326,10 +326,19 @@
                 Padding="8,0"
                 IsItemClickEnabled="True"
                 ItemClick="OnSessionClick"
+                SelectionChanged="OnBulkSelectionChanged"
                 KeyDown="OnSessionListKeyDown"
                 ItemTemplateSelector="{StaticResource SidebarTemplates}"
                 ItemsSource="{x:Bind Sidebar.Entries}"
                 SelectionMode="None">
+                <ListView.Resources>
+                    <SolidColorBrush x:Key="ListViewItemCheckBrush" Color="#8DB8E8" />
+                    <SolidColorBrush x:Key="ListViewItemCheckBoxBrush" Color="#232220" />
+                    <SolidColorBrush x:Key="ListViewItemCheckBoxBorderBrush" Color="#9A978D" />
+                    <SolidColorBrush x:Key="ListViewItemCheckBoxSelectedBrush" Color="#8DB8E8" />
+                    <SolidColorBrush x:Key="ListViewItemCheckBoxSelectedPointerOverBrush" Color="#A5C8EE" />
+                    <SolidColorBrush x:Key="ListViewItemCheckBoxSelectedPressedBrush" Color="#6F9BC9" />
+                </ListView.Resources>
                 <ListView.ItemContainerStyle>
                     <Style TargetType="ListViewItem">
                         <Setter Property="Padding" Value="0" />
@@ -340,6 +349,16 @@
                     </Style>
                 </ListView.ItemContainerStyle>
             </ListView>
+
+            <Grid Grid.Row="3" Padding="14,8" ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Button x:Name="SelectConversationsButton" Content="Select conversations" Click="OnSelectConversations" Style="{StaticResource QuietButtonStyle}" />
+                <Button x:Name="CancelSelectionButton" Content="Cancel" Click="OnCancelSelection" Style="{StaticResource QuietButtonStyle}" Visibility="Collapsed" />
+                <Button x:Name="DeleteSelectedButton" Grid.Column="1" Content="Delete (0)" Click="OnDeleteSelected" Style="{StaticResource QuietButtonStyle}" Foreground="{StaticResource HermesError}" Visibility="Collapsed" IsEnabled="False" />
+            </Grid>
 
             <TextBlock
                 Grid.Row="2"

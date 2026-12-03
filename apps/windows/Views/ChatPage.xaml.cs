@@ -26,6 +26,8 @@ public sealed partial class ChatPage : Page
     private bool _sidebarOpen = true;
     private bool _wide = true;
     private bool _pagingHooked;
+    private bool _selectingConversations;
+    private bool _deletingConversations;
 
     public ChatPage()
     {
@@ -218,6 +220,83 @@ public sealed partial class ChatPage : Page
         else await ViewModel.OpenAsync(row.Id);
         if (!_wide) SetSidebar(false);
         Input.Focus(FocusState.Programmatic);
+    }
+
+    private void OnSelectConversations(object sender, RoutedEventArgs e)
+    {
+        _selectingConversations = true;
+        Sidebar.SetSelecting(true);
+        SessionList.IsItemClickEnabled = false;
+        SessionList.SelectionMode = ListViewSelectionMode.Multiple;
+        SelectConversationsButton.Visibility = Visibility.Collapsed;
+        CancelSelectionButton.Visibility = Visibility.Visible;
+        DeleteSelectedButton.Visibility = Visibility.Visible;
+        UpdateBulkSelection();
+    }
+
+    private void OnCancelSelection(object sender, RoutedEventArgs e)
+    {
+        if (_deletingConversations) return;
+        _selectingConversations = false;
+        SessionList.SelectedItems.Clear();
+        SessionList.SelectionMode = ListViewSelectionMode.None;
+        SessionList.IsItemClickEnabled = true;
+        Sidebar.SetSelecting(false);
+        SelectConversationsButton.Visibility = Visibility.Visible;
+        CancelSelectionButton.Visibility = Visibility.Collapsed;
+        DeleteSelectedButton.Visibility = Visibility.Collapsed;
+    }
+
+    private void OnBulkSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_selectingConversations) return;
+        foreach (var item in e.AddedItems.ToArray())
+            if (item is not SidebarRow row || !row.Deletable || IsRowRunning(row)) SessionList.SelectedItems.Remove(item);
+        UpdateBulkSelection();
+    }
+
+    private void UpdateBulkSelection()
+    {
+        var count = SessionList.SelectedItems.OfType<SidebarRow>().Count();
+        DeleteSelectedButton.Content = $"Delete ({count})";
+        DeleteSelectedButton.IsEnabled = count > 0 && !_deletingConversations;
+    }
+
+    private async void OnDeleteSelected(object sender, RoutedEventArgs e)
+    {
+        var rows = SessionList.SelectedItems.OfType<SidebarRow>().Where(row => row.Deletable && !IsRowRunning(row)).ToArray();
+        if (rows.Length == 0 || _deletingConversations) return;
+        var dialog = new ContentDialog
+        {
+            XamlRoot = XamlRoot,
+            Title = $"Delete {rows.Length} conversations?",
+            Content = "These conversations are removed from Hermes for good.",
+            PrimaryButtonText = "Delete",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.None,
+            Background = (Brush)Application.Current.Resources["HermesRaised"],
+        };
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+        _deletingConversations = true;
+        CancelSelectionButton.IsEnabled = false;
+        SessionList.IsEnabled = false;
+        UpdateBulkSelection();
+        var failed = 0;
+        foreach (var row in rows)
+        {
+            try
+            {
+                if (IsRowRunning(row)) { failed++; continue; }
+                await Sidebar.DeleteAsync(row);
+                if (row.Id == ViewModel.ThreadId || row.Id == Sidebar.ActiveId) ViewModel.NewChat();
+            }
+            catch { failed++; }
+        }
+        _deletingConversations = false;
+        CancelSelectionButton.IsEnabled = true;
+        SessionList.IsEnabled = true;
+        OnCancelSelection(sender, e);
+        if (failed > 0) Sidebar.Error = $"Couldn’t delete {failed} conversation(s). Try again.";
     }
 
     private void OnNewChat(object sender, RoutedEventArgs e)

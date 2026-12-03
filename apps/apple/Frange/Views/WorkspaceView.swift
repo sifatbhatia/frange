@@ -94,6 +94,10 @@ private struct SidebarView: View {
     let open: (ChatModel.Destination) -> Void
     let newChat: () -> Void
     @State private var deleteTarget: String?
+    @State private var selecting = false
+    @State private var selected: Set<String> = []
+    @State private var confirmBulkDelete = false
+    @State private var deleting = false
 
     private struct Bucket {
         let title: String
@@ -104,10 +108,23 @@ private struct SidebarView: View {
         List {
             #if os(macOS)
             Button(action: newChat) { Label("New conversation", systemImage: "plus").imageScale(.large) }
-                .disabled(!chat.canChangeThread)
+                .disabled(!chat.canChangeThread || selecting)
             #endif
 
-            if !model.bots.isEmpty {
+            HStack {
+                if selecting {
+                    Button("Cancel") { selecting = false; selected.removeAll() }
+                        .disabled(deleting)
+                    Spacer()
+                    Button("Delete (\(selected.count))", role: .destructive) { confirmBulkDelete = true }
+                        .disabled(selected.isEmpty || deleting || !chat.canChangeThread)
+                } else {
+                    Button("Select conversations") { selecting = true }
+                        .disabled(!chat.canChangeThread)
+                }
+            }
+
+            if !selecting && !model.bots.isEmpty {
                 Section("Bots") {
                     ForEach(model.bots.filter { $0.name != nil }, id: \.name) { bot in
                         if let name = bot.name {
@@ -118,7 +135,7 @@ private struct SidebarView: View {
                 }
             }
 
-            if !model.agents.isEmpty {
+            if !selecting && !model.agents.isEmpty {
                 Section("Coding agents") {
                     ForEach(model.agents.filter { $0.id != nil }, id: \.id) { agent in
                         if let id = agent.id {
@@ -191,6 +208,12 @@ private struct SidebarView: View {
         } message: {
             Text("It is removed from Hermes for good.")
         }
+        .confirmationDialog("Delete \(selected.count) conversations?", isPresented: $confirmBulkDelete, titleVisibility: .visible) {
+            Button("Delete \(selected.count) conversations", role: .destructive) { deleteSelected() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("These conversations are removed from Hermes for good.")
+        }
         #if os(iOS)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             HStack(spacing: 10) {
@@ -223,7 +246,7 @@ private struct SidebarView: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(FrangeAction())
-                .disabled(!chat.canChangeThread)
+                .disabled(!chat.canChangeThread || selecting)
                 .accessibilityLabel("New conversation")
             }
             .padding(.horizontal, 16)
@@ -239,8 +262,12 @@ private struct SidebarView: View {
     }
 
     private func row(_ title: String, key: String, subtitle: String?, available: Bool = true, onDelete: (() -> Void)? = nil, action: @escaping () -> Void) -> some View {
-        let selected = chat.selection == key
-        return Button(action: action) {
+        let current = chat.selection == key
+        return Button {
+            if selecting, onDelete != nil {
+                if selected.contains(key) { selected.remove(key) } else { selected.insert(key) }
+            } else if !selecting { action() }
+        } label: {
             Label {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title).lineLimit(2)
@@ -249,24 +276,24 @@ private struct SidebarView: View {
                     }
                 }
             } icon: {
-                Image(systemName: key.hasPrefix("agent") ? "terminal" : key.hasPrefix("bot:") ? "person.crop.circle" : "bubble")
+                Image(systemName: selecting ? (selected.contains(key) ? "checkmark.circle.fill" : "circle") : (key.hasPrefix("agent") ? "terminal" : key.hasPrefix("bot:") ? "person.crop.circle" : "bubble"))
                     .imageScale(.large)
             }
         }
-        .listRowBackground(selected ? Theme.raised : Color.clear)
-        .disabled(!chat.canChangeThread || !available)
-        .accessibilityAddTraits(selected ? .isSelected : [])
+        .listRowBackground(current && !selecting ? Theme.raised : Color.clear)
+        .disabled(!chat.canChangeThread || !available || deleting || (selecting && onDelete == nil))
+        .accessibilityAddTraits((selecting ? selected.contains(key) : current) ? .isSelected : [])
         .contextMenu {
-            if let onDelete {
+            if !selecting, let onDelete {
                 Button("Delete conversation", role: .destructive, action: onDelete)
-                    .disabled(selected && chat.isRunning)
+                    .disabled(current && chat.isRunning)
             }
         }
         #if os(iOS)
         .swipeActions(edge: .trailing) {
-            if let onDelete {
+            if !selecting, let onDelete {
                 Button("Delete", role: .destructive, action: onDelete)
-                    .disabled(selected && chat.isRunning)
+                    .disabled(current && chat.isRunning)
             }
         }
         #endif
@@ -278,6 +305,25 @@ private struct SidebarView: View {
         let wasOpen = chat.selection == key
         Task {
             if await model.deleteSession(id), wasOpen { newChat() }
+        }
+    }
+
+    private func deleteSelected() {
+        let targets = selected
+        guard !targets.isEmpty, chat.canChangeThread else { return }
+        deleting = true
+        Task {
+            var failed: Set<String> = []
+            for key in targets {
+                let id = String(key.drop(while: { $0 != ":" }).dropFirst())
+                if await model.deleteSession(id) {
+                    selected.remove(key)
+                    if chat.selection == key { newChat() }
+                } else { failed.insert(key) }
+            }
+            deleting = false
+            if failed.isEmpty { selecting = false }
+            else { model.error = "Couldn’t delete \(failed.count) conversation(s). Try again." }
         }
     }
 

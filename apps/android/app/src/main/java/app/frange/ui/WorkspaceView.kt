@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ModalNavigationDrawer
@@ -39,6 +40,8 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -164,9 +167,14 @@ private fun SidebarContent(
     open: (ChatModel.Destination) -> Unit,
     newChat: () -> Unit,
 ) {
+    var selecting by remember { mutableStateOf(false) }
+    var selected by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var confirmBulkDelete by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            FrangeAction(onClick = newChat, enabled = chat.canChangeThread) {
+            FrangeAction(onClick = newChat, enabled = chat.canChangeThread && !selecting) {
                 Text("+ New conversation", style = Theme.body.copy(fontSize = 15.sp))
             }
             FrangeField(
@@ -174,11 +182,25 @@ private fun SidebarContent(
                 onValueChange = { model.search = it },
                 placeholder = "Search conversations",
             )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                if (selecting) {
+                    FrangeAction(onClick = { selecting = false; selected = emptySet() }, enabled = !deleting) {
+                        Text("Cancel", style = Theme.monoLabel)
+                    }
+                    FrangeAction(onClick = { confirmBulkDelete = true }, enabled = selected.isNotEmpty() && !deleting && chat.canChangeThread, tint = Theme.error) {
+                        Text("Delete (${selected.size})", style = Theme.monoLabel)
+                    }
+                } else {
+                    FrangeAction(onClick = { selecting = true }, enabled = chat.canChangeThread) {
+                        Text("Select conversations", style = Theme.monoLabel)
+                    }
+                }
+            }
         }
         Hairline()
         var deleteTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
         LazyColumn(Modifier.weight(1f).padding(vertical = 8.dp)) {
-            if (model.bots.isNotEmpty()) {
+            if (!selecting && model.bots.isNotEmpty()) {
                 item { SectionHeader("Bots") }
                 items(model.bots.filter { it.name != null }, key = { "bot:" + it.name }) { bot ->
                     val name = bot.name!!
@@ -189,7 +211,7 @@ private fun SidebarContent(
                 }
             }
 
-            if (model.agents.isNotEmpty()) {
+            if (!selecting && model.agents.isNotEmpty()) {
                 item { SectionHeader("Coding agents") }
                 items(model.agents.filter { it.id != null }, key = { "agent:" + it.id }) { agent ->
                     val id = agent.id!!
@@ -212,7 +234,9 @@ private fun SidebarContent(
                     val id = thread.threadId!!
                     val title = thread.title ?: "Agent conversation"
                     val name = model.agents.firstOrNull { it.id == thread.agent }?.name ?: thread.agent
-                    SidebarRow(title, "agentThread:$id", name, chat, onDelete = { deleteTarget = id to title }) {
+                    val key = "agentThread:$id"
+                    SidebarRow(title, key, name, chat, onDelete = { deleteTarget = id to title }, selecting = selecting, checked = key in selected, enabled = !deleting) {
+                        if (selecting) { selected = if (key in selected) selected - key else selected + key; return@SidebarRow }
                         open(ChatModel.Destination.AgentThreadDest(id, title, name))
                     }
                 }
@@ -223,7 +247,9 @@ private fun SidebarContent(
                 items(group.second, key = { "session:" + it.id }) { session ->
                     val id = session.id ?: return@items
                     val title = session.title?.ifBlank { null } ?: session.preview?.ifBlank { null } ?: "Untitled conversation"
-                    SidebarRow(title, "session:$id", session.preview, chat, onDelete = { deleteTarget = id to title }) {
+                    val key = "session:$id"
+                    SidebarRow(title, key, session.preview, chat, onDelete = { deleteTarget = id to title }, selecting = selecting, checked = key in selected, enabled = !deleting) {
+                        if (selecting) { selected = if (key in selected) selected - key else selected + key; return@SidebarRow }
                         open(ChatModel.Destination.Session(id, title))
                     }
                 }
@@ -251,7 +277,6 @@ private fun SidebarContent(
                 }
             }
         }
-        val scope = rememberCoroutineScope()
         deleteTarget?.let { (id, _) ->
             AlertDialog(
                 onDismissRequest = { deleteTarget = null },
@@ -276,6 +301,39 @@ private fun SidebarContent(
                 },
             )
         }
+        if (confirmBulkDelete) {
+            AlertDialog(
+                onDismissRequest = { confirmBulkDelete = false },
+                containerColor = Theme.raised,
+                titleContentColor = Theme.textBright,
+                textContentColor = Theme.text,
+                title = { Text("Delete ${selected.size} conversations?", style = Theme.body.copy(fontWeight = FontWeight.SemiBold)) },
+                text = { Text("These conversations are removed from Hermes for good.", style = Theme.body) },
+                confirmButton = {
+                    FrangeAction(onClick = {
+                        confirmBulkDelete = false
+                        val targets = selected
+                        if (targets.isNotEmpty() && chat.canChangeThread) {
+                            deleting = true
+                            scope.launch {
+                                val failed = mutableSetOf<String>()
+                                for (key in targets) {
+                                    val id = key.substringAfter(':')
+                                    if (model.deleteSession(id)) {
+                                        selected = selected - key
+                                        if (chat.selection == key) chat.newChat()
+                                    } else failed.add(key)
+                                }
+                                deleting = false
+                                if (failed.isEmpty()) selecting = false
+                                else model.error = "Couldn't delete ${failed.size} conversation(s). Try again."
+                            }
+                        }
+                    }, tint = Theme.error) { Text("Delete", style = Theme.body) }
+                },
+                dismissButton = { FrangeAction(onClick = { confirmBulkDelete = false }) { Text("Cancel", style = Theme.body) } },
+            )
+        }
     }
 }
 
@@ -296,49 +354,56 @@ private fun SidebarRow(
     chat: ChatModel,
     available: Boolean = true,
     onDelete: (() -> Unit)? = null,
+    selecting: Boolean = false,
+    checked: Boolean = false,
+    enabled: Boolean = true,
     action: () -> Unit,
 ) {
     val selected = chat.selection == key
     var menu by remember { mutableStateOf(false) }
     Box {
-        Column(
+        Row(
             Modifier
                 .fillMaxWidth()
-                .background(if (selected) Theme.raised else androidx.compose.ui.graphics.Color.Transparent)
+                .background(if (selected && !selecting) Theme.raised else androidx.compose.ui.graphics.Color.Transparent)
+                .then(if (selecting) Modifier.semantics { stateDescription = if (checked) "Selected" else "Not selected" } else Modifier)
                 .then(
-                    if (onDelete != null) {
+                    if (onDelete != null && !selecting) {
                         Modifier.combinedClickable(
                             interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
                             indication = null,
-                            enabled = chat.canChangeThread && available,
+                            enabled = chat.canChangeThread && available && enabled,
                             onClick = action,
                             onLongClick = { menu = true },
                         )
                     } else {
-                        Modifier.clickablePlain(enabled = chat.canChangeThread && available, onClick = action)
+                        Modifier.clickablePlain(enabled = chat.canChangeThread && available && enabled, onClick = action)
                     }
                 )
                 .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-        val icon = when {
-            key.startsWith("agent") -> "⌁ "
-            key.startsWith("bot:") -> "◦ "
-            else -> "› "
+            if (selecting) Checkbox(checked = checked, onCheckedChange = null)
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                val icon = when {
+                    key.startsWith("agent") -> "⌁ "
+                    key.startsWith("bot:") -> "◦ "
+                    else -> "› "
+                }
+                Text(
+                    icon + title,
+                    style = Theme.body.copy(
+                        fontSize = 14.sp,
+                        color = if (available) (if (selected) Theme.textBright else Theme.text) else Theme.textFaint,
+                    ),
+                    maxLines = 2,
+                )
+                if (!subtitle.isNullOrEmpty()) {
+                    Text(subtitle, style = Theme.body.copy(fontSize = 12.sp, color = Theme.textFaint), maxLines = 1)
+                }
+            }
         }
-        Text(
-            icon + title,
-            style = Theme.body.copy(
-                fontSize = 14.sp,
-                color = if (available) (if (selected) Theme.textBright else Theme.text) else Theme.textFaint,
-            ),
-            maxLines = 2,
-        )
-        if (!subtitle.isNullOrEmpty()) {
-            Text(subtitle, style = Theme.body.copy(fontSize = 12.sp, color = Theme.textFaint), maxLines = 1)
-        }
-        }
-        if (onDelete != null) {
+        if (onDelete != null && !selecting) {
             DropdownMenu(
                 expanded = menu,
                 onDismissRequest = { menu = false },
