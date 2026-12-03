@@ -1,0 +1,105 @@
+name: Apple app
+
+# Compiles the native SwiftUI app (apps/apple) on every push that touches it, so the Swift can be
+# checked without a Mac at hand: FrangeKit's tests, the macOS app, and the iPhone app with its
+# widget extension. The iPhone build is also packaged as Frange-unsigned.ipa (a build artifact;
+# sign it yourself before installing). Compiler errors are listed on the run's summary page.
+on:
+  push:
+    paths:
+      - 'apps/apple/**'
+      - 'apps/windows/Assets/Sounds/**'
+      - '.github/workflows/apple.yml'
+  pull_request:
+    paths:
+      - 'apps/apple/**'
+      - 'apps/windows/Assets/Sounds/**'
+      - '.github/workflows/apple.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: apple-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: macos-26
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: FrangeKit tests
+            kind: kit
+          - name: macOS app
+            kind: mac
+          - name: iPhone app
+            kind: ios
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Use the newest Xcode
+        run: |
+          NEWEST=$(ls -d /Applications/Xcode_[0-9]*.app | sort -V | tail -1)
+          echo "using $NEWEST"
+          sudo xcode-select -s "$NEWEST/Contents/Developer"
+          xcodebuild -version
+          swift --version
+
+      - name: Build
+        run: |
+          set +e
+          mkdir -p "$RUNNER_TEMP/out"
+          log="$RUNNER_TEMP/out/build.log"
+          case "${{ matrix.kind }}" in
+            kit)
+              (cd apps/apple/FrangeKit && swift build && swift test) > "$log" 2>&1 ;;
+            mac)
+              xcodebuild -project apps/apple/Frange.xcodeproj -target 'Frange macOS' \
+                -configuration Debug CODE_SIGNING_ALLOWED=NO build > "$log" 2>&1 ;;
+            ios)
+              apps/apple/scripts/build-unsigned-ipa.sh "$RUNNER_TEMP/out/Frange-unsigned.ipa" > "$log" 2>&1 ;;
+          esac
+          status=$?
+          set -e
+          # Compiler errors and warnings from our own sources, deduplicated, for the summary page.
+          grep -E "(error|warning): " "$log" | grep -E "apps/apple/" | sed -E "s|.*/apps/apple/|apps/apple/|" | sort -u > "$RUNNER_TEMP/out/diagnostics.txt" || true
+          errors=$(grep -c " error: " "$RUNNER_TEMP/out/diagnostics.txt" || true)
+          {
+            echo "### ${{ matrix.name }}: $([ $status -eq 0 ] && echo passed || echo failed)"
+            if [ -s "$RUNNER_TEMP/out/diagnostics.txt" ]; then
+              echo '```'
+              grep " error: " "$RUNNER_TEMP/out/diagnostics.txt" | head -60
+              grep " warning: " "$RUNNER_TEMP/out/diagnostics.txt" | head -30
+              echo '```'
+            fi
+            if [ $status -ne 0 ] && [ "$errors" = "0" ]; then
+              echo '```'
+              grep -nE "error|failed|FAILED" "$log" | tail -30
+              echo '```'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ $status -ne 0 ]; then
+            echo "---- errors"
+            grep " error: " "$RUNNER_TEMP/out/diagnostics.txt" | head -60
+            echo "---- last 80 lines"
+            tail -80 "$log"
+          fi
+          exit $status
+
+      - name: Upload the unsigned IPA
+        if: matrix.kind == 'ios' && success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Frange-unsigned-ipa
+          path: ${{ runner.temp }}/out/Frange-unsigned.ipa
+          retention-days: 14
+
+      - name: Upload the build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: log-${{ matrix.kind }}
+          path: ${{ runner.temp }}/out/build.log
+          retention-days: 7
