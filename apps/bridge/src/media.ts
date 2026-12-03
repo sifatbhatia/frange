@@ -248,6 +248,9 @@ function mediaRoots(): Roots {
   // agent-streamed bytes. Allowlisted before the denylist, so the rest of the data
   // dir (bridge.json, transcripts) stays unservable.
   if (cacheDir) allowed.push(cacheDir)
+  // The agent scratch project lives inside the data dir too. It holds the documents
+  // agents produce — exactly what sending files means — and no credentials.
+  if (cacheDir) allowed.push(path.join(path.dirname(cacheDir), 'workspace'))
   rootsCache = { denied, allowed, homes: [...homes] }
   return rootsCache
 }
