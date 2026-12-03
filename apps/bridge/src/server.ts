@@ -195,6 +195,52 @@ export function startServer(config: BridgeConfig) {
       return
     }
 
+    // Permanently delete a conversation: a hermes session via `session.mutate` delete
+    // (takes the whole compression lineage), or a coding-agent thread locally.
+    if (path === '/api/sessions/delete' && req.method === 'POST') {
+      try {
+        const body = JSON.parse(await readBody(req))
+        const sessionId = String(body.sessionId ?? '')
+        if (!sessionId) {
+          json(res, 400, { error: 'missing sessionId' })
+          return
+        }
+        const agentThread = core.registry.get(sessionId)
+        if (agentThread?.agent) {
+          if (core.acp.isBusy(agentThread.agent, agentThread.acpSessionId ?? '')) {
+            json(res, 409, { error: 'Stop the reply first.' })
+            return
+          }
+          // Best-effort: only ask the agent to drop its own session when it already runs
+          // and advertises the delete capability — never spawn one just to delete.
+          const conn = await core.acp.connected(agentThread.agent)
+          const sessionCaps = conn?.capabilities?.sessionCapabilities as Record<string, unknown> | undefined
+          if (conn && sessionCaps?.delete != null) {
+            try { await conn.request('session/delete', { sessionId: agentThread.acpSessionId }, 30_000) } catch { /* best effort */ }
+          }
+          core.transcripts.remove(sessionId)
+          core.registry.remove(sessionId)
+          json(res, 200, { ok: true })
+          return
+        }
+        // Bot chats are a profile's canonical session: never deletable.
+        if (core.registry.list().some(r => r.sessionId === sessionId && r.profile)) {
+          json(res, 400, { error: "Bot chats can't be deleted." })
+          return
+        }
+        const profiles = await core.gateway.rpc<{ profiles?: Record<string, any>[] }>('profiles.list', {}, 60_000)
+        if ((profiles.profiles ?? []).some(p => p?.canonical_session?.id === sessionId)) {
+          json(res, 400, { error: "Bot chats can't be deleted." })
+          return
+        }
+        await core.threads.deleteSession(sessionId)
+        json(res, 200, { ok: true })
+      } catch (e) {
+        json(res, (e as { status?: number }).status ?? 502, { error: (e as Error).message })
+      }
+      return
+    }
+
     // Open a stored session as a thread: resumes it and returns its history.
     if (path === '/api/threads/open' && req.method === 'POST') {
       try {

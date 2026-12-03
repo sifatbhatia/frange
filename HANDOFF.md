@@ -98,6 +98,7 @@ Errors are `{"error": "..."}` with 4xx/5xx; **401 means re-pair**.
 | `GET /api/agents` | coding agents: `{agents:[{id,name,available,note,source}], projects:[{name}]}` |
 | `GET /api/agents/threads` | recent agent threads `{threads:[{threadId,agent,title,updatedAt,project}]}` |
 | `POST /api/agents/threads {agentId,project?}` | start an agent thread, returns `{threadId,agent,project}` |
+| `POST /api/sessions/delete {sessionId}` | permanently delete a conversation: a Hermes session id (from `/api/sessions`) or an agent threadId (from `/api/agents/threads`). `400` bot-canonical chats, `409` while a reply is running |
 | `GET /api/threads` / `DELETE /api/threads {threadId}` | the bridge's own thread registry |
 
 ### The run request

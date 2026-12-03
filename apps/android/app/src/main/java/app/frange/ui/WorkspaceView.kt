@@ -1,10 +1,11 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 
 package app.frange.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +22,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ModalBottomSheet
@@ -203,6 +205,7 @@ private fun SidebarContent(
             )
         }
         Hairline()
+        var deleteTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
         LazyColumn(Modifier.weight(1f).padding(vertical = 8.dp)) {
             if (model.bots.isNotEmpty()) {
                 item { SectionHeader("Bots") }
@@ -238,7 +241,7 @@ private fun SidebarContent(
                     val id = thread.threadId!!
                     val title = thread.title ?: "Agent conversation"
                     val name = model.agents.firstOrNull { it.id == thread.agent }?.name ?: thread.agent
-                    SidebarRow(title, "agentThread:$id", name, chat) {
+                    SidebarRow(title, "agentThread:$id", name, chat, onDelete = { deleteTarget = id to title }) {
                         open(ChatModel.Destination.AgentThreadDest(id, title, name))
                     }
                 }
@@ -249,7 +252,7 @@ private fun SidebarContent(
                 items(group.second, key = { "session:" + it.id }) { session ->
                     val id = session.id ?: return@items
                     val title = session.title ?: "Untitled conversation"
-                    SidebarRow(title, "session:$id", session.preview, chat) {
+                    SidebarRow(title, "session:$id", session.preview, chat, onDelete = { deleteTarget = id to title }) {
                         open(ChatModel.Destination.Session(id, title))
                     }
                 }
@@ -277,6 +280,31 @@ private fun SidebarContent(
                 }
             }
         }
+        val scope = rememberCoroutineScope()
+        deleteTarget?.let { (id, _) ->
+            AlertDialog(
+                onDismissRequest = { deleteTarget = null },
+                containerColor = Theme.raised,
+                titleContentColor = Theme.textBright,
+                textContentColor = Theme.text,
+                title = { Text("Delete this conversation?", style = Theme.body.copy(fontWeight = FontWeight.SemiBold)) },
+                text = { Text("It is removed from Hermes for good.", style = Theme.body) },
+                confirmButton = {
+                    FrangeAction(
+                        onClick = {
+                            deleteTarget = null
+                            scope.launch {
+                                if (model.deleteSession(id) && (chat.selection == "session:$id" || chat.selection == "agentThread:$id")) chat.newChat()
+                            }
+                        },
+                        tint = Theme.error,
+                    ) { Text("Delete", style = Theme.body) }
+                },
+                dismissButton = {
+                    FrangeAction(onClick = { deleteTarget = null }) { Text("Cancel", style = Theme.body) }
+                },
+            )
+        }
     }
 }
 
@@ -296,17 +324,32 @@ private fun SidebarRow(
     subtitle: String?,
     chat: ChatModel,
     available: Boolean = true,
+    onDelete: (() -> Unit)? = null,
     action: () -> Unit,
 ) {
     val selected = chat.selection == key
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .background(if (selected) Theme.raised else androidx.compose.ui.graphics.Color.Transparent)
-            .clickablePlain(enabled = chat.canChangeThread && available, onClick = action)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
+    var menu by remember { mutableStateOf(false) }
+    Box {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .background(if (selected) Theme.raised else androidx.compose.ui.graphics.Color.Transparent)
+                .then(
+                    if (onDelete != null) {
+                        Modifier.combinedClickable(
+                            interactionSource = androidx.compose.foundation.interaction.MutableInteractionSource(),
+                            indication = null,
+                            enabled = chat.canChangeThread && available,
+                            onClick = action,
+                            onLongClick = { menu = true },
+                        )
+                    } else {
+                        Modifier.clickablePlain(enabled = chat.canChangeThread && available, onClick = action)
+                    }
+                )
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
         val icon = when {
             key.startsWith("agent") -> "⌁ "
             key.startsWith("bot:") -> "◦ "
@@ -322,6 +365,20 @@ private fun SidebarRow(
         )
         if (!subtitle.isNullOrEmpty()) {
             Text(subtitle, style = Theme.body.copy(fontSize = 12.sp, color = Theme.textFaint), maxLines = 1)
+        }
+        }
+        if (onDelete != null) {
+            DropdownMenu(
+                expanded = menu,
+                onDismissRequest = { menu = false },
+                containerColor = Theme.raised,
+            ) {
+                DropdownMenuItem(
+                    text = { Text("Delete conversation", color = Theme.error) },
+                    enabled = !(chat.isRunning && selected),
+                    onClick = { menu = false; onDelete() },
+                )
+            }
         }
     }
 }

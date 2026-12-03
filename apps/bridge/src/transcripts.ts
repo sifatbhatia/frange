@@ -3,7 +3,7 @@
  * own sessions server-side; ACP agents only offer to replay theirs, so the bridge writes the rows the apps already
  * know how to show (user, assistant with tool calls, tool results, reasoning) to one small file per thread.
  */
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Json } from './acp.js'
 
@@ -27,5 +27,10 @@ export class AcpTranscripts {
     if (!file || rows.length === 0) return
     mkdirSync(this.dir, { recursive: true })
     writeFileSync(file, JSON.stringify([...this.read(threadId), ...rows]))
+  }
+
+  remove(threadId: string) {
+    const file = this.file(threadId)
+    if (file && existsSync(file)) rmSync(file)
   }
 }

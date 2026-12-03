@@ -182,6 +182,13 @@ export class AcpHost {
     return started
   }
 
+  /** The agent's live connection when one already runs — never spawns one. */
+  async connected(agentId: string): Promise<AcpConnection | null> {
+    const existing = this.connections.get(agentId)
+    const conn = existing ? await existing.catch(() => null) : null
+    return conn?.alive ? conn : null
+  }
+
   /** The agent's session for a thread: still open, reloaded after a restart, or a fresh one. */
   async openSession(agentId: string, cwd: string, previous?: string): Promise<{ sessionId: string; fresh: boolean }> {
     const conn = await this.connect(agentId)

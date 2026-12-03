@@ -84,6 +84,11 @@ struct BridgeClient: Sendable {
         try await post("/api/threads/open", ["sessionId": .string(sessionId)])
     }
 
+    /// Delete a conversation for good — a hermes session or a coding-agent thread.
+    func deleteSession(_ sessionId: String) async throws {
+        let _: OKResponse = try await post("/api/sessions/delete", ["sessionId": .string(sessionId)])
+    }
+
     func bots() async throws -> BotsResponse { try await get("/api/bots") }
 
     func openBot(profile: String) async throws -> OpenThreadResponse {

@@ -112,6 +112,23 @@ class SidebarModel(private val client: BridgeClient, private val scope: Coroutin
         threadsDeferred.await()?.let { agentThreads = it.threads.orEmpty() }
     }
 
+    suspend fun deleteSession(id: String): Boolean {
+        return try {
+            client.deleteSession(id)
+            sessions = sessions.filter { it.id != id }
+            agentThreads = agentThreads.filter { it.threadId != id }
+            searchSessions(debounce = false)
+            refreshAgentThreads()
+            error = null
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            error = BridgeFailure.friendly(e)
+            false
+        }
+    }
+
     suspend fun refreshAgentThreads() {
         runCatching { client.agentThreads() }.getOrNull()?.let {
             agentThreads = it.threads.orEmpty()

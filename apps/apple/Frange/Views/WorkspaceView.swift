@@ -91,6 +91,7 @@ private struct SidebarView: View {
     let chat: ChatModel
     let open: (ChatModel.Destination) -> Void
     let newChat: () -> Void
+    @State private var deleteTarget: String?
 
     private struct Bucket {
         let title: String
@@ -147,7 +148,7 @@ private struct SidebarView: View {
                         if let id = thread.threadId {
                             let title = thread.title ?? "Agent conversation"
                             let name = model.agents.first { $0.id == thread.agent }?.name ?? thread.agent
-                            row(title, key: "agentThread:" + id, subtitle: name) { open(.agentThread(id: id, title: title, name: name)) }
+                            row(title, key: "agentThread:" + id, subtitle: name, onDelete: { deleteTarget = "agentThread:" + id }) { open(.agentThread(id: id, title: title, name: name)) }
                         }
                     }
                 }
@@ -158,7 +159,7 @@ private struct SidebarView: View {
                     ForEach(group.rows, id: \.id) { session in
                         if let id = session.id {
                             let title = session.title ?? "Untitled conversation"
-                            row(title, key: "session:" + id, subtitle: session.preview) { open(.session(id: id, title: title)) }
+                            row(title, key: "session:" + id, subtitle: session.preview, onDelete: { deleteTarget = "session:" + id }) { open(.session(id: id, title: title)) }
                         }
                     }
                 }
@@ -174,13 +175,25 @@ private struct SidebarView: View {
             if let error = model.error { Text(error).font(.footnote).foregroundStyle(Theme.error) }
         }
         .listStyle(.sidebar)
+        .confirmationDialog(
+            "Delete this conversation?",
+            isPresented: Binding(get: { deleteTarget != nil }, set: { if !$0 { deleteTarget = nil } }),
+            titleVisibility: .visible
+        ) {
+            Button("Delete", role: .destructive) {
+                if let target = deleteTarget { delete(target) }
+            }
+            Button("Cancel", role: .cancel) { deleteTarget = nil }
+        } message: {
+            Text("It is removed from Hermes for good.")
+        }
         .searchable(text: $model.search, prompt: "Search conversations")
         .scrollContentBackground(.hidden)
         .frangeHideBottomScrollEdge()
         .background { Theme.sidebar.ignoresSafeArea() }
     }
 
-    private func row(_ title: String, key: String, subtitle: String?, available: Bool = true, action: @escaping () -> Void) -> some View {
+    private func row(_ title: String, key: String, subtitle: String?, available: Bool = true, onDelete: (() -> Void)? = nil, action: @escaping () -> Void) -> some View {
         let selected = chat.selection == key
         return Button(action: action) {
             Label {
@@ -198,6 +211,29 @@ private struct SidebarView: View {
         .listRowBackground(selected ? Theme.raised : Color.clear)
         .disabled(!chat.canChangeThread || !available)
         .accessibilityAddTraits(selected ? .isSelected : [])
+        .contextMenu {
+            if let onDelete {
+                Button("Delete conversation", role: .destructive, action: onDelete)
+                    .disabled(selected && chat.isRunning)
+            }
+        }
+        #if os(iOS)
+        .swipeActions(edge: .trailing) {
+            if let onDelete {
+                Button("Delete", role: .destructive, action: onDelete)
+                    .disabled(selected && chat.isRunning)
+            }
+        }
+        #endif
+    }
+
+    private func delete(_ key: String) {
+        deleteTarget = nil
+        let id = String(key.drop(while: { $0 != ":" }).dropFirst())
+        let wasOpen = chat.selection == key
+        Task {
+            if await model.deleteSession(id), wasOpen { newChat() }
+        }
     }
 
     private var groupedSessions: [Bucket] {

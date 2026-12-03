@@ -85,6 +85,22 @@ final class SidebarModel {
         if let result = try? await client.agentThreads() { agentThreads = result.threads ?? [] }
     }
 
+    /// Returns false and sets `error` when the bridge refuses.
+    @discardableResult
+    func deleteSession(_ id: String) async -> Bool {
+        do {
+            try await client.deleteSession(id)
+            sessions = sessions.filter { $0.id != id }
+            agentThreads = agentThreads.filter { $0.threadId != id }
+            await searchSessions(debounce: false)
+            await refreshAgentThreads()
+            return true
+        } catch {
+            self.error = BridgeFailure.friendly(error)
+            return false
+        }
+    }
+
     private static func unique(_ rows: [SessionSummary]) -> [SessionSummary] {
         var ids: Set<String> = []
         return rows.filter { row in row.id.map { !$0.isEmpty && ids.insert($0).inserted } ?? false }

@@ -17,6 +17,7 @@ Never speak the Hermes gateway protocol from a client.
 | `POST /copilotkit/agent/hermes/run` | one turn. Body is AG-UI `RunAgentInput`; the answer is an SSE stream |
 | `POST /api/threads/steer {threadId,text}` | add text to the reply that is running (does not interrupt) |
 | `POST /api/threads/interrupt {threadId}` | stop the running reply |
+| `POST /api/sessions/delete {sessionId}` | permanently delete a conversation (a Hermes session id or an agent threadId; `400` for bot chats, `409` while a reply is running) |
 | `POST /api/prompts/respond` | answer an approval or a question |
 | `POST /api/uploads {name,mimeType,base64}` | stage a file, then send `upload:<id>` in the message |
 | `GET /api/bots`, `POST /api/bots/open {profile}` | Bot Mode roster and each bot's permanent chat |

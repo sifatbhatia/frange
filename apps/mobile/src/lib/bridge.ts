@@ -132,6 +132,9 @@ export const bridge = {
 
   openThread: (pairing: Pairing, sessionId: string) => post<OpenedThread>(pairing, '/api/threads/open', { sessionId }),
 
+  /** Delete a conversation for good — a hermes session or a coding-agent thread. */
+  deleteSession: (pairing: Pairing, sessionId: string) => post<{ ok: boolean }>(pairing, '/api/sessions/delete', { sessionId }),
+
   interrupt: (pairing: Pairing, threadId: string) => post<{ ok: boolean }>(pairing, '/api/threads/interrupt', { threadId }),
 
   /** Hand text to the reply that is running now (it is not interrupted). */

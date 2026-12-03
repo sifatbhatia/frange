@@ -234,6 +234,10 @@ class BridgeClient(
         delete("/api/threads", jsonObject("threadId" to jsonString(id)))
     }
 
+    suspend fun deleteSession(sessionId: String) {
+        post("/api/sessions/delete", jsonObject("sessionId" to jsonString(sessionId)))
+    }
+
     suspend fun run(threadId: String, content: JsonElement, onEvent: suspend (RunEvent) -> Unit) =
         withContext(Dispatchers.IO) {
             val input = jsonObject(

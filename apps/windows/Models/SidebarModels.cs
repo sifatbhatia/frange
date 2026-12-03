@@ -23,6 +23,9 @@ public sealed partial class SidebarRow(string id, string title, string? source, 
     public string? AgentId { get; init; }
     public bool HasSource => !string.IsNullOrEmpty(Source);
 
+    /// <summary>History rows and recent agent-thread rows may be deleted; bots and the agent catalogue may not.</summary>
+    public bool Deletable => BotProfile is null && AgentId is null;
+
     /// <summary>Screen readers announce this; without it they read the type name.</summary>
     public override string ToString() => Title;
 

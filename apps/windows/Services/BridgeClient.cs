@@ -94,6 +94,10 @@ public sealed class BridgeClient
     public Task<JsonNode> OpenThreadAsync(string sessionId, CancellationToken ct = default) =>
         SendAsync(HttpMethod.Post, "/api/threads/open", new JsonObject { ["sessionId"] = sessionId }, ct);
 
+    /// <summary>Permanently delete a hermes session or a coding-agent thread (the id the sidebar shows).</summary>
+    public Task<JsonNode> DeleteSessionAsync(string sessionId, CancellationToken ct = default) =>
+        SendAsync(HttpMethod.Post, "/api/sessions/delete", new JsonObject { ["sessionId"] = sessionId }, ct);
+
     public Task<JsonNode> ModelOptionsAsync(string? threadId = null, CancellationToken ct = default) =>
         threadId is null
             ? RpcAsync("model.options", new JsonObject(), null, ct)

@@ -54,6 +54,14 @@ export interface OpenedThread {
 
 const num = (v: unknown, fallback = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : fallback)
 
+/** An error that carries the HTTP status the route should answer with. */
+export function statusError(status: number, message: string): Error {
+  return Object.assign(new Error(message), { status })
+}
+
+const BUSY = /busy|running|in.?progress|turn.*active|active.*turn/i
+const GONE = /not.?found|unknown session|no such session|not attached|expired/i
+
 export class ThreadService {
   private readonly fences = new Map<string, Fences>()
   private readonly attached = new Set<string>()
@@ -261,6 +269,54 @@ export class ThreadService {
         throw e
       }
     })
+  }
+
+  /**
+   * Permanently delete a hermes session (`session.mutate` delete takes the whole lineage).
+   * Unlike `mutate`, this must NOT go through `ensure()`: for an unknown threadId that would
+   * `session.create` a brand-new session instead of touching the real one.
+   */
+  async deleteSession(sessionId: string): Promise<void> {
+    const gateway = this.gatewayForProfile(this.registry.bySession(sessionId)?.profile)
+    const call = () =>
+      gateway.rpc<Record<string, unknown>>('session.mutate', {
+        session_id: sessionId,
+        request_id: randomUUID(),
+        expected_revision: this.fences.get(sessionId)?.revision ?? 0,
+        expected_generation: this.fences.get(sessionId)?.generation ?? 0,
+        operation: 'delete',
+        payload: {},
+      })
+    const fenced = async () => {
+      try {
+        await call()
+      } catch (e) {
+        const data = (e as { data?: Record<string, unknown> }).data
+        if (!data || (typeof data.revision !== 'number' && typeof data.execution_generation !== 'number')) throw e
+        this.learnFences(sessionId, data)
+        await call()
+      }
+    }
+    const busyGuard = (e: unknown): Error => (e instanceof Error && BUSY.test(e.message) ? statusError(409, 'Stop the reply first.') : e as Error)
+    try {
+      await fenced()
+    } catch (e) {
+      if (e instanceof Error && BUSY.test(e.message)) throw busyGuard(e)
+      if (!(e instanceof Error) || !GONE.test(e.message)) throw e
+      // The session isn't attached on this connection: resume it once to learn the fences, then retry.
+      const resumed = await gateway.rpc<Record<string, unknown>>('session.resume', { session_id: sessionId, omit_messages: true }, 60_000)
+      this.attached.add(sessionId)
+      this.learnFences(sessionId, resumed)
+      try {
+        await fenced()
+      } catch (e2) {
+        throw busyGuard(e2)
+      }
+    }
+    for (const rec of this.registry.list()) if (rec.sessionId === sessionId) this.registry.remove(rec.threadId)
+    this.fences.delete(sessionId)
+    this.attached.delete(sessionId)
+    this.sessionProfiles.delete(sessionId)
   }
 
   /** Fenced `session.mutate`: one retry at the fences the gateway names in a stale refusal. */

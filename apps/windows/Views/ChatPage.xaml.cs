@@ -205,6 +205,73 @@ public sealed partial class ChatPage : Page
         Input.Focus(FocusState.Programmatic);
     }
 
+    /// <summary>Right-click on a history or agent-thread row: the single delete affordance.</summary>
+    private void OnSidebarRowRightTapped(object sender, RightTappedRoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement el || el.DataContext is not SidebarRow row || !row.Deletable) return;
+        e.Handled = true;
+        var flyout = new MenuFlyout();
+        var item = new MenuFlyoutItem
+        {
+            Text = "Delete conversation",
+            Foreground = (Brush)Application.Current.Resources["HermesError"],
+            IsEnabled = !IsRowRunning(row),
+        };
+        item.Click += async (_, _) => await DeleteConversationAsync(row);
+        flyout.Items.Add(item);
+        flyout.ShowAt(el, e.GetPosition(el));
+    }
+
+    /// <summary>Delete key on a focused sidebar row.</summary>
+    private async void OnSessionListKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key != VirtualKey.Delete) return;
+        if (FocusManager.GetFocusedElement(XamlRoot) is not DependencyObject focused) return;
+        for (DependencyObject? d = focused; d is not null; d = VisualTreeHelper.GetParent(d))
+        {
+            if (d is ListViewItem item && item.Content is SidebarRow row && row.Deletable && !IsRowRunning(row))
+            {
+                e.Handled = true;
+                await DeleteConversationAsync(row);
+                return;
+            }
+        }
+    }
+
+    private bool IsRowRunning(SidebarRow row) => ViewModel.IsRunning && (row.Id == ViewModel.ThreadId || row.Id == Sidebar.ActiveId);
+
+    private async Task DeleteConversationAsync(SidebarRow row)
+    {
+        var dialog = new ContentDialog
+        {
+            XamlRoot = XamlRoot,
+            Title = "Delete this conversation?",
+            Content = new TextBlock { Text = "It is removed from Hermes for good.", Foreground = (Brush)Application.Current.Resources["HermesText"] },
+            PrimaryButtonText = "Delete",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.None,
+            Background = (Brush)Application.Current.Resources["HermesRaised"],
+            PrimaryButtonStyle = new Style(typeof(Button))
+            {
+                Setters =
+                {
+                    new Setter(Control.ForegroundProperty, Application.Current.Resources["HermesError"]),
+                    new Setter(Control.BackgroundProperty, new SolidColorBrush(Windows.UI.Color.FromArgb(0, 0, 0, 0))),
+                },
+            },
+        };
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+        try
+        {
+            await Sidebar.DeleteAsync(row);
+            if (row.Id == ViewModel.ThreadId || row.Id == Sidebar.ActiveId) ViewModel.NewChat();
+        }
+        catch (Exception ex)
+        {
+            ViewModel.Error = $"Couldn’t delete the conversation — {Errors.Friendly(ex, ViewModel.Bridge)}";
+        }
+    }
+
     private void OnSettings(object sender, RoutedEventArgs e) => Frame.Navigate(typeof(SettingsPage));
 
     // ----- Model -----

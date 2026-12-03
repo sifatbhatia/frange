@@ -214,6 +214,19 @@ public sealed partial class SidebarViewModel(BridgeClient bridge) : ObservableOb
         }
     }
 
+    /// <summary>The id the open conversation is shown under, or null for a fresh chat.</summary>
+    public string? ActiveId => _activeId;
+
+    /// <summary>Delete a conversation for good, then reload so groups and other rows settle.</summary>
+    public async Task DeleteAsync(SidebarRow row)
+    {
+        await bridge.DeleteSessionAsync(row.Id);
+        _rows.RemoveAll(r => r.Id == row.Id);
+        _agentThreads.RemoveAll(r => r.Id == row.Id);
+        Rebuild();
+        await LoadAsync();
+    }
+
     public void SetActive(string? id)
     {
         _activeId = id;

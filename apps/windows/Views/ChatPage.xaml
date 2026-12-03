@@ -209,6 +209,7 @@
         <DataTemplate x:Key="SidebarRowTemplate" x:DataType="models:SidebarRow">
             <Border
                 Padding="12,8,8,8"
+                RightTapped="OnSidebarRowRightTapped"
                 BorderBrush="{x:Bind local:Ui.RowRule(Active), Mode=OneWay}"
                 BorderThickness="2,0,0,0">
                 <Grid ColumnSpacing="8">
@@ -325,6 +326,7 @@
                 Padding="8,0"
                 IsItemClickEnabled="True"
                 ItemClick="OnSessionClick"
+                KeyDown="OnSessionListKeyDown"
                 ItemTemplateSelector="{StaticResource SidebarTemplates}"
                 ItemsSource="{x:Bind Sidebar.Entries}"
                 SelectionMode="None">

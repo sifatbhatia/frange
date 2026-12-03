@@ -4,7 +4,7 @@
  * the search row filters server-side.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ActivityIndicator, FlatList, Platform, Pressable, RefreshControl, StyleSheet, Text, TextInput } from 'react-native'
+import { ActivityIndicator, FlatList, Modal, Platform, Pressable, RefreshControl, StyleSheet, Text, TextInput, View } from 'react-native'
 import { bridge, type AgentInfo, type BotRow, type SessionRow } from '../lib/bridge'
 import { colors, radii, spacing, typography } from '../lib/theme'
 import { usePairing } from '../lib/pairing-context'
@@ -14,6 +14,8 @@ interface Props {
   /** Bump to refetch (after a run finishes or the user switches chats). */
   version?: number
   onSelect: (id: string) => void
+  /** A history row was deleted server-side; the parent resets the chat when it is the open one. */
+  onDeleted?: (id: string) => void
 }
 
 const PAGE = 40
@@ -40,7 +42,7 @@ function groupLabel(ts: number): string {
   return d.toLocaleDateString([], { month: 'long', ...(d.getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : null) })
 }
 
-export function HistoryList({ activeId, version, onSelect }: Props) {
+export function HistoryList({ activeId, version, onSelect, onDeleted }: Props) {
   const { pairing } = usePairing()
   const [rows, setRows] = useState<SessionRow[] | null>(null)
   const [cursor, setCursor] = useState<string | null>(null)
@@ -52,6 +54,7 @@ export function HistoryList({ activeId, version, onSelect }: Props) {
   const [agents, setAgents] = useState<AgentInfo[]>([])
   // bot name -> the thread its permanent chat opened as, so the open bot can be highlighted
   const [botThreads, setBotThreads] = useState<Record<string, string>>({})
+  const [confirm, setConfirm] = useState<{ id: string; running: boolean } | null>(null)
   const gen = useRef(0)
 
   const load = useCallback(async (q: string) => {
@@ -142,9 +145,24 @@ export function HistoryList({ activeId, version, onSelect }: Props) {
     }
   }
 
+  const doDelete = async () => {
+    const target = confirm
+    setConfirm(null)
+    if (!target || !pairing) return
+    try {
+      await bridge.deleteSession(pairing, target.id)
+      setRows(prev => (prev ?? []).filter(r => r.id !== target.id))
+      void load(query)
+      onDeleted?.(target.id)
+    } catch (e) {
+      setError((e as Error).message)
+    }
+  }
+
   return (
-    <FlatList
-      data={items}
+    <>
+      <FlatList
+        data={items}
       keyExtractor={i => i.key}
       contentContainerStyle={styles.list}
       keyboardShouldPersistTaps="handled"
@@ -152,15 +170,18 @@ export function HistoryList({ activeId, version, onSelect }: Props) {
       onEndReached={more}
       refreshControl={<RefreshControl refreshing={refreshing} tintColor={colors.textDim} onRefresh={async () => { setRefreshing(true); await load(query); setRefreshing(false) }} />}
       ListHeaderComponent={
-        <TextInput
-          value={query}
-          onChangeText={setQuery}
-          placeholder="Search conversations"
-          placeholderTextColor={colors.textDim}
-          style={styles.search}
-          autoCapitalize="none"
-          autoCorrect={false}
-        />
+        <>
+          <TextInput
+            value={query}
+            onChangeText={setQuery}
+            placeholder="Search conversations"
+            placeholderTextColor={colors.textDim}
+            style={styles.search}
+            autoCapitalize="none"
+            autoCorrect={false}
+          />
+          {error && rows?.length ? <Text style={styles.empty}>{error}</Text> : null}
+        </>
       }
       ListEmptyComponent={
         !rows && !error ? <ActivityIndicator color={colors.textDim} style={styles.center} /> : (
@@ -191,13 +212,39 @@ export function HistoryList({ activeId, version, onSelect }: Props) {
         const title = clean(item.row.title) || clean(item.row.preview) || 'Untitled'
         const foreign = item.row.source && !['gui', 'local', 'tui', 'cli', 'desktop'].includes(item.row.source) ? item.row.source : null
         return (
-          <Pressable onPress={() => onSelect(item.row.id)} style={({ hovered }: any) => [styles.row, (active || hovered) && styles.rowOn]}>
+          <Pressable
+            onPress={() => onSelect(item.row.id)}
+            onLongPress={() => setConfirm({ id: item.row.id, running: !!item.row.running })}
+            {...(Platform.OS === 'web' ? { onContextMenu: (e: any) => { e.preventDefault(); setConfirm({ id: item.row.id, running: !!item.row.running }) } } : {})}
+            style={({ hovered }: any) => [styles.row, (active || hovered) && styles.rowOn]}>
             <Text numberOfLines={1} style={[styles.title, active && styles.titleOn]}>{title}</Text>
             {foreign ? <Text style={styles.source}>{foreign}</Text> : null}
           </Pressable>
         )
       }}
-    />
+      />
+      <HistoryDeleteConfirm confirm={confirm} onCancel={() => setConfirm(null)} onDelete={() => void doDelete()} />
+    </>
+  )
+}
+
+export function HistoryDeleteConfirm({ confirm, onCancel, onDelete }: { confirm: { id: string; running: boolean } | null; onCancel: () => void; onDelete: () => void }) {
+  if (!confirm) return null
+  return (
+    <Modal transparent animationType="fade" visible onRequestClose={onCancel}>
+      <Pressable style={styles.backdrop} onPress={onCancel}>
+        <Pressable style={styles.dialog} onPress={e => e.stopPropagation()}>
+          <Text style={styles.dialogTitle}>Delete this conversation?</Text>
+          <Text style={styles.dialogBody}>It is removed from Hermes for good.</Text>
+          <View style={styles.dialogActions}>
+            <Pressable onPress={onCancel} hitSlop={8}><Text style={styles.dialogCancel}>Cancel</Text></Pressable>
+            <Pressable onPress={onDelete} hitSlop={8} disabled={confirm.running}>
+              <Text style={[styles.dialogDelete, confirm.running && { color: colors.textFaint }]}>Delete</Text>
+            </Pressable>
+          </View>
+        </Pressable>
+      </Pressable>
+    </Modal>
   )
 }
 
@@ -219,4 +266,11 @@ const styles = StyleSheet.create({
   titleOn: { color: colors.textBright },
   source: { ...typography.small, fontSize: 11, color: colors.textFaint },
   empty: { ...typography.small, color: colors.textDim, padding: spacing.lg },
+  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', alignItems: 'center', justifyContent: 'center', padding: spacing.xl },
+  dialog: { width: '100%', maxWidth: 340, backgroundColor: colors.bgOverlay, borderRadius: radii.md + 4, borderWidth: 1, borderColor: colors.border, padding: spacing.xl },
+  dialogTitle: { ...typography.body, color: colors.textBright, marginBottom: spacing.sm },
+  dialogBody: { ...typography.body, fontSize: 14, color: colors.textDim, marginBottom: spacing.xl },
+  dialogActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: spacing.xl },
+  dialogCancel: { ...typography.body, color: colors.textDim },
+  dialogDelete: { ...typography.body, color: colors.error },
 })

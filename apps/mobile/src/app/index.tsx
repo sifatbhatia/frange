@@ -83,7 +83,7 @@ export default function Index() {
               </Pressable>
             </View>
             <View style={styles.sideList}>
-              <HistoryList activeId={t ?? createdId ?? undefined} version={version} onSelect={open} />
+              <HistoryList activeId={t ?? createdId ?? undefined} version={version} onSelect={open} onDeleted={id => { if (id === (t ?? createdId)) newChat() }} />
             </View>
             <Pressable onPress={() => router.push('/settings')} style={styles.profile} accessibilityLabel="Settings">
               <View style={styles.avatar}><Text style={styles.avatarText}>H</Text></View>
