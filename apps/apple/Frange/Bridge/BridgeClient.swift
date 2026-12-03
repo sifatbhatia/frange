@@ -1,0 +1,182 @@
+import Foundation
+import FrangeKit
+
+enum BridgeFailure: LocalizedError {
+    case unauthorized, invalidResponse, badStatus(Int, String?), missing(String), largeFile, emptyFile
+
+    var errorDescription: String? {
+        switch self {
+        case .unauthorized: return "Your pairing has expired. Enter the bridge token again."
+        case .invalidResponse: return "The bridge returned an invalid response."
+        case let .badStatus(status, message): return message ?? "The bridge returned HTTP \(status)."
+        case let .missing(field): return "The bridge did not return \(field)."
+        case .largeFile: return "Frange can send files up to 25 MB."
+        case .emptyFile: return "This file is empty."
+        }
+    }
+
+    static func friendly(_ error: any Error) -> String {
+        if let error = error as? URLError, [.cannotConnectToHost, .cannotFindHost, .notConnectedToInternet, .networkConnectionLost, .timedOut].contains(error.code) {
+            return "Couldn’t reach the bridge. Check that it’s running and that this device is on the same network or connected to Tailscale."
+        }
+        return error.localizedDescription
+    }
+}
+
+struct BridgeClient: Sendable {
+    let pairing: Pairing
+    var unauthorized: @MainActor @Sendable () -> Void = {}
+
+    private struct NoBody: Encodable {}
+
+    private func request<Body: Encodable>(
+        _ path: String, method: String, query: [URLQueryItem] = [], body: Body?, timeout: TimeInterval = 65
+    ) throws -> URLRequest {
+        guard var components = URLComponents(url: pairing.baseURL, resolvingAgainstBaseURL: false) else { throw BridgeFailure.invalidResponse }
+        components.path = path
+        components.queryItems = query.isEmpty ? nil : query
+        guard let url = components.url else { throw BridgeFailure.invalidResponse }
+        var request = URLRequest(url: url, timeoutInterval: timeout)
+        request.httpMethod = method
+        if path != "/health" { request.setValue("Bearer \(pairing.token)", forHTTPHeaderField: "Authorization") }
+        if let body {
+            request.httpBody = try JSONEncoder().encode(body)
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        }
+        return request
+    }
+
+    private func validate(_ response: URLResponse, data: Data) async throws {
+        guard let http = response as? HTTPURLResponse else { throw BridgeFailure.invalidResponse }
+        if http.statusCode == 401 {
+            await unauthorized()
+            throw BridgeFailure.unauthorized
+        }
+        guard (200..<300).contains(http.statusCode) else {
+            let message = try? JSONDecoder().decode(BridgeErrorResponse.self, from: data).error
+            throw BridgeFailure.badStatus(http.statusCode, message)
+        }
+    }
+
+    private func exchange<Response: Decodable>(_ request: URLRequest) async throws -> Response {
+        let (data, response) = try await URLSession.shared.data(for: request)
+        try await validate(response, data: data)
+        return try JSONDecoder().decode(Response.self, from: data)
+    }
+
+    private func get<Response: Decodable>(_ path: String, query: [URLQueryItem] = [], timeout: TimeInterval = 65) async throws -> Response {
+        try await exchange(request(path, method: "GET", query: query, body: nil as NoBody?, timeout: timeout))
+    }
+
+    private func post<Response: Decodable>(_ path: String, _ body: [String: JSONValue], timeout: TimeInterval = 65) async throws -> Response {
+        try await exchange(request(path, method: "POST", body: body, timeout: timeout))
+    }
+
+    func health() async throws -> HealthResponse { try await get("/health", timeout: 12) }
+    func sessions(query: String, cursor: String? = nil) async throws -> SessionsResponse {
+        var items = [URLQueryItem(name: "limit", value: "50")]
+        if !query.isEmpty { items.append(.init(name: "query", value: query)) }
+        if let cursor { items.append(.init(name: "cursor", value: cursor)) }
+        return try await get("/api/sessions", query: items)
+    }
+
+    func open(sessionId: String) async throws -> OpenThreadResponse {
+        try await post("/api/threads/open", ["sessionId": .string(sessionId)])
+    }
+
+    func bots() async throws -> BotsResponse { try await get("/api/bots") }
+
+    func openBot(profile: String) async throws -> OpenThreadResponse {
+        try await post("/api/bots/open", ["profile": .string(profile)])
+    }
+
+    func agents() async throws -> AgentsResponse { try await get("/api/agents") }
+    func agentThreads() async throws -> AgentThreadsResponse { try await get("/api/agents/threads") }
+    func startAgent(id: String, project: String?) async throws -> AgentThread {
+        var body: [String: JSONValue] = ["agentId": .string(id)]
+        if let project { body["project"] = .string(project) }
+        return try await post("/api/agents/threads", body)
+    }
+
+    func steer(threadId: String, text: String) async throws -> SteerResponse {
+        try await post("/api/threads/steer", ["threadId": .string(threadId), "text": .string(text)])
+    }
+
+    func interrupt(threadId: String) async throws {
+        let _: OKResponse = try await post("/api/threads/interrupt", ["threadId": .string(threadId)], timeout: 10)
+    }
+
+    func respond(threadId: String, prompt: Prompt, value: String) async throws {
+        var body: [String: JSONValue] = [
+            "threadId": .string(threadId), "kind": .string(prompt.kind.rawValue),
+            "promptId": .string(prompt.promptId), "value": .string(value)
+        ]
+        if let generation = prompt.generation { body["generation"] = .number(Double(generation)) }
+        let _: PromptResponse = try await post("/api/prompts/respond", body)
+    }
+
+    func models(threadId: String, refresh: Bool) async throws -> ModelOptionsResponse {
+        var query = [URLQueryItem(name: "threadId", value: threadId)]
+        if refresh { query.append(.init(name: "refresh", value: "1")) }
+        return try await get("/api/threads/model", query: query, timeout: refresh ? 190 : 65)
+    }
+
+    func setModel(threadId: String, model: String, provider: String?) async throws -> ModelChangeResponse {
+        var body: [String: JSONValue] = ["threadId": .string(threadId), "model": .string(model)]
+        if let provider { body["provider"] = .string(provider) }
+        return try await post("/api/threads/model", body)
+    }
+
+    func upload(name: String, mimeType: String, data: Data) async throws -> String {
+        let result: UploadResponse = try await post("/api/uploads", [
+            "name": .string(name), "mimeType": .string(mimeType), "base64": .string(data.base64EncodedString())
+        ])
+        guard let id = result.id, !id.isEmpty else { throw BridgeFailure.missing("an upload ID") }
+        return id
+    }
+
+    func rpc<Result: Codable & Equatable & Sendable>(
+        _ method: String, params: [String: JSONValue], threadId: String? = nil, timeoutMs: Int? = nil
+    ) async throws -> Result? {
+        var body: [String: JSONValue] = ["method": .string(method), "params": .object(params)]
+        if let threadId { body["threadId"] = .string(threadId) }
+        if let timeoutMs { body["timeoutMs"] = .number(Double(timeoutMs)) }
+        let response: RPCResponse<Result> = try await post("/api/rpc", body, timeout: timeoutMs.map { Double($0) / 1_000 + 10 } ?? 65)
+        return response.result
+    }
+
+    func threads() async throws -> ThreadsResponse { try await get("/api/threads") }
+
+    func deleteThread(_ id: String) async throws {
+        let _: OKResponse = try await exchange(request("/api/threads", method: "DELETE", body: ["threadId": JSONValue.string(id)]))
+    }
+
+    func run(threadId: String, content: JSONValue, onEvent: @MainActor @Sendable (RunEvent) -> Void) async throws {
+        let input: [String: JSONValue] = [
+            "threadId": .string(threadId), "runId": .string(UUID().uuidString),
+            "state": .object([:]), "tools": .array([]), "context": .array([]), "forwardedProps": .object([:]),
+            "messages": .array([.object(["id": .string("user-" + UUID().uuidString), "role": .string("user"), "content": content])])
+        ]
+        var request = try request("/copilotkit/agent/hermes/run", method: "POST", body: input, timeout: 300)
+        request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
+        let (bytes, response) = try await URLSession.shared.bytes(for: request)
+        if let response = response as? HTTPURLResponse, response.statusCode != 401, !(200..<300).contains(response.statusCode) {
+            var data = Data()
+            for try await byte in bytes {
+                data.append(byte)
+                if data.count == 64 * 1024 { break }
+            }
+            try await validate(response, data: data)
+        } else {
+            try await validate(response, data: Data())
+        }
+        let decoder = JSONDecoder()
+        var parser = SSEParser()
+        for try await byte in bytes {
+            if let data = parser.feed(byte: byte), let event = try? decoder.decode(RunEvent.self, from: data) {
+                try Task.checkCancellation()
+                await onEvent(event)
+            }
+        }
+    }
+}

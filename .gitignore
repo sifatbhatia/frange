@@ -13,3 +13,9 @@ apps/bridge/dist/
 # .NET build output
 **/bin/
 **/obj/
+
+# Xcode build output
+apps/apple/build/
+*.xcuserstate
+xcuserdata/
+*.ipa

@@ -1,0 +1,663 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		DF30014396B7BAB42D61A07F /* BridgeClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = BAF34177177E2B6298FB9806 /* BridgeClient.swift */; };
+		7EDDC54B3499CD259B7693C6 /* BridgeClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = BAF34177177E2B6298FB9806 /* BridgeClient.swift */; };
+		10720E5BDE3DF84740C79B1C /* FrangeStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9D0FF9B6ABF9DF377F9A169 /* FrangeStyle.swift */; };
+		B339259BFD253101130D9532 /* FrangeStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9D0FF9B6ABF9DF377F9A169 /* FrangeStyle.swift */; };
+		37C5EB153010CDFBBB3E3F57 /* ChatModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAEEE695D42801BD96709EC4 /* ChatModel.swift */; };
+		0C39239C12888BD986475E22 /* ChatModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAEEE695D42801BD96709EC4 /* ChatModel.swift */; };
+		9999BDEAADF5108B89EEBBB5 /* PairingModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8B4F7AD31B4415483A7037F0 /* PairingModel.swift */; };
+		571DEA1FB21A348F496D97D3 /* PairingModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8B4F7AD31B4415483A7037F0 /* PairingModel.swift */; };
+		D8AB562FA35C6DF7E5A2FF39 /* SettingsModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 89E3E63FA900BA8633E81EB3 /* SettingsModel.swift */; };
+		2B67AC91C1EAD50AC198B0A9 /* SettingsModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 89E3E63FA900BA8633E81EB3 /* SettingsModel.swift */; };
+		B9B90404FFB94927BA4E15FD /* SidebarModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 81009E0E6869B7FD1C643C80 /* SidebarModel.swift */; };
+		47E6FF5BA3F2A0B8F4D262C5 /* SidebarModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 81009E0E6869B7FD1C643C80 /* SidebarModel.swift */; };
+		36B07506D1CE1F6302E82CB8 /* ChatView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 386FB45CFBCD2E552CAB642F /* ChatView.swift */; };
+		60BE6B36C2184DD2E6F1FA84 /* ChatView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 386FB45CFBCD2E552CAB642F /* ChatView.swift */; };
+		B77FBDD36BECE1139DE49A6D /* EmbeddedWebView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C6D6F31C30D6300572F13741 /* EmbeddedWebView.swift */; };
+		98E2BB486DC1A355EBC61B94 /* EmbeddedWebView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C6D6F31C30D6300572F13741 /* EmbeddedWebView.swift */; };
+		FA7362E031F117A03D8188BC /* MarkdownView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE7ABB18556232E41DA22657 /* MarkdownView.swift */; };
+		368A008AB6BE4CD6583A77C7 /* MarkdownView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE7ABB18556232E41DA22657 /* MarkdownView.swift */; };
+		E5A0A12FF93CC8265B2CE615 /* PairingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 11CFF1242603924CDC278665 /* PairingView.swift */; };
+		7932895FDD5C63D1B1B95D82 /* PairingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 11CFF1242603924CDC278665 /* PairingView.swift */; };
+		C610C652F901FBFF7DAAA15F /* QRScanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCE3EA505436FC15308D42C4 /* QRScanner.swift */; };
+		28871E960914C9BA78668B48 /* QRScanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCE3EA505436FC15308D42C4 /* QRScanner.swift */; };
+		1106C6B1E6922009CBD65B87 /* WorkspaceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 73DB543AA6D588B2F9BA49BF /* WorkspaceView.swift */; };
+		1B3A9240EB925AB7116213D0 /* WorkspaceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 73DB543AA6D588B2F9BA49BF /* WorkspaceView.swift */; };
+		F209C71E0F3498FF3957150E /* attention.wav in Resources */ = {isa = PBXBuildFile; fileRef = 5FA09677E065FA1544F40EB8 /* attention.wav */; };
+		EAE0F0A2F22309561AB8BD67 /* attention.wav in Resources */ = {isa = PBXBuildFile; fileRef = 5FA09677E065FA1544F40EB8 /* attention.wav */; };
+		00ED8CD7DC5FA6E1F1AA36AA /* bot.wav in Resources */ = {isa = PBXBuildFile; fileRef = 809E1F0797FBED9360507DB5 /* bot.wav */; };
+		14BF420F0C106D90054AC5AF /* bot.wav in Resources */ = {isa = PBXBuildFile; fileRef = 809E1F0797FBED9360507DB5 /* bot.wav */; };
+		72AE6870D413BA4E4359F726 /* connected.wav in Resources */ = {isa = PBXBuildFile; fileRef = 4B2E018E216104B01FDE476F /* connected.wav */; };
+		76E878DE35BF8E355D17A0F7 /* connected.wav in Resources */ = {isa = PBXBuildFile; fileRef = 4B2E018E216104B01FDE476F /* connected.wav */; };
+		AF1A5958C9D9E23D48970238 /* copy.wav in Resources */ = {isa = PBXBuildFile; fileRef = 55C6B6FF9DF4360D13765D6C /* copy.wav */; };
+		A7AEF46BAC7499D718ADA231 /* copy.wav in Resources */ = {isa = PBXBuildFile; fileRef = 55C6B6FF9DF4360D13765D6C /* copy.wav */; };
+		73188B3A8CAA16150E85DE7F /* done.wav in Resources */ = {isa = PBXBuildFile; fileRef = EBEE9976BE232387BDAECE3C /* done.wav */; };
+		C2FA20A7C3ECFFD9F9F39106 /* done.wav in Resources */ = {isa = PBXBuildFile; fileRef = EBEE9976BE232387BDAECE3C /* done.wav */; };
+		8C7BEAA847009D355AD82423 /* error.wav in Resources */ = {isa = PBXBuildFile; fileRef = E3E39876A0B6751B4D652BCF /* error.wav */; };
+		ACDFBE88134D243259890F2F /* error.wav in Resources */ = {isa = PBXBuildFile; fileRef = E3E39876A0B6751B4D652BCF /* error.wav */; };
+		34ED26A2A567BBB756D08924 /* lost.wav in Resources */ = {isa = PBXBuildFile; fileRef = 9CBEFEBA046990CA21ECFD17 /* lost.wav */; };
+		D5C79E4BC8E729FCA73557AE /* lost.wav in Resources */ = {isa = PBXBuildFile; fileRef = 9CBEFEBA046990CA21ECFD17 /* lost.wav */; };
+		2189511C338CA43BD01007BA /* model.wav in Resources */ = {isa = PBXBuildFile; fileRef = 8EFD9DF11D22E3F9AE78DA50 /* model.wav */; };
+		80D3D58F242A1C360E1C20C1 /* model.wav in Resources */ = {isa = PBXBuildFile; fileRef = 8EFD9DF11D22E3F9AE78DA50 /* model.wav */; };
+		8C051069B9CBC60604C923A2 /* newchat.wav in Resources */ = {isa = PBXBuildFile; fileRef = D97F8006764F1EDCDD88417E /* newchat.wav */; };
+		19508525DF96F74F083658B9 /* newchat.wav in Resources */ = {isa = PBXBuildFile; fileRef = D97F8006764F1EDCDD88417E /* newchat.wav */; };
+		7A3E76F1D3AE7F8B4B190587 /* receive.wav in Resources */ = {isa = PBXBuildFile; fileRef = 1D831176ADB0D51893EEDA03 /* receive.wav */; };
+		9FA680FBB5DA9A977808884B /* receive.wav in Resources */ = {isa = PBXBuildFile; fileRef = 1D831176ADB0D51893EEDA03 /* receive.wav */; };
+		62212FF7FF259FE567711910 /* send.wav in Resources */ = {isa = PBXBuildFile; fileRef = C797CB996C777BE9E459D865 /* send.wav */; };
+		0B7058B5ABF735D4A75CCB25 /* send.wav in Resources */ = {isa = PBXBuildFile; fileRef = C797CB996C777BE9E459D865 /* send.wav */; };
+		63BEDA58B360D0AD62E523E2 /* steer.wav in Resources */ = {isa = PBXBuildFile; fileRef = 2F65DC65B7F2B9B8E98727DF /* steer.wav */; };
+		4ED18A591855550C047ECCD4 /* steer.wav in Resources */ = {isa = PBXBuildFile; fileRef = 2F65DC65B7F2B9B8E98727DF /* steer.wav */; };
+		A1BF2D4335359DD5E143DC51 /* stop.wav in Resources */ = {isa = PBXBuildFile; fileRef = 5564FB289B7C81B90A4FA767 /* stop.wav */; };
+		1F25707D0027FC1A92D888E6 /* stop.wav in Resources */ = {isa = PBXBuildFile; fileRef = 5564FB289B7C81B90A4FA767 /* stop.wav */; };
+		7E642A174506081124DFD24E /* FrangeKit in Frameworks */ = {isa = PBXBuildFile; productRef = DAC6CD33008AD1840268E38C /* FrangeKit */; };
+		25A3549748D5997B81A98D55 /* FrangeKit in Frameworks */ = {isa = PBXBuildFile; productRef = 8B3B9031BA7D74F259FA698F /* FrangeKit */; };
+		2380465D8E7E452E66077A93 /* AppIcon60x60@3x.png in Resources */ = {isa = PBXBuildFile; fileRef = E50EF12149EF8B515E27468A /* AppIcon60x60@3x.png */; };
+		2A0A4188CA47238CB429A84E /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 867C1F13B54BC44B2A0A98F4 /* Foundation.framework */; };
+		4C8694E2FDB5C296987F0C62 /* AppIcon60x60@3x.png in Resources */ = {isa = PBXBuildFile; fileRef = E50EF12149EF8B515E27468A /* AppIcon60x60@3x.png */; };
+		9C77DE84AF182378765CC337 /* AppIcon60x60@2x.png in Resources */ = {isa = PBXBuildFile; fileRef = 08B2055EE63C9EF8D103D924 /* AppIcon60x60@2x.png */; };
+		A1C6BE75B8A49EBB13C139DC /* FrangeApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 64215C13C5D1AE378D1D0298 /* FrangeApp.swift */; };
+		AF865A959754E98396E6E4E1 /* FrangeApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 64215C13C5D1AE378D1D0298 /* FrangeApp.swift */; };
+		DDCF76BCF73BA646EAA665D1 /* Cocoa.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = D5A06766BE8EF789C9607666 /* Cocoa.framework */; };
+		E8737ED2B73EECDF92304FDE /* AppIcon60x60@2x.png in Resources */ = {isa = PBXBuildFile; fileRef = 08B2055EE63C9EF8D103D924 /* AppIcon60x60@2x.png */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		BAF34177177E2B6298FB9806 /* BridgeClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BridgeClient.swift; sourceTree = "<group>"; };
+		A9D0FF9B6ABF9DF377F9A169 /* FrangeStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FrangeStyle.swift; sourceTree = "<group>"; };
+		FAEEE695D42801BD96709EC4 /* ChatModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatModel.swift; sourceTree = "<group>"; };
+		8B4F7AD31B4415483A7037F0 /* PairingModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairingModel.swift; sourceTree = "<group>"; };
+		89E3E63FA900BA8633E81EB3 /* SettingsModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsModel.swift; sourceTree = "<group>"; };
+		81009E0E6869B7FD1C643C80 /* SidebarModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SidebarModel.swift; sourceTree = "<group>"; };
+		386FB45CFBCD2E552CAB642F /* ChatView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatView.swift; sourceTree = "<group>"; };
+		C6D6F31C30D6300572F13741 /* EmbeddedWebView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EmbeddedWebView.swift; sourceTree = "<group>"; };
+		AE7ABB18556232E41DA22657 /* MarkdownView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkdownView.swift; sourceTree = "<group>"; };
+		11CFF1242603924CDC278665 /* PairingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairingView.swift; sourceTree = "<group>"; };
+		BCE3EA505436FC15308D42C4 /* QRScanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QRScanner.swift; sourceTree = "<group>"; };
+		73DB543AA6D588B2F9BA49BF /* WorkspaceView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkspaceView.swift; sourceTree = "<group>"; };
+		5FA09677E065FA1544F40EB8 /* attention.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = attention.wav; sourceTree = "<group>"; };
+		809E1F0797FBED9360507DB5 /* bot.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = bot.wav; sourceTree = "<group>"; };
+		4B2E018E216104B01FDE476F /* connected.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = connected.wav; sourceTree = "<group>"; };
+		55C6B6FF9DF4360D13765D6C /* copy.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = copy.wav; sourceTree = "<group>"; };
+		EBEE9976BE232387BDAECE3C /* done.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = done.wav; sourceTree = "<group>"; };
+		E3E39876A0B6751B4D652BCF /* error.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = error.wav; sourceTree = "<group>"; };
+		9CBEFEBA046990CA21ECFD17 /* lost.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = lost.wav; sourceTree = "<group>"; };
+		8EFD9DF11D22E3F9AE78DA50 /* model.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = model.wav; sourceTree = "<group>"; };
+		D97F8006764F1EDCDD88417E /* newchat.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = newchat.wav; sourceTree = "<group>"; };
+		1D831176ADB0D51893EEDA03 /* receive.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = receive.wav; sourceTree = "<group>"; };
+		C797CB996C777BE9E459D865 /* send.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = send.wav; sourceTree = "<group>"; };
+		2F65DC65B7F2B9B8E98727DF /* steer.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = steer.wav; sourceTree = "<group>"; };
+		5564FB289B7C81B90A4FA767 /* stop.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = stop.wav; sourceTree = "<group>"; };
+		08B2055EE63C9EF8D103D924 /* AppIcon60x60@2x.png */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = image.png; path = "AppIcon60x60@2x.png"; sourceTree = "<group>"; };
+		23455EC9C7AC9EF51B1892FC /* Frange macOS.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Frange macOS.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		64215C13C5D1AE378D1D0298 /* FrangeApp.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FrangeApp.swift; sourceTree = "<group>"; };
+		73F736223F188129DEBF1307 /* Frange iOS.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Frange iOS.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		867C1F13B54BC44B2A0A98F4 /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = System/Library/Frameworks/Foundation.framework; sourceTree = SDKROOT; };
+		C4D8DCDE8901EB6832F59926 /* Assets.xcassets */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		D5A06766BE8EF789C9607666 /* Cocoa.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Cocoa.framework; path = System/Library/Frameworks/Cocoa.framework; sourceTree = SDKROOT; };
+		E50EF12149EF8B515E27468A /* AppIcon60x60@3x.png */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = image.png; path = "AppIcon60x60@3x.png"; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		2AC901E9D2501C4177B826BD /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				2A0A4188CA47238CB429A84E /* Foundation.framework in Frameworks */,
+				7E642A174506081124DFD24E /* FrangeKit in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		84332E35748DAB6C940BD65C /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				DDCF76BCF73BA646EAA665D1 /* Cocoa.framework in Frameworks */,
+				25A3549748D5997B81A98D55 /* FrangeKit in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		3C4C4881BB698B1E3F713E3C /* Bridge */ = {
+			isa = PBXGroup;
+			children = (
+				BAF34177177E2B6298FB9806 /* BridgeClient.swift */,
+			);
+			path = Bridge;
+			sourceTree = "<group>";
+		};
+		330CA2D26A6808EBFFC38507 /* Design */ = {
+			isa = PBXGroup;
+			children = (
+				A9D0FF9B6ABF9DF377F9A169 /* FrangeStyle.swift */,
+			);
+			path = Design;
+			sourceTree = "<group>";
+		};
+		81A653A0905B7855E7B04472 /* Store */ = {
+			isa = PBXGroup;
+			children = (
+				FAEEE695D42801BD96709EC4 /* ChatModel.swift */,
+				8B4F7AD31B4415483A7037F0 /* PairingModel.swift */,
+				89E3E63FA900BA8633E81EB3 /* SettingsModel.swift */,
+				81009E0E6869B7FD1C643C80 /* SidebarModel.swift */,
+			);
+			path = Store;
+			sourceTree = "<group>";
+		};
+		1ABFDCF4845FFC1262AD7D93 /* Views */ = {
+			isa = PBXGroup;
+			children = (
+				386FB45CFBCD2E552CAB642F /* ChatView.swift */,
+				C6D6F31C30D6300572F13741 /* EmbeddedWebView.swift */,
+				AE7ABB18556232E41DA22657 /* MarkdownView.swift */,
+				11CFF1242603924CDC278665 /* PairingView.swift */,
+				BCE3EA505436FC15308D42C4 /* QRScanner.swift */,
+				73DB543AA6D588B2F9BA49BF /* WorkspaceView.swift */,
+			);
+			path = Views;
+			sourceTree = "<group>";
+		};
+		6859CB6DE922B7DE3EA9E2E2 /* Sounds */ = {
+			isa = PBXGroup;
+			children = (
+				5FA09677E065FA1544F40EB8 /* attention.wav */,
+				809E1F0797FBED9360507DB5 /* bot.wav */,
+				4B2E018E216104B01FDE476F /* connected.wav */,
+				55C6B6FF9DF4360D13765D6C /* copy.wav */,
+				EBEE9976BE232387BDAECE3C /* done.wav */,
+				E3E39876A0B6751B4D652BCF /* error.wav */,
+				9CBEFEBA046990CA21ECFD17 /* lost.wav */,
+				8EFD9DF11D22E3F9AE78DA50 /* model.wav */,
+				D97F8006764F1EDCDD88417E /* newchat.wav */,
+				1D831176ADB0D51893EEDA03 /* receive.wav */,
+				C797CB996C777BE9E459D865 /* send.wav */,
+				2F65DC65B7F2B9B8E98727DF /* steer.wav */,
+				5564FB289B7C81B90A4FA767 /* stop.wav */,
+			);
+			name = Sounds;
+			path = ../windows/Assets/Sounds;
+			sourceTree = SOURCE_ROOT;
+		};
+		0EE4D4D12BE0D7922A87B30F /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				7105854784BDECFE5463E176 /* iOS */,
+				9ED8B32B4C87C4C75B81A28A /* OS X */,
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
+		35A2602606DD486348B28702 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				73F736223F188129DEBF1307 /* Frange iOS.app */,
+				23455EC9C7AC9EF51B1892FC /* Frange macOS.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		4D9E25AEE4A18E2DA5EA965D = {
+			isa = PBXGroup;
+			children = (
+				35A2602606DD486348B28702 /* Products */,
+				0EE4D4D12BE0D7922A87B30F /* Frameworks */,
+				8988025AB6C760113132776B /* Frange */,
+			);
+			sourceTree = "<group>";
+		};
+		7105854784BDECFE5463E176 /* iOS */ = {
+			isa = PBXGroup;
+			children = (
+				867C1F13B54BC44B2A0A98F4 /* Foundation.framework */,
+			);
+			name = iOS;
+			sourceTree = "<group>";
+		};
+		8988025AB6C760113132776B /* Frange */ = {
+			isa = PBXGroup;
+			children = (
+				64215C13C5D1AE378D1D0298 /* FrangeApp.swift */,
+				3C4C4881BB698B1E3F713E3C /* Bridge */,
+				330CA2D26A6808EBFFC38507 /* Design */,
+				81A653A0905B7855E7B04472 /* Store */,
+				1ABFDCF4845FFC1262AD7D93 /* Views */,
+				6859CB6DE922B7DE3EA9E2E2 /* Sounds */,
+				C4D8DCDE8901EB6832F59926 /* Assets.xcassets */,
+				08B2055EE63C9EF8D103D924 /* AppIcon60x60@2x.png */,
+				E50EF12149EF8B515E27468A /* AppIcon60x60@3x.png */,
+			);
+			name = Frange;
+			path = Frange;
+			sourceTree = "<group>";
+		};
+		9ED8B32B4C87C4C75B81A28A /* OS X */ = {
+			isa = PBXGroup;
+			children = (
+				D5A06766BE8EF789C9607666 /* Cocoa.framework */,
+			);
+			name = "OS X";
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		71B086CC34D16AA497B363B6 /* Frange iOS */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 9E540C9DCA4EEEC856922D0E /* Build configuration list for PBXNativeTarget "Frange iOS" */;
+			buildPhases = (
+				DBFFFFADAB5D0ACDDF170D79 /* Sources */,
+				2AC901E9D2501C4177B826BD /* Frameworks */,
+				C232909DCF6527DD1A86C6C2 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = "Frange iOS";
+			packageProductDependencies = (
+				DAC6CD33008AD1840268E38C /* FrangeKit */,
+			);
+			productName = "Frange iOS";
+			productReference = 73F736223F188129DEBF1307 /* Frange iOS.app */;
+			productType = "com.apple.product-type.application";
+		};
+		888AF769D8FE3978E19F314F /* Frange macOS */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 9467B103C41162221703020F /* Build configuration list for PBXNativeTarget "Frange macOS" */;
+			buildPhases = (
+				C2F248CE8C148F878E596DA4 /* Sources */,
+				84332E35748DAB6C940BD65C /* Frameworks */,
+				7F7D45185686044986755CB1 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = "Frange macOS";
+			packageProductDependencies = (
+				8B3B9031BA7D74F259FA698F /* FrangeKit */,
+			);
+			productName = "Frange macOS";
+			productReference = 23455EC9C7AC9EF51B1892FC /* Frange macOS.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		1A756E4E859D8A39C4635602 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				LastSwiftUpdateCheck = 1600;
+				LastUpgradeCheck = 1600;
+			};
+			buildConfigurationList = F3125C60071FDB5B1449FDD3 /* Build configuration list for PBXProject "Frange" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = 4D9E25AEE4A18E2DA5EA965D;
+			minimizedProjectReferenceProxies = 0;
+			packageReferences = (
+				DAC256332553C83B0047E890 /* XCLocalSwiftPackageReference "FrangeKit" */,
+			);
+			preferredProjectObjectVersion = 56;
+			productRefGroup = 35A2602606DD486348B28702 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				71B086CC34D16AA497B363B6 /* Frange iOS */,
+				888AF769D8FE3978E19F314F /* Frange macOS */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		7F7D45185686044986755CB1 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				9C77DE84AF182378765CC337 /* AppIcon60x60@2x.png in Resources */,
+				4C8694E2FDB5C296987F0C62 /* AppIcon60x60@3x.png in Resources */,
+				EAE0F0A2F22309561AB8BD67 /* attention.wav in Resources */,
+				14BF420F0C106D90054AC5AF /* bot.wav in Resources */,
+				76E878DE35BF8E355D17A0F7 /* connected.wav in Resources */,
+				A7AEF46BAC7499D718ADA231 /* copy.wav in Resources */,
+				C2FA20A7C3ECFFD9F9F39106 /* done.wav in Resources */,
+				ACDFBE88134D243259890F2F /* error.wav in Resources */,
+				D5C79E4BC8E729FCA73557AE /* lost.wav in Resources */,
+				80D3D58F242A1C360E1C20C1 /* model.wav in Resources */,
+				19508525DF96F74F083658B9 /* newchat.wav in Resources */,
+				9FA680FBB5DA9A977808884B /* receive.wav in Resources */,
+				0B7058B5ABF735D4A75CCB25 /* send.wav in Resources */,
+				4ED18A591855550C047ECCD4 /* steer.wav in Resources */,
+				1F25707D0027FC1A92D888E6 /* stop.wav in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C232909DCF6527DD1A86C6C2 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				E8737ED2B73EECDF92304FDE /* AppIcon60x60@2x.png in Resources */,
+				2380465D8E7E452E66077A93 /* AppIcon60x60@3x.png in Resources */,
+				F209C71E0F3498FF3957150E /* attention.wav in Resources */,
+				00ED8CD7DC5FA6E1F1AA36AA /* bot.wav in Resources */,
+				72AE6870D413BA4E4359F726 /* connected.wav in Resources */,
+				AF1A5958C9D9E23D48970238 /* copy.wav in Resources */,
+				73188B3A8CAA16150E85DE7F /* done.wav in Resources */,
+				8C7BEAA847009D355AD82423 /* error.wav in Resources */,
+				34ED26A2A567BBB756D08924 /* lost.wav in Resources */,
+				2189511C338CA43BD01007BA /* model.wav in Resources */,
+				8C051069B9CBC60604C923A2 /* newchat.wav in Resources */,
+				7A3E76F1D3AE7F8B4B190587 /* receive.wav in Resources */,
+				62212FF7FF259FE567711910 /* send.wav in Resources */,
+				63BEDA58B360D0AD62E523E2 /* steer.wav in Resources */,
+				A1BF2D4335359DD5E143DC51 /* stop.wav in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		C2F248CE8C148F878E596DA4 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				AF865A959754E98396E6E4E1 /* FrangeApp.swift in Sources */,
+				7EDDC54B3499CD259B7693C6 /* BridgeClient.swift in Sources */,
+				B339259BFD253101130D9532 /* FrangeStyle.swift in Sources */,
+				0C39239C12888BD986475E22 /* ChatModel.swift in Sources */,
+				571DEA1FB21A348F496D97D3 /* PairingModel.swift in Sources */,
+				2B67AC91C1EAD50AC198B0A9 /* SettingsModel.swift in Sources */,
+				47E6FF5BA3F2A0B8F4D262C5 /* SidebarModel.swift in Sources */,
+				60BE6B36C2184DD2E6F1FA84 /* ChatView.swift in Sources */,
+				98E2BB486DC1A355EBC61B94 /* EmbeddedWebView.swift in Sources */,
+				368A008AB6BE4CD6583A77C7 /* MarkdownView.swift in Sources */,
+				7932895FDD5C63D1B1B95D82 /* PairingView.swift in Sources */,
+				28871E960914C9BA78668B48 /* QRScanner.swift in Sources */,
+				1B3A9240EB925AB7116213D0 /* WorkspaceView.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		DBFFFFADAB5D0ACDDF170D79 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A1C6BE75B8A49EBB13C139DC /* FrangeApp.swift in Sources */,
+				DF30014396B7BAB42D61A07F /* BridgeClient.swift in Sources */,
+				10720E5BDE3DF84740C79B1C /* FrangeStyle.swift in Sources */,
+				37C5EB153010CDFBBB3E3F57 /* ChatModel.swift in Sources */,
+				9999BDEAADF5108B89EEBBB5 /* PairingModel.swift in Sources */,
+				D8AB562FA35C6DF7E5A2FF39 /* SettingsModel.swift in Sources */,
+				B9B90404FFB94927BA4E15FD /* SidebarModel.swift in Sources */,
+				36B07506D1CE1F6302E82CB8 /* ChatView.swift in Sources */,
+				B77FBDD36BECE1139DE49A6D /* EmbeddedWebView.swift in Sources */,
+				FA7362E031F117A03D8188BC /* MarkdownView.swift in Sources */,
+				E5A0A12FF93CC8265B2CE615 /* PairingView.swift in Sources */,
+				C610C652F901FBFF7DAAA15F /* QRScanner.swift in Sources */,
+				1106C6B1E6922009CBD65B87 /* WorkspaceView.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		072D59E009B517AC7AD8B717 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Frange/Info.plist;
+				INFOPLIST_KEY_NSAppTransportSecurity_NSAllowsLocalNetworking = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = app.frange.mobile;
+				PRODUCT_NAME = Frange;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		2031B59BFA3C5F87D4752E5E /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Frange/Info.plist;
+				INFOPLIST_KEY_NSAppTransportSecurity_NSAllowsLocalNetworking = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = app.frange.mobile;
+				PRODUCT_NAME = Frange;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		4D9BA6A2F48C327F85354A2D /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		D79105C4041C58FB88D98054 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				ENABLE_APP_SANDBOX = NO;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Frange/Info.plist;
+				INFOPLIST_KEY_NSAppTransportSecurity_NSAllowsLocalNetworking = YES;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				PRODUCT_BUNDLE_IDENTIFIER = app.frange.mac;
+				PRODUCT_NAME = Frange;
+				SDKROOT = macosx;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		D9B443582F9421810B76CF2C /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		EDCCCEB179FDA60C38ABB6E8 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				ENABLE_APP_SANDBOX = NO;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Frange/Info.plist;
+				INFOPLIST_KEY_NSAppTransportSecurity_NSAllowsLocalNetworking = YES;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				PRODUCT_BUNDLE_IDENTIFIER = app.frange.mac;
+				PRODUCT_NAME = Frange;
+				SDKROOT = macosx;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		9467B103C41162221703020F /* Build configuration list for PBXNativeTarget "Frange macOS" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				EDCCCEB179FDA60C38ABB6E8 /* Release */,
+				D79105C4041C58FB88D98054 /* Debug */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		9E540C9DCA4EEEC856922D0E /* Build configuration list for PBXNativeTarget "Frange iOS" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				2031B59BFA3C5F87D4752E5E /* Release */,
+				072D59E009B517AC7AD8B717 /* Debug */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		F3125C60071FDB5B1449FDD3 /* Build configuration list for PBXProject "Frange" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				4D9BA6A2F48C327F85354A2D /* Debug */,
+				D9B443582F9421810B76CF2C /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		DAC256332553C83B0047E890 /* XCLocalSwiftPackageReference "FrangeKit" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = "FrangeKit";
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		DAC6CD33008AD1840268E38C /* FrangeKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = DAC256332553C83B0047E890 /* XCLocalSwiftPackageReference "FrangeKit" */;
+			productName = FrangeKit;
+		};
+		8B3B9031BA7D74F259FA698F /* FrangeKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = DAC256332553C83B0047E890 /* XCLocalSwiftPackageReference "FrangeKit" */;
+			productName = FrangeKit;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = 1A756E4E859D8A39C4635602 /* Project object */;
+}
