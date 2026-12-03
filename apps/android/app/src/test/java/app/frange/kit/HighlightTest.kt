@@ -81,6 +81,70 @@ class HighlightTest {
     }
 
     @Test
+    fun pythonTripleQuotedDocstring() {
+        val code = "def f():\n    \"\"\"Lines and Blank\nInline comments\nValues as strings\"\"\"\n    return 1"
+        // docstring body must not be tokenized as code
+        org.junit.Assert.assertFalse(has(code, "python", Kind.Keyword, "and"))
+        org.junit.Assert.assertFalse(has(code, "python", Kind.Type, "Lines"))
+        org.junit.Assert.assertFalse(has(code, "python", Kind.Type, "Values"))
+        assertTrue(has(code, "python", Kind.String, "\"\"\"Lines and Blank\nInline comments\nValues as strings\"\"\""))
+        assertTrue(has(code, "python", Kind.Keyword, "return"))
+    }
+
+    @Test
+    fun pythonPrefixedAndSingleTripleAndUnterminated() {
+        assertTrue(has("s = rb\"\"\"x\\ny\"\"\"", "python", Kind.String, "\"\"\"x\\ny\"\"\""))
+        assertTrue(has("s = '''a\nb'''", "python", Kind.String, "'''a\nb'''"))
+        val code = "s = \"\"\"unterminated\nstill string"
+        assertTrue(has(code, "python", Kind.String, "\"\"\"unterminated\nstill string"))
+    }
+
+    @Test
+    fun kotlinTripleQuotedRawString() {
+        val code = "val s = \"\"\"line one\nline two val\n\"\"\""
+        assertTrue(has(code, "kotlin", Kind.String, "\"\"\"line one\nline two val\n\"\"\""))
+        // "val" inside the raw string is not a keyword
+        org.junit.Assert.assertFalse(has(code, "kotlin", Kind.Keyword, "val\nline"))
+        assertEquals(1, Highlight.spans(code, "kotlin").count { it.kind == Kind.Keyword })
+    }
+
+    @Test
+    fun jsTemplateLiteralSpansWhole() {
+        val code = "const s = `hello \${name}\nbye`"
+        assertTrue(has(code, "js", Kind.String, "`hello \${name}\nbye`"))
+        assertTrue(has(code, "js", Kind.Keyword, "const"))
+    }
+
+    @Test
+    fun goBacktickRawString() {
+        val code = "var s = `a\nb`"
+        assertTrue(has(code, "go", Kind.String, "`a\nb`"))
+    }
+
+    @Test
+    fun rustRawStrings() {
+        assertTrue(has("let s = r\"a b\"", "rust", Kind.String, "r\"a b\""))
+        assertTrue(has("let s = r#\"a \"b\" c\"#", "rust", Kind.String, "r#\"a \"b\" c\"#"))
+        assertTrue(has("let s = br##\"x \"y\"\"##", "rust", Kind.String, "br##\"x \"y\"\"##"))
+        val code = "let s = r#\"unterminated"
+        assertTrue(has(code, "rust", Kind.String, "r#\"unterminated"))
+    }
+
+    @Test
+    fun csharpVerbatimString() {
+        val code = "var s = @\"a\"\"b\""
+        assertTrue(has(code, "cs", Kind.String, "\"a\"\"b\""))
+    }
+
+    @Test
+    fun tomlMultiLineStrings() {
+        val code = "k = \"\"\"a\nb\"\"\"\nt = '''c\nd'''"
+        assertTrue(has(code, "toml", Kind.String, "\"\"\"a\nb\"\"\""))
+        assertTrue(has(code, "toml", Kind.String, "'''c\nd'''"))
+        org.junit.Assert.assertFalse(has(code, "toml", Kind.String, "\"\"\"a"))
+    }
+
+    @Test
     fun markdownHeadingsAndCode() {
         val md = "# Title\nsome `inline` and **bold**\n```kotlin\nval x = 1\n```"
         assertTrue(has(md, "markdown", Kind.Type, "# Title"))

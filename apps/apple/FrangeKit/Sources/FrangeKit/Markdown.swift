@@ -3,7 +3,8 @@ import Foundation
 public enum MarkdownBlock: Equatable, Sendable {
     case paragraph(String)
     case heading(level: Int, text: String)
-    case code(language: String, text: String)
+    /// `closed` is false while the message ends inside an open fence (streaming).
+    case code(language: String, text: String, closed: Bool = true)
     case quote(String)
     case unorderedList([String])
     case orderedList(start: Int, items: [String])
@@ -50,7 +51,7 @@ public enum Markdown {
                     if candidate.count >= marker.count, candidate.allSatisfy({ $0 == marker.first }) { break }
                     i += 1
                 }
-                blocks.append(.code(language: language, text: lines[start..<i].joined(separator: "\n")))
+                blocks.append(.code(language: language, text: lines[start..<i].joined(separator: "\n"), closed: i < lines.count))
                 if i < lines.count { i += 1 }
             } else if let match = heading.match(line) {
                 blocks.append(.heading(level: match[1].count, text: match[2]))

@@ -16,6 +16,15 @@ enum Theme {
     static let accentPressed = color(0x6F9BC9)
     static let error = color(0xE07B6A)
 
+    static let synKeyword = color(0x8DB8E8)
+    static let synString = color(0xB5C99A)
+    static let synNumber = color(0xD9A86C)
+    static let synComment = color(0x6E6C65)
+    static let synType = color(0xC3A6D8)
+    static let synAttribute = color(0x94BFB8)
+    static let synFunction = color(0xE0C98A)
+    static let synPunctuation = color(0x9A978D)
+
     static func color(_ hex: UInt32) -> Color {
         Color(red: Double(hex >> 16 & 255) / 255, green: Double(hex >> 8 & 255) / 255, blue: Double(hex & 255) / 255)
     }

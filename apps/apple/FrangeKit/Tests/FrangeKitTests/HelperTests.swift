@@ -100,10 +100,23 @@ final class HelperTests: XCTestCase {
         XCTAssertEqual(Markdown.parse(markdown), [
             .heading(level: 2, text: "Heading"), .paragraph("One paragraph\non two lines"), .quote("\nquote"),
             .unorderedList(["first\nmore", "second"]), .orderedList(start: 4, items: ["numbered"]),
-            .table(header: ["A", "B"], rows: [["a", "b"]]), .rule, .code(language: "swift", text: "let x = 1")
+            .table(header: ["A", "B"], rows: [["a", "b"]]), .rule,
+            .code(language: "swift", text: "let x = 1", closed: false)
         ])
         XCTAssertEqual(Markdown.parse("  \n"), [])
         XCTAssertEqual(Markdown.parse("~~~\n~~~\nafter"), [.code(language: "", text: ""), .paragraph("after")])
         XCTAssertEqual(Markdown.parse(">"), [.quote("")])
+    }
+
+    func testCodeFenceTracksClosed() {
+        XCTAssertEqual(Markdown.parse("before\n```py\nx = 1"), [
+            .paragraph("before"), .code(language: "py", text: "x = 1", closed: false)
+        ])
+        XCTAssertEqual(Markdown.parse("```py\nx = 1\n```"), [
+            .code(language: "py", text: "x = 1", closed: true)
+        ])
+        XCTAssertEqual(Markdown.parse("```\nx\n~~~\nafter"), [
+            .code(language: "", text: "x\n~~~\nafter", closed: false)
+        ])
     }
 }

@@ -15,8 +15,18 @@ struct ActivityCardView: View {
         } else if content.html != nil || content.css != nil {
             WebCard(document: WebDocument.activity(content), initialHeight: content.initialHeight ?? 240, sendPrompt: sendPrompt)
         } else {
-            LoadingLabel(text: content.placeholderMessages?.first ?? "Building interactive answer…")
+            LoadingLabel(text: content.placeholderMessages?.first ?? "Building card…")
         }
+    }
+}
+
+/// Shared chrome for rendered web content: full width, rounded clip, hairline.
+extension View {
+    func cardFrame() -> some View {
+        clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .background(Theme.bg, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(Theme.border, lineWidth: 1).allowsHitTesting(false))
     }
 }
 
@@ -31,8 +41,9 @@ struct WebCard: View {
         EmbeddedWebView(document: document, sendPrompt: sendPrompt, openLink: { url in
             openURL(url)
         }, resize: { height in measuredHeight = height })
-        .frame(height: min(1600, max(80, measuredHeight ?? initialHeight)))
-        .overlay(Rectangle().strokeBorder(Theme.border, lineWidth: 1).allowsHitTesting(false))
+        .frame(maxWidth: .infinity)
+        .frame(height: min(1400, max(120, measuredHeight ?? initialHeight)))
+        .cardFrame()
         .accessibilityLabel("Interactive content")
     }
 }

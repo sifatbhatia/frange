@@ -32,8 +32,8 @@ struct MarkdownView: View {
                     inline(text).font(level <= 2 ? .title3 : .headline)
                         .foregroundStyle(Theme.textBright)
                         .accessibilityAddTraits(.isHeader)
-                case let .code(language, text):
-                    CodeBlock(language: language, text: text, copy: copy)
+                case let .code(language, text, closed):
+                    CodeBlock(language: language, text: text, closed: closed, copy: copy)
                 case let .quote(text):
                     HStack(alignment: .top, spacing: 10) {
                         inline(text).foregroundStyle(Theme.textDim)
@@ -93,32 +93,125 @@ struct MarkdownView: View {
     }
 }
 
+private let htmlLanguages: Set<String> = ["html", "htm", "svg"]
+
+/// html/htm/svg fences, plus unlabeled/xml fences whose content is a page or an SVG.
+private func isHtmlBlock(_ language: String, _ text: String) -> Bool {
+    let lang = language.trimmingCharacters(in: .whitespaces).lowercased()
+    if htmlLanguages.contains(lang) { return true }
+    if !lang.isEmpty && lang != "xml" { return false }
+    let head = text.drop(while: { $0.isWhitespace }).lowercased()
+    return head.hasPrefix("<!doctype html") || head.hasPrefix("<html") || head.hasPrefix("<svg")
+}
+
+private let monoLabel = Font.system(.footnote, design: .monospaced)
+
 private struct CodeBlock: View {
     let language: String
     let text: String
+    let closed: Bool
     let copy: (String) -> Void
-    @State private var showPreview = false
+    @State private var showSource = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text(language.isEmpty ? "text" : language).foregroundStyle(Theme.textDim)
-                Spacer()
-                if ["html", "htm", "svg"].contains(language.lowercased()) {
-                    Button(showPreview ? "Hide preview" : "Preview") { showPreview.toggle() }
-                        .accessibilityLabel(showPreview ? "Hide code preview" : "Preview \(language) code")
+        if !isHtmlBlock(language, text) {
+            CodeBlockContainer(language: language, text: text, copy: copy)
+        } else if !closed {
+            // Still streaming: quiet row instead of half-written markup scrolling past.
+            LoadingLabel(text: "Writing HTML · \(text.components(separatedBy: "\n").count) lines")
+        } else {
+            VStack(alignment: .leading, spacing: 0) {
+                WebCard(document: .preview(text), initialHeight: 300)
+                HStack(spacing: 14) {
+                    Spacer()
+                    Button(showSource ? "Hide source" : "Source") { showSource.toggle() }
+                        .accessibilityLabel(showSource ? "Hide code source" : "Show code source")
+                    Button("Copy") { copy(text) }.accessibilityLabel("Copy code block")
                 }
-                Button("Copy") { copy(text) }.accessibilityLabel("Copy code block")
+                .font(monoLabel)
+                .buttonStyle(FrangeAction(tint: Theme.textDim))
+                .padding(.top, 8)
+                if showSource {
+                    CodeBlockContainer(language: language, text: text, copy: copy).padding(.top, 8)
+                }
             }
-            .font(.system(.footnote, design: .monospaced))
-            .buttonStyle(FrangeAction())
-            ScrollView(.horizontal) {
-                Text(text).font(.system(.callout, design: .monospaced)).textSelection(.enabled)
-            }
-            if showPreview { WebCard(document: .preview(text), initialHeight: 300) }
         }
-        .padding(10)
-        .background(Theme.bg)
-        .overlay(Rectangle().strokeBorder(Theme.border, lineWidth: 1).allowsHitTesting(false))
     }
+}
+
+private struct CodeBlockContainer: View {
+    let language: String
+    let text: String
+    let copy: (String) -> Void
+    @State private var expanded = false
+    @State private var copied = false
+    @State private var styled: AttributedString?
+
+    private var lines: [String] { text.components(separatedBy: "\n") }
+    private var shown: String { expanded || lines.count <= 30 ? text : lines.prefix(30).joined(separator: "\n") }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Text(language.lowercased().isEmpty ? "code" : language.lowercased())
+                    .font(monoLabel).foregroundStyle(Theme.textFaint)
+                Spacer()
+                Button(copied ? "Copied" : "Copy") { copy(text); copied = true }
+                    .font(monoLabel).buttonStyle(FrangeAction(tint: Theme.textDim))
+                    .accessibilityLabel("Copy code block")
+            }
+            .padding(.horizontal, 10).padding(.vertical, 8)
+            Hairline()
+            ScrollView(.horizontal) {
+                Text(styled ?? AttributedString(shown))
+                    .font(.system(size: 13, design: .monospaced))
+                    .lineSpacing(6)
+                    .foregroundStyle(Theme.text)
+                    .padding(12)
+                    .textSelection(.enabled)
+            }
+            if !expanded && lines.count > 30 {
+                Button("Show all \(lines.count) lines") { expanded = true }
+                    .font(monoLabel).buttonStyle(FrangeAction(tint: Theme.accent))
+                    .frame(maxWidth: .infinity).padding(8)
+            } else if expanded && lines.count > 30 {
+                Button("Show less") { expanded = false }
+                    .font(monoLabel).buttonStyle(FrangeAction(tint: Theme.accent))
+                    .frame(maxWidth: .infinity).padding(8)
+            }
+        }
+        .background(Theme.bg)
+        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Theme.border, lineWidth: 1).allowsHitTesting(false))
+        .task(id: shown + "\u{0}" + language) { styled = highlighted(shown, language: language) }
+        .task(id: copied) {
+            guard copied else { return }
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
+            copied = false
+        }
+    }
+}
+
+/// Builds the highlighted text once per (text, language) — call from `.task`, not body.
+private func highlighted(_ text: String, language: String) -> AttributedString {
+    var attr = AttributedString(text)
+    for span in Highlight.spans(text, language: language) {
+        let nsRange = NSRange(location: span.start, length: span.end - span.start)
+        guard let range = Range(nsRange, in: attr) else { continue }
+        var container = AttributeContainer()
+        switch span.kind {
+        case .keyword: container.foregroundColor = Theme.synKeyword
+        case .string: container.foregroundColor = Theme.synString
+        case .number: container.foregroundColor = Theme.synNumber
+        case .comment:
+            container.foregroundColor = Theme.synComment
+            container.inlinePresentationIntent = .emphasized
+        case .type: container.foregroundColor = Theme.synType
+        case .attribute: container.foregroundColor = Theme.synAttribute
+        case .function: container.foregroundColor = Theme.synFunction
+        case .punctuation: container.foregroundColor = Theme.synPunctuation
+        }
+        attr[range].mergeAttributes(container)
+    }
+    return attr
 }

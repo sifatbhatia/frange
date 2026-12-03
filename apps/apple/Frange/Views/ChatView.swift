@@ -117,6 +117,9 @@ struct ChatView: View {
                 .frame(maxWidth: .infinity, alignment: .top)
             }
             .frangeHideBottomScrollEdge()
+            #if os(iOS)
+            .scrollDismissesKeyboard(.immediately)
+            #endif
             .defaultScrollAnchor(.bottom)
             .onChange(of: model.transcript.items.last) { _, _ in
                 if model.isRunning { proxy.scrollTo("transcript-end", anchor: .bottom) }
