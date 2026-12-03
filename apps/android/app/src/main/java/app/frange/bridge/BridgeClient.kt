@@ -1,0 +1,305 @@
+package app.frange.bridge
+
+import app.frange.kit.*
+import java.io.IOException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
+import java.util.UUID
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.job
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.decodeFromJsonElement
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+
+sealed class BridgeFailure(message: String) : Exception(message) {
+    class Unauthorized : BridgeFailure("Your pairing has expired. Enter the bridge token again.")
+    class InvalidResponse : BridgeFailure("The bridge returned an invalid response.")
+    class BadStatus(val status: Int, message: String?) :
+        BridgeFailure(message ?: "The bridge returned HTTP $status.")
+    class Missing(field: String) : BridgeFailure("The bridge did not return $field.")
+    class LargeFile : BridgeFailure("Frange can send files up to 25 MB.")
+    class EmptyFile : BridgeFailure("This file is empty.")
+
+    companion object {
+        fun friendly(error: Throwable): String {
+            if (error is BridgeFailure) return error.message ?: "Something went wrong."
+            return when (error) {
+                is UnknownHostException, is SocketTimeoutException ->
+                    "Couldn’t reach the bridge. Check that it’s running and that this device is on the same network or connected to Tailscale."
+                is IOException -> {
+                    val text = error.message.orEmpty().lowercase()
+                    if ("connect" in text || "unreachable" in text || "refused" in text || "timed out" in text || "reset" in text) {
+                        "Couldn’t reach the bridge. Check that it’s running and that this device is on the same network or connected to Tailscale."
+                    } else {
+                        error.message ?: "A network error occurred."
+                    }
+                }
+                else -> error.message ?: "Something went wrong."
+            }
+        }
+    }
+}
+
+class BridgeClient(
+    private val baseURL: String,
+    private val token: String,
+    val unauthorized: () -> Unit = {},
+) {
+    private val base = OkHttpClient()
+
+    private fun client(timeoutSeconds: Long): OkHttpClient =
+        base.newBuilder()
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(timeoutSeconds, TimeUnit.SECONDS)
+            .writeTimeout(timeoutSeconds, TimeUnit.SECONDS)
+            .build()
+
+    private fun request(
+        path: String,
+        method: String,
+        query: List<Pair<String, String>> = emptyList(),
+        body: JsonElement? = null,
+    ): Request {
+        val url = buildString {
+            append(baseURL)
+            append(path)
+            if (query.isNotEmpty()) {
+                append('?')
+                append(query.joinToString("&") { (k, v) -> "${encode(k)}=${encode(v)}" })
+            }
+        }
+        val builder = Request.Builder().url(url)
+        if (path != "/health") builder.header("Authorization", "Bearer $token")
+        when (method) {
+            "GET" -> builder.get()
+            "DELETE" -> builder.delete(
+                body?.let { BridgeJson.encodeToString(JsonElement.serializer(), it).toRequestBody(JSON) }
+                    ?: ByteArray(0).toRequestBody(null)
+            )
+            else -> builder.method(
+                method,
+                (body?.let { BridgeJson.encodeToString(JsonElement.serializer(), it) } ?: "{}")
+                    .toRequestBody(JSON)
+            )
+        }
+        return builder.build()
+    }
+
+    private fun encode(value: String): String =
+        java.net.URLEncoder.encode(value, "UTF-8").replace("+", "%20")
+
+    private fun validate(code: Int, data: ByteArray) {
+        if (code == 401) {
+            unauthorized()
+            throw BridgeFailure.Unauthorized()
+        }
+        if (code !in 200..299) {
+            val message = runCatching {
+                BridgeJson.decodeFromString<BridgeErrorResponse>(String(data, Charsets.UTF_8)).error
+            }.getOrNull()
+            throw BridgeFailure.BadStatus(code, message)
+        }
+    }
+
+    private suspend fun execute(request: Request, timeoutSeconds: Long): ByteArray =
+        withContext(Dispatchers.IO) {
+            val call = client(timeoutSeconds).newCall(request)
+            kotlinx.coroutines.currentCoroutineContext().job.invokeOnCompletion { call.cancel() }
+            call.execute().use { response ->
+                val data = response.body.bytes()
+                validate(response.code, data)
+                data
+            }
+        }
+
+    private suspend fun get(path: String, query: List<Pair<String, String>> = emptyList(), timeout: Long = 65): ByteArray =
+        execute(request(path, "GET", query), timeout)
+
+    private suspend fun post(path: String, body: JsonElement, timeout: Long = 65): ByteArray =
+        execute(request(path, "POST", body = body), timeout)
+
+    private suspend fun delete(path: String, body: JsonElement): ByteArray =
+        execute(request(path, "DELETE", body = body), 65)
+
+    private inline fun <reified T> decode(data: ByteArray): T =
+        BridgeJson.decodeFromString(String(data, Charsets.UTF_8))
+
+    suspend fun health(): HealthResponse = decode(get("/health", timeout = 12))
+
+    suspend fun sessions(query: String, cursor: String? = null): SessionsResponse {
+        val items = mutableListOf("limit" to "50")
+        if (query.isNotEmpty()) items.add("query" to query)
+        if (cursor != null) items.add("cursor" to cursor)
+        return decode(get("/api/sessions", items))
+    }
+
+    suspend fun open(sessionId: String): OpenThreadResponse =
+        decode(post("/api/threads/open", jsonObject("sessionId" to jsonString(sessionId))))
+
+    suspend fun bots(): BotsResponse = decode(get("/api/bots"))
+
+    suspend fun openBot(profile: String): OpenThreadResponse =
+        decode(post("/api/bots/open", jsonObject("profile" to jsonString(profile))))
+
+    suspend fun agents(): AgentsResponse = decode(get("/api/agents"))
+
+    suspend fun agentThreads(): AgentThreadsResponse = decode(get("/api/agents/threads"))
+
+    suspend fun startAgent(id: String, project: String?): AgentThread {
+        val body = mutableMapOf("agentId" to jsonString(id))
+        if (project != null) body["project"] = jsonString(project)
+        return decode(post("/api/agents/threads", jsonObjectOf(body)))
+    }
+
+    suspend fun steer(threadId: String, text: String): SteerResponse =
+        decode(post("/api/threads/steer", jsonObject("threadId" to jsonString(threadId), "text" to jsonString(text))))
+
+    suspend fun interrupt(threadId: String) {
+        post("/api/threads/interrupt", jsonObject("threadId" to jsonString(threadId)), timeout = 10)
+    }
+
+    suspend fun respond(threadId: String, prompt: Prompt, value: String) {
+        val body = mutableMapOf(
+            "threadId" to jsonString(threadId),
+            "kind" to jsonString(prompt.kind.raw),
+            "promptId" to jsonString(prompt.promptId),
+            "value" to jsonString(value),
+        )
+        prompt.generation?.let { body["generation"] = jsonNumber(it) }
+        decode<PromptResponse>(post("/api/prompts/respond", jsonObjectOf(body)))
+    }
+
+    suspend fun models(threadId: String, refresh: Boolean): ModelOptionsResponse {
+        val query = mutableListOf("threadId" to threadId)
+        if (refresh) query.add("refresh" to "1")
+        return decode(get("/api/threads/model", query, timeout = if (refresh) 190 else 65))
+    }
+
+    suspend fun setModel(threadId: String, model: String, provider: String?): ModelChangeResponse {
+        val body = mutableMapOf("threadId" to jsonString(threadId), "model" to jsonString(model))
+        if (provider != null) body["provider"] = jsonString(provider)
+        return decode(post("/api/threads/model", jsonObjectOf(body)))
+    }
+
+    suspend fun upload(name: String, mimeType: String, data: ByteArray): String {
+        val result = decode<UploadResponse>(
+            post(
+                "/api/uploads",
+                jsonObject(
+                    "name" to jsonString(name),
+                    "mimeType" to jsonString(mimeType),
+                    "base64" to jsonString(android.util.Base64.encodeToString(data, android.util.Base64.NO_WRAP)),
+                ),
+            )
+        )
+        val id = result.id
+        if (id.isNullOrEmpty()) throw BridgeFailure.Missing("an upload ID")
+        return id
+    }
+
+    suspend fun rpcResult(
+        method: String,
+        params: Map<String, JsonElement>,
+        threadId: String? = null,
+        timeoutMs: Int? = null,
+    ): JsonElement? {
+        val body = mutableMapOf(
+            "method" to jsonString(method),
+            "params" to jsonObjectOf(params),
+        )
+        if (threadId != null) body["threadId"] = jsonString(threadId)
+        if (timeoutMs != null) body["timeoutMs"] = jsonNumber(timeoutMs)
+        val data = post("/api/rpc", jsonObjectOf(body), timeout = timeoutMs?.let { it / 1000L + 10 } ?: 65)
+        val response = decode<RPCResponse<JsonElement>>(data)
+        return response.result
+    }
+
+    suspend inline fun <reified T> rpc(
+        method: String,
+        params: Map<String, JsonElement>,
+        threadId: String? = null,
+        timeoutMs: Int? = null,
+    ): T? = rpcResult(method, params, threadId, timeoutMs)?.let { BridgeJson.decodeFromJsonElement<T>(it) }
+
+    suspend fun threads(): ThreadsResponse = decode(get("/api/threads"))
+
+    suspend fun deleteThread(id: String) {
+        delete("/api/threads", jsonObject("threadId" to jsonString(id)))
+    }
+
+    suspend fun run(threadId: String, content: JsonElement, onEvent: suspend (RunEvent) -> Unit) =
+        withContext(Dispatchers.IO) {
+            val input = jsonObject(
+                "threadId" to jsonString(threadId),
+                "runId" to jsonString(UUID.randomUUID().toString()),
+                "state" to jsonObjectOf(emptyMap()),
+                "tools" to jsonArrayOf(emptyList()),
+                "context" to jsonArrayOf(emptyList()),
+                "forwardedProps" to jsonObjectOf(emptyMap()),
+                "messages" to jsonArrayOf(
+                    listOf(
+                        jsonObject(
+                            "id" to jsonString("user-" + UUID.randomUUID().toString()),
+                            "role" to jsonString("user"),
+                            "content" to content,
+                        )
+                    )
+                ),
+            )
+            val request = request("/copilotkit/agent/hermes/run", "POST", body = input)
+                .newBuilder()
+                .header("Accept", "text/event-stream")
+                .build()
+            val call = client(300).newCall(request)
+            currentCoroutineContext().job.invokeOnCompletion { call.cancel() }
+            try {
+                call.execute().use { response ->
+                    if (response.code != 401 && response.code !in 200..299) {
+                        val data = response.body.byteStream().use { stream ->
+                            val out = java.io.ByteArrayOutputStream()
+                            val buffer = ByteArray(8192)
+                            while (out.size() < 64 * 1024) {
+                                val read = stream.read(buffer)
+                                if (read < 0) break
+                                out.write(buffer, 0, read)
+                            }
+                            out.toByteArray()
+                        }
+                        validate(response.code, data)
+                    }
+                    validate(response.code, ByteArray(0))
+                    val parser = SSEParser()
+                    val stream = response.body.byteStream()
+                    val buffer = ByteArray(8192)
+                    while (true) {
+                        val read = try {
+                            stream.read(buffer)
+                        } catch (e: IOException) {
+                            if (!isActive) break else throw e
+                        }
+                        if (read < 0) break
+                        for (i in 0 until read) {
+                            val data = parser.feed(buffer[i]) ?: continue
+                            val event = RunEvent.decode(data) ?: continue
+                            if (!isActive) return@withContext
+                            onEvent(event)
+                        }
+                    }
+                }
+            } catch (e: IOException) {
+                if (!isActive) return@withContext
+                throw e
+            }
+        }
+
+    companion object {
+        private val JSON = "application/json".toMediaType()
+    }
+}

@@ -1,0 +1,131 @@
+package app.frange.kit
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class HistoryBuilderTests {
+    private fun rows(json: String): List<HistoryMessage> =
+        BridgeJson.decodeFromString(json)
+
+    @Test
+    fun attachmentRefsBecomeChipsAndLeaveMessageText() {
+        val text = "Count the rows\n" +
+            "@file:C:\\Users\\example\\uploads\\people.csv (12 tokens)\n" +
+            "\n" +
+            "--- Attached Context ---\n" +
+            "@file:C:\\Users\\example\\uploads\\people.csv (12 tokens)"
+        val (body, files) = HistoryBuilder.splitAttachmentRefs(text)
+        assertEquals("Count the rows", body)
+        assertEquals(listOf("people.csv"), files)
+
+        val (imageBody, imageFiles) = HistoryBuilder.splitAttachmentRefs("what is this?\n[User attached image: photo.png]")
+        assertEquals("what is this?", imageBody)
+        assertEquals(listOf("photo.png"), imageFiles)
+    }
+
+    @Test
+    fun companionNoteAndUnknownRowsNeverShow() {
+        val items = HistoryBuilder.build(rows("""[{},{"role":"user","content":"hey\n\n[Companion app] Private environment info."}]"""))
+        assertEquals(listOf(ChatItem.Content.User("hey", emptyList())), items.map { it.content })
+        assertEquals(0, HistoryBuilder.build(rows("""[{"role":"assistant","content":[]},{}]""")).size)
+    }
+
+    @Test
+    fun thoughtsAndToolsFoldBeforeReply() {
+        val items = HistoryBuilder.build(
+            rows(
+                """[
+                  {"role":"user","content":"ping it","ts":100},
+                  {"role":"reasoning","content":"I should run ping","ts":101},
+                  {"role":"assistant","toolCalls":[{"id":"t1","function":{"name":"hermes_terminal","arguments":"{}"}}],"ts":102},
+                  {"role":"tool","toolCallId":"t1","content":"ok","ts":104},
+                  {"role":"assistant","content":"Average is 0 ms","ts":106}
+                ]"""
+            )
+        )
+        assertEquals(3, items.size)
+        assertEquals(ChatItem.Content.User("ping it", emptyList()), items[0].content)
+        val work = (items[1].content as? ChatItem.Content.WorkItem)?.work
+            ?: error("Expected work")
+        assertEquals(2, work.entries.size)
+        assertEquals(Work.Entry.Kind.Tool("terminal"), work.entries[1].kind)
+        assertEquals("ok", work.entries[1].result)
+        assertEquals(false, work.live)
+        assertEquals("Worked for 5 seconds", work.label)
+        assertEquals(ChatItem.Content.Assistant("Average is 0 ms", false), items[2].content)
+    }
+
+    @Test
+    fun untimedHistoryAndItemLimit() {
+        val messages = rows("""[{"role":"user","content":"x"},{"role":"reasoning","content":"thinking"},{"role":"assistant","id":"reply","content":"y"}]""")
+        val items = HistoryBuilder.build(messages)
+        val work = (items[1].content as? ChatItem.Content.WorkItem)?.work
+            ?: error("Expected work")
+        assertEquals("Thought", work.label)
+        assertEquals(listOf("reply"), HistoryBuilder.build(messages, limit = 1).map { it.id })
+        assertEquals(0, HistoryBuilder.build(messages, limit = 0).size)
+    }
+}
+
+class HelperTests {
+    @Test
+    fun modelNamesAreReadable() {
+        assertEquals("DeepSeek V4.1 Flash", ModelNames.pretty("deepseek-v4.1-flash-1017"))
+        assertEquals("Qwen3.7 Max", ModelNames.pretty("qwen3.7-max"))
+        assertEquals("Some Model", ModelNames.pretty("vendor/some-model-0902"))
+        assertEquals("Model", ModelNames.pretty(null))
+    }
+
+    @Test
+    fun pairingAddressesAndLinks() {
+        assertEquals("http://localhost:8787", Pairing.normalizeBaseURL("localhost"))
+        assertEquals("http://192.168.1.5:9000", Pairing.normalizeBaseURL("192.168.1.5:9000"))
+        assertEquals("https://bridge.example.com:8787", Pairing.normalizeBaseURL("https://bridge.example.com"))
+        assertNull(Pairing.normalizeBaseURL("  "))
+        assertNull(Pairing.normalizeBaseURL("ftp://bridge.example.com"))
+        val qr = Pairing.parse("hermescompanion://pair?host=localhost%3A8787&token=test%2Btoken")
+        val web = Pairing.parse("http://localhost:8787/#pair=test%2Btoken")
+        assertEquals("http://localhost:8787", qr?.baseURL)
+        assertEquals("test+token", qr?.token)
+        assertEquals(qr, web)
+        assertNull(Pairing.parse("hermescompanion://pair?host=localhost"))
+        assertNull(Pairing.parse("http://localhost:8787/#pair="))
+    }
+
+    @Test
+    fun durationsAreReadable() {
+        assertEquals("1 second", Work.formatDuration(1))
+        assertEquals("45 seconds", Work.formatDuration(45))
+        assertEquals("1 minute", Work.formatDuration(60))
+        assertEquals("1 minute 15 s", Work.formatDuration(75))
+    }
+
+    @Test
+    fun markdownBlocksAndStreamingFence() {
+        val markdown = listOf(
+            "## Heading ##", "One paragraph", "on two lines", ">", "> quote", "",
+            "- first", "  more", "- second", "4. numbered", "", "| A | B |",
+            "| -- | :--: |", "| a | b |", "---", "~~~swift", "let x = 1"
+        ).joinToString("\r\n")
+        assertEquals(
+            listOf(
+                MarkdownBlock.Heading(2, "Heading"),
+                MarkdownBlock.Paragraph("One paragraph\non two lines"),
+                MarkdownBlock.Quote("\nquote"),
+                MarkdownBlock.UnorderedList(listOf("first\nmore", "second")),
+                MarkdownBlock.OrderedList(4, listOf("numbered")),
+                MarkdownBlock.Table(listOf("A", "B"), listOf(listOf("a", "b"))),
+                MarkdownBlock.Rule,
+                MarkdownBlock.Code("swift", "let x = 1"),
+            ),
+            Markdown.parse(markdown)
+        )
+        assertEquals(emptyList<MarkdownBlock>(), Markdown.parse("  \n"))
+        assertEquals(
+            listOf(MarkdownBlock.Code("", ""), MarkdownBlock.Paragraph("after")),
+            Markdown.parse("~~~\n~~~\nafter")
+        )
+        assertEquals(listOf(MarkdownBlock.Quote("")), Markdown.parse(">"))
+    }
+}

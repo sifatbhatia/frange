@@ -1,0 +1,175 @@
+package app.frange.ui
+
+import android.provider.Settings
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlin.math.sin
+
+object Theme {
+    val canvas = Color(0xFF121110)
+    val bg = Color(0xFF1A1918)
+    val sidebar = Color(0xFF161514)
+    val raised = Color(0xFF232220)
+    val border = Color(0xFF302E2B)
+    val borderStrong = Color(0xFF413F3A)
+    val text = Color(0xFFD6D3C8)
+    val textBright = Color(0xFFEFEBDF)
+    val textDim = Color(0xFF9A978D)
+    val textFaint = Color(0xFF6E6C65)
+    val accent = Color(0xFF8DB8E8)
+    val accentHover = Color(0xFFA5C8EE)
+    val accentPressed = Color(0xFF6F9BC9)
+    val error = Color(0xFFE07B6A)
+
+    val mono = FontFamily.Monospace
+    val monoLabel = TextStyle(fontFamily = mono, fontSize = 12.sp, color = textDim)
+    val body = TextStyle(fontSize = 17.sp, color = text)
+}
+
+@Composable
+fun Hairline(modifier: Modifier = Modifier) {
+    val thickness = with(LocalDensity.current) { (1f / density).dp }
+    Box(modifier.fillMaxWidth().height(thickness).background(Theme.border))
+}
+
+/** Plain-text action styled like Swift's FrangeAction button style. */
+@Composable
+fun FrangeAction(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    tint: Color = Theme.accent,
+    enabled: Boolean = true,
+    label: @Composable () -> Unit,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val color = when {
+        !enabled -> Theme.textFaint
+        pressed -> Theme.accentPressed
+        else -> tint
+    }
+    Box(
+        modifier
+            .clip(RoundedCornerShape(2.dp))
+            .clickable(interactionSource = interaction, indication = null, enabled = enabled, onClick = onClick)
+            .padding(horizontal = 4.dp, vertical = 2.dp)
+    ) {
+        androidx.compose.runtime.CompositionLocalProvider(
+            androidx.compose.material3.LocalTextStyle provides TextStyle(color = color)
+        ) {
+            label()
+        }
+    }
+}
+
+@Composable
+fun Emblem(modifier: Modifier = Modifier) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        val widths = listOf(18.dp, 14.dp, 10.dp)
+        val colors = listOf(Theme.accent, Color(0xFF76A0CC), Color(0xFF5F87B0))
+        widths.forEachIndexed { i, w ->
+            Box(
+                Modifier
+                    .width(w)
+                    .height(3.dp)
+                    .clip(RoundedCornerShape(1.5.dp))
+                    .background(colors[i])
+            )
+        }
+    }
+}
+
+@Composable
+private fun animationsDisabled(): Boolean {
+    val context = LocalContext.current
+    return remember {
+        Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+    }
+}
+
+/** The 3x3 block spinner from FrangeStyle.swift. */
+@Composable
+fun Blocks(modifier: Modifier = Modifier) {
+    val reduceMotion = animationsDisabled()
+    if (reduceMotion) {
+        BlockGrid(modifier) { _, _ -> 1f }
+    } else {
+        val transition = rememberInfiniteTransition(label = "blocks")
+        val time by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 14f,
+            animationSpec = infiniteRepeatable(tween(14000), RepeatMode.Restart),
+            label = "blocks-time",
+        )
+        BlockGrid(modifier) { row, column ->
+            val offset = (row + column) * 0.13f
+            var phase = (time - offset) % 1.4f
+            if (phase < 0) phase += 1.4f
+            if (phase >= 0f && phase < 0.76f) {
+                1f - 0.7f * sin(Math.PI * phase / 0.76f).toFloat()
+            } else 1f
+        }
+    }
+}
+
+@Composable
+private fun BlockGrid(modifier: Modifier, scaleAt: (row: Int, column: Int) -> Float) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        for (row in 0 until 3) {
+            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                for (column in 0 until 3) {
+                    Box(
+                        Modifier
+                            .size(4.dp)
+                            .scale(scaleAt(row, column))
+                            .clip(RoundedCornerShape(1.dp))
+                            .background(Theme.accent)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun LoadingLabel(text: String, modifier: Modifier = Modifier) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Blocks()
+        Text(text, style = Theme.monoLabel)
+    }
+}

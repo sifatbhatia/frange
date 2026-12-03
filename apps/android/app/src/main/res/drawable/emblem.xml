@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Three rounded bars, 18/14/10 x 3, the Frange emblem. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="18dp"
+    android:height="13dp"
+    android:viewportWidth="18"
+    android:viewportHeight="13">
+    <path
+        android:fillColor="#8DB8E8"
+        android:pathData="M1.5,0 h15 a1.5,1.5 0 0 1 0,3 h-15 a1.5,1.5 0 0 1 0,-3 z" />
+    <path
+        android:fillColor="#76A0CC"
+        android:pathData="M1.5,5 h11 a1.5,1.5 0 0 1 0,3 h-11 a1.5,1.5 0 0 1 0,-3 z" />
+    <path
+        android:fillColor="#5F87B0"
+        android:pathData="M1.5,10 h7 a1.5,1.5 0 0 1 0,3 h-7 a1.5,1.5 0 0 1 0,-3 z" />
+</vector>
