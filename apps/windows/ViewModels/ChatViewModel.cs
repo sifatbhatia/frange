@@ -75,6 +75,12 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
     [ObservableProperty]
     public partial bool FusionActive { get; set; }
 
+    public bool FusionRoutingActive { get; private set; }
+    [ObservableProperty]
+    public partial string FusionRouteStatus { get; set; } = "";
+    public bool HasFusionRouteStatus => !string.IsNullOrEmpty(FusionRouteStatus);
+    partial void OnFusionRouteStatusChanged(string value) => OnPropertyChanged(nameof(HasFusionRouteStatus));
+
     public string ModelDisplayName => FusionActive && !IsAgentThread ? "Fusion" : ModelName;
     partial void OnFusionActiveChanged(bool value) => OnPropertyChanged(nameof(ModelDisplayName));
     partial void OnModelNameChanged(string value) => OnPropertyChanged(nameof(ModelDisplayName));
@@ -197,6 +203,8 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
         _promptItems.Clear();
         _activities.Clear();
         FusionActive = false;
+        FusionRoutingActive = false;
+        FusionRouteStatus = "";
         _work = null;
         _thought = null;
         Error = null;
@@ -275,6 +283,7 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
             }
             foreach (var item in history) Items.Add(item);
             ModelName = ModelNames.Pretty(opened["info"]?["model"]?.GetValue<string>());
+            FusionRoutingActive = opened["info"]?["fusion_routing"]?.GetValue<bool>() == true && opened["agent"] is null;
             FusionActive = opened["info"]?["fusion_active"]?.GetValue<bool>() == true && opened["agent"] is null;
             SetWorkingSubagents(opened["info"]?["active_subagents"]);
             // A coding-agent thread reopens as that agent's; the model slot shows "<agent> · <model>".
@@ -352,6 +361,7 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
 
     /// <summary>The provider list for the model picker, for this conversation if it exists.</summary>
     public Task<JsonNode> ModelOptionsAsync(bool refresh = false) => Exists ? Bridge.ModelOptionsAsync(ThreadId, refresh) : Bridge.ModelOptionsAsync(null, refresh);
+    public Task<JsonNode> FusionStatusAsync() => Bridge.FusionStatusAsync();
 
     public async Task SelectModelAsync(string model, string? provider)
     {
@@ -366,6 +376,9 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
             ModelName = AgentName is not null && display is not null && display != AgentName
                 ? $"{AgentName} · {display}"
                 : ModelNames.Pretty(display ?? model);
+            FusionRoutingActive = false;
+            FusionActive = false;
+            FusionRouteStatus = "";
             Sounds.Play("model");
             Exists = true;
         }
@@ -374,6 +387,17 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
             ModelName = previous;
             throw;
         }
+    }
+
+    public async Task EnableFusionAsync(string leadModel, string leadProvider, string sideModel, string sideProvider)
+    {
+        await Bridge.EnableFusionAsync(ThreadId, leadModel, leadProvider, sideModel, sideProvider);
+        ModelName = ModelNames.Pretty(leadModel);
+        FusionRoutingActive = true;
+        FusionActive = true;
+        FusionRouteStatus = "";
+        Exists = true;
+        Sounds.Play("model");
     }
 
     public void AddAttachment(string name, string mimeType, byte[] bytes)
@@ -760,7 +784,23 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
                 break;
 
             case "CUSTOM" when ev["name"]?.GetValue<string>() == "hermes.fusion":
-                if (!IsAgentThread) FusionActive = ev["value"]?["active"]?.GetValue<bool>() == true;
+                if (!IsAgentThread) FusionActive = FusionRoutingActive || ev["value"]?["active"]?.GetValue<bool>() == true;
+                break;
+
+            case "CUSTOM" when ev["name"]?.GetValue<string>() == "hermes.fusion.route":
+                if (!IsAgentThread)
+                {
+                    FusionRoutingActive = true;
+                    FusionActive = true;
+                    var selectedModel = ModelNames.Pretty(ev["value"]?["model"]?.GetValue<string>());
+                    FusionRouteStatus = ev["value"]?["reason"]?.GetValue<string>() switch
+                    {
+                        "unavailable" => $"{selectedModel} · router unavailable",
+                        "uncertain" => $"{selectedModel} · unsure, using lead",
+                        "private" => $"{selectedModel} · using lead",
+                        _ => $"Routed to {selectedModel}",
+                    };
+                }
                 break;
 
             case "CUSTOM" when ev["name"]?.GetValue<string>() == "hermes.subagent":

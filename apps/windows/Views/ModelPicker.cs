@@ -16,7 +16,7 @@ public static class ModelPicker
     private static Brush Res(string key) => (Brush)Application.Current.Resources[key];
 
     /// <param name="refresh">Re-asks every provider for its live list (slow); null hides the Refresh button.</param>
-    public static async Task<(string Model, string? Provider)?> PickAsync(XamlRoot root, JsonNode options, string currentModel, string? agentName = null, bool fusionActive = false, Func<Task<JsonNode>>? refresh = null)
+    public static async Task<(string Model, string? Provider)?> PickAsync(XamlRoot root, JsonNode options, string currentModel, string? agentName = null, bool fusionActive = false, Func<Task<JsonNode>>? refresh = null, JsonNode? fusionStatus = null, bool showFusion = false, string? title = null)
     {
         Choice? picked = null;
         var search = new TextBox { PlaceholderText = "Search models", Margin = new Thickness(0, 0, 0, 10) };
@@ -55,10 +55,30 @@ public static class ModelPicker
         Grid.SetColumn(refreshButton, 1);
         searchRow.Children.Add(refreshButton);
 
+        var pair = fusionStatus?["defaults"];
+        var available = fusionStatus?["available"]?.GetValue<bool>() == true;
+        var pairLabel = pair is null ? "Hermes pair is not configured." :
+            $"Hermes pair: {ModelNames.Pretty(pair["lead"]?["model"]?.GetValue<string>())} + {ModelNames.Pretty(pair["sidekick"]?["model"]?.GetValue<string>())}";
+        var usePair = new Button { Content = "Use Hermes pair", IsEnabled = pair is not null && available };
+        var customPair = new Button { Content = "Choose other Fusion models" };
+        var fusionPanel = new StackPanel
+        {
+            Spacing = 6, Margin = new Thickness(0, 0, 0, 12),
+            Visibility = showFusion ? Visibility.Visible : Visibility.Collapsed,
+            Children =
+            {
+                new TextBlock { Text = "Fusion routing", FontSize = 15, Foreground = Res("HermesTextBright") },
+                new TextBlock { Text = pairLabel, FontSize = 13, Foreground = Res("HermesTextDim"), TextWrapping = TextWrapping.Wrap },
+                new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { usePair, customPair } },
+                new TextBlock { Text = fusionStatus is null ? "Couldn’t check Fusion setup." : available ? "The request and recent chat context are sent to OpenRouter for classification." : "Add an OpenRouter key to the bridge to enable routing.",
+                    FontSize = 12, Foreground = Res("HermesTextDim"), TextWrapping = TextWrapping.Wrap },
+            },
+        };
+
         var dialog = new ContentDialog
         {
             XamlRoot = root,
-            Title = fusionActive ? "Choose the Fusion lead" : "Choose a model",
+            Title = title ?? "Choose a model",
             CloseButtonText = "Close",
             DefaultButton = ContentDialogButton.None,
             Background = Res("HermesRaised"),
@@ -67,9 +87,12 @@ public static class ModelPicker
                 new TextBlock { Text = $"Lead: {currentModel}. The lead delegates when useful.", FontSize = 13,
                     Foreground = Res("HermesTextDim"), TextWrapping = TextWrapping.Wrap,
                     Margin = new Thickness(0, 0, 0, 10), Visibility = fusionActive ? Visibility.Visible : Visibility.Collapsed },
-                searchRow, refreshing, refreshError, list,
+                fusionPanel, searchRow, refreshing, refreshError, list,
             } },
         };
+
+        usePair.Click += (_, _) => { picked = new Choice("__fusion_defaults__", null); dialog.Hide(); };
+        customPair.Click += (_, _) => { picked = new Choice("__fusion_custom__", null); dialog.Hide(); };
 
         var running = false;
         refreshButton.Click += async (_, _) =>

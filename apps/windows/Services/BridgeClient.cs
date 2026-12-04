@@ -120,6 +120,16 @@ public sealed class BridgeClient
     public Task<JsonNode> SetModelAsync(string threadId, string model, string? provider, CancellationToken ct = default) =>
         SendAsync(HttpMethod.Post, "/api/threads/model", new JsonObject { ["threadId"] = threadId, ["model"] = model, ["provider"] = provider }, ct);
 
+    public Task<JsonNode> FusionStatusAsync(CancellationToken ct = default) => SendAsync(HttpMethod.Get, "/api/fusion/status", null, ct);
+
+    public Task<JsonNode> EnableFusionAsync(string threadId, string leadModel, string leadProvider, string sideModel, string sideProvider, CancellationToken ct = default) =>
+        SendAsync(HttpMethod.Post, "/api/threads/fusion", new JsonObject
+        {
+            ["threadId"] = threadId, ["enabled"] = true,
+            ["lead"] = new JsonObject { ["model"] = leadModel, ["provider"] = leadProvider },
+            ["sidekick"] = new JsonObject { ["model"] = sideModel, ["provider"] = sideProvider },
+        }, ct);
+
     /// <summary>Hands text to the reply that is running now. Returns the gateway's verdict: queued, redirected or rejected.</summary>
     public async Task<string> SteerAsync(string threadId, string text, CancellationToken ct = default)
     {

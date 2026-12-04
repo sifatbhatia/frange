@@ -164,7 +164,8 @@ export class ThreadService {
     this.sessionProfiles.set(sessionId, profile)
     this.attached.add(sessionId)
     this.learnFences(sessionId, resumed)
-    this.registry.put({ threadId, sessionId, createdAt: Date.now(), ...(profile ? { profile } : {}) })
+    const existing = this.registry.get(threadId) ?? this.registry.bySession(sessionId)
+    this.registry.put({ ...existing, threadId, sessionId, createdAt: existing?.createdAt ?? Date.now(), ...(profile ? { profile } : {}) })
     let activeSubagents: string[] = []
     let pendingSubagents = false
     try {
@@ -178,7 +179,7 @@ export class ThreadService {
       sessionId,
       messages: toAguiMessages(resumed.messages ?? []),
       running: resumed.running === true || pendingSubagents,
-      info: { ...((resumed.info as Record<string, unknown>) ?? {}), fusion_active: hasFusionWorkflow(resumed.info as Record<string, unknown>), active_subagents: activeSubagents },
+      info: { ...((resumed.info as Record<string, unknown>) ?? {}), fusion_active: !!existing?.fusion, fusion_workflow: hasFusionWorkflow(resumed.info as Record<string, unknown>), fusion_routing: !!existing?.fusion, active_subagents: activeSubagents },
     }
   }
 

@@ -506,6 +506,10 @@
                     <TextBlock FontFamily="Cascadia Mono" FontSize="12" Foreground="{StaticResource HermesLink}"
                                Text="{x:Bind ViewModel.SubagentStatus, Mode=OneWay}" />
                 </StackPanel>
+                <TextBlock FontFamily="Cascadia Mono" FontSize="12" Foreground="{StaticResource HermesTextDim}"
+                           Margin="0,0,0,10" Text="{x:Bind ViewModel.FusionRouteStatus, Mode=OneWay}"
+                           Visibility="{x:Bind local:Ui.Show(ViewModel.HasFusionRouteStatus), Mode=OneWay}"
+                           AutomationProperties.LiveSetting="Polite" />
                 <ItemsControl
                     Margin="0,0,0,10"
                     ItemTemplate="{StaticResource AttachmentTemplate}"

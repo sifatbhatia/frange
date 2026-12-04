@@ -101,6 +101,15 @@ data class ModelOptionsResponse(
 )
 
 @Serializable
+data class FusionModel(val model: String, val provider: String)
+
+@Serializable
+data class FusionDefaults(val lead: FusionModel, val sidekick: FusionModel)
+
+@Serializable
+data class FusionStatus(val available: Boolean = false, val defaults: FusionDefaults? = null)
+
+@Serializable
 data class ModelProvider(
     val slug: String? = null,
     val name: String? = null,

@@ -19,6 +19,7 @@ import { openAgentSession } from './acp-run.js'
 import { findWebRoot, serveStatic } from './static.js'
 import { printBanner } from './pairing.js'
 import { configureMedia, presentMediaImages, serveMedia } from './media.js'
+import { fusionDefaults, resolveFusionKey } from './fusion-router.js'
 
 function tokenMatches(header: string | undefined, token: string): boolean {
   const given = Buffer.from(header ?? '')
@@ -400,6 +401,43 @@ export function startServer(config: BridgeConfig) {
       return
     }
 
+    if (path === '/api/fusion/status' && req.method === 'GET') {
+      const [key, defaults] = await Promise.all([resolveFusionKey(core.gateway), fusionDefaults(core.gateway)])
+      json(res, 200, { available: !!key, defaults: defaults ?? null })
+      return
+    }
+
+    // Fusion is opted into per conversation. Enabling or disabling it is
+    // fenced by a real session model switch, so a running turn is not changed.
+    if (path === '/api/threads/fusion' && req.method === 'POST') {
+      try {
+        const body = JSON.parse(await readBody(req))
+        const threadId = String(body.threadId ?? '')
+        if (!threadId || core.registry.get(threadId)?.agent) throw new Error('Fusion needs a Hermes conversation')
+        const record = await core.threads.ensure(threadId)
+        if (record.profile) throw new Error('Fusion routing is not available in bot chats')
+        if (body.enabled === true) {
+          if (!await resolveFusionKey(core.gateway)) throw new Error('Add OPENROUTER_API_KEY to the Hermes .env file to enable Fusion routing.')
+          const valid = (v: unknown): v is { model: string; provider: string } => {
+            if (!v || typeof v !== 'object') return false
+            const x = v as Record<string, unknown>
+            return typeof x.model === 'string' && x.model.trim().length > 0 && x.model.length <= 200 &&
+              typeof x.provider === 'string' && x.provider.trim().length > 0 && x.provider.length <= 200
+          }
+          if (!valid(body.lead) || !valid(body.sidekick)) throw new Error('Configure both Fusion models and providers')
+          const fusion = { lead: body.lead, sidekick: body.sidekick }
+          await core.threads.mutate(threadId, 'model', fusion.lead)
+          core.registry.setFusion(record.sessionId, fusion)
+          json(res, 200, { enabled: true, ...fusion })
+        } else if (body.enabled === false) {
+          if (record.fusion) await core.threads.mutate(threadId, 'model', record.fusion.lead)
+          core.registry.setFusion(record.sessionId, undefined)
+          json(res, 200, { enabled: false })
+        } else throw new Error('Set enabled to true or false')
+      } catch (e) { json(res, 502, { error: (e as Error).message }) }
+      return
+    }
+
     // Model picker data + the fenced switch, both addressed by thread.
     if (path === '/api/threads/model' && req.method === 'GET') {
       try {
@@ -466,7 +504,10 @@ export function startServer(config: BridgeConfig) {
         }
         const payload: Record<string, unknown> = { model: String(body.model ?? '') }
         if (body.provider) payload.provider = String(body.provider)
-        json(res, 200, await core.threads.mutate(threadId, 'model', payload))
+        const result = await core.threads.mutate(threadId, 'model', payload)
+        const record = core.registry.get(threadId)
+        if (record?.fusion) core.registry.setFusion(record.sessionId, undefined)
+        json(res, 200, result)
       } catch (e) {
         json(res, 502, { error: (e as Error).message })
       }

@@ -50,7 +50,7 @@ try {
   check('plain reply completed', plain.some(e => e.type === 'RUN_FINISHED'))
   check('plain reply does not invent a child', !plain.some(e => e.toolCallName === 'hermes_delegated_agent'))
   check('plain reply does not claim a working subagent', !plain.some(e => e.name === 'hermes.subagent' && e.value?.phase === 'running'))
-  check('the actual session reports its fusion workflow', plain.some(e => e.type === 'CUSTOM' && e.name === 'hermes.fusion' && e.value?.active === true))
+  check('workflow guidance does not claim automatic Fusion routing', plain.some(e => e.type === 'CUSTOM' && e.name === 'hermes.fusion' && e.value?.workflow === true && e.value?.active === false))
   const delegated = await turn('Use delegate_task to ask exactly one sidekick to reply with exactly FUSION_E2E_CHILD. Wait for it to finish, check its result, and then reply with exactly FUSION_E2E_VERIFIED if its result contains that marker. Do not write files or use network tools.')
   const start = delegated.find(e => e.type === 'TOOL_CALL_START' && e.toolCallName === 'hermes_delegated_agent')
   check('real child is visible in the stream', !!start)

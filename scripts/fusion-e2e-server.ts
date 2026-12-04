@@ -4,7 +4,7 @@ import { appendFileSync } from 'node:fs'
 
 const { FUSION_E2E_PORT, FUSION_E2E_TOKEN, FUSION_E2E_DIR } = process.env
 if (!FUSION_E2E_PORT || !FUSION_E2E_TOKEN || !FUSION_E2E_DIR) throw new Error('missing e2e server configuration')
-const { core } = startServer({ port: Number(FUSION_E2E_PORT), token: FUSION_E2E_TOKEN, host: '127.0.0.1', dataDir: FUSION_E2E_DIR })
+const { core } = startServer({ port: Number(FUSION_E2E_PORT), token: FUSION_E2E_TOKEN, host: process.env.FUSION_E2E_HOST || '127.0.0.1', dataDir: FUSION_E2E_DIR })
 core.gateway.onEvent(ev => {
   if (!ev.session_id || !core.registry.bySession(ev.session_id)?.threadId.startsWith('fusion-e2e-')) return
   if (!/^(subagent\.|message\.|tool\.|agent\.step)/.test(ev.type)) return

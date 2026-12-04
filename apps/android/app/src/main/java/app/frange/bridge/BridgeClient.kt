@@ -197,10 +197,20 @@ class BridgeClient(
         return decode(get("/api/threads/model", query, timeout = if (refresh) 190 else 65))
     }
 
+    suspend fun fusionStatus(): FusionStatus = decode(get("/api/fusion/status"))
+
     suspend fun setModel(threadId: String, model: String, provider: String?): ModelChangeResponse {
         val body = mutableMapOf("threadId" to jsonString(threadId), "model" to jsonString(model))
         if (provider != null) body["provider"] = jsonString(provider)
         return decode(post("/api/threads/model", jsonObjectOf(body)))
+    }
+
+    suspend fun enableFusion(threadId: String, leadModel: String, leadProvider: String, sidekickModel: String, sidekickProvider: String) {
+        post("/api/threads/fusion", jsonObject(
+            "threadId" to jsonString(threadId), "enabled" to jsonBool(true),
+            "lead" to jsonObject("model" to jsonString(leadModel), "provider" to jsonString(leadProvider)),
+            "sidekick" to jsonObject("model" to jsonString(sidekickModel), "provider" to jsonString(sidekickProvider)),
+        ))
     }
 
     suspend fun upload(name: String, mimeType: String, data: ByteArray): String {

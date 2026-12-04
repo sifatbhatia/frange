@@ -136,6 +136,22 @@ public struct ModelOptionsResponse: Codable, Equatable, Sendable {
     public let provider: String?
 }
 
+public struct FusionModel: Codable, Equatable, Sendable {
+    public let model: String
+    public let provider: String
+    public init(model: String, provider: String) { self.model = model; self.provider = provider }
+}
+
+public struct FusionDefaults: Codable, Equatable, Sendable {
+    public let lead: FusionModel
+    public let sidekick: FusionModel
+}
+
+public struct FusionStatus: Codable, Equatable, Sendable {
+    public let available: Bool
+    public let defaults: FusionDefaults?
+}
+
 public struct ModelProvider: Codable, Equatable, Sendable {
     public let slug: String?
     public let name: String?

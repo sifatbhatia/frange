@@ -586,6 +586,9 @@ private fun Composer(
                 )
             }
         }
+        model.fusionRouteStatus?.let {
+            Text(it, style = Theme.monoLabel.copy(color = Theme.textDim), modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+        }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             val agentLabel = model.agentName?.takeIf { model.modelName != null && model.modelName != it }
                 ?.let { "$it · ${ModelNames.pretty(model.modelName)}" }
@@ -657,6 +660,8 @@ private fun ComposerIcon(icon: Int, label: String, tint: Color, enabled: Boolean
 private fun ModelPickerSheet(model: ChatModel) {
     var search by remember { mutableStateOf("") }
     var refreshVersion by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    var fusionStep by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    var fusionLead by remember { mutableStateOf<Pair<String, String>?>(null) }
 
     LaunchedEffect(refreshVersion) { model.loadModels(refresh = refreshVersion > 0) }
 
@@ -667,7 +672,7 @@ private fun ModelPickerSheet(model: ChatModel) {
     ) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(if (model.fusionActive) "Fusion lead" else "Model", style = Theme.body.copy(fontWeight = FontWeight.SemiBold, color = Theme.textBright))
+                Text(when (fusionStep) { 1 -> "Choose the lead"; 2 -> "Choose the sidekick"; else -> "Model" }, style = Theme.body.copy(fontWeight = FontWeight.SemiBold, color = Theme.textBright))
                 Box(Modifier.weight(1f))
                 FrangeAction(onClick = { refreshVersion += 1 }, enabled = !model.loadingModels, tint = Theme.textDim) {
                     Text("Refresh", style = Theme.monoLabel)
@@ -677,7 +682,23 @@ private fun ModelPickerSheet(model: ChatModel) {
                 }
             }
             FrangeField(value = search, onValueChange = { search = it }, placeholder = "Search models")
-            if (model.fusionActive) {
+            if (model.agentName == null && fusionStep == 0) {
+                model.fusionDefaults?.let { defaults ->
+                    Text("Hermes pair: ${ModelNames.pretty(defaults.lead.model)} + ${ModelNames.pretty(defaults.sidekick.model)}", style = Theme.body.copy(color = Theme.textDim, fontSize = 13.sp))
+                    FrangeAction(onClick = { model.enableFusion(defaults.lead.model, defaults.lead.provider, defaults.sidekick.model, defaults.sidekick.provider) }, enabled = !model.completing && model.fusionKeyAvailable) {
+                        Text("Use Hermes pair", style = Theme.body.copy(color = if (model.fusionKeyAvailable) Theme.accent else Theme.textFaint))
+                    }
+                }
+                if (!model.fusionStatusLoaded) Text(if (model.loadingModels) "Checking Fusion setup…" else "Couldn’t check Fusion setup. Refresh to try again.", style = Theme.body.copy(color = Theme.textDim, fontSize = 13.sp))
+                else if (!model.fusionKeyAvailable) Text("Add an OpenRouter key to the bridge to enable routing.", style = Theme.body.copy(color = Theme.textDim, fontSize = 13.sp))
+                FrangeAction(onClick = { fusionStep = 1; search = "" }, enabled = !model.completing) {
+                    Text(if (model.fusionRoutingActive) "Change Fusion models" else "Set up Fusion routing", style = Theme.body.copy(color = Theme.accent))
+                }
+                Text("Routes requests using OpenRouter. The request and recent chat context are sent for classification.", style = Theme.body.copy(color = Theme.textDim, fontSize = 13.sp))
+            }
+            if (fusionStep != 0) {
+                FrangeAction(onClick = { fusionStep = 0; fusionLead = null }, enabled = !model.completing) { Text("Cancel setup", style = Theme.monoLabel) }
+            } else if (model.fusionActive && !model.fusionRoutingActive) {
                 Text("Lead: ${ModelNames.pretty(model.modelName)}. The lead delegates when useful.", style = Theme.body.copy(color = Theme.textDim, fontSize = 13.sp), modifier = Modifier.padding(top = 8.dp))
             }
             Column(
@@ -711,10 +732,19 @@ private fun ModelPickerSheet(model: ChatModel) {
                         modifier = Modifier.padding(top = 10.dp, bottom = 4.dp),
                     )
                     for (choice in models) {
-                        val selected = choice == model.modelName || names[choice] == model.modelName
+                        val selected = fusionStep == 0 && (choice == model.modelName || names[choice] == model.modelName)
                         FrangeAction(
-                            onClick = { model.selectModel(choice, provider.slug) },
-                            enabled = !model.completing,
+                            onClick = {
+                                if (fusionStep == 1 && provider.slug != null) {
+                                    fusionLead = choice to provider.slug
+                                    fusionStep = 2
+                                    search = ""
+                                } else if (fusionStep == 2 && provider.slug != null && fusionLead != null) {
+                                    val lead = fusionLead!!
+                                    model.enableFusion(lead.first, lead.second, choice, provider.slug)
+                                } else if (fusionStep == 0) model.selectModel(choice, provider.slug)
+                            },
+                            enabled = !model.completing && (fusionStep == 0 || provider.slug != null),
                             tint = if (selected) Theme.textBright else Theme.accent,
                             modifier = Modifier.fillMaxWidth(),
                         ) {

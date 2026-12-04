@@ -1,6 +1,7 @@
 using Hermes.Models;
 using Hermes.Services;
 using Hermes.ViewModels;
+using System.Text.Json.Nodes;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
@@ -394,9 +395,28 @@ public sealed partial class ChatPage : Page
         try
         {
             var options = await ViewModel.ModelOptionsAsync();
+            JsonNode? fusionStatus = null;
+            if (!ViewModel.IsAgentThread) { try { fusionStatus = await ViewModel.FusionStatusAsync(); } catch { } }
             var pick = await Views.ModelPicker.PickAsync(XamlRoot, options, ViewModel.ModelName, ViewModel.AgentName, ViewModel.FusionActive,
-                refresh: () => ViewModel.ModelOptionsAsync(refresh: true));
-            if (pick is { } choice) await ViewModel.SelectModelAsync(choice.Model, choice.Provider);
+                refresh: () => ViewModel.ModelOptionsAsync(refresh: true), fusionStatus: fusionStatus, showFusion: !ViewModel.IsAgentThread);
+            if (pick is not { } choice) return;
+            if (choice.Model == "__fusion_defaults__")
+            {
+                var pair = fusionStatus?["defaults"];
+                if (pair?["lead"]?["model"]?.GetValue<string>() is not { } lead || pair["lead"]?["provider"]?.GetValue<string>() is not { } leadProvider ||
+                    pair["sidekick"]?["model"]?.GetValue<string>() is not { } side || pair["sidekick"]?["provider"]?.GetValue<string>() is not { } sideProvider)
+                    throw new InvalidOperationException("The Hermes pair is unavailable.");
+                await ViewModel.EnableFusionAsync(lead, leadProvider, side, sideProvider);
+            }
+            else if (choice.Model == "__fusion_custom__")
+            {
+                var lead = await Views.ModelPicker.PickAsync(XamlRoot, options, ViewModel.ModelName, title: "Choose the lead");
+                if (lead is not { } leadChoice || string.IsNullOrWhiteSpace(leadChoice.Provider)) return;
+                var side = await Views.ModelPicker.PickAsync(XamlRoot, options, ViewModel.ModelName, title: "Choose the sidekick");
+                if (side is not { } sideChoice || string.IsNullOrWhiteSpace(sideChoice.Provider)) return;
+                await ViewModel.EnableFusionAsync(leadChoice.Model, leadChoice.Provider, sideChoice.Model, sideChoice.Provider);
+            }
+            else await ViewModel.SelectModelAsync(choice.Model, choice.Provider);
         }
         catch (Exception ex)
         {

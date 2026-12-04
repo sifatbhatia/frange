@@ -22,6 +22,8 @@ export interface ThreadRecord {
   acpSessionId?: string
   /** The model the user picked on this agent thread (a config-option value, not a display name). */
   model?: string
+  /** Adaptive routing is an explicit per-chat choice, never a profile mutation. */
+  fusion?: { lead: { model: string; provider: string }; sidekick: { model: string; provider: string } }
   updatedAt?: number
 }
 
@@ -51,6 +53,13 @@ export class SessionRegistry {
 
   put(rec: ThreadRecord) {
     this.threads.set(rec.threadId, rec)
+    this.flush()
+  }
+
+  setFusion(sessionId: string, fusion: ThreadRecord['fusion']) {
+    for (const [id, rec] of this.threads) {
+      if (rec.sessionId === sessionId) this.threads.set(id, { ...rec, fusion })
+    }
     this.flush()
   }
 

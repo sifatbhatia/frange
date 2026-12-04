@@ -160,6 +160,14 @@ Windows has 35 unit tests and a 19-check end-to-end script that drives the real 
 Last full run: all 19 passed in one go. The two checks that stop the bridge are skipped unless you set `KILL_BRIDGE=1`,
 so the script can run while phones use the same bridge. It only ever deletes conversations it created itself.
 
+### Fusion routing
+
+In a Hermes conversation, open the model picker and choose **Use Hermes pair** to enable Fusion for that chat. The pair comes from the default Hermes model and delegation settings; you can also choose two models manually. Selecting a single model later switches that chat back to manual mode.
+
+Fusion uses `perplexity/pplx-decider-v1.3:free` on OpenRouter to choose a model for each request. Add `OPENROUTER_API_KEY` to the bridge environment or the default Hermes profile's `.env` file. The classifier receives the current text and up to two recent messages; attachments and messages that look sensitive stay on the lead. If the classifier is unavailable or uncertain, the lead handles the request. The composer shows the model selected for the turn. Delegation, when needed, happens after selection.
+
+Fusion routing is separate from Hermes plugin guidance: installing the plugin alone does not enable automatic routing. Fusion settings are per chat and do not change the Hermes profile's default model or delegation settings.
+
 ### Known limits
 
 - **A note trails your first message.** Hermes believes it is inside its Desktop app and writes HTML files. Frange

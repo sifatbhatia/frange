@@ -73,6 +73,16 @@ class ChatModel(
         private set
     var fusionActive by mutableStateOf(false)
         private set
+    var fusionRoutingActive by mutableStateOf(false)
+        private set
+    var fusionRouteStatus by mutableStateOf<String?>(null)
+        private set
+    var fusionDefaults by mutableStateOf<FusionDefaults?>(null)
+        private set
+    var fusionKeyAvailable by mutableStateOf(false)
+        private set
+    var fusionStatusLoaded by mutableStateOf(false)
+        private set
     var workingSubagentCount by mutableIntStateOf(0)
         private set
     private val workingSubagents = mutableSetOf<String>()
@@ -181,6 +191,8 @@ class ChatModel(
         selection = null
         modelName = null
         fusionActive = false
+        fusionRoutingActive = false
+        fusionRouteStatus = null
         updateWorkingSubagents(emptyList())
         agentName = null
         exists = false
@@ -239,6 +251,7 @@ class ChatModel(
                     transcript = newTranscript(HistoryBuilder.build(result.messages.orEmpty()))
                     agentName = result.agent?.name ?: result.agent?.id ?: fallbackAgent
                     modelName = result.info?.get("model")?.str ?: agentName
+                    fusionRoutingActive = agentName == null && result.info?.get("fusion_routing")?.bool == true
                     fusionActive = agentName == null && result.info?.get("fusion_active")?.bool == true
                     updateWorkingSubagents(result.info?.get("active_subagents").arr?.mapNotNull { it.str }.orEmpty())
                     if (result.running == true) {
@@ -278,6 +291,7 @@ class ChatModel(
                     if (threadID != thread) return@launch
                     val result = fetch(destination)
                     result.info?.get("model")?.str?.let { modelName = it }
+                    fusionRoutingActive = agentName == null && result.info?.get("fusion_routing")?.bool == true
                     fusionActive = agentName == null && result.info?.get("fusion_active")?.bool == true
                     updateWorkingSubagents(result.info?.get("active_subagents").arr?.mapNotNull { it.str }.orEmpty())
                     if (result.running != true) {
@@ -480,7 +494,18 @@ class ChatModel(
             }
         }
         if (event is RunEvent.Custom && event.name == "hermes.fusion" && agentName == null) {
-            fusionActive = event.value["active"].bool == true
+            fusionActive = fusionRoutingActive || event.value["active"].bool == true
+        }
+        if (event is RunEvent.Custom && event.name == "hermes.fusion.route" && agentName == null) {
+            fusionRoutingActive = true
+            fusionActive = true
+            val name = ModelNames.pretty(event.value["model"].str)
+            fusionRouteStatus = when (event.value["reason"].str) {
+                "unavailable" -> "$name · router unavailable"
+                "uncertain" -> "$name · unsure, using lead"
+                "private" -> "$name · using lead"
+                else -> "Routed to $name"
+            }
         }
         val heard = transcript.heardReply
         val lastID = transcript.items.lastOrNull()?.id
@@ -680,6 +705,7 @@ class ChatModel(
     fun loadModels(refresh: Boolean = false) {
         if (loadingModels) return
         loadingModels = true
+        fusionStatusLoaded = false
         scope.launch {
             try {
                 val response: ModelOptionsResponse? = if (exists) {
@@ -693,6 +719,12 @@ class ChatModel(
                 }
                 modelProviders = response?.providers.orEmpty()
                 if (modelName == null) modelName = response?.model
+                if (agentName == null) {
+                    val fusion = runCatching { client.fusionStatus() }.getOrNull()
+                    fusionDefaults = fusion?.defaults
+                    fusionKeyAvailable = fusion?.available == true
+                    fusionStatusLoaded = fusion != null
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -710,6 +742,9 @@ class ChatModel(
             try {
                 val result = client.setModel(threadID, model, provider)
                 modelName = result?.info?.get("model")?.str ?: model
+                fusionRoutingActive = false
+                fusionActive = false
+                fusionRouteStatus = null
                 exists = true
                 showModels = false
                 settings.play(SettingsModel.Sound.Model)
@@ -720,6 +755,28 @@ class ChatModel(
             } finally {
                 completing = false
             }
+        }
+    }
+
+    fun enableFusion(leadModel: String, leadProvider: String, sidekickModel: String, sidekickProvider: String) {
+        if (isRunning || completing) return
+        completing = true
+        scope.launch {
+            try {
+                client.enableFusion(threadID, leadModel, leadProvider, sidekickModel, sidekickProvider)
+                modelName = leadModel
+                fusionRoutingActive = true
+                fusionActive = true
+                fusionRouteStatus = null
+                exists = true
+                showModels = false
+                error = null
+                settings.play(SettingsModel.Sound.Model)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                error = BridgeFailure.friendly(e, client.host)
+            } finally { completing = false }
         }
     }
 

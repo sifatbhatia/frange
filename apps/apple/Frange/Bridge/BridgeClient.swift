@@ -149,6 +149,18 @@ struct BridgeClient: Sendable {
         return try await post("/api/threads/model", body)
     }
 
+    func fusionStatus() async throws -> FusionStatus {
+        try await get("/api/fusion/status")
+    }
+
+    func enableFusion(threadId: String, lead: FusionModel, sidekick: FusionModel) async throws {
+        let _: JSONValue = try await post("/api/threads/fusion", [
+            "threadId": .string(threadId), "enabled": .bool(true),
+            "lead": .object(["model": .string(lead.model), "provider": .string(lead.provider)]),
+            "sidekick": .object(["model": .string(sidekick.model), "provider": .string(sidekick.provider)])
+        ])
+    }
+
     func upload(name: String, mimeType: String, data: Data) async throws -> String {
         let result: UploadResponse = try await post("/api/uploads", [
             "name": .string(name), "mimeType": .string(mimeType), "base64": .string(data.base64EncodedString())

@@ -60,6 +60,9 @@ final class ChatModel {
     private(set) var title = "Frange"
     private(set) var modelName: String?
     private(set) var fusionActive = false
+    private(set) var fusionRoutingActive = false
+    private(set) var fusionRouteStatus: String?
+    private(set) var fusionStatus: FusionStatus?
     private(set) var workingSubagentCount = 0
     private var workingSubagents: Set<String> = []
     private(set) var agentName: String?
@@ -130,6 +133,8 @@ final class ChatModel {
         selection = nil
         modelName = nil
         fusionActive = false
+        fusionRoutingActive = false
+        fusionRouteStatus = nil
         setWorkingSubagents([])
         agentName = nil
         exists = false
@@ -186,6 +191,7 @@ final class ChatModel {
                 transcript = Transcript(items: HistoryBuilder.build(result.messages ?? []))
                 agentName = result.agent?.name ?? result.agent?.id ?? fallbackAgent
                 modelName = result.info?["model"]?.string ?? agentName
+                fusionRoutingActive = agentName == nil && result.info?["fusion_routing"]?.bool == true
                 fusionActive = agentName == nil && result.info?["fusion_active"]?.bool == true
                 setWorkingSubagents(result.info?["active_subagents"]?.array?.compactMap(\.string) ?? [])
                 if result.running == true {
@@ -223,6 +229,7 @@ final class ChatModel {
                     let result = try await self.fetch(destination, client: client)
                     guard !Task.isCancelled else { return }
                     if let model = result.info?["model"]?.string { self.modelName = model }
+                    self.fusionRoutingActive = self.agentName == nil && result.info?["fusion_routing"]?.bool == true
                     self.fusionActive = self.agentName == nil && result.info?["fusion_active"]?.bool == true
                     self.setWorkingSubagents(result.info?["active_subagents"]?.array?.compactMap(\.string) ?? [])
                     if result.running != true {
@@ -401,7 +408,18 @@ final class ChatModel {
             workingSubagentCount = workingSubagents.count
         }
         if case let .custom(name, value) = event, name == "hermes.fusion", agentName == nil {
-            fusionActive = value?["active"]?.bool == true
+            fusionActive = fusionRoutingActive || value?["active"]?.bool == true
+        }
+        if case let .custom(name, value) = event, name == "hermes.fusion.route", agentName == nil {
+            fusionRoutingActive = true
+            fusionActive = true
+            let name = ModelNames.pretty(value?["model"]?.string)
+            switch value?["reason"]?.string {
+            case "unavailable": fusionRouteStatus = "\(name) · router unavailable"
+            case "uncertain": fusionRouteStatus = "\(name) · unsure, using lead"
+            case "private": fusionRouteStatus = "\(name) · using lead"
+            default: fusionRouteStatus = "Routed to \(name)"
+            }
         }
         let heard = transcript.heardReply
         let lastID = transcript.items.last?.id
@@ -581,6 +599,7 @@ final class ChatModel {
     func loadModels(refresh: Bool = false) async {
         guard !loadingModels else { return }
         loadingModels = true
+        fusionStatus = nil
         defer { loadingModels = false }
         do {
             let response: ModelOptionsResponse?
@@ -591,6 +610,7 @@ final class ChatModel {
             }
             modelProviders = response?.providers ?? []
             if modelName == nil { modelName = response?.model }
+            if agentName == nil { fusionStatus = try? await client.fusionStatus() }
         } catch {
             if !Task.isCancelled { self.error = BridgeFailure.friendly(error, host: client.host) }
         }
@@ -603,8 +623,28 @@ final class ChatModel {
         do {
             let result = try await client.setModel(threadId: threadID, model: model, provider: provider)
             modelName = result.info?["model"]?.string ?? model
+            fusionRoutingActive = false
+            fusionActive = false
+            fusionRouteStatus = nil
             exists = true
             showModels = false
+            settings.play(.model)
+        } catch { self.error = BridgeFailure.friendly(error, host: client.host) }
+    }
+
+    func enableFusion(lead: FusionModel, sidekick: FusionModel) async {
+        guard !isRunning, !completing else { return }
+        completing = true
+        defer { completing = false }
+        do {
+            try await client.enableFusion(threadId: threadID, lead: lead, sidekick: sidekick)
+            modelName = lead.model
+            fusionRoutingActive = true
+            fusionActive = true
+            fusionRouteStatus = nil
+            exists = true
+            showModels = false
+            error = nil
             settings.play(.model)
         } catch { self.error = BridgeFailure.friendly(error, host: client.host) }
     }

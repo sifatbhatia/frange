@@ -19,6 +19,7 @@ import { newTurnState, translateGatewayEvent } from './translate.js'
 import { stagePrompt } from './attachments.js'
 import { runAcp } from './acp-run.js'
 import { hasFusionWorkflow } from './threads.js'
+import { decideFusionRoute, resolveFusionKey } from './fusion-router.js'
 
 /**
  * Hermes tells its agent it is inside the Desktop app (write HTML, emit ::preview). Say otherwise, once per
@@ -179,7 +180,8 @@ export class HermesAgent extends AbstractAgent {
           if (gateway && sessionId) {
             try {
               const info = await gateway.rpc<Record<string, unknown>>('session.info', { session_id: sessionId }, 5_000)
-              emit({ type: EventType.CUSTOM, name: 'hermes.fusion', value: { active: hasFusionWorkflow(info) }, timestamp: Date.now() } as BaseEvent)
+              const current = core.registry.get(threadId)
+              emit({ type: EventType.CUSTOM, name: 'hermes.fusion', value: { active: !!current?.fusion, workflow: hasFusionWorkflow(info) }, timestamp: Date.now() } as BaseEvent)
             } catch { /* An unavailable status must not interrupt a real reply. */ }
           }
           if (sawChild || activeChildren.size) {
@@ -233,6 +235,25 @@ export class HermesAgent extends AbstractAgent {
 
         // 2. Stage attachments and build the prompt from the last user message.
         const last = [...input.messages].reverse().find(m => m.role === 'user')
+        if (record.fusion) {
+          let context: { role: string; text: string }[] | null = null
+          try {
+            const transcript = await gateway.rpc<{ rows?: { role?: string; text?: string }[] }>('session.transcript', { session_id: sessionId, order: 'latest', limit: 8 }, 5_000)
+            if (Array.isArray(transcript.rows)) {
+              const recent = transcript.rows.filter(row => (row.role === 'user' || row.role === 'assistant') && typeof row.text === 'string' && row.text.trim())
+                .slice(-2).map(row => ({ role: row.role!, text: row.text!.split('\n\n[Companion app]')[0]! }))
+              if (recent.every(row => row.text.length <= 800)) context = recent
+            }
+          } catch { /* Without reliable context, stay on the lead. */ }
+          const decision = await decideFusionRoute(last?.content, context, await resolveFusionKey(gateway))
+          if (disposed || finished) return
+          const selected = record.fusion[decision.route]
+          // A failed model switch must fail the turn, not silently answer on
+          // whichever model was used for the previous turn.
+          await core.threads.mutate(threadId, 'model', selected)
+          if (disposed || finished) return
+          emit({ type: EventType.CUSTOM, name: 'hermes.fusion.route', value: { ...decision, ...selected }, timestamp: Date.now() } as BaseEvent)
+        }
         const staged = await stagePrompt(gateway, sessionId, last?.content, core.uploads)
         let text = staged.text
         if (!text.trim()) {

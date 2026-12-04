@@ -132,6 +132,9 @@ struct ChatView: View {
     private var composer: some View {
         VStack(alignment: .leading, spacing: 9) {
             if let error = model.error { Text(error).foregroundStyle(Theme.error).font(.footnote) }
+            if let route = model.fusionRouteStatus {
+                Text(route).font(.system(.footnote, design: .monospaced)).foregroundStyle(Theme.textDim)
+            }
             if model.workingSubagentCount > 0 {
                 HStack(spacing: 8) {
                     Blocks().accessibilityHidden(true)
@@ -419,6 +422,8 @@ private struct ModelPicker: View {
     @Environment(\.dismiss) private var dismiss
     @State private var search = ""
     @State private var refreshVersion = 0
+    @State private var fusionStep = 0
+    @State private var fusionLead: Choice?
 
     private func display(_ value: String, in provider: ModelProvider) -> String {
         provider.names?[value] ?? ModelNames.pretty(value)
@@ -432,18 +437,51 @@ private struct ModelPicker: View {
 
     private var selection: Binding<Choice?> {
         Binding {
-            model.modelProviders.lazy.flatMap { provider in choices(for: provider).map { (choice: $0, display: display($0.model, in: provider)) } }
+            if fusionStep != 0 { return nil }
+            return model.modelProviders.lazy.flatMap { provider in choices(for: provider).map { (choice: $0, display: display($0.model, in: provider)) } }
                 .first { $0.choice.model == model.modelName || $0.display == model.modelName }?.choice
         } set: { choice in
             guard let choice else { return }
-            Task { await model.selectModel(choice.model, provider: choice.provider) }
+            if fusionStep == 1, choice.provider != nil {
+                fusionLead = choice
+                fusionStep = 2
+                search = ""
+            } else if fusionStep == 2, let lead = fusionLead, let leadProvider = lead.provider, let sideProvider = choice.provider {
+                Task { await model.enableFusion(lead: FusionModel(model: lead.model, provider: leadProvider), sidekick: FusionModel(model: choice.model, provider: sideProvider)) }
+            } else if fusionStep == 0 {
+                Task { await model.selectModel(choice.model, provider: choice.provider) }
+            }
         }
     }
 
     var body: some View {
         NavigationStack {
             List {
-                if model.fusionActive {
+                if model.agentName == nil && fusionStep == 0 {
+                    Section("Fusion routing") {
+                        if let pair = model.fusionStatus?.defaults {
+                            Text("Hermes pair: \(ModelNames.pretty(pair.lead.model)) + \(ModelNames.pretty(pair.sidekick.model))")
+                                .font(.footnote).foregroundStyle(Theme.textDim)
+                            Button("Use Hermes pair") { Task { await model.enableFusion(lead: pair.lead, sidekick: pair.sidekick) } }
+                                .disabled(model.completing || model.fusionStatus?.available != true)
+                        }
+                        if model.fusionStatus == nil {
+                            Text(model.loadingModels ? "Checking Fusion setup…" : "Couldn’t check Fusion setup. Refresh to try again.")
+                                .font(.footnote).foregroundStyle(Theme.textDim)
+                        } else if model.fusionStatus?.available == false {
+                            Text("Add an OpenRouter key to the bridge to enable routing.")
+                                .font(.footnote).foregroundStyle(Theme.textDim)
+                        }
+                        Button(model.fusionRoutingActive ? "Change Fusion models" : "Choose other Fusion models") { fusionStep = 1; search = "" }
+                            .disabled(model.completing)
+                        Text("The request and recent chat context are sent to OpenRouter for classification.")
+                            .font(.footnote).foregroundStyle(Theme.textDim)
+                    }
+                }
+                if fusionStep != 0 {
+                    Button("Cancel setup") { fusionStep = 0; fusionLead = nil }
+                        .disabled(model.completing)
+                } else if model.fusionActive && !model.fusionRoutingActive {
                     Section("Fusion") {
                         Text("Lead: \(ModelNames.pretty(model.modelName)). The lead delegates when useful.")
                             .font(.footnote).foregroundStyle(Theme.textDim)
@@ -452,9 +490,9 @@ private struct ModelPicker: View {
                 if model.loadingModels { LoadingLabel(text: refreshVersion > 0 ? "Refreshing providers…" : "Loading models…") }
                 if let error = model.error { Text(error).foregroundStyle(Theme.error) }
                 if !model.modelProviders.isEmpty {
-                    Picker(model.fusionActive ? "Lead model" : "Current model", selection: selection) {
+                    Picker(fusionStep == 1 ? "Choose the lead" : fusionStep == 2 ? "Choose the sidekick" : "Current model", selection: selection) {
                         if selection.wrappedValue == nil {
-                            Text(ModelNames.pretty(model.modelName)).tag(nil as Choice?)
+                            Text(fusionStep == 0 ? ModelNames.pretty(model.modelName) : "Choose a model").tag(nil as Choice?)
                         }
                         ForEach(Array(model.modelProviders.enumerated()), id: \.offset) { _, provider in
                             let models = choices(for: provider)
@@ -462,6 +500,7 @@ private struct ModelPicker: View {
                                 Section(provider.name ?? provider.slug ?? "Provider") {
                                     ForEach(models, id: \.self) { choice in
                                         Text(display(choice.model, in: provider)).tag(Optional(choice))
+                                            .disabled(fusionStep != 0 && choice.provider == nil)
                                     }
                                 }
                             }
@@ -477,7 +516,7 @@ private struct ModelPicker: View {
             .scrollContentBackground(.hidden)
             .background { Theme.canvas.ignoresSafeArea() }
             .searchable(text: $search, prompt: "Search models")
-            .navigationTitle(model.fusionActive ? "Fusion lead" : "Model")
+            .navigationTitle(fusionStep == 1 ? "Choose the lead" : fusionStep == 2 ? "Choose the sidekick" : "Model")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } }
                 ToolbarItem(placement: .primaryAction) {
