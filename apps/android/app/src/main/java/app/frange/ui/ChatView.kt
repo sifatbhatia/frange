@@ -72,6 +72,8 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
@@ -503,6 +505,19 @@ private fun Composer(
         verticalArrangement = Arrangement.spacedBy(9.dp),
     ) {
         model.error?.let { Text(it, style = Theme.body.copy(fontSize = 13.sp, color = Theme.error)) }
+        if (model.workingSubagentCount > 0) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            ) {
+                Blocks()
+                Text(
+                    if (model.workingSubagentCount == 1) "Subagent working…" else "${model.workingSubagentCount} subagents working…",
+                    style = Theme.monoLabel.copy(color = Theme.accent),
+                )
+            }
+        }
         val steer = model.lastSteer
         if (steer != null) {
             FrangeAction(onClick = sendMessage) {

@@ -159,18 +159,26 @@ export class ThreadService {
     return this.adopt_resumed(storedSessionId, resumed, profile)
   }
 
-  private adopt_resumed(threadId: string, resumed: Record<string, unknown> & { session_id: string; messages?: TranscriptRow[] }, profile?: string): OpenedThread {
+  private async adopt_resumed(threadId: string, resumed: Record<string, unknown> & { session_id: string; messages?: TranscriptRow[] }, profile?: string): Promise<OpenedThread> {
     const sessionId = resumed.session_id
     this.sessionProfiles.set(sessionId, profile)
     this.attached.add(sessionId)
     this.learnFences(sessionId, resumed)
     this.registry.put({ threadId, sessionId, createdAt: Date.now(), ...(profile ? { profile } : {}) })
+    let activeSubagents: string[] = []
+    let pendingSubagents = false
+    try {
+      const roster = await this.gatewayOf(sessionId).rpc<{ subagents?: { subagent_id?: string; status?: string }[] }>('subagent.list', { session_id: sessionId }, 5_000)
+      const children = roster.subagents ?? []
+      activeSubagents = children.filter(child => child.status === 'running' && child.subagent_id).map(child => child.subagent_id!)
+      pendingSubagents = children.some(child => child.status === 'queued' || child.status === 'running')
+    } catch { /* Older gateways may not support the child roster. */ }
     return {
       threadId,
       sessionId,
       messages: toAguiMessages(resumed.messages ?? []),
-      running: resumed.running === true,
-      info: { ...((resumed.info as Record<string, unknown>) ?? {}), fusion_active: hasFusionWorkflow(resumed.info as Record<string, unknown>) },
+      running: resumed.running === true || pendingSubagents,
+      info: { ...((resumed.info as Record<string, unknown>) ?? {}), fusion_active: hasFusionWorkflow(resumed.info as Record<string, unknown>), active_subagents: activeSubagents },
     }
   }
 

@@ -60,6 +60,8 @@ final class ChatModel {
     private(set) var title = "Frange"
     private(set) var modelName: String?
     private(set) var fusionActive = false
+    private(set) var workingSubagentCount = 0
+    private var workingSubagents: Set<String> = []
     private(set) var agentName: String?
     private(set) var opening = false
     private(set) var stopping = false
@@ -128,6 +130,7 @@ final class ChatModel {
         selection = nil
         modelName = nil
         fusionActive = false
+        setWorkingSubagents([])
         agentName = nil
         exists = false
         storedSessionID = nil
@@ -184,6 +187,7 @@ final class ChatModel {
                 agentName = result.agent?.name ?? result.agent?.id ?? fallbackAgent
                 modelName = result.info?["model"]?.string ?? agentName
                 fusionActive = agentName == nil && result.info?["fusion_active"]?.bool == true
+                setWorkingSubagents(result.info?["active_subagents"]?.array?.compactMap(\.string) ?? [])
                 if result.running == true {
                     transcript.beginRun(at: .now)
                     remoteRunning = true
@@ -220,6 +224,7 @@ final class ChatModel {
                     guard !Task.isCancelled else { return }
                     if let model = result.info?["model"]?.string { self.modelName = model }
                     self.fusionActive = self.agentName == nil && result.info?["fusion_active"]?.bool == true
+                    self.setWorkingSubagents(result.info?["active_subagents"]?.array?.compactMap(\.string) ?? [])
                     if result.running != true {
                         if let messages = result.messages { self.transcript = Transcript(items: HistoryBuilder.build(messages)) }
                         else { self.transcript.endRun(at: .now) }
@@ -234,6 +239,7 @@ final class ChatModel {
                 }
             } catch {
                 if let self, !Task.isCancelled {
+                    self.setWorkingSubagents([])
                     let message = BridgeFailure.friendly(error, host: client.host)
                     self.error = message
                     #if os(iOS)
@@ -345,6 +351,7 @@ final class ChatModel {
 
         runTask = Task {
             defer {
+                setWorkingSubagents([])
                 transcript.endRun(at: .now)
                 #if os(iOS)
                 endLiveActivity(phase: .done)
@@ -387,6 +394,12 @@ final class ChatModel {
     }
 
     private func apply(_ event: RunEvent) {
+        if case let .custom(name, value) = event, name == "hermes.subagent",
+           let id = value?["id"]?.string {
+            if value?["phase"]?.string == "running" { workingSubagents.insert(id) }
+            if value?["phase"]?.string == "finished" { workingSubagents.remove(id) }
+            workingSubagentCount = workingSubagents.count
+        }
         if case let .custom(name, value) = event, name == "hermes.fusion", agentName == nil {
             fusionActive = value?["active"]?.bool == true
         }
@@ -434,6 +447,11 @@ final class ChatModel {
         case .runError: settings.play(.error)
         default: break
         }
+    }
+
+    private func setWorkingSubagents(_ ids: [String]) {
+        workingSubagents = Set(ids)
+        workingSubagentCount = workingSubagents.count
     }
 
     private func steer(_ text: String) async {
@@ -491,6 +509,7 @@ final class ChatModel {
         catch { self.error = BridgeFailure.friendly(error, host: client.host) }
         await task?.value
         if remoteRunning {
+            setWorkingSubagents([])
             remoteRunning = false
             transcript.endRun(at: .now)
             finishedRuns += 1

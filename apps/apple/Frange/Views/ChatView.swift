@@ -132,6 +132,15 @@ struct ChatView: View {
     private var composer: some View {
         VStack(alignment: .leading, spacing: 9) {
             if let error = model.error { Text(error).foregroundStyle(Theme.error).font(.footnote) }
+            if model.workingSubagentCount > 0 {
+                HStack(spacing: 8) {
+                    Blocks().accessibilityHidden(true)
+                    Text(model.workingSubagentCount == 1 ? "Subagent working…" : "\(model.workingSubagentCount) subagents working…")
+                }
+                .font(.system(.footnote, design: .monospaced))
+                .foregroundStyle(Theme.accent)
+                .accessibilityElement(children: .combine)
+            }
             if let steer = model.lastSteer {
                 Button { Task { await model.send() } } label: {
                     Label("Steered · Redirect", systemImage: "arrow.uturn.backward")

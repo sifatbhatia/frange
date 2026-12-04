@@ -13,6 +13,8 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
     private static string NewId() => "c-" + Guid.NewGuid().ToString("N")[..16];
 
     private CancellationTokenSource? _cts;
+    private CancellationTokenSource? _remoteCts;
+    private readonly HashSet<string> _workingSubagents = [];
     private WorkItem? _work;
     private WorkEntry? _thought;
     private readonly Dictionary<string, AssistantItem> _messages = [];
@@ -76,6 +78,25 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
     public string ModelDisplayName => FusionActive && !IsAgentThread ? "Fusion" : ModelName;
     partial void OnFusionActiveChanged(bool value) => OnPropertyChanged(nameof(ModelDisplayName));
     partial void OnModelNameChanged(string value) => OnPropertyChanged(nameof(ModelDisplayName));
+
+    [ObservableProperty]
+    public partial int WorkingSubagentCount { get; set; }
+    public bool HasWorkingSubagents => WorkingSubagentCount > 0;
+    public string SubagentStatus => WorkingSubagentCount == 1 ? "Subagent working…" : $"{WorkingSubagentCount} subagents working…";
+    partial void OnWorkingSubagentCountChanged(int value)
+    {
+        OnPropertyChanged(nameof(HasWorkingSubagents));
+        OnPropertyChanged(nameof(SubagentStatus));
+    }
+
+    private void SetWorkingSubagents(JsonNode? nodes)
+    {
+        _workingSubagents.Clear();
+        if (nodes is JsonArray ids)
+            foreach (var id in ids)
+                if (id?.GetValue<string>() is { Length: > 0 } value) _workingSubagents.Add(value);
+        WorkingSubagentCount = _workingSubagents.Count;
+    }
 
     [ObservableProperty]
     public partial string? Error { get; set; }
@@ -165,6 +186,9 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
     private void ResetTranscript()
     {
         _cts?.Cancel();
+        _remoteCts?.Cancel();
+        _remoteCts = null;
+        SetWorkingSubagents(null);
         Items.Clear();
         Attachments.Clear();
         _messages.Clear();
@@ -252,6 +276,7 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
             foreach (var item in history) Items.Add(item);
             ModelName = ModelNames.Pretty(opened["info"]?["model"]?.GetValue<string>());
             FusionActive = opened["info"]?["fusion_active"]?.GetValue<bool>() == true && opened["agent"] is null;
+            SetWorkingSubagents(opened["info"]?["active_subagents"]);
             // A coding-agent thread reopens as that agent's; the model slot shows "<agent> · <model>".
             if (opened["agent"]?["name"]?.GetValue<string>() is { } agentName)
             {
@@ -260,6 +285,12 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
                 ModelName = display is not null && display != agentName ? $"{agentName} · {display}" : agentName;
             }
             SessionChanged?.Invoke(botProfile is null ? sessionId : "bot:" + botProfile);
+            if (opened["running"]?.GetValue<bool>() == true && AgentName is null)
+            {
+                IsRunning = true;
+                _remoteCts = new CancellationTokenSource();
+                _ = WatchRemoteAsync(sessionId, botProfile, version, _remoteCts.Token);
+            }
             if (botProfile is not null) Sounds.Play("bot");
             Updated?.Invoke();
         }
@@ -273,6 +304,35 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
         finally
         {
             if (version == _openVersion) IsOpening = false;
+        }
+    }
+
+    private async Task WatchRemoteAsync(string sessionId, string? botProfile, int version, CancellationToken cancellation)
+    {
+        try
+        {
+            while (!cancellation.IsCancellationRequested)
+            {
+                await Task.Delay(3000, cancellation);
+                var opened = botProfile is null ? await Bridge.OpenThreadAsync(sessionId) : await Bridge.OpenBotAsync(botProfile);
+                if (cancellation.IsCancellationRequested || version != _openVersion) return;
+                SetWorkingSubagents(opened["info"]?["active_subagents"]);
+                if (opened["running"]?.GetValue<bool>() == true) continue;
+                Items.Clear();
+                var history = HistoryBuilder.Build(opened["messages"]?.AsArray() ?? []);
+                if (history.Count > MaxHistoryItems) history = history.GetRange(history.Count - MaxHistoryItems, MaxHistoryItems);
+                foreach (var item in history) Items.Add(item);
+                IsRunning = false;
+                _remoteCts = null;
+                Updated?.Invoke();
+                RunFinished?.Invoke();
+                return;
+            }
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception e)
+        {
+            if (version == _openVersion) { SetWorkingSubagents(null); IsRunning = false; Error = Errors.Friendly(e, Bridge); }
         }
     }
 
@@ -538,7 +598,11 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
     {
         Sounds.Play("stop");
         _cts?.Cancel();
-        try { await Bridge.InterruptAsync(ThreadId); } catch { /* the run is already cancelled locally */ }
+        var remote = _remoteCts;
+        remote?.Cancel();
+        _remoteCts = null;
+        try { await Bridge.InterruptAsync(ThreadId); } catch (Exception e) { Error = Errors.Friendly(e, Bridge); }
+        if (remote is not null) { SetWorkingSubagents(null); IsRunning = false; Updated?.Invoke(); }
     }
 
     private async Task RunAsync(JsonNode content)
@@ -567,6 +631,7 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
         }
         finally
         {
+            SetWorkingSubagents(null);
             CloseWork();
             foreach (var reply in Items.OfType<AssistantItem>()) reply.Streaming = false;
             IsRunning = false;
@@ -696,6 +761,16 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
 
             case "CUSTOM" when ev["name"]?.GetValue<string>() == "hermes.fusion":
                 if (!IsAgentThread) FusionActive = ev["value"]?["active"]?.GetValue<bool>() == true;
+                break;
+
+            case "CUSTOM" when ev["name"]?.GetValue<string>() == "hermes.subagent":
+                if (ev["value"]?["id"]?.GetValue<string>() is { Length: > 0 } child)
+                {
+                    var phase = ev["value"]?["phase"]?.GetValue<string>();
+                    if (phase == "running") _workingSubagents.Add(child);
+                    else if (phase == "finished") _workingSubagents.Remove(child);
+                    WorkingSubagentCount = _workingSubagents.Count;
+                }
                 break;
 
             case "ACTIVITY_SNAPSHOT" when ev["activityType"]?.GetValue<string>() == "open-generative-ui" && ev["content"] is JsonObject card:

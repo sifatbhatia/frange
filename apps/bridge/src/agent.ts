@@ -154,7 +154,12 @@ export class HermesAgent extends AbstractAgent {
           followingDelegation = false
           sawChild = false
           if (completionTimer) clearTimeout(completionTimer)
+          const previous = state
           state = newTurnState(() => randomUUID())
+          // Other children may still be running when the lead follows up on
+          // one result. Their identities outlive the individual admission.
+          state.children = previous.children
+          state.workingChildren = previous.workingChildren
           for (const event of candidate) await processEvent(event)
           return
         }

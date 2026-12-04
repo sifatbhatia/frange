@@ -73,6 +73,9 @@ class ChatModel(
         private set
     var fusionActive by mutableStateOf(false)
         private set
+    var workingSubagentCount by mutableIntStateOf(0)
+        private set
+    private val workingSubagents = mutableSetOf<String>()
     var agentName by mutableStateOf<String?>(null)
         private set
     var opening by mutableStateOf(false)
@@ -178,6 +181,7 @@ class ChatModel(
         selection = null
         modelName = null
         fusionActive = false
+        updateWorkingSubagents(emptyList())
         agentName = null
         exists = false
         storedSessionID = null
@@ -236,6 +240,7 @@ class ChatModel(
                     agentName = result.agent?.name ?: result.agent?.id ?: fallbackAgent
                     modelName = result.info?.get("model")?.str ?: agentName
                     fusionActive = agentName == null && result.info?.get("fusion_active")?.bool == true
+                    updateWorkingSubagents(result.info?.get("active_subagents").arr?.mapNotNull { it.str }.orEmpty())
                     if (result.running == true) {
                         transcript.beginRun(now())
                         remoteRunning = true
@@ -274,6 +279,7 @@ class ChatModel(
                     val result = fetch(destination)
                     result.info?.get("model")?.str?.let { modelName = it }
                     fusionActive = agentName == null && result.info?.get("fusion_active")?.bool == true
+                    updateWorkingSubagents(result.info?.get("active_subagents").arr?.mapNotNull { it.str }.orEmpty())
                     if (result.running != true) {
                         result.messages?.let { transcript = newTranscript(HistoryBuilder.build(it)) }
                             ?: transcript.endRun(now())
@@ -287,6 +293,7 @@ class ChatModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                updateWorkingSubagents(emptyList())
                 error = BridgeFailure.friendly(e, client.host)
                 endRunNotification(RunNotifier.Phase.Failed, BridgeFailure.friendly(e, client.host).take(60))
             }
@@ -417,6 +424,7 @@ class ChatModel(
                 if (isActive) apply(RunEvent.RunError(BridgeFailure.friendly(e, client.host)))
             } finally {
                 if (runJob === coroutineContext.job) {
+                    updateWorkingSubagents(emptyList())
                     transcript.endRun(now())
                     runJob = null
                     lastSteer = null
@@ -461,6 +469,16 @@ class ChatModel(
     }
 
     private fun apply(event: RunEvent) {
+        if (event is RunEvent.Custom && event.name == "hermes.subagent") {
+            val id = event.value["id"].str
+            if (id != null) {
+                when (event.value["phase"].str) {
+                    "running" -> workingSubagents.add(id)
+                    "finished" -> workingSubagents.remove(id)
+                }
+                workingSubagentCount = workingSubagents.size
+            }
+        }
         if (event is RunEvent.Custom && event.name == "hermes.fusion" && agentName == null) {
             fusionActive = event.value["active"].bool == true
         }
@@ -507,6 +525,12 @@ class ChatModel(
             is RunEvent.RunError -> settings.play(SettingsModel.Sound.Error)
             else -> Unit
         }
+    }
+
+    private fun updateWorkingSubagents(ids: List<String>) {
+        workingSubagents.clear()
+        workingSubagents.addAll(ids)
+        workingSubagentCount = workingSubagents.size
     }
 
     private suspend fun steer(text: String) {
@@ -573,6 +597,7 @@ class ChatModel(
         }
         job?.join()
         if (remoteRunning) {
+            updateWorkingSubagents(emptyList())
             remoteRunning = false
             transcript.endRun(now())
             finishedRuns += 1

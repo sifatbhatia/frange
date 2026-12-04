@@ -52,6 +52,8 @@ try {
   const registry = JSON.parse(readFileSync(path.join(dir, 'threads.json'), 'utf8'))
   sessionId = registry.find(row => row.threadId === threadId)?.sessionId
   await new Promise(r => setTimeout(r, 1000))
+  const reopened = await (await api('/api/threads/open', { sessionId })).json()
+  check('reopening exposes the running child', reopened.running === true && Array.isArray(reopened.info?.active_subagents) && reopened.info.active_subagents.length > 0)
   const stopped = await api('/api/threads/interrupt', { threadId })
   check('stop request accepted', stopped.ok)
   let terminal = false, status = ''
