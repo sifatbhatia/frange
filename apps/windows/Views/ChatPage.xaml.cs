@@ -394,7 +394,7 @@ public sealed partial class ChatPage : Page
         try
         {
             var options = await ViewModel.ModelOptionsAsync();
-            var pick = await Views.ModelPicker.PickAsync(XamlRoot, options, ViewModel.ModelName, ViewModel.AgentName,
+            var pick = await Views.ModelPicker.PickAsync(XamlRoot, options, ViewModel.ModelName, ViewModel.AgentName, ViewModel.FusionActive,
                 refresh: () => ViewModel.ModelOptionsAsync(refresh: true));
             if (pick is { } choice) await ViewModel.SelectModelAsync(choice.Model, choice.Provider);
         }

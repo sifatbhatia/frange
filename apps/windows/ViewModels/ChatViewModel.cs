@@ -71,6 +71,13 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
     public partial string ModelName { get; set; } = "Model";
 
     [ObservableProperty]
+    public partial bool FusionActive { get; set; }
+
+    public string ModelDisplayName => FusionActive && !IsAgentThread ? "Fusion" : ModelName;
+    partial void OnFusionActiveChanged(bool value) => OnPropertyChanged(nameof(ModelDisplayName));
+    partial void OnModelNameChanged(string value) => OnPropertyChanged(nameof(ModelDisplayName));
+
+    [ObservableProperty]
     public partial string? Error { get; set; }
 
     public bool CanSend => !string.IsNullOrWhiteSpace(Draft) || (!IsRunning && Attachments.Count > 0);
@@ -106,6 +113,7 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
 
     partial void OnAgentNameChanged(string? value)
     {
+        OnPropertyChanged(nameof(ModelDisplayName));
         OnPropertyChanged(nameof(IsAgentThread));
         OnPropertyChanged(nameof(Placeholder));
     }
@@ -164,6 +172,7 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
         _prompts.Clear();
         _promptItems.Clear();
         _activities.Clear();
+        FusionActive = false;
         _work = null;
         _thought = null;
         Error = null;
@@ -242,6 +251,7 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
             }
             foreach (var item in history) Items.Add(item);
             ModelName = ModelNames.Pretty(opened["info"]?["model"]?.GetValue<string>());
+            FusionActive = opened["info"]?["fusion_active"]?.GetValue<bool>() == true && opened["agent"] is null;
             // A coding-agent thread reopens as that agent's; the model slot shows "<agent> · <model>".
             if (opened["agent"]?["name"]?.GetValue<string>() is { } agentName)
             {
@@ -682,6 +692,10 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
             case "CUSTOM" when ev["name"]?.GetValue<string>() == "hermes.request.settled":
                 if (ev["value"]?["promptId"]?.GetValue<string>() is { } settled && _promptItems.TryGetValue(settled, out var item2) && item2.IsOpen)
                     item2.Answer = "handled on another device";
+                break;
+
+            case "CUSTOM" when ev["name"]?.GetValue<string>() == "hermes.fusion":
+                if (!IsAgentThread) FusionActive = ev["value"]?["active"]?.GetValue<bool>() == true;
                 break;
 
             case "ACTIVITY_SNAPSHOT" when ev["activityType"]?.GetValue<string>() == "open-generative-ui" && ev["content"] is JsonObject card:

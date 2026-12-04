@@ -42,7 +42,7 @@ public struct Work: Equatable, Sendable {
 
         static func tool(id: String, name: String, args: String = "", done: Bool = false) -> Entry {
             let displayName = name.hasPrefix("hermes_") ? String(name.dropFirst(7)) : name
-            return Entry(id: id, kind: .tool(name: displayName), text: args, done: done)
+            return Entry(id: id, kind: .tool(name: displayName == "delegated_agent" ? "Delegated agent" : displayName), text: args, done: done)
         }
     }
 

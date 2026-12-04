@@ -85,7 +85,7 @@ public sealed partial class WorkEntry : ObservableObject
     public partial bool Done { get; set; }
 
     public bool IsThought => !IsTool;
-    public string Title => Name.StartsWith("hermes_", StringComparison.Ordinal) ? Name[7..] : Name;
+    public string Title => Name == "hermes_delegated_agent" ? "Delegated agent" : Name.StartsWith("hermes_", StringComparison.Ordinal) ? Name[7..] : Name;
 }
 
 public sealed partial class WorkItem : ChatItem

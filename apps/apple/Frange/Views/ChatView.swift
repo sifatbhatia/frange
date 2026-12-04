@@ -21,6 +21,7 @@ struct ChatView: View {
 
     /// Composer model button: agent threads read "<agent> · <model>"; everything else the pretty name.
     private var modelLabel: String {
+        if model.fusionActive, model.agentName == nil { return "Fusion" }
         if let agent = model.agentName, let name = model.modelName, name != agent {
             return "\(agent) · \(ModelNames.pretty(name))"
         }
@@ -433,10 +434,16 @@ private struct ModelPicker: View {
     var body: some View {
         NavigationStack {
             List {
+                if model.fusionActive {
+                    Section("Fusion") {
+                        Text("Lead: \(ModelNames.pretty(model.modelName)). The lead delegates when useful.")
+                            .font(.footnote).foregroundStyle(Theme.textDim)
+                    }
+                }
                 if model.loadingModels { LoadingLabel(text: refreshVersion > 0 ? "Refreshing providers…" : "Loading models…") }
                 if let error = model.error { Text(error).foregroundStyle(Theme.error) }
                 if !model.modelProviders.isEmpty {
-                    Picker("Current model", selection: selection) {
+                    Picker(model.fusionActive ? "Lead model" : "Current model", selection: selection) {
                         if selection.wrappedValue == nil {
                             Text(ModelNames.pretty(model.modelName)).tag(nil as Choice?)
                         }
@@ -461,7 +468,7 @@ private struct ModelPicker: View {
             .scrollContentBackground(.hidden)
             .background { Theme.canvas.ignoresSafeArea() }
             .searchable(text: $search, prompt: "Search models")
-            .navigationTitle("Model")
+            .navigationTitle(model.fusionActive ? "Fusion lead" : "Model")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } }
                 ToolbarItem(placement: .primaryAction) {

@@ -71,6 +71,8 @@ class ChatModel(
         private set
     var modelName by mutableStateOf<String?>(null)
         private set
+    var fusionActive by mutableStateOf(false)
+        private set
     var agentName by mutableStateOf<String?>(null)
         private set
     var opening by mutableStateOf(false)
@@ -175,6 +177,7 @@ class ChatModel(
         title = "Frange"
         selection = null
         modelName = null
+        fusionActive = false
         agentName = null
         exists = false
         storedSessionID = null
@@ -232,6 +235,7 @@ class ChatModel(
                     transcript = newTranscript(HistoryBuilder.build(result.messages.orEmpty()))
                     agentName = result.agent?.name ?: result.agent?.id ?: fallbackAgent
                     modelName = result.info?.get("model")?.str ?: agentName
+                    fusionActive = agentName == null && result.info?.get("fusion_active")?.bool == true
                     if (result.running == true) {
                         transcript.beginRun(now())
                         remoteRunning = true
@@ -269,6 +273,7 @@ class ChatModel(
                     if (threadID != thread) return@launch
                     val result = fetch(destination)
                     result.info?.get("model")?.str?.let { modelName = it }
+                    fusionActive = agentName == null && result.info?.get("fusion_active")?.bool == true
                     if (result.running != true) {
                         result.messages?.let { transcript = newTranscript(HistoryBuilder.build(it)) }
                             ?: transcript.endRun(now())
@@ -456,6 +461,9 @@ class ChatModel(
     }
 
     private fun apply(event: RunEvent) {
+        if (event is RunEvent.Custom && event.name == "hermes.fusion" && agentName == null) {
+            fusionActive = event.value["active"].bool == true
+        }
         val heard = transcript.heardReply
         val lastID = transcript.items.lastOrNull()?.id
         transcript.apply(event, now())

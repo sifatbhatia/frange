@@ -588,7 +588,7 @@
                             FontFamily="Cascadia Mono"
                             FontSize="12"
                             Foreground="{StaticResource HermesTextDim}"
-                            Text="{x:Bind local:Ui.ModelLabel(ViewModel.ModelName, ViewModel.IsAgentThread), Mode=OneWay}" />
+                            Text="{x:Bind local:Ui.ModelLabel(ViewModel.ModelDisplayName, ViewModel.IsAgentThread), Mode=OneWay}" />
                     </Button>
                     <Grid Grid.Column="2" ColumnSpacing="10">
                         <Grid.ColumnDefinitions>

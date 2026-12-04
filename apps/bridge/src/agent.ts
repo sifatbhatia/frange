@@ -18,6 +18,7 @@ import type { BridgeCore, PendingServerRequest } from './core.js'
 import { newTurnState, translateGatewayEvent } from './translate.js'
 import { stagePrompt } from './attachments.js'
 import { runAcp } from './acp-run.js'
+import { hasFusionWorkflow } from './threads.js'
 
 /**
  * Hermes tells its agent it is inside the Desktop app (write HTML, emit ::preview). Say otherwise, once per
@@ -61,11 +62,19 @@ export class HermesAgent extends AbstractAgent {
       let disposed = false
       let offEvents: (() => void) | undefined
       let offRequests: (() => void) | undefined
-      const state = newTurnState(() => randomUUID())
+      let state = newTurnState(() => randomUUID())
       // Events for the session that arrive before the admission id is known.
       let earlyBuffer: GatewayEvent[] = []
       let admissionId: string | null = null
       let finished = false
+      let followingDelegation = false
+      let sawChild = false
+      const activeChildren = new Set<string>()
+      let completionTimer: ReturnType<typeof setTimeout> | undefined
+      let gateway: ReturnType<BridgeCore['gatewayFor']> | undefined
+      let sessionId = ''
+      let eventQueue = Promise.resolve()
+      const candidates = new Map<string, GatewayEvent[]>()
 
       const finish = (failed?: string) => {
         if (finished) return
@@ -83,16 +92,100 @@ export class HermesAgent extends AbstractAgent {
       }
 
       const cleanup = () => {
+        if (completionTimer) clearTimeout(completionTimer)
         offEvents?.()
         offRequests?.()
         offEvents = undefined
         offRequests = undefined
       }
 
-      const processEvent = (ev: GatewayEvent) => {
+      const awaitCompletion = (timeoutMs = 90_000) => {
+        if (completionTimer) clearTimeout(completionTimer)
+        // The result is durable even if Hermes cannot start its follow-up. Do
+        // not leave an open chat spinning forever in that case.
+        completionTimer = setTimeout(() => finish('Hermes did not deliver the delegated follow-up. Reopen the conversation to check its status.'), timeoutMs)
+      }
+
+      const processEvent = async (ev: GatewayEvent) => {
+        if (disposed || finished) return
         if (!admissionId) return
+        const type = String(ev.type)
+        const payload = (ev.payload ?? {}) as Record<string, unknown>
+        const child = typeof payload.subagent_id === 'string' ? payload.subagent_id : ''
+
+        // A background completion starts a fresh admission. Accept it only
+        // when the gateway's durable transcript identifies its input as a
+        // delegation result, never just because it is the next turn.
+        if (followingDelegation && ev.admission_id && ev.admission_id !== admissionId) {
+          if (!gateway || !sessionId) return
+          const candidate = candidates.get(ev.admission_id) ?? []
+          candidate.push(ev)
+          candidates.set(ev.admission_id, candidate)
+          if (type === 'message.start' && candidate.length === 1) awaitCompletion(600_000)
+          // Transcript rows may only be committed after this turn ends. Buffer
+          // the turn until it can be attributed, including its first delta.
+          if (type !== 'message.complete') return
+          const streamed = candidate.filter(event => event.type === 'message.delta')
+            .map(event => typeof (event.payload as Record<string, unknown> | undefined)?.text === 'string'
+              ? (event.payload as Record<string, string>).text : '').join('').trim()
+          const callIds = new Set(candidate.filter(event => event.type === 'tool.start')
+            .map(event => (event.payload as Record<string, unknown> | undefined)?.tool_id)
+            .filter((id): id is string => typeof id === 'string' && !!id))
+          let isCompletion = false
+          for (let attempt = 0; attempt < 20 && !isCompletion; attempt++) {
+            const history = await gateway.rpc<{ rows?: { role?: string; text?: string; tool_call_id?: string; display_kind?: string }[] }>(
+              'session.transcript', { session_id: sessionId, order: 'latest', limit: 20 }, 30_000,
+            )
+            const rows = history.rows ?? []
+            // Match the actual emitted answer to its persisted row first. A
+            // different client may have submitted another turn while we were
+            // waiting, so the newest user row alone is not a safe correlation.
+            const reverseIndex = [...rows].reverse().findIndex(row =>
+              (row.role === 'assistant' && !!row.text?.trim() && !!streamed && streamed.endsWith(row.text.trim())) ||
+              (row.role === 'tool' && !!row.tool_call_id && callIds.has(row.tool_call_id)))
+            const answer = reverseIndex < 0 ? -1 : rows.length - reverseIndex - 1
+            const input = answer < 0 ? undefined : rows.slice(0, answer).reverse().find(row => row.role === 'user')
+            isCompletion = input?.display_kind === 'async_delegation_complete'
+            if (!isCompletion) await new Promise(resolve => setTimeout(resolve, 150))
+          }
+          candidates.delete(ev.admission_id)
+          if (!isCompletion || disposed || finished) return
+          admissionId = ev.admission_id
+          followingDelegation = false
+          sawChild = false
+          if (completionTimer) clearTimeout(completionTimer)
+          state = newTurnState(() => randomUUID())
+          for (const event of candidate) await processEvent(event)
+          return
+        }
+
+        if (ev.admission_id && ev.admission_id !== admissionId) return
+        if ((type === 'subagent.start' || type === 'subagent.spawn_requested') && child) {
+          sawChild = true
+          activeChildren.add(child)
+        }
         const { done, failed } = translateGatewayEvent(ev, state, emit, { admissionId })
-        if (done) finish(failed)
+        if (type === 'subagent.complete' && child) {
+          activeChildren.delete(child)
+          if (followingDelegation && activeChildren.size === 0) awaitCompletion()
+        }
+        if (done) {
+          if (failed) { finish(failed); return }
+          if (gateway && sessionId) {
+            try {
+              const info = await gateway.rpc<Record<string, unknown>>('session.info', { session_id: sessionId }, 5_000)
+              emit({ type: EventType.CUSTOM, name: 'hermes.fusion', value: { active: hasFusionWorkflow(info) }, timestamp: Date.now() } as BaseEvent)
+            } catch { /* An unavailable status must not interrupt a real reply. */ }
+          }
+          if (sawChild || activeChildren.size) {
+            followingDelegation = true
+            if (activeChildren.size === 0) awaitCompletion()
+          } else finish()
+        }
+      }
+
+      const enqueue = (ev: GatewayEvent) => {
+        eventQueue = eventQueue.then(() => processEvent(ev)).catch(e => finish((e as Error).message ?? 'event stream failed'))
       }
 
       const onEvent = (ev: GatewayEvent, sessionId: string) => {
@@ -105,7 +198,7 @@ export class HermesAgent extends AbstractAgent {
           earlyBuffer.push(ev)
           return
         }
-        processEvent(ev)
+        enqueue(ev)
       }
 
       const approvalToToolCall = (req: PendingServerRequest) => {
@@ -130,8 +223,8 @@ export class HermesAgent extends AbstractAgent {
         // 1. Resolve the thread's live session (created lazily, re-attached after restarts).
         const record = await core.threads.ensure(threadId)
         core.registry.put({ ...record, updatedAt: Date.now() })
-        const sessionId = record.sessionId
-        const gateway = core.gatewayFor(record.profile)
+        sessionId = record.sessionId
+        gateway = core.gatewayFor(record.profile)
 
         // 2. Stage attachments and build the prompt from the last user message.
         const last = [...input.messages].reverse().find(m => m.role === 'user')
@@ -178,7 +271,7 @@ export class HermesAgent extends AbstractAgent {
         // 5. Replay anything buffered while the submit was in flight.
         const buffered = earlyBuffer
         earlyBuffer = []
-        for (const ev of buffered) processEvent(ev)
+        for (const ev of buffered) enqueue(ev)
       }
 
       work().catch(e => finish((e as Error).message ?? 'bridge error'))

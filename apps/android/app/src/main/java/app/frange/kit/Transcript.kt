@@ -33,7 +33,7 @@ data class Work(val startedAt: Double? = null) {
         companion object {
             fun tool(id: String, name: String, args: String = "", done: Boolean = false): Entry {
                 val displayName = if (name.startsWith("hermes_")) name.substring(7) else name
-                return Entry(id = id, kind = Kind.Tool(displayName), text = args, done = done)
+                return Entry(id = id, kind = Kind.Tool(if (displayName == "delegated_agent") "Delegated agent" else displayName), text = args, done = done)
             }
 
             fun reasoning() = Entry(id = UUID.randomUUID().toString(), kind = Kind.Reasoning)

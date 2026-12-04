@@ -16,7 +16,7 @@ public static class ModelPicker
     private static Brush Res(string key) => (Brush)Application.Current.Resources[key];
 
     /// <param name="refresh">Re-asks every provider for its live list (slow); null hides the Refresh button.</param>
-    public static async Task<(string Model, string? Provider)?> PickAsync(XamlRoot root, JsonNode options, string currentModel, string? agentName = null, Func<Task<JsonNode>>? refresh = null)
+    public static async Task<(string Model, string? Provider)?> PickAsync(XamlRoot root, JsonNode options, string currentModel, string? agentName = null, bool fusionActive = false, Func<Task<JsonNode>>? refresh = null)
     {
         Choice? picked = null;
         var search = new TextBox { PlaceholderText = "Search models", Margin = new Thickness(0, 0, 0, 10) };
@@ -58,11 +58,17 @@ public static class ModelPicker
         var dialog = new ContentDialog
         {
             XamlRoot = root,
-            Title = "Choose a model",
+            Title = fusionActive ? "Choose the Fusion lead" : "Choose a model",
             CloseButtonText = "Close",
             DefaultButton = ContentDialogButton.None,
             Background = Res("HermesRaised"),
-            Content = new StackPanel { Width = 460, Children = { searchRow, refreshing, refreshError, list } },
+            Content = new StackPanel { Width = 460, Children =
+            {
+                new TextBlock { Text = $"Lead: {currentModel}. The lead delegates when useful.", FontSize = 13,
+                    Foreground = Res("HermesTextDim"), TextWrapping = TextWrapping.Wrap,
+                    Margin = new Thickness(0, 0, 0, 10), Visibility = fusionActive ? Visibility.Visible : Visibility.Collapsed },
+                searchRow, refreshing, refreshError, list,
+            } },
         };
 
         var running = false;

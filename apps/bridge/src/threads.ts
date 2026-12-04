@@ -55,6 +55,12 @@ export interface OpenedThread {
 
 const num = (v: unknown, fallback = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : fallback)
 
+/** The session's persisted prompt, not the installed-plugin list, is authoritative. */
+export function hasFusionWorkflow(info: Record<string, unknown> | null | undefined): boolean {
+  return typeof info?.system_prompt === 'string' &&
+    info.system_prompt.includes('## Plugin Context: hermes-fusion.workflow\n<!-- hermes-plugin-section-chars:')
+}
+
 /** An error that carries the HTTP status the route should answer with. */
 export function statusError(status: number, message: string): Error {
   return Object.assign(new Error(message), { status })
@@ -164,7 +170,7 @@ export class ThreadService {
       sessionId,
       messages: toAguiMessages(resumed.messages ?? []),
       running: resumed.running === true,
-      info: (resumed.info as Record<string, unknown>) ?? {},
+      info: { ...((resumed.info as Record<string, unknown>) ?? {}), fusion_active: hasFusionWorkflow(resumed.info as Record<string, unknown>) },
     }
   }
 
@@ -226,6 +232,38 @@ export class ThreadService {
     if (!record) return
     const sessionId = record.sessionId
     this.bind(record)
+    const gateway = this.gatewayOf(sessionId)
+    let childFailure: unknown
+    try {
+      // A top-level delegation can outlive its parent's foreground turn.
+      // Stop the session-owned children explicitly, before interrupting the
+      // lead, so an apparently stopped chat cannot keep working in the background.
+      const roster = await gateway.rpc<{ subagents?: { subagent_id?: string; status?: string }[] }>('subagent.list', { session_id: sessionId })
+      const active = (roster.subagents ?? []).filter(child => child.subagent_id && ['queued', 'running'].includes(child.status ?? ''))
+      for (const child of active) {
+        try {
+          const result = await gateway.rpc<{ found?: boolean }>('subagent.interrupt', { session_id: sessionId, subagent_id: child.subagent_id })
+          if (result.found === false) {
+            // It may have completed between the roster and the interrupt.
+            const latest = await gateway.rpc<{ subagents?: { subagent_id?: string; status?: string }[] }>('subagent.list', { session_id: sessionId })
+            if ((latest.subagents ?? []).some(item => item.subagent_id === child.subagent_id && ['queued', 'running'].includes(item.status ?? ''))) {
+              childFailure ??= new Error('A delegated agent could not be stopped. Check its status.')
+            }
+          }
+        } catch (e) { childFailure ??= e }
+      }
+    } catch (e) {
+      // Older gateways may not expose child controls at all. Their ordinary
+      // single-agent Stop still works; other failures must be visible.
+      if (!/unknown method|method not found|unsupported/i.test(String((e as Error).message))) childFailure = e
+    }
+    let leadFailure: unknown
+    try { await this.interruptLead(sessionId) } catch (e) { leadFailure = e }
+    if (childFailure) throw childFailure
+    if (leadFailure) throw leadFailure
+  }
+
+  private async interruptLead(sessionId: string): Promise<void> {
     const attempt = () =>
       this.gatewayOf(sessionId).rpc('session.interrupt', { session_id: sessionId, execution_generation: this.fences.get(sessionId)?.generation ?? 0 })
     try {
@@ -356,6 +394,9 @@ export function toAguiMessages(rows: TranscriptRow[]): AguiHistoryMessage[] {
     const text = typeof row.text === 'string' ? row.text : typeof row.content === 'string' ? row.content : ''
     const ts = typeof row.timestamp === 'number' ? row.timestamp : undefined
     if (row.role === 'user') {
+      // This is a gateway-produced wake-up carrying a delegated result, not
+      // something the user sent. The lead's actual reply is rendered below.
+      if (row.display_kind === 'async_delegation_complete') return
       if (text.trim()) out.push({ id, role: 'user', content: text, ts })
     } else if (row.role === 'assistant') {
       if (row.reasoning?.trim()) out.push({ id: `${id}-r`, role: 'reasoning', content: row.reasoning, ts })

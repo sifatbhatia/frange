@@ -24,6 +24,8 @@ export interface TurnTranslateState {
   uiParser: UiSpecParser
   /** tool_id → args already emitted (hermes sends full args on tool.start). */
   toolArgsSent: Set<string>
+  /** Real gateway child identities already surfaced in this turn. */
+  children: Set<string>
   /** The iteration step currently open (agent.step has no explicit end event). */
   openStep: string | null
   /** Stream text held back while a `MEDIA:` tag on the current line may still be growing. */
@@ -42,6 +44,7 @@ export function newTurnState(rng: () => string): TurnTranslateState {
     reasoningOpen: false,
     uiParser: new UiSpecParser(),
     toolArgsSent: new Set(),
+    children: new Set(),
     openStep: null,
     mediaBuf: '',
   }
@@ -129,6 +132,36 @@ export function translateGatewayEvent(
   if (ctx.admissionId && ev.admission_id && ev.admission_id !== ctx.admissionId) return { done: false }
 
   switch (type) {
+    case 'subagent.spawn_requested':
+    case 'subagent.start': {
+      // The gateway emits both queued and started for the same child. Use its
+      // actual identity, never infer a child from the lead's tool arguments.
+      const childId = typeof payload.subagent_id === 'string' ? payload.subagent_id : ''
+      if (!childId || state.children.has(childId)) return { done: false }
+      state.children.add(childId)
+      const toolId = `subagent-${childId}`
+      const parent = beginTools(state, emit)
+      emit({ type: EventType.TOOL_CALL_START, toolCallId: toolId, toolCallName: 'hermes_delegated_agent', parentMessageId: parent, timestamp: now() } as BaseEvent)
+      const details = [
+        typeof payload.goal === 'string' && payload.goal ? payload.goal : typeof payload.text === 'string' ? payload.text : '',
+        typeof payload.model === 'string' && payload.model ? `Model: ${payload.model}` : '',
+      ].filter(Boolean).join('\n')
+      if (details) emit({ type: EventType.TOOL_CALL_ARGS, toolCallId: toolId, delta: details, timestamp: now() } as BaseEvent)
+      emit({ type: EventType.TOOL_CALL_END, toolCallId: toolId, timestamp: now() } as BaseEvent)
+      return { done: false }
+    }
+
+    case 'subagent.complete': {
+      const childId = typeof payload.subagent_id === 'string' ? payload.subagent_id : ''
+      if (!childId || !state.children.has(childId)) return { done: false }
+      const content = [
+        typeof payload.status === 'string' && payload.status ? `Status: ${payload.status}` : 'Finished',
+        typeof payload.summary === 'string' ? payload.summary : '',
+      ].filter(Boolean).join('\n')
+      emit({ type: EventType.TOOL_CALL_RESULT, messageId: `subagent-result-${childId}`, toolCallId: `subagent-${childId}`, content: content.slice(0, 10_000), timestamp: now() } as BaseEvent)
+      return { done: false }
+    }
+
     case 'message.start': {
       advanceSegment(state)
       if (!state.textOpen) {

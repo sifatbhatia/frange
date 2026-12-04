@@ -59,6 +59,7 @@ final class ChatModel {
     private(set) var selection: String?
     private(set) var title = "Frange"
     private(set) var modelName: String?
+    private(set) var fusionActive = false
     private(set) var agentName: String?
     private(set) var opening = false
     private(set) var stopping = false
@@ -126,6 +127,7 @@ final class ChatModel {
         title = "Frange"
         selection = nil
         modelName = nil
+        fusionActive = false
         agentName = nil
         exists = false
         storedSessionID = nil
@@ -181,6 +183,7 @@ final class ChatModel {
                 transcript = Transcript(items: HistoryBuilder.build(result.messages ?? []))
                 agentName = result.agent?.name ?? result.agent?.id ?? fallbackAgent
                 modelName = result.info?["model"]?.string ?? agentName
+                fusionActive = agentName == nil && result.info?["fusion_active"]?.bool == true
                 if result.running == true {
                     transcript.beginRun(at: .now)
                     remoteRunning = true
@@ -216,6 +219,7 @@ final class ChatModel {
                     let result = try await self.fetch(destination, client: client)
                     guard !Task.isCancelled else { return }
                     if let model = result.info?["model"]?.string { self.modelName = model }
+                    self.fusionActive = self.agentName == nil && result.info?["fusion_active"]?.bool == true
                     if result.running != true {
                         if let messages = result.messages { self.transcript = Transcript(items: HistoryBuilder.build(messages)) }
                         else { self.transcript.endRun(at: .now) }
@@ -383,6 +387,9 @@ final class ChatModel {
     }
 
     private func apply(_ event: RunEvent) {
+        if case let .custom(name, value) = event, name == "hermes.fusion", agentName == nil {
+            fusionActive = value?["active"]?.bool == true
+        }
         let heard = transcript.heardReply
         let lastID = transcript.items.last?.id
         transcript.apply(event, at: .now)

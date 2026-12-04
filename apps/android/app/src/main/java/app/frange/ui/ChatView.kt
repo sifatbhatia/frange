@@ -579,7 +579,7 @@ private fun Composer(
                 enabled = !model.isRunning,
                 tint = Theme.textDim,
             ) {
-                Text("⇅ ${agentLabel ?: ModelNames.pretty(model.modelName ?: model.agentName)}", style = Theme.monoLabel)
+                Text("⇅ ${if (model.fusionActive && model.agentName == null) "Fusion" else agentLabel ?: ModelNames.pretty(model.modelName ?: model.agentName)}", style = Theme.monoLabel)
             }
             Box(Modifier.weight(1f))
             if (addingAttachment) Blocks()
@@ -652,7 +652,7 @@ private fun ModelPickerSheet(model: ChatModel) {
     ) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Model", style = Theme.body.copy(fontWeight = FontWeight.SemiBold, color = Theme.textBright))
+                Text(if (model.fusionActive) "Fusion lead" else "Model", style = Theme.body.copy(fontWeight = FontWeight.SemiBold, color = Theme.textBright))
                 Box(Modifier.weight(1f))
                 FrangeAction(onClick = { refreshVersion += 1 }, enabled = !model.loadingModels, tint = Theme.textDim) {
                     Text("Refresh", style = Theme.monoLabel)
@@ -662,6 +662,9 @@ private fun ModelPickerSheet(model: ChatModel) {
                 }
             }
             FrangeField(value = search, onValueChange = { search = it }, placeholder = "Search models")
+            if (model.fusionActive) {
+                Text("Lead: ${ModelNames.pretty(model.modelName)}. The lead delegates when useful.", style = Theme.body.copy(color = Theme.textDim, fontSize = 13.sp), modifier = Modifier.padding(top = 8.dp))
+            }
             Column(
                 Modifier
                     .fillMaxWidth()
