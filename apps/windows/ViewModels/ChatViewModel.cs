@@ -704,9 +704,11 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
     private async Task<bool> TryResumeAsync(Exception error)
     {
         if (!StreamRecovery.IsTransportFailure(error)) return false;
-        if (SessionId is null && _botProfile is null) return false;
-        var sessionId = SessionId;
+        // A coding-agent thread reopens by its thread id; a Hermes chat by its session, which a
+        // chat started here only learns after its first run, so it is looked up while retrying.
+        if (SessionId is null && _botProfile is null && !Exists) return false;
         var botProfile = _botProfile;
+        var isAgent = AgentName is not null;
         var thread = ThreadId;
         var version = _openVersion;
         var token = _cts?.Token ?? CancellationToken.None;
@@ -719,9 +721,16 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
                 try { await Task.Delay(wait, token); }
                 catch (OperationCanceledException) { return true; }
                 JsonNode? opened;
+                string? sessionId = null;
                 try
                 {
-                    opened = botProfile is null ? await Bridge.OpenThreadAsync(sessionId ?? "") : await Bridge.OpenBotAsync(botProfile);
+                    if (botProfile is null)
+                    {
+                        sessionId = isAgent ? thread : SessionId ?? await Bridge.SessionIdForAsync(thread);
+                        if (sessionId is null) continue;
+                        if (!isAgent) SessionId = sessionId;
+                    }
+                    opened = botProfile is null ? await Bridge.OpenThreadAsync(sessionId!) : await Bridge.OpenBotAsync(botProfile);
                 }
                 catch (OperationCanceledException) { return true; }
                 catch { continue; }

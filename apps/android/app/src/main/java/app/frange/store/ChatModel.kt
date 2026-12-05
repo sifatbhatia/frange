@@ -445,17 +445,32 @@ class ChatModel(
     }
 
     /**
+     * A chat started here has no selection until it is reopened from history, but its
+     * Hermes session exists once the run began: find it the way updateTitle does.
+     */
+    private suspend fun resolveDestination(thread: String): Destination? {
+        currentDestination()?.let { return it }
+        if (!exists || agentName != null) return null
+        storedSessionID?.let { return Destination.Session(it, title) }
+        val found = runCatching { client.threads() }.getOrNull()?.threads?.firstOrNull { it.threadId == thread }?.sessionId
+        if (threadID != thread || found == null) return null
+        storedSessionID = found
+        return Destination.Session(found, title)
+    }
+
+    /**
      * The stream died but the bridge keeps the turn: retry the same open call with
      * backoff, then either reattach (watchRemote polls it to completion like the open
      * path) or take the finished transcript. Runs inside the run job, so Stop and
      * thread-switching cancel it through the existing fields. No Done/Failed
      * notification while retrying — the foreground notification keeps showing the run.
      */
-    private suspend fun resumeRun(destination: Destination, thread: String) {
+    private suspend fun resumeRun(thread: String) {
         monitor.setReconnecting(true)
         try {
             for (wait in Reconnect.backoffMs) {
                 delay(wait)
+                val destination = resolveDestination(thread) ?: continue
                 val result = try {
                     fetch(destination)
                 } catch (e: CancellationException) {
@@ -505,9 +520,9 @@ class ChatModel(
                 throw e
             } catch (e: Exception) {
                 if (isActive) {
-                    val destination = currentDestination()
-                    if (Reconnect.isTransportFailure(e) && destination != null) {
-                        resumeRun(destination, id)
+                    val reopenable = currentDestination() != null || (exists && agentName == null)
+                    if (Reconnect.isTransportFailure(e) && reopenable) {
+                        resumeRun(id)
                     } else {
                         apply(RunEvent.RunError(BridgeFailure.friendly(e, client.host)))
                     }

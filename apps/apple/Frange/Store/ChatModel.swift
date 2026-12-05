@@ -408,15 +408,29 @@ final class ChatModel {
         return nil
     }
 
+    /// A chat started here has no selection until it is reopened from history, but its
+    /// Hermes session exists once the run began: find it the way updateTitle does.
+    private func resolveDestination(thread: String) async -> Destination? {
+        if let destination = currentDestination() { return destination }
+        guard exists, agentName == nil else { return nil }
+        if let storedSessionID { return .session(id: storedSessionID, title: title) }
+        guard let result = try? await client.threads(), threadID == thread,
+              let found = result.threads?.first(where: { $0.threadId == thread })?.sessionId else { return nil }
+        storedSessionID = found
+        return .session(id: found, title: title)
+    }
+
     /// The stream died but the bridge keeps the turn: retry the same open call with backoff,
     /// then either reattach (watchRemote polls it to completion like the open path) or take
     /// the finished transcript. Runs inside the run task, so Stop and thread-switching cancel
     /// it through the existing fields. No Done/Failed live activity while retrying.
-    private func resumeRun(_ destination: Destination, thread: String) async {
+    private func resumeRun(thread: String) async {
         setReconnecting(true)
         defer { setReconnecting(false) }
         for wait in Reconnect.backoff {
             try? await Task.sleep(for: wait)
+            if Task.isCancelled { return }
+            guard let destination = await resolveDestination(thread: thread) else { continue }
             if Task.isCancelled { return }
             guard let result = try? await fetch(destination, client: client) else { continue }
             if threadID != thread { return }
@@ -469,8 +483,8 @@ final class ChatModel {
                 try await client.run(threadId: id, content: content) { [weak self] in self?.apply($0) }
             } catch {
                 guard !Task.isCancelled else { return }
-                if Reconnect.isTransportFailure(error), let destination = currentDestination() {
-                    await resumeRun(destination, thread: id)
+                if Reconnect.isTransportFailure(error), currentDestination() != nil || (exists && agentName == nil) {
+                    await resumeRun(thread: id)
                 } else {
                     apply(.runError(BridgeFailure.friendly(error, host: client.host)))
                 }
