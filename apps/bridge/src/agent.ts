@@ -18,7 +18,6 @@ import type { BridgeCore, PendingServerRequest } from './core.js'
 import { newTurnState, translateGatewayEvent } from './translate.js'
 import { stagePrompt } from './attachments.js'
 import { runAcp } from './acp-run.js'
-import { hasFusionWorkflow } from './threads.js'
 import { decideFusionRoute, resolveFusionKey } from './fusion-router.js'
 
 /**
@@ -184,13 +183,10 @@ export class HermesAgent extends AbstractAgent {
         }
         if (done) {
           if (failed) { finish(failed); return }
-          if (gateway && sessionId) {
-            try {
-              const info = await gateway.rpc<Record<string, unknown>>('session.info', { session_id: sessionId }, 5_000)
-              const current = core.registry.get(threadId)
-              emit({ type: EventType.CUSTOM, name: 'hermes.fusion', value: { active: !!current?.fusion, workflow: hasFusionWorkflow(info) }, timestamp: Date.now() } as BaseEvent)
-            } catch { /* An unavailable status must not interrupt a real reply. */ }
-          }
+          // Clients only read 'active' (the bridge's own registry). The plugin-workflow flag
+          // needed session.info, ~0.4-0.8 s on the gateway at the end of every turn; reopening
+          // a thread still reports it (threads.open).
+          emit({ type: EventType.CUSTOM, name: 'hermes.fusion', value: { active: !!core.registry.get(threadId)?.fusion }, timestamp: Date.now() } as BaseEvent)
           if (sawChild || activeChildren.size) {
             followingDelegation = true
             if (activeChildren.size === 0) awaitCompletion()
