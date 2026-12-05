@@ -349,6 +349,7 @@ final class ChatModel {
 
     private func startRun(_ text: String, files: [Attachment]) {
         error = nil
+        fusionRouteStatus = nil
         if title == "Frange", !text.isEmpty { title = String(text.prefix(55)) }
         transcript.appendUser(text, files: files.map(\.name))
         transcript.beginRun(at: .now)
@@ -418,6 +419,7 @@ final class ChatModel {
             case "unavailable": fusionRouteStatus = "\(name) · router unavailable"
             case "uncertain": fusionRouteStatus = "\(name) · unsure, using lead"
             case "private": fusionRouteStatus = "\(name) · using lead"
+            case "context": fusionRouteStatus = "\(name) · context unavailable"
             default: fusionRouteStatus = "Routed to \(name)"
             }
         }

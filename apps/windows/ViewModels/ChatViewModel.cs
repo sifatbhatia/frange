@@ -325,6 +325,10 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
                 await Task.Delay(3000, cancellation);
                 var opened = botProfile is null ? await Bridge.OpenThreadAsync(sessionId) : await Bridge.OpenBotAsync(botProfile);
                 if (cancellation.IsCancellationRequested || version != _openVersion) return;
+                if (opened["info"]?["model"]?.GetValue<string>() is { } model)
+                    ModelName = ModelNames.Pretty(model);
+                FusionRoutingActive = opened["info"]?["fusion_routing"]?.GetValue<bool>() == true;
+                FusionActive = opened["info"]?["fusion_active"]?.GetValue<bool>() == true;
                 SetWorkingSubagents(opened["info"]?["active_subagents"]);
                 if (opened["running"]?.GetValue<bool>() == true) continue;
                 Items.Clear();
@@ -632,6 +636,7 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
     private async Task RunAsync(JsonNode content)
     {
         var finished = false;
+        FusionRouteStatus = "";
         _heardReply = false;
         IsRunning = true;
         _cts = new CancellationTokenSource();
@@ -798,6 +803,7 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
                         "unavailable" => $"{selectedModel} · router unavailable",
                         "uncertain" => $"{selectedModel} · unsure, using lead",
                         "private" => $"{selectedModel} · using lead",
+                        "context" => $"{selectedModel} · context unavailable",
                         _ => $"Routed to {selectedModel}",
                     };
                 }

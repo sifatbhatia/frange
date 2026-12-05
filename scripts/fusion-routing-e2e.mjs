@@ -70,6 +70,14 @@ try {
   const beforePrivate = received.length
   events = await run('My password is an imaginary test value. Reply with HELLO only and do not use tools.')
   check('a sensitive-looking request stays off the decision service', received.length === beforePrivate && route(events)?.route === 'lead' && route(events)?.reason === 'private')
+  const afterPrivate = received.length
+  events = await run('Yeah hello ROUTER_BANTER. Do not use tools.')
+  check('independent banter routes to the sidekick after sensitive context', received.length === afterPrivate + 1 && route(events)?.route === 'sidekick')
+  check('sensitive context is omitted from the decision request', received.at(-1)?.state?.context_omitted === true && !JSON.stringify(received.at(-1)?.state).includes('imaginary test value'))
+  await run('My password is another imaginary test value. Reply with HELLO only and do not use tools.')
+  const beforeDependent = received.length
+  events = await run('Do it. This is only an illustration, do not use tools or act.')
+  check('a dependent follow-up without safe context stays with the lead', route(events)?.route === 'lead' && received.length === beforeDependent)
   const before = received.length
   await post('/api/threads/model', { threadId, model: 'gpt-6.2-sol', provider: 'openai-codex' })
   events = await run('Say hello without tools. ROUTER_BANTER')

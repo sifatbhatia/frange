@@ -84,7 +84,7 @@ public static class ModelPicker
             Background = Res("HermesRaised"),
             Content = new StackPanel { Width = 460, Children =
             {
-                new TextBlock { Text = $"Lead: {currentModel}. The lead delegates when useful.", FontSize = 13,
+                new TextBlock { Text = "Fusion selects a model for each request. The selected model can delegate work.", FontSize = 13,
                     Foreground = Res("HermesTextDim"), TextWrapping = TextWrapping.Wrap,
                     Margin = new Thickness(0, 0, 0, 10), Visibility = fusionActive ? Visibility.Visible : Visibility.Collapsed },
                 fusionPanel, searchRow, refreshing, refreshError, list,

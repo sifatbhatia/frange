@@ -418,6 +418,7 @@ class ChatModel(
 
     private fun startRun(text: String, files: List<Attachment>) {
         error = null
+        fusionRouteStatus = null
         if (title == "Frange" && text.isNotEmpty()) title = text.take(55)
         transcript.appendUser(text, files.map { it.name })
         transcript.beginRun(now())
@@ -504,6 +505,7 @@ class ChatModel(
                 "unavailable" -> "$name · router unavailable"
                 "uncertain" -> "$name · unsure, using lead"
                 "private" -> "$name · using lead"
+                "context" -> "$name · context unavailable"
                 else -> "Routed to $name"
             }
         }
