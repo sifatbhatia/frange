@@ -44,7 +44,7 @@ data class OpenThreadResponse(
 )
 
 @Serializable
-data class ThreadAgent(val id: String? = null, val name: String? = null)
+data class ThreadAgent(val id: String? = null, val name: String? = null, val transport: String? = null)
 
 @Serializable
 data class HistoryMessage(
@@ -201,6 +201,7 @@ data class AgentThreadsResponse(val threads: List<AgentThread>? = null)
 data class AgentThread(
     val threadId: String? = null,
     val agent: String? = null,
+    val transport: String? = null,
     val title: String? = null,
     val updatedAt: Double? = null,
     val project: String? = null,

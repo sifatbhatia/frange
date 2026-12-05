@@ -78,6 +78,7 @@ public struct OpenThreadResponse: Codable, Equatable, Sendable {
 public struct ThreadAgent: Codable, Equatable, Sendable {
     public let id: String?
     public let name: String?
+    public let transport: String?
 }
 
 public struct HistoryMessage: Codable, Equatable, Sendable {
@@ -251,6 +252,7 @@ public struct AgentThreadsResponse: Codable, Equatable, Sendable {
 public struct AgentThread: Codable, Equatable, Sendable {
     public let threadId: String?
     public let agent: String?
+    public let transport: String?
     public let title: String?
     public let updatedAt: Double?
     public let project: String?

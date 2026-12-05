@@ -19,3 +19,6 @@ apps/apple/build/
 *.xcuserstate
 xcuserdata/
 *.ipa
+
+__pycache__/
+*.pyc

@@ -13,6 +13,8 @@ import { HermesGateway } from './hermes.js'
 import { SessionRegistry } from './sessions.js'
 import { ThreadService } from './threads.js'
 import { UploadStore } from './uploads.js'
+import { ToolResults } from './tool-results.js'
+import { TerminalHost } from './terminal.js'
 
 export interface PendingServerRequest {
   /** Bridge-local id the control API references. */
@@ -31,9 +33,11 @@ export class BridgeCore {
   readonly registry: SessionRegistry
   readonly threads: ThreadService
   readonly uploads = new UploadStore()
+  readonly toolResults: ToolResults
   /** Coding-agent CLIs (OpenCode, Devin, Claude Code...) driven over ACP, beside Hermes. */
   readonly agents: AgentCatalog
   readonly acp: AcpHost
+  readonly terminals: TerminalHost
   readonly transcripts: AcpTranscripts
   /** Open server requests by bridge id. */
   readonly pendingRequests = new Map<string, PendingServerRequest>()
@@ -42,10 +46,12 @@ export class BridgeCore {
 
   constructor(dataDir: string) {
     this.registry = new SessionRegistry(dataDir)
+    this.toolResults = new ToolResults(join(dataDir, 'tool-results'))
     this.agents = new AgentCatalog(dataDir)
     this.acp = new AcpHost(this.agents)
+    this.terminals = new TerminalHost(this.agents, this.registry)
     this.transcripts = new AcpTranscripts(join(dataDir, 'acp'))
-    this.threads = new ThreadService(this.gateway, this.registry, profile => this.gatewayFor(profile))
+    this.threads = new ThreadService(this.gateway, this.registry, profile => this.gatewayFor(profile), this.toolResults)
     this.gateway.onServerRequest(req => this.handleServerRequest(req))
   }
 

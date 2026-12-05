@@ -35,6 +35,15 @@ enum BridgeFailure: LocalizedError {
 
 struct BridgeClient: Sendable {
     let pairing: Pairing
+
+    func terminalURL(threadID: String) -> URL? {
+        guard var url = URLComponents(url: pairing.baseURL, resolvingAgainstBaseURL: false) else { return nil }
+        var fragment = URLComponents()
+        fragment.queryItems = [URLQueryItem(name: "threadId", value: threadID), URLQueryItem(name: "token", value: pairing.token)]
+        url.path = "/terminal"
+        url.percentEncodedFragment = fragment.percentEncodedQuery
+        return url.url
+    }
     var unauthorized: @MainActor @Sendable () -> Void = {}
 
     /// host[:port] as the user typed it, for error messages.

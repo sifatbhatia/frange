@@ -588,10 +588,20 @@ function mdLinkHoldStart(buf: string): number {
  */
 export function mediaEmitWindow(buf: string): [string, string] {
   let hold = -1
-  const i = buf.toUpperCase().lastIndexOf('MEDIA:')
+  const upper = buf.toUpperCase()
+  const i = upper.lastIndexOf('MEDIA:')
   if (i !== -1 && buf.indexOf('\n', i) === -1) {
     hold = i
     for (let k = 0; k < 3 && hold > 0 && '`"\'*_'.includes(buf[hold - 1]); k++) hold--
+  }
+  // A gateway may split the marker itself across deltas ("ME" + "DIA:").
+  // Keep any trailing prefix until it is complete or the next delta disproves it.
+  for (let n = 5; n > 0; n--) {
+    if (upper.endsWith('MEDIA:'.slice(0, n))) {
+      const start = buf.length - n
+      if (hold === -1 || start < hold) hold = start
+      break
+    }
   }
   const link = mdLinkHoldStart(buf)
   if (link !== -1 && (hold === -1 || link < hold)) hold = link

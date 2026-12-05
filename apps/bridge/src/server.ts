@@ -9,7 +9,7 @@
  */
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { randomUUID, timingSafeEqual } from 'node:crypto'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { CopilotRuntime } from '@copilotkit/runtime/v2'
 import { createCopilotNodeListener } from '@copilotkit/runtime/v2/node'
 import type { BridgeConfig } from './config.js'
@@ -20,6 +20,9 @@ import { findWebRoot, serveStatic } from './static.js'
 import { printBanner } from './pairing.js'
 import { configureMedia, presentMediaImages, serveMedia } from './media.js'
 import { fusionDefaults, resolveFusionKey } from './fusion-router.js'
+import { terminalHtml, terminalJs } from './terminal-page.js'
+import { runtimeRequire } from './runtime-require.js'
+
 
 function tokenMatches(header: string | undefined, token: string): boolean {
   const given = Buffer.from(header ?? '')
@@ -85,6 +88,23 @@ export function startServer(config: BridgeConfig) {
     // Unauthenticated: health + pairing metadata (never the token).
     if (path === '/health') {
       json(res, 200, { ok: true, gateway: core.gateway.ready, service: 'hermes-companion-bridge', version: '0.1.0' })
+      return
+    }
+
+    if (req.method === 'GET' && (path === '/terminal' || path.startsWith('/terminal/'))) {
+      try {
+        const assets: Record<string, { mime:string; body:() => string | Buffer }> = {
+          '/terminal': { mime:'text/html; charset=utf-8', body:() => terminalHtml },
+          '/terminal/app.js': { mime:'application/javascript', body:() => terminalJs },
+          '/terminal/xterm.js': { mime:'application/javascript', body:() => readFileSync(runtimeRequire.resolve('@xterm/xterm')) },
+          '/terminal/fit.js': { mime:'application/javascript', body:() => readFileSync(runtimeRequire.resolve('@xterm/addon-fit')) },
+          '/terminal/xterm.css': { mime:'text/css', body:() => readFileSync(runtimeRequire.resolve('@xterm/xterm/css/xterm.css')) },
+        }
+        const asset = assets[path]
+        if (!asset) { res.writeHead(404).end(); return }
+        res.writeHead(200, { 'content-type':asset.mime, 'cache-control':'no-store', 'content-security-policy':"default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; font-src 'self';" })
+        res.end(asset.body())
+      } catch { res.writeHead(500).end('Terminal assets unavailable') }
       return
     }
 
@@ -230,6 +250,7 @@ export function startServer(config: BridgeConfig) {
         }
         const agentThread = core.registry.get(sessionId)
         if (agentThread?.agent) {
+          core.terminals.close(sessionId)
           if (core.acp.isBusy(agentThread.agent, agentThread.acpSessionId ?? '')) {
             json(res, 409, { error: 'Stop the reply first.' })
             return
@@ -276,7 +297,7 @@ export function startServer(config: BridgeConfig) {
           const model = opts ? opts.options.find(o => o.value === opts.current)?.name ?? opts.current : agentThread.model
           const messages = core.transcripts.read(id).map(row => row.role === 'assistant' && typeof row.content === 'string'
             ? { ...row, content: presentMediaImages(row.content) } : row)
-          json(res, 200, { threadId: id, sessionId: agentThread.sessionId, messages, running: false, info: { model: model ?? name }, agent: { id: agentThread.agent, name } })
+          json(res, 200, { threadId: id, sessionId: agentThread.sessionId, messages, running: false, info: { model: model ?? name }, agent: { id: agentThread.agent, name, transport: core.agents.get(agentThread.agent)?.transport ?? 'acp' } })
           return
         }
         json(res, 200, await core.threads.open(id))
@@ -344,10 +365,31 @@ export function startServer(config: BridgeConfig) {
         const cwd = core.agents.resolveCwd(body.project ? String(body.project) : undefined)
         const threadId = randomUUID()
         core.registry.put({ threadId, sessionId: `acp:${threadId}`, createdAt: Date.now(), updatedAt: Date.now(), agent: agent.id, cwd })
-        json(res, 200, { threadId, agent: agent.id, project: core.agents.projects().find(p => p.path === cwd)?.name ?? null })
+        json(res, 200, { threadId, agent: agent.id, transport: agent.transport, project: core.agents.projects().find(p => p.path === cwd)?.name ?? null })
       } catch (e) {
         json(res, 400, { error: (e as Error).message })
       }
+      return
+    }
+
+    if (path.startsWith('/api/terminal/')) {
+      try {
+        if (path === '/api/terminal/output' && req.method === 'GET') {
+          json(res, 200, core.terminals.output(String(url.searchParams.get('threadId') ?? ''), Number(url.searchParams.get('after') ?? 0)))
+          return
+        }
+        if (req.method !== 'POST') throw new Error('unsupported terminal request')
+        const body = JSON.parse(await readBody(req, 100_000))
+        const id = String(body.threadId ?? '')
+        if (path === '/api/terminal/start') {
+          const session = core.terminals.start(id)
+          json(res, 200, { pid: session.process.pid })
+        } else if (path === '/api/terminal/input') {
+          core.terminals.input(id, String(body.data ?? '')); json(res, 200, { ok:true })
+        } else if (path === '/api/terminal/resize') {
+          core.terminals.resize(id, Number(body.cols), Number(body.rows)); json(res, 200, { ok:true })
+        } else throw new Error('unknown terminal action')
+      } catch(e) { json(res, 400, { error:(e as Error).message }) }
       return
     }
 

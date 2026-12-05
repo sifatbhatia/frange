@@ -19,6 +19,7 @@ export interface AgentDef extends AcpCommand {
   /** Run `<command> --version` to tell a real install from a stub that only prints "not found". */
   probe?: boolean
   note?: string
+  transport?: 'acp' | 'terminal'
 }
 
 export interface AgentInfo {
@@ -27,6 +28,7 @@ export interface AgentInfo {
   available: boolean
   note: string | null
   source: 'builtin' | 'config'
+  transport: 'acp' | 'terminal'
 }
 
 export interface Project {
@@ -44,6 +46,7 @@ const BUILTIN: AgentDef[] = [
   { id: 'agy', name: 'Antigravity', command: 'agy', args: ['acp'] },
   { id: 'copilot', name: 'GitHub Copilot', command: 'copilot', args: ['--acp'], probe: true },
   { id: 'goose', name: 'Goose', command: 'goose', args: ['acp'] },
+  { id: 'freebuff', name: 'Freebuff', command: 'freebuff', transport: 'terminal', note: 'Opens the interactive Freebuff terminal using its existing login.' },
 ]
 
 interface AgentsConfig {
@@ -85,7 +88,7 @@ export class AgentCatalog {
     const byId = new Map<string, AgentDef & { source: 'builtin' | 'config' }>(BUILTIN.map(d => [d.id, { ...d, source: 'builtin' as const }]))
     for (const c of this.config().agents ?? []) {
       if (!c.id || !c.command || !/^[a-z0-9][a-z0-9_-]{0,40}$/.test(c.id)) continue
-      byId.set(c.id, { id: c.id, name: c.name ?? c.id, command: c.command, args: c.args ?? [], env: c.env, requires: c.requires, note: c.note, source: 'config' })
+      byId.set(c.id, { id: c.id, name: c.name ?? c.id, command: c.command, args: c.args ?? [], env: c.env, requires: c.requires, note: c.note, transport: c.transport === 'terminal' ? 'terminal' : 'acp', source: 'config' })
     }
     return [...byId.values()]
   }
@@ -98,7 +101,7 @@ export class AgentCatalog {
     return this.defs().map(d => {
       const needs = [d.requires ?? d.command, ...(d.command === 'npx' ? ['npx'] : [])]
       const present = needs.every(n => resolveCommand(n) !== null) && (!d.probe || probeWorks(d.command))
-      return { id: d.id, name: d.name, available: present, note: d.note ?? null, source: d.source }
+      return { id: d.id, name: d.name, available: present, note: d.note ?? null, source: d.source, transport: d.transport ?? 'acp' }
     })
   }
 
@@ -163,6 +166,7 @@ export class AcpHost {
     }
     const def = this.catalog.get(agentId)
     if (!def) throw new Error(`unknown agent "${agentId}"`)
+    if (def.transport === 'terminal') throw new Error(`${def.name} runs in its terminal, not ACP.`)
     const started = AcpConnection.start(def, {
       onUpdate: (sessionId, update) => {
         if (update.sessionUpdate === 'config_option_update') this.noteModelState(agentId, sessionId, update)

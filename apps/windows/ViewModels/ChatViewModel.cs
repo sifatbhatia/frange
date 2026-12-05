@@ -26,6 +26,11 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
     public BridgeClient Bridge { get; } = bridge;
     public string ThreadId { get; private set; } = NewId();
 
+    [ObservableProperty]
+    public partial bool IsTerminal { get; set; }
+    public Uri? TerminalUrl => IsTerminal ? new Uri(BridgeHost.Loopback(Bridge.Pairing.BaseUrl).TrimEnd('/') + "/terminal#threadId=" + Uri.EscapeDataString(ThreadId) + "&token=" + Uri.EscapeDataString(Bridge.Pairing.Token)) : null;
+    partial void OnIsTerminalChanged(bool value) => OnPropertyChanged(nameof(TerminalUrl));
+
     /// <summary>
     /// The hermes session behind this thread. Fresh chats mint ThreadId client-side and the
     /// session only exists once the first run starts; opening conversations and toasts need it.
@@ -218,6 +223,7 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
         _openVersion++;
         IsOpening = false;
         AgentName = null;
+        IsTerminal = false;
         ResetTranscript();
         ThreadId = NewId();
         Exists = false;
@@ -233,6 +239,7 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
     {
         var version = ++_openVersion;
         AgentName = null;
+        IsTerminal = false;
         ResetTranscript();
         IsOpening = true;
         try
@@ -242,6 +249,7 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
             ThreadId = created["threadId"]!.GetValue<string>();
             Exists = true;
             AgentName = name;
+            IsTerminal = created["transport"]?.GetValue<string>() == "terminal";
             ModelName = name;
             SessionChanged?.Invoke("agent:" + agentId);
             Sounds.Play("newchat");
@@ -265,6 +273,7 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
         // Only the latest open may fill the transcript: a double-click otherwise appends the history twice.
         var version = ++_openVersion;
         AgentName = null;
+        IsTerminal = false;
         ResetTranscript();
         IsOpening = true;
         try
@@ -290,6 +299,7 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
             if (opened["agent"]?["name"]?.GetValue<string>() is { } agentName)
             {
                 AgentName = agentName;
+                IsTerminal = opened["agent"]?["transport"]?.GetValue<string>() == "terminal";
                 var display = opened["info"]?["model"]?.GetValue<string>();
                 ModelName = display is not null && display != agentName ? $"{agentName} · {display}" : agentName;
             }

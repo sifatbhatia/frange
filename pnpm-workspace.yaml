@@ -6,5 +6,6 @@ packages:
 allowBuilds:
   '@scarf/scarf': false
   esbuild: true
+  node-pty: true
 onlyBuiltDependencies:
   - esbuild

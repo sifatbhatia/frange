@@ -29,12 +29,16 @@ struct ChatView: View {
     }
 
     var body: some View {
+        Group {
+        if let terminalURL = model.terminalURL {
+            TerminalWebView(url: terminalURL).id(model.threadID)
+        } else {
         transcript.safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: 0) {
                 Hairline()
                 composer
             }
-            .background(Theme.canvas, ignoresSafeAreaEdges: .bottom)
+            .background(.ultraThinMaterial, ignoresSafeAreaEdges: .bottom)
         }
         .font(.system(size: bodySize))
         .foregroundStyle(Theme.text)
@@ -97,6 +101,8 @@ struct ChatView: View {
             }
         }
         .task(id: model.draft) { await model.completeSlash(model.draft) }
+        }
+        }
     }
 
     private var transcript: some View {
@@ -311,7 +317,7 @@ private struct TranscriptRow: View {
                 }
             }
         case let .work(work):
-            WorkFold(work: work)
+            WorkFold(work: work, copy: copy)
         case let .note(text, isError):
             Text(text)
                 .font(.callout)
@@ -327,6 +333,7 @@ private struct TranscriptRow: View {
 
 private struct WorkFold: View {
     let work: Work
+    let copy: (String) -> Void
     @State private var expanded = false
 
     var body: some View {
@@ -351,15 +358,9 @@ private struct WorkFold: View {
                         VStack(alignment: .leading, spacing: 5) {
                             switch entry.kind {
                             case .reasoning:
-                                Text(entry.text).textSelection(.enabled)
+                                MarkdownView(text: entry.text, copy: copy)
                             case let .tool(name):
-                                Label(name, systemImage: "terminal").font(.system(.footnote, design: .monospaced)).foregroundStyle(Theme.textBright)
-                                if !entry.text.isEmpty {
-                                    Text(entry.text).font(.system(.footnote, design: .monospaced)).textSelection(.enabled)
-                                }
-                                if let result = entry.result, !result.isEmpty {
-                                    Text(result).font(.system(.footnote, design: .monospaced)).textSelection(.enabled)
-                                }
+                                ToolWorkEntry(entry: entry, name: name)
                             }
                         }
                         .padding(.leading, 12)
@@ -369,6 +370,41 @@ private struct WorkFold: View {
                 }
             }
         }
+    }
+}
+
+private struct ToolWorkEntry: View {
+    let entry: Work.Entry
+    let name: String
+    @State private var expanded = false
+    @State private var showAll = false
+
+    private var longDetails: Bool {
+        entry.text.count > 600 || (entry.result?.count ?? 0) > 600 ||
+        entry.text.filter { $0 == "\n" }.count > 7 || (entry.result?.filter { $0 == "\n" }.count ?? 0) > 7
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Button { expanded.toggle() } label: {
+                Label(name.hasPrefix("hermes_") ? String(name.dropFirst(7)) : name, systemImage: expanded ? "chevron.down" : "chevron.right")
+            }
+            .buttonStyle(FrangeAction(tint: Theme.textBright))
+            .accessibilityHint(expanded ? "Hide tool details" : "Show tool details")
+            if expanded {
+                if !entry.text.isEmpty {
+                    Text(entry.text).lineLimit(showAll ? nil : 8).textSelection(.enabled)
+                }
+                if let result = entry.result, !result.isEmpty {
+                    Text(result).lineLimit(showAll ? nil : 8).textSelection(.enabled)
+                }
+                if longDetails {
+                    Button(showAll ? "Show less" : "Show full details") { showAll.toggle() }
+                        .buttonStyle(FrangeAction(tint: Theme.accent))
+                }
+            }
+        }
+        .font(.system(.footnote, design: .monospaced))
     }
 }
 

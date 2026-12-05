@@ -17,7 +17,7 @@ export interface BridgeConfig {
 const DEFAULT_PORT = 8787
 
 function dataDir(): string {
-  const dir = join(homedir(), '.hermes-companion')
+  const dir = process.env.FRANGE_BRIDGE_DATA_DIR?.trim() || join(homedir(), '.hermes-companion')
   if (!existsSync(dir)) mkdirSync(dir, { recursive: true })
   return dir
 }

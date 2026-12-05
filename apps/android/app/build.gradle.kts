@@ -45,6 +45,8 @@ android {
 dependencies {
   implementation(platform(libs.androidx.compose.bom))
   implementation(libs.androidx.compose.ui)
+  implementation("dev.chrisbanes.haze:haze:2.1.0")
+  implementation("dev.chrisbanes.haze:haze-blur:2.1.0")
   implementation(libs.androidx.compose.material3)
   implementation(libs.androidx.compose.ui.tooling.preview)
   implementation(libs.androidx.activity.compose)

@@ -58,6 +58,9 @@ class ChatModel(
     private val scope: CoroutineScope,
 ) {
     val bridgeHost: String get() = client.host
+    val terminalUrl: String? get() = if (isTerminal) client.terminalUrl(threadID) else null
+    var isTerminal by mutableStateOf(false)
+        private set
 
     var transcript by mutableStateOf(newTranscript())
         private set
@@ -195,6 +198,7 @@ class ChatModel(
         fusionRouteStatus = null
         updateWorkingSubagents(emptyList())
         agentName = null
+        isTerminal = false
         exists = false
         storedSessionID = null
         remoteRunning = false
@@ -237,6 +241,7 @@ class ChatModel(
                     threadID = threadId
                     selection = "agentThread:$threadId"
                     agentName = fallbackAgent
+                    isTerminal = result.transport == "terminal"
                     modelName = fallbackAgent
                     agentThreadsVersion += 1
                 } else {
@@ -250,6 +255,7 @@ class ChatModel(
                     if (destination is Destination.Session) storedSessionID = result.sessionId
                     transcript = newTranscript(HistoryBuilder.build(result.messages.orEmpty()))
                     agentName = result.agent?.name ?: result.agent?.id ?: fallbackAgent
+                    isTerminal = result.agent?.transport == "terminal"
                     modelName = result.info?.get("model")?.str ?: agentName
                     fusionRoutingActive = agentName == null && result.info?.get("fusion_routing")?.bool == true
                     fusionActive = agentName == null && result.info?.get("fusion_active")?.bool == true

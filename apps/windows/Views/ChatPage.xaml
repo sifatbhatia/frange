@@ -108,27 +108,23 @@
                     <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="models:WorkEntry">
                             <Grid Margin="0,0,0,10">
-                                <TextBlock
-                                    FontSize="14"
-                                    FontStyle="Italic"
-                                    Foreground="{StaticResource HermesTextDim}"
-                                    IsTextSelectionEnabled="True"
-                                    Text="{x:Bind Text, Mode=OneWay}"
-                                    TextWrapping="Wrap"
+                                <views:MarkdownView Markdown="{x:Bind Text, Mode=OneWay}"
                                     Visibility="{x:Bind local:Ui.Show(IsThought)}" />
                                 <StackPanel Spacing="2" Visibility="{x:Bind local:Ui.Show(IsTool)}">
-                                    <TextBlock
-                                        FontFamily="Cascadia Mono"
-                                        FontSize="13"
-                                        Foreground="{StaticResource HermesText}"
-                                        Text="{x:Bind Title}" />
-                                    <TextBlock
-                                        FontFamily="Cascadia Mono"
-                                        FontSize="12"
-                                        Foreground="{StaticResource HermesTextFaint}"
-                                        MaxLines="3"
-                                        Text="{x:Bind local:Ui.Short(Text, 240), Mode=OneWay}"
-                                        TextWrapping="Wrap" />
+                                    <Button Command="{x:Bind ToggleDetailsCommand}" Style="{StaticResource QuietButtonStyle}">
+                                        <TextBlock FontFamily="Cascadia Mono" FontSize="13" Foreground="{StaticResource HermesText}"
+                                                   Text="{x:Bind DetailsTitle, Mode=OneWay}" />
+                                    </Button>
+                                    <StackPanel Spacing="5" Visibility="{x:Bind local:Ui.Show(DetailsExpanded), Mode=OneWay}">
+                                        <TextBlock FontFamily="Cascadia Mono" FontSize="12" Foreground="{StaticResource HermesTextDim}"
+                                                   IsTextSelectionEnabled="True" Text="{x:Bind Text, Mode=OneWay}" MaxLines="{x:Bind DetailMaxLines, Mode=OneWay}" TextWrapping="Wrap" />
+                                        <TextBlock FontFamily="Cascadia Mono" FontSize="12" Foreground="{StaticResource HermesTextDim}"
+                                                   IsTextSelectionEnabled="True" Text="{x:Bind Result, Mode=OneWay}" MaxLines="{x:Bind DetailMaxLines, Mode=OneWay}" TextWrapping="Wrap" />
+                                        <Button Command="{x:Bind ToggleMoreDetailsCommand}" Style="{StaticResource QuietButtonStyle}"
+                                                Visibility="{x:Bind local:Ui.Show(HasLongDetails), Mode=OneWay}">
+                                            <TextBlock Text="{x:Bind MoreDetailsLabel, Mode=OneWay}" Foreground="{StaticResource HermesLink}" />
+                                        </Button>
+                                    </StackPanel>
                                 </StackPanel>
                             </Grid>
                         </DataTemplate>
@@ -411,6 +407,8 @@
                 x:Name="Scroller"
                 SizeChanged="OnScrollerSizeChanged"
                 Grid.Row="1"
+                Grid.RowSpan="2"
+                Visibility="{x:Bind local:Ui.Hide(ViewModel.IsTerminal), Mode=OneWay}"
                 HorizontalScrollMode="Disabled"
                 VerticalScrollBarVisibility="Auto"
                 ViewChanged="OnViewChanged">
@@ -459,16 +457,22 @@
                             Text="{x:Bind ViewModel.Error, Mode=OneWay}"
                             TextWrapping="Wrap"
                             Visibility="{x:Bind local:Ui.Show(ViewModel.HasError), Mode=OneWay}" />
+                        <Border Height="{Binding ActualHeight, ElementName=ComposerPanel}" />
                     </StackPanel>
                 </Grid>
             </ScrollViewer>
 
             <!-- The input: a hairline, the prompt marker, the text. No box. -->
             <StackPanel
+                x:Name="ComposerPanel"
                 Grid.Row="2"
                 MaxWidth="780"
-                Margin="24,8,24,18"
-                HorizontalAlignment="Stretch">
+                Padding="24,8,24,18"
+                HorizontalAlignment="Stretch"
+                Visibility="{x:Bind local:Ui.Hide(ViewModel.IsTerminal), Mode=OneWay}">
+                <StackPanel.Background>
+                    <AcrylicBrush TintColor="#151515" TintOpacity="0.75" FallbackColor="#171717" />
+                </StackPanel.Background>
                 <ItemsControl
                     Margin="0,0,0,8"
                     ItemsSource="{x:Bind ViewModel.Suggestions}"
@@ -626,6 +630,10 @@
                     </Grid>
                 </Grid>
             </StackPanel>
+            <WebView2 Grid.Row="1" Grid.RowSpan="2"
+                Source="{x:Bind ViewModel.TerminalUrl, Mode=OneWay}"
+                NavigationStarting="OnTerminalNavigationStarting"
+                Visibility="{x:Bind local:Ui.Show(ViewModel.IsTerminal), Mode=OneWay}" />
         </Grid>
     </Grid>
 </Page>

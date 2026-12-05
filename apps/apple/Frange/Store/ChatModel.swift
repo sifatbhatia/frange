@@ -66,6 +66,8 @@ final class ChatModel {
     private(set) var workingSubagentCount = 0
     private var workingSubagents: Set<String> = []
     private(set) var agentName: String?
+    private(set) var isTerminal = false
+    var terminalURL: URL? { isTerminal ? client.terminalURL(threadID: threadID) : nil }
     private(set) var opening = false
     private(set) var stopping = false
     private(set) var steering = false
@@ -137,6 +139,7 @@ final class ChatModel {
         fusionRouteStatus = nil
         setWorkingSubagents([])
         agentName = nil
+        isTerminal = false
         exists = false
         storedSessionID = nil
         remoteRunning = false
@@ -178,6 +181,7 @@ final class ChatModel {
                 threadID = threadId
                 selection = "agentThread:" + threadId
                 agentName = fallbackAgent
+                isTerminal = result.transport == "terminal"
                 modelName = fallbackAgent
                 agentThreadsVersion += 1
             } else {
@@ -190,6 +194,7 @@ final class ChatModel {
                 if case .session = destination { storedSessionID = result.sessionId }
                 transcript = Transcript(items: HistoryBuilder.build(result.messages ?? []))
                 agentName = result.agent?.name ?? result.agent?.id ?? fallbackAgent
+                isTerminal = result.agent?.transport == "terminal"
                 modelName = result.info?["model"]?.string ?? agentName
                 fusionRoutingActive = agentName == nil && result.info?["fusion_routing"]?.bool == true
                 fusionActive = agentName == nil && result.info?["fusion_active"]?.bool == true

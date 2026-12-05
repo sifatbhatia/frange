@@ -54,7 +54,12 @@ export class HermesAgent extends AbstractAgent {
     const { threadId, runId } = input
 
     return new Observable<BaseEvent>(subscriber => {
+      let sessionId = ''
       const emit = (ev: BaseEvent) => {
+        if (ev.type === EventType.TOOL_CALL_RESULT && sessionId) {
+          const result = ev as BaseEvent & { toolCallId?: unknown; content?: unknown }
+          if (typeof result.toolCallId === 'string' && typeof result.content === 'string') core.toolResults.put(sessionId, result.toolCallId, result.content)
+        }
         if (!subscriber.closed) subscriber.next(ev)
       }
 
@@ -73,7 +78,6 @@ export class HermesAgent extends AbstractAgent {
       const activeChildren = new Set<string>()
       let completionTimer: ReturnType<typeof setTimeout> | undefined
       let gateway: ReturnType<BridgeCore['gatewayFor']> | undefined
-      let sessionId = ''
       let eventQueue = Promise.resolve()
       const candidates = new Map<string, GatewayEvent[]>()
 

@@ -64,6 +64,7 @@ class BridgeClient(
     private val token: String,
     val unauthorized: () -> Unit = {},
 ) {
+    fun terminalUrl(threadId: String): String = baseURL.trimEnd('/') + "/terminal#threadId=" + android.net.Uri.encode(threadId) + "&token=" + android.net.Uri.encode(token)
     /** host[:port] as the user typed it, for error messages. */
     val host: String = baseURL.substringAfter("://").substringBefore("/")
 

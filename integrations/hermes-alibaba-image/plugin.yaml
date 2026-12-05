@@ -1,0 +1,8 @@
+name: hermes-alibaba-image
+version: 1.0.0
+manifest_version: 2
+kind: standalone
+description: Alibaba Token Plan image generation alongside the configured Hermes image provider.
+author: Frange
+provides_tools:
+  - alibaba_image_generate

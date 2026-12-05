@@ -17,6 +17,13 @@ namespace Hermes;
 
 public sealed partial class ChatPage : Page
 {
+    private void OnTerminalNavigationStarting(WebView2 sender, Microsoft.Web.WebView2.Core.CoreWebView2NavigationStartingEventArgs args)
+    {
+        var origin = ViewModel?.TerminalUrl;
+        if (!Uri.TryCreate(args.Uri, UriKind.Absolute, out var target) || origin is null ||
+            target.Scheme != origin.Scheme || target.Host != origin.Host || target.Port != origin.Port || target.AbsolutePath != "/terminal")
+            args.Cancel = true;
+    }
     private const double WideBreakpoint = 900;
 
     public ChatViewModel ViewModel { get; private set; } = null!;

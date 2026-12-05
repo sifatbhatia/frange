@@ -8,6 +8,9 @@ import android.content.ContextWrapper
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -68,9 +71,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -82,6 +87,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import app.frange.RunService
 import app.frange.kit.ChatItem
@@ -93,6 +99,12 @@ import app.frange.kit.Work
 import app.frange.store.Attachment
 import app.frange.store.ChatModel
 import app.frange.store.SettingsModel
+import dev.chrisbanes.haze.HazeInput
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
+import dev.chrisbanes.haze.blur.HazeBlurStyle
+import dev.chrisbanes.haze.blur.HazeColorEffect
+import dev.chrisbanes.haze.blur.hazeBlur
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -100,6 +112,23 @@ import kotlinx.coroutines.withContext
 
 @Composable
 fun ChatView(model: ChatModel, settings: SettingsModel) {
+    val terminalUrl = model.terminalUrl
+    if (terminalUrl != null) {
+        AndroidView(
+            modifier = Modifier.fillMaxSize().imePadding(),
+            factory = { context -> WebView(context).apply {
+                setBackgroundColor(android.graphics.Color.rgb(16, 16, 16))
+                this.settings.javaScriptEnabled = true
+                this.settings.allowFileAccess = false
+                this.settings.allowContentAccess = false
+                webViewClient = object : WebViewClient() {
+                    override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean = true
+                }
+                loadUrl(terminalUrl)
+            } },
+        )
+        return
+    }
     val clipboard = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
     var copying by remember { mutableStateOf(false) }
@@ -232,17 +261,29 @@ fun ChatView(model: ChatModel, settings: SettingsModel) {
                 },
             ),
     ) {
-        Column(Modifier.fillMaxSize()) {
-            Transcript(model, ::copy, Modifier.weight(1f))
-            Hairline()
-            Composer(
+        val haze = rememberHazeState()
+        val density = LocalDensity.current
+        var composerHeight by remember { mutableStateOf(0.dp) }
+        Box(Modifier.fillMaxSize().imePadding()) {
+            Transcript(model, ::copy, Modifier.fillMaxSize().hazeSource(haze), composerHeight)
+            Column(Modifier.align(Alignment.BottomCenter)
+                .onSizeChanged { composerHeight = with(density) { it.height.toDp() } }
+                .hazeBlur(input = HazeInput.Sources(haze), style = HazeBlurStyle {
+                    blurRadius(20.dp)
+                    backgroundColor(Theme.canvas)
+                    colorEffects(listOf(HazeColorEffect.tint(Theme.canvas.copy(alpha = 0.7f))))
+                    fallbackColorEffect(HazeColorEffect.tint(Theme.canvas.copy(alpha = 0.94f)))
+                })) {
+                Hairline()
+                Composer(
                 model = model,
                 copying = copying,
                 addingAttachment = addingAttachment,
                 onPhoto = { photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                 onFile = { filePicker.launch(arrayOf("*/*")) },
                 onContent = contentReceiver,
-            )
+                )
+            }
         }
         if (dropping) {
             Box(
@@ -272,7 +313,7 @@ private tailrec fun android.content.Context.findActivity(): Activity? = when (th
 }
 
 @Composable
-private fun Transcript(model: ChatModel, copy: (String) -> Unit, modifier: Modifier = Modifier) {
+private fun Transcript(model: ChatModel, copy: (String) -> Unit, modifier: Modifier = Modifier, bottomInset: androidx.compose.ui.unit.Dp = 0.dp) {
     val state = rememberLazyListState()
     // Read the mutation tick so mutations recompose this list.
     @Suppress("UNUSED_EXPRESSION") model.transcriptTick
@@ -300,7 +341,7 @@ private fun Transcript(model: ChatModel, copy: (String) -> Unit, modifier: Modif
     LazyColumn(
         state = state,
         modifier = modifier.fillMaxWidth(),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 20.dp, vertical = 18.dp),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 18.dp + bottomInset),
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
         if (model.opening) {
@@ -344,7 +385,7 @@ private fun TranscriptRow(item: ChatItem, model: ChatModel, copy: (String) -> Un
                 }
             }
         }
-        is ChatItem.Content.WorkItem -> WorkFold(content.work)
+        is ChatItem.Content.WorkItem -> WorkFold(content.work, copy)
         is ChatItem.Content.Note -> SelectionContainer {
             Text(content.text, style = Theme.body.copy(fontSize = 15.sp, color = if (content.isError) Theme.error else Theme.textDim))
         }
@@ -354,7 +395,7 @@ private fun TranscriptRow(item: ChatItem, model: ChatModel, copy: (String) -> Un
 }
 
 @Composable
-private fun WorkFold(work: Work) {
+private fun WorkFold(work: Work, copy: (String) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     if (work.entries.isEmpty()) {
         LoadingLabel(work.label)
@@ -373,19 +414,34 @@ private fun WorkFold(work: Work) {
             Column(verticalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.padding(start = 12.dp)) {
                 for (entry in work.entries) {
                     when (val kind = entry.kind) {
-                        Work.Entry.Kind.Reasoning -> SelectionContainer {
-                            Text(entry.text, style = Theme.body.copy(fontSize = 15.sp, color = Theme.textDim))
-                        }
-                        is Work.Entry.Kind.Tool -> Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                            Text("⌁ ${kind.name}", style = Theme.monoLabel.copy(color = Theme.textBright))
-                            if (entry.text.isNotEmpty()) {
-                                SelectionContainer { Text(entry.text, style = Theme.monoLabel) }
-                            }
-                            entry.result?.takeIf { it.isNotEmpty() }?.let {
-                                SelectionContainer { Text(it, style = Theme.monoLabel) }
-                            }
-                        }
+                        Work.Entry.Kind.Reasoning -> MarkdownView(entry.text, copy)
+                        is Work.Entry.Kind.Tool -> ToolWorkEntry(entry, kind.name)
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ToolWorkEntry(entry: Work.Entry, name: String) {
+    var expanded by remember(entry.id) { mutableStateOf(false) }
+    var showAll by remember(entry.id) { mutableStateOf(false) }
+    val output = entry.result.orEmpty()
+    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        FrangeAction(onClick = { expanded = !expanded }, tint = Theme.textBright) {
+            Text("${if (expanded) "▾" else "▸"} ${name.removePrefix("hermes_")}", style = Theme.monoLabel)
+        }
+        if (expanded) {
+            if (entry.text.isNotEmpty()) SelectionContainer {
+                Text(entry.text, style = Theme.monoLabel, maxLines = if (showAll) Int.MAX_VALUE else 8)
+            }
+            if (output.isNotEmpty()) SelectionContainer {
+                Text(output, style = Theme.monoLabel, maxLines = if (showAll) Int.MAX_VALUE else 8)
+            }
+            if (entry.text.length > 600 || output.length > 600 || entry.text.count { it == '\n' } > 7 || output.count { it == '\n' } > 7) {
+                FrangeAction(onClick = { showAll = !showAll }, tint = Theme.accent) {
+                    Text(if (showAll) "Show less" else "Show full details", style = Theme.monoLabel)
                 }
             }
         }
@@ -499,8 +555,6 @@ private fun Composer(
     Column(
         Modifier
             .fillMaxWidth()
-            .background(Theme.canvas)
-            .imePadding()
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(9.dp),
     ) {

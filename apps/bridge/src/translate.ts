@@ -10,6 +10,7 @@ import { EventType, type BaseEvent } from '@ag-ui/client'
 import type { GatewayEvent } from '@hermes-companion/gateway'
 import { UiSpecParser } from './ui-spec.js'
 import { mediaEmitWindow, rewriteAgentMedia } from './media.js'
+import { formatToolOutput } from './tool-output.js'
 
 export interface TurnTranslateState {
   /** Turn-unique prefix; text and tool messages are numbered segments of it. */
@@ -250,18 +251,19 @@ export function translateGatewayEvent(
     case 'tool.complete': {
       const toolId = String(payload.tool_id ?? '')
       if (!toolId) return { done: false }
-      const content = typeof payload.result_text === 'string' && payload.result_text
+      const result = typeof payload.result_text === 'string' && payload.result_text
         ? payload.result_text
         : typeof payload.summary === 'string' && payload.summary
           ? payload.summary
           : payload.result != null
-            ? JSON.stringify(payload.result)
+            ? payload.result
             : ''
+      const content = formatToolOutput(result)
       emit({
         type: EventType.TOOL_CALL_RESULT,
         messageId: `res-${toolId}`,
         toolCallId: toolId,
-        content: content.slice(0, 100_000),
+        content,
         timestamp: now(),
       } as BaseEvent)
       // Rich structured data for native renderers rides as a custom event so the

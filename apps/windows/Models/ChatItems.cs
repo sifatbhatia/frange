@@ -84,6 +84,23 @@ public sealed partial class WorkEntry : ObservableObject
     [ObservableProperty]
     public partial bool Done { get; set; }
 
+    [ObservableProperty]
+    public partial bool DetailsExpanded { get; set; }
+
+    [ObservableProperty]
+    public partial bool ShowAllDetails { get; set; }
+
+    public string DetailsTitle => $"{(DetailsExpanded ? "▾" : "▸")} {Title}";
+    public int DetailMaxLines => ShowAllDetails ? 0 : 8;
+    public string MoreDetailsLabel => ShowAllDetails ? "Show less" : "Show full details";
+    public bool HasLongDetails => Text.Length > 600 || (Result?.Length ?? 0) > 600 || Text.Count(c => c == '\n') > 7 || (Result?.Count(c => c == '\n') ?? 0) > 7;
+    partial void OnTextChanged(string value) => OnPropertyChanged(nameof(HasLongDetails));
+    partial void OnResultChanged(string? value) => OnPropertyChanged(nameof(HasLongDetails));
+    partial void OnDetailsExpandedChanged(bool value) => OnPropertyChanged(nameof(DetailsTitle));
+    partial void OnShowAllDetailsChanged(bool value) { OnPropertyChanged(nameof(DetailMaxLines)); OnPropertyChanged(nameof(MoreDetailsLabel)); }
+    [RelayCommand] private void ToggleDetails() => DetailsExpanded = !DetailsExpanded;
+    [RelayCommand] private void ToggleMoreDetails() => ShowAllDetails = !ShowAllDetails;
+
     public bool IsThought => !IsTool;
     public string Title => Name == "hermes_delegated_agent" ? "Delegated agent" : Name.StartsWith("hermes_", StringComparison.Ordinal) ? Name[7..] : Name;
 }

@@ -32,6 +32,7 @@
   <!-- The bridge as one executable (apps/bridge: pnpm exe). Present => it is packaged and the app starts it itself. -->
   <ItemGroup Condition="Exists('..\bridge\dist\frange-bridge.exe')">
     <Content Include="..\bridge\dist\frange-bridge.exe" Link="bridge\frange-bridge.exe" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="..\bridge\dist\node_modules\**\*" Link="bridge\node_modules\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

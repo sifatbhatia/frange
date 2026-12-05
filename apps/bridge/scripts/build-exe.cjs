@@ -13,6 +13,19 @@ const run = (cmd, args) => execFileSync(cmd, args, { cwd: root, stdio: 'inherit'
 // 1. Bundle everything into one CommonJS file (import.meta.url is not available there; static.ts copes).
 run('npx', ['esbuild', 'src/index.ts', '--bundle', '--platform=node', '--format=cjs', '--target=node22', '--outfile=dist/bridge.cjs', '--log-level=error'])
 
+// Native ConPTY and terminal assets cannot be embedded in the SEA. Ship their
+// exact installed packages beside the executable and resolve them from there.
+const { createRequire } = require('node:module')
+for (const name of ['node-pty', '@xterm/xterm', '@xterm/addon-fit']) {
+  const manifest = require.resolve(name + '/package.json')
+  const destination = path.join(dist, 'node_modules', ...name.split('/'))
+  fs.cpSync(path.dirname(manifest), destination, { recursive: true })
+  if (name === 'node-pty') {
+    const dependency = createRequire(manifest).resolve('node-addon-api/package.json')
+    fs.cpSync(path.dirname(dependency), path.join(dist, 'node_modules', 'node-addon-api'), { recursive: true })
+  }
+}
+
 // 2. Node's SEA blob from that bundle.
 fs.writeFileSync(path.join(dist, 'sea-config.json'), JSON.stringify({ main: 'dist/bridge.cjs', output: 'dist/sea-prep.blob', disableExperimentalSEAWarning: true }))
 run('node', ['--experimental-sea-config', 'dist/sea-config.json'])

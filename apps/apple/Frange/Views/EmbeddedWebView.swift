@@ -3,6 +3,46 @@ import FrangeKit
 import SwiftUI
 import WebKit
 
+/// The bridge hosts the terminal page. Only its original page may navigate; credentials
+/// live in the initial fragment and the page removes that fragment immediately.
+struct TerminalWebView {
+    let url: URL
+
+    @MainActor final class Coordinator: NSObject, WKNavigationDelegate {
+        let origin: URL
+        init(origin: URL) { self.origin = origin }
+        func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
+            guard let candidate = action.request.url,
+                  candidate.scheme == origin.scheme, candidate.host == origin.host,
+                  candidate.port == origin.port, candidate.path == "/terminal" else { return .cancel }
+            return .allow
+        }
+    }
+
+    @MainActor func makeCoordinator() -> Coordinator { Coordinator(origin: url) }
+    @MainActor func makeView(_ coordinator: Coordinator) -> WKWebView {
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = .nonPersistent()
+        config.preferences.javaScriptCanOpenWindowsAutomatically = false
+        let view = WKWebView(frame: .zero, configuration: config)
+        view.navigationDelegate = coordinator
+        view.load(URLRequest(url: url))
+        return view
+    }
+}
+
+#if os(iOS)
+extension TerminalWebView: UIViewRepresentable {
+    func makeUIView(context: Context) -> WKWebView { makeView(context.coordinator) }
+    func updateUIView(_ view: WKWebView, context: Context) {}
+}
+#else
+extension TerminalWebView: NSViewRepresentable {
+    func makeNSView(context: Context) -> WKWebView { makeView(context.coordinator) }
+    func updateNSView(_ view: WKWebView, context: Context) {}
+}
+#endif
+
 struct ActivityCardView: View {
     let content: ActivityContent
     let sendPrompt: (String) -> Void

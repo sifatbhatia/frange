@@ -13,6 +13,8 @@ import type { HermesGateway } from './hermes.js'
 import type { SessionRegistry, ThreadRecord } from './sessions.js'
 import { UiSpecParser } from './ui-spec.js'
 import { rewriteAgentMedia } from './media.js'
+import { formatToolOutput } from './tool-output.js'
+import type { ToolResults } from './tool-results.js'
 
 interface Fences {
   revision: number
@@ -77,6 +79,7 @@ export class ThreadService {
     private readonly gateway: HermesGateway,
     private readonly registry: SessionRegistry,
     private readonly gatewayForProfile: (profile?: string) => HermesGateway,
+    private readonly toolResults: ToolResults,
   ) {}
 
   private readonly sessionProfiles = new Map<string, string | undefined>()
@@ -174,10 +177,16 @@ export class ThreadService {
       activeSubagents = children.filter(child => child.status === 'running' && child.subagent_id).map(child => child.subagent_id!)
       pendingSubagents = children.some(child => child.status === 'queued' || child.status === 'running')
     } catch { /* Older gateways may not support the child roster. */ }
+    const messages = toAguiMessages(resumed.messages ?? [])
+    for (const message of messages) {
+      if (message.role === 'tool' && !message.content && message.toolCallId) {
+        message.content = this.toolResults.get(sessionId, message.toolCallId) ?? ''
+      }
+    }
     return {
       threadId,
       sessionId,
-      messages: toAguiMessages(resumed.messages ?? []),
+      messages,
       running: resumed.running === true || pendingSubagents,
       info: { ...((resumed.info as Record<string, unknown>) ?? {}), fusion_active: !!existing?.fusion, fusion_workflow: hasFusionWorkflow(resumed.info as Record<string, unknown>), fusion_routing: !!existing?.fusion, active_subagents: activeSubagents },
     }
@@ -361,6 +370,7 @@ export class ThreadService {
         throw busyGuard(e2)
       }
     }
+    this.toolResults.remove(sessionId)
     for (const rec of this.registry.list()) if (rec.sessionId === sessionId) this.registry.remove(rec.threadId)
     this.fences.delete(sessionId)
     this.attached.delete(sessionId)
@@ -439,7 +449,7 @@ export function toAguiMessages(rows: TranscriptRow[]): AguiHistoryMessage[] {
         ts,
         toolCalls: [{ id: callId, type: 'function', function: { name: row.name ?? 'tool', arguments: JSON.stringify(args) } }],
       })
-      out.push({ id: `${id}-res`, role: 'tool', toolCallId: callId, content: '' })
+      out.push({ id: `${id}-res`, role: 'tool', toolCallId: callId, content: formatToolOutput(text, 20_000) })
     }
   })
   return out
