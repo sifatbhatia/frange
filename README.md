@@ -81,12 +81,15 @@ network or [Tailscale](https://tailscale.com) and allow local network access whe
 | **Files from Hermes** | When Hermes sends a file with a `MEDIA:` path (as it does on Telegram), you get the file itself: images inline with a viewer, audio you can play, anything else with Open and Save. Paths are checked with Hermes' own delivery rules plus Frange's, so credentials and system folders are never served. |
 | **Files from coding agents** | Files an agent makes or sends render in the chat the same way: image, audio and resource content blocks arrive inline, and markdown links to local files (`![chart](out/chart.png)`, absolute paths, `file://` — relative ones resolve against the project) become real files when they pass the same checks. Web links and missing files stay plain text. |
 | **Models** | Searchable, grouped by provider, per conversation, including coding agents' own model lists. Pick before the first message or mid-chat. |
-| **History** | Every session from desktop, TUI, CLI, Telegram…, grouped by real last activity, searchable, paged. Delete a conversation after confirming (bot chats cannot be deleted; not while a reply runs). Titled by Hermes: your first words at once, a short summary a moment later. |
+| **History** | Every session from desktop, TUI, CLI, Telegram…, grouped by real last activity, searchable, paged. Delete a conversation after confirming, or select several and delete them together (bot chats cannot be deleted; not while a reply runs). Titled by Hermes: your first words at once, a short summary a moment later. |
 | **Slash commands** | Type `/` for the gateway's own completions (`/help`, `/status`, skills…); the output appears as a note. `/new`, `/clear`, `/model` are handled in the app. |
 | **Approvals** | Questions and approvals appear inline and can be answered from any device. |
-| **Notifications** | iPhone uses a Live Activity / Dynamic Island. Android shows an ongoing notification with a timer and Stop, keeps the reply streaming in the background, heads-up for approvals, and Done/Error when it finishes away from the app. |
+| **Notifications** | Windows shows a notification for approvals and for Done/Error when a reply finishes while Frange is not in front; clicking it opens that conversation. iPhone uses a Live Activity / Dynamic Island. Android shows an ongoing notification with a timer and Stop, keeps the reply streaming in the background, heads-up for approvals, and Done/Error when it finishes away from the app. |
 | **Sound** | Thirteen short, quiet sounds (made with [earshot](https://github.com/Leonxlnx/earshot), under 0.6 s each): send, first words, done, error, new chat, model, steer, stop, copy, bot, connected, lost, attention. Quieter while you watch. Off in Settings. Built for Windows, Android and Apple. |
-| **Coding agents** | Talk to the coding-agent CLIs installed on your PC from the same app: OpenCode, Devin, Cursor, Codex, Claude Code, Antigravity (agy) and any other [ACP](https://agentclientprotocol.com) agent. Streaming text, thinking, tool calls with their arguments and results, plans, permission questions that appear as the same approval card, and model switching. Stop ends a turn. Threads reopen with their history. They work in a scratch folder or a project you list yourself (see below). |
+| **Coding agents** | Talk to the coding-agent CLIs installed on your PC from the same app: OpenCode, Devin, Cursor, Codex, Claude Code, Antigravity (agy), GitHub Copilot, Goose and any other [ACP](https://agentclientprotocol.com) agent (Freebuff runs in a terminal, below). Streaming text, thinking, tool calls with their arguments and results, plans, permission questions that appear as the same approval card, and model switching. Stop ends a turn. Threads reopen with their history. They work in a scratch folder or a project you list yourself (see below). |
+| **Terminal agents** | An agent that is a terminal program rather than an ACP server (Freebuff) opens in a real interactive terminal inside the chat: your keystrokes go to the program on your PC, with an Esc/Tab/arrows/Ctrl+C key row on the phone. The terminal survives leaving the thread and reconnecting; deleting the thread ends it. |
+| **Stays connected** | If the network drops under a reply (Wi-Fi to LTE, a tunnel flap), the app says "Reconnecting…", retries for about 30 seconds and picks the reply back up, because the bridge keeps the turn running. Windows shows a status line (connection, who you are talking to, the model); phones show a banner only when the PC cannot be reached. A small dot in the sidebar marks threads that are running. |
+| **Tool details** | Tool calls fold to one line; open one for its arguments and output, with **Show full details** for long output. Reopened threads keep their tool output. |
 | **Settings** | Connection, sounds, notifications, scheduled jobs (pause/resume), installed skills. |
 
 Windows extras: a custom header in the app's colour, `Ctrl+N` new chat, `Ctrl+K` search, `Ctrl+B` sidebar, `Esc` stop,
@@ -114,6 +117,13 @@ web app ──────────┘                                    │
   them unchanged. The agent runs in its own process with its own login, tools and sandbox; Frange offers it no filesystem or
   terminal. Built-in launch lines (pinned) cover OpenCode, Devin, Cursor, Codex, Claude Code, Antigravity (agy), GitHub Copilot and
   Goose; whatever is installed shows up. The client is about 200 lines with no new dependency.
+- **Terminal agents** (`terminal.ts`, `terminal-page.ts`): an agent marked `transport: "terminal"` (Freebuff is built in) is run
+  by the bridge in a pseudo-terminal (`node-pty`, ConPTY on Windows) and shown with xterm.js at `/terminal`, which every client
+  loads in a web view. The page is public but holds no secrets; it takes the thread id and token from the URL fragment and
+  removes them at once, and every `/api/terminal/*` call needs the bearer token. The client picks neither command nor folder,
+  and the child does not inherit the bridge's credentials: variables named like `*KEY*`, `*TOKEN*`, `*SECRET*`, `*PASSWORD*`,
+  and the bridge's own `FRANGE_*`/`BRIDGE_*`/`FUSION_*`/`OPENROUTER_*` settings are removed from its environment. The packaged
+  bridge ships `node-pty` and xterm beside the executable.
 - **Windows app** (`apps/windows`): WinUI 3 / Windows App SDK in C#. Pure HTTP client of the bridge. Generated UI and HTML
   previews render in WebView2 with devtools, context menus and host objects off, https-only links, and a size cap.
 - **Native Apple app** (`apps/apple`): SwiftUI for iPhone and Mac, a shared Swift protocol package, and a WidgetKit Live Activity extension on iOS.
@@ -143,12 +153,15 @@ What has actually been exercised, not what is merely written. **Tested** = drive
 | Attachments (pick, paste, drop) | Built (file dialog not driven) | Built | Tested (photo/file pickers; drop built) | Built (CI) | Built |
 | HTML/SVG preview, scripts | Tested | Tested | Tested | Built (CI) | Built |
 | Preview-first HTML, code highlighting, 30-line fold | Tested | - | Tested | Built (CI) | - |
-| Files from Hermes (`MEDIA:`) | Tested | Built | Built (device check pending) | Built (CI) | - |
-| Files from coding agents | Tested (Antigravity end to end) | - | Built | Built (CI) | - |
-| Settings: jobs, skills, connection | Tested | - | Built (device check pending) | Built (CI) | - |
+| Files from Hermes (`MEDIA:`) | Tested | Built | Tested (inline image, PDF opens, protected file stays unshared) | Built (CI) | - |
+| Files from coding agents | Tested (Antigravity end to end) | - | Tested (test agent on device; real agent through the bridge) | Built (CI) | - |
+| Settings: jobs, skills, connection | Tested | - | Tested | Built (CI) | - |
+| Terminal agents (Freebuff) | Built (bridge tested: 17-check script, real Freebuff) | - | Built | Built (CI) | - |
+| Reconnect after a dropped stream | Built (unit-tested logic) | - | Built (unit-tested logic) | Built (CI, unit-tested logic) | - |
+| Status line, running dots, offline banner | Header tested (screenshot); dots built | - | Built | Built (CI) | - |
 | Generated UI cards | Tested (render + click) | Built | Built | Built (CI) | Built |
 | Loading states (Blocks) | Tested | Tested | Tested | Built (CI) | Built |
-| Notifications | - | - | Tested | Built (CI) | - |
+| Notifications | Built | - | Tested (approval alert not) | Built (CI) | - |
 | Sounds | Built (never listened to) | - | Built | Built (CI) | - |
 | Dead bridge, recovery, bad token | Tested | Built | Built | Built (CI) | Built |
 | Narrow window / shortcuts / header | Tested | - | - | - | - |
@@ -158,7 +171,7 @@ Android was exercised on two Android 15 phones over Tailscale. For iPhone and Ma
 **Apple app** workflow (FrangeKit tests, macOS app and iPhone app); an earlier native build ran on an iPhone, and live checks
 for this revision are pending. See the [Apple checklist](apps/apple/TODO.md).
 
-Windows has 35 unit tests and a 19-check end-to-end script that drives the real window (`scripts/win-e2e.mjs`).
+Windows has 45 unit tests and a 19-check end-to-end script that drives the real window (`scripts/win-e2e.mjs`).
 Last full run: all 19 passed in one go. The two checks that stop the bridge are skipped unless you set `KILL_BRIDGE=1`,
 so the script can run while phones use the same bridge. It only ever deletes conversations it created itself.
 
@@ -181,6 +194,9 @@ Fusion routing is separate from Hermes plugin guidance: installing the plugin al
   can run to thousands of rows.
 - **The installed Windows app's bridge does not serve the web app** (the web build is not bundled), so phone pairing
   by QR needs `pnpm start` from source for now.
+- **A coding agent's reply is saved when its turn ends.** If the connection drops mid-turn, the app keeps what is on
+  screen and shows the finished reply when the turn completes; a different device that opens the thread meanwhile sees it
+  running but not the text so far. Reconnecting is tested as logic, not yet over a real network switch.
 - **Model lists are cached by Hermes per profile.** After adding a provider key, use **Refresh** in any app's model
   picker to ask every provider again.
 - A bot that has never had a permanent chat gets one created on first open. That path worked for the profiles tried here
@@ -207,8 +223,8 @@ to your Hermes, not to a service of ours), and this page stays honest about what
   end-to-end checks on every change instead of by hand.
 - **Pairing from the installed app.** Scanning a QR code to connect your phone should work from the installed Windows
   app, not only when running from source.
-- **Model lists you can refresh.** A refresh button in the model picker, so a newly added provider shows its models
-  straight away.
+- **Device checks for what is newly built.** The terminal, the translucent composer, the Reconnecting banner and a real
+  network switch (Wi-Fi to LTE mid-reply) need a pass on an iPhone and an Android phone.
 
 ### Next: easier to install and to reach
 
@@ -228,7 +244,9 @@ to your Hermes, not to a service of ours), and this page stays honest about what
 ### Then: polish and depth
 
 - **Long conversations open whole and fast**, however many messages they hold.
-- **Notifications on Windows** when Hermes needs an answer or finishes while you are away (iPhone and Android have them).
+- **Approvals that show their scope.** A pending approval card that states what the agent will read, write or run, the
+  target path, and a second confirmation for destructive commands.
+- **Replayable streams.** Numbered stream events so a reconnect can replay exactly what was missed, instead of reloading the thread.
 - **Accessibility pass:** a screen-reader walkthrough, a high-contrast theme, keyboard-only use and text scaling.
 - **Windows on ARM.**
 - **A cleaner hand-off to Hermes.** Today Frange adds a short private hint to the first message of a chat so Hermes
@@ -271,9 +289,10 @@ pnpm start              # the bridge: prints a QR code, pairing links and the to
 ## Development
 
 ```
-apps/windows/          Native WinUI 3 app (C#); tests in apps/windows.tests (35, xUnit, linking the real source)
-apps/android/          Native Kotlin + Compose app; JVM tests in apps/android/app/src/test (51)
-apps/bridge/           Node bridge (TypeScript): gateway -> AG-UI, uploads, pairing, one-file exe build
+apps/windows/          Native WinUI 3 app (C#); tests in apps/windows.tests (45, xUnit, linking the real source)
+apps/android/          Native Kotlin + Compose app; JVM tests in apps/android/app/src/test (64)
+apps/bridge/           Node bridge (TypeScript): gateway + ACP agents -> AG-UI, media, terminals, uploads, pairing, one-file exe build
+integrations/          hermes-alibaba-image: a Hermes plugin that adds Alibaba Token Plan image generation
 apps/apple/            Native SwiftUI iOS/macOS app, FrangeKit tests, and iOS widget extension
 apps/mobile/           Expo web client. npm, not pnpm: Metro and pnpm symlinks do not mix
 packages/hermes-gateway/  vendored subset of Hermes' gateway client + generated contract (MIT, see LICENSE-upstream)
@@ -289,7 +308,9 @@ HANDOFF.md            moving to macOS and a native iPhone app: API, events, desi
 | `pnpm typecheck && npm --prefix apps/mobile run lint` | typecheck bridge/packages and lint the Expo app |
 | `dotnet test apps/windows.tests/Frange.Tests.csproj` | Windows unit tests |
 | `cd apps/android && gradlew testDebugUnitTest lintDebug` | Android unit tests and lint |
-| `node scripts/win-e2e.mjs` | 16 end-to-end checks driving the real Windows app (needs it built and Hermes running; `ONLY="regex"` runs a subset) |
+| `cd apps/bridge && npx tsx scripts/media.test.ts` (also `acp-media`, `acp-resume`, `terminal-env`) | bridge tests: media rules, agent files, resuming a running agent turn, terminal environment (45, 15, 8, 18 checks) |
+| `node scripts/terminal-e2e.mjs` | 17 checks of the terminal against a throwaway bridge and the real Freebuff (isolated port and data dir) |
+| `node scripts/win-e2e.mjs` | 19 end-to-end checks driving the real Windows app (needs it built and Hermes running; `ONLY="regex"` runs a subset) |
 | `node scripts/win-smoke.mjs` | the quick 6-check version |
 | `node scripts/make-icons.cjs` | every icon size from `brand/` |
 | `bash scripts/make-sounds.sh` | the sound family, one earshot command each |
