@@ -410,10 +410,6 @@
                     Orientation="Horizontal"
                     Spacing="8"
                     AutomationProperties.Name="{x:Bind ViewModel.ConnectionAutomation, Mode=OneWay}">
-                    <Ellipse
-                        Width="7"
-                        Height="7"
-                        Fill="{x:Bind ViewModel.ConnectionBrush, Mode=OneWay}" />
                     <TextBlock
                         VerticalAlignment="Center"
                         FontSize="13"

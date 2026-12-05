@@ -27,19 +27,8 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
 
     private readonly ConnectionMonitor _monitor = new(bridge);
 
-    /// <summary>Reachability of the PC, for the header dot: quiet while Connected.</summary>
+    /// <summary>Reachability of the PC, for the header line: nothing extra while Connected.</summary>
     public BridgeConnection Connection => _monitor.State;
-
-    private static readonly Microsoft.UI.Xaml.Media.SolidColorBrush ConnectedBrush = new(Microsoft.UI.ColorHelper.FromArgb(255, 0x7F, 0xB6, 0x85));
-    private static readonly Microsoft.UI.Xaml.Media.SolidColorBrush ReconnectingBrush = new(Microsoft.UI.ColorHelper.FromArgb(255, 0xD9, 0xA4, 0x41));
-    private static readonly Microsoft.UI.Xaml.Media.SolidColorBrush OfflineBrush = new(Microsoft.UI.ColorHelper.FromArgb(255, 0xC8, 0x66, 0x5E));
-
-    public Microsoft.UI.Xaml.Media.SolidColorBrush ConnectionBrush => Connection switch
-    {
-        BridgeConnection.Reconnecting => ReconnectingBrush,
-        BridgeConnection.Offline => OfflineBrush,
-        _ => ConnectedBrush,
-    };
 
     /// <summary>The quiet header line: the agent's name, and its model when that adds anything.</summary>
     public string StatusName => AgentName ?? "Hermes";
@@ -50,18 +39,29 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
         {
             var line = StatusName;
             if (ModelName.Length > 0 && ModelName != "Model" && ModelName != StatusName) line += "  ·  " + ModelName;
-            return line;
+            return Connection switch
+            {
+                BridgeConnection.Reconnecting => "Reconnecting…  ·  " + line,
+                BridgeConnection.Offline => "Can't reach your PC  ·  " + line,
+                _ => line,
+            };
         }
     }
 
-    public string ConnectionAutomation => $"Connected to {StatusName}";
+    public string ConnectionAutomation => Connection switch
+    {
+        BridgeConnection.Reconnecting => $"Reconnecting to {StatusName}",
+        BridgeConnection.Offline => "Can't reach your PC",
+        _ => $"Connected to {StatusName}",
+    };
 
     private void OnMonitorChanged()
     {
         _ = App.RunOnUiAsync(() =>
         {
             OnPropertyChanged(nameof(Connection));
-            OnPropertyChanged(nameof(ConnectionBrush));
+            OnPropertyChanged(nameof(StatusLine));
+            OnPropertyChanged(nameof(ConnectionAutomation));
             return Task.CompletedTask;
         });
     }
