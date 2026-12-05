@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
@@ -31,6 +32,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,12 +41,14 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -82,6 +87,16 @@ fun WorkspaceView(vm: WorkspaceViewModel, settings: SettingsModel, disconnect: (
         keyboard?.hide()
         chat.newChat()
         scope.launch { drawerState.close() }
+    }
+
+    val lifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) chat.setForeground(true)
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_PAUSE) chat.setForeground(false)
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     val sidebarContent: @Composable () -> Unit = {
@@ -179,6 +194,26 @@ private fun SidebarContent(
     open: (ChatModel.Destination) -> Unit,
     newChat: () -> Unit,
 ) {
+    // While the sidebar is visible and the app is in front, keep the running dots honest.
+    val lifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    var foreground by remember { mutableStateOf(true) }
+    androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) foreground = true
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_PAUSE) foreground = false
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    LaunchedEffect(foreground) {
+        while (foreground) {
+            kotlinx.coroutines.delay(15_000)
+            if (!foreground) break
+            model.searchSessions(debounce = false)
+            model.refreshAgentThreads()
+        }
+    }
+
     var selecting by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf<Set<String>>(emptySet()) }
     var confirmBulkDelete by remember { mutableStateOf(false) }
@@ -251,7 +286,7 @@ private fun SidebarContent(
                     val title = thread.title ?: "Agent conversation"
                     val name = model.agents.firstOrNull { it.id == thread.agent }?.name ?: thread.agent
                     val key = "agentThread:$id"
-                    SidebarRow(title, key, name, chat, onDelete = { deleteTarget = id to title }, selecting = selecting, checked = key in selected, enabled = !deleting) {
+                    SidebarRow(title, key, name, chat, running = thread.running == true, onDelete = { deleteTarget = id to title }, selecting = selecting, checked = key in selected, enabled = !deleting) {
                         if (selecting) { selected = if (key in selected) selected - key else selected + key; return@SidebarRow }
                         open(ChatModel.Destination.AgentThreadDest(id, title, name))
                     }
@@ -264,7 +299,7 @@ private fun SidebarContent(
                     val id = session.id ?: return@items
                     val title = session.title?.ifBlank { null } ?: session.preview?.ifBlank { null } ?: "Untitled conversation"
                     val key = "session:$id"
-                    SidebarRow(title, key, session.preview, chat, onDelete = { deleteTarget = id to title }, selecting = selecting, checked = key in selected, enabled = !deleting) {
+                    SidebarRow(title, key, session.preview, chat, running = session.running == true, onDelete = { deleteTarget = id to title }, selecting = selecting, checked = key in selected, enabled = !deleting) {
                         if (selecting) { selected = if (key in selected) selected - key else selected + key; return@SidebarRow }
                         open(ChatModel.Destination.Session(id, title))
                     }
@@ -369,6 +404,7 @@ private fun SidebarRow(
     subtitle: String?,
     chat: ChatModel,
     available: Boolean = true,
+    running: Boolean = false,
     onDelete: (() -> Unit)? = null,
     selecting: Boolean = false,
     checked: Boolean = false,
@@ -376,6 +412,7 @@ private fun SidebarRow(
     action: () -> Unit,
 ) {
     val selected = chat.selection == key
+    val runningDot = running || (selected && chat.isRunning)
     var menu by remember { mutableStateOf(false) }
     Box {
         Row(
@@ -400,7 +437,7 @@ private fun SidebarRow(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (selecting) Checkbox(checked = checked, onCheckedChange = null)
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 val icon = when {
                     key.startsWith("agent") -> "⌁ "
                     key.startsWith("bot:") -> "◦ "
@@ -417,6 +454,16 @@ private fun SidebarRow(
                 if (!subtitle.isNullOrEmpty()) {
                     Text(subtitle, style = Theme.body.copy(fontSize = 12.sp, color = Theme.textFaint), maxLines = 1)
                 }
+            }
+            if (runningDot) {
+                Box(
+                    Modifier
+                        .padding(start = 8.dp)
+                        .size(6.dp)
+                        .clip(androidx.compose.foundation.shape.CircleShape)
+                        .background(Theme.accent)
+                        .semantics { contentDescription = "Running" },
+                )
             }
         }
         if (onDelete != null && !selecting) {

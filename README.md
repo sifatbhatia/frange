@@ -1,9 +1,11 @@
 # Frange
 
-A calm, text-first client for [Hermes Agent](https://github.com/NousResearch/hermes-agent): native **Windows**, **iPhone**,
-**Mac**, and **Android** apps, plus a **web** client, that share one bridge. One chat column, hairlines instead of boxes,
-one soft blue accent. Everything Hermes does is here: streaming replies, tools, approvals, files of any type, every past
-session from every surface, your bots, model switching, and generated interactive UI.
+Frange is one native app for [Hermes Agent](https://github.com/NousResearch/hermes-agent) and your coding agents —
+OpenCode, Devin, Cursor, Claude Code, Codex, Antigravity, Freebuff — on **Windows**, **iPhone**, **Mac** and **Android**
+(plus a **web** client), all talking to a private bridge that runs on your own PC. A calm, text-first design: one chat
+column, hairlines instead of boxes, one soft blue accent. Everything Hermes does is here: streaming replies, tools,
+approvals, files of any type, every past session from every surface, your bots, model switching, and generated
+interactive UI — and the coding agents get the same chat, with their streaming, tools, plans and permission questions.
 
 <p align="center">
   <img src="docs/screenshots/home.png" width="49%" alt="Home">

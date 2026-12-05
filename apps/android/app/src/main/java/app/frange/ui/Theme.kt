@@ -50,7 +50,7 @@ object Theme {
     val text = Color(0xFFD6D3C8)
     val textBright = Color(0xFFEFEBDF)
     val textDim = Color(0xFF9A978D)
-    val textFaint = Color(0xFF6E6C65)
+    val textFaint = Color(0xFF8A8780)
     val accent = Color(0xFF8DB8E8)
     val accentHover = Color(0xFFA5C8EE)
     val accentPressed = Color(0xFF6F9BC9)

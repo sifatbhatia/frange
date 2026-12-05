@@ -4,6 +4,27 @@ import { runtimeRequire } from './runtime-require.js'
 import type { AgentCatalog } from './agents.js'
 import type { SessionRegistry } from './sessions.js'
 
+/**
+ * The terminal child gets the bridge's environment minus anything that smells like a
+ * credential: names matching KEY/TOKEN/SECRET/PASSWORD/CREDENTIAL, plus the bridge's
+ * own FRANGE_/BRIDGE_/FUSION_/OPENROUTER_ configuration. Everything else (PATH, HOME,
+ * APPDATA, SystemRoot — the agent's own login files live outside the env) stays.
+ */
+const ENV_DENY = /(API_?KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL)/i
+const ENV_DENY_PREFIX = /^(FRANGE_|BRIDGE_|FUSION_|OPENROUTER_)/i
+
+export function terminalEnv(base: NodeJS.ProcessEnv, defEnv?: Record<string, string>): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const [name, value] of Object.entries(base)) {
+    if (typeof value !== 'string') continue
+    if (ENV_DENY.test(name) || ENV_DENY_PREFIX.test(name)) continue
+    out[name] = value
+  }
+  Object.assign(out, defEnv ?? {})
+  out.TERM = 'xterm-256color'
+  return out
+}
+
 interface TerminalSession {
   process: Pty.IPty
   chunks: { seq: number; data: string }[]
@@ -27,7 +48,7 @@ export class TerminalHost {
     const command = resolveCommand(def.command)
     if (!command) throw new Error(`${def.name} is not installed on this PC`)
     const pty = runtimeRequire('node-pty') as typeof Pty
-    const options = { name:'xterm-256color', cols:100, rows:30, cwd:record.cwd, env: { ...process.env, ...(def.env ?? {}), TERM:'xterm-256color' } as Record<string,string> }
+    const options = { name:'xterm-256color', cols:100, rows:30, cwd:record.cwd, env: terminalEnv(process.env, def.env) }
     const quote = (arg:string) => `"${arg.replace(/"/g,'""')}"`
     const term = process.platform === 'win32' && /\.(cmd|bat)$/i.test(command)
       ? pty.spawn(process.env.ComSpec ?? 'cmd.exe', `/d /s /c "${[command, ...(def.args ?? [])].map(quote).join(' ')}"`, options)

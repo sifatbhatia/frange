@@ -75,7 +75,19 @@ public sealed partial class ChatPage : Page
             _stick = true;
         };
         ViewModel.RunFinished += () => _ = RefreshSidebarAfterRunAsync();
+        ViewModel.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(ChatViewModel.IsRunning)) DispatcherQueue.TryEnqueue(SyncRunningDots);
+        };
         Notifications.OpenThread += OnToastOpenThread;
+
+        // The running dots go stale within seconds otherwise; reload only while the sidebar shows.
+        _refreshTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(15) };
+        _refreshTimer.Tick += (_, _) =>
+        {
+            if (_sidebarOpen && App.IsActive) _ = Sidebar.LoadAsync();
+        };
+        _refreshTimer.Start();
 
         await ViewModel.InitAsync();
         await Sidebar.LoadAsync();
@@ -139,6 +151,14 @@ public sealed partial class ChatPage : Page
             await ViewModel.OpenAsync(threadId);
             Input.Focus(FocusState.Programmatic);
         });
+    }
+
+    private DispatcherTimer? _refreshTimer;
+
+    private void SyncRunningDots()
+    {
+        var ids = new[] { ViewModel.ThreadId, ViewModel.SessionId, Sidebar.ActiveId }.Where(id => id is not null).Cast<string>();
+        Sidebar.SetLocalRunning(ids, ViewModel.IsRunning);
     }
 
     private void OnToggleSidebar(object sender, RoutedEventArgs e) => SetSidebar(!_sidebarOpen);

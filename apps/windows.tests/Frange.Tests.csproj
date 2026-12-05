@@ -16,6 +16,7 @@
     <Compile Include="..\windows\Services\ModelNames.cs" Link="Linked\ModelNames.cs" />
     <Compile Include="..\windows\Services\Pairing.cs" Link="Linked\Pairing.cs" />
     <Compile Include="..\windows\Services\Sounds.cs" Link="Linked\Sounds.cs" />
+    <Compile Include="..\windows\Services\StreamRecovery.cs" Link="Linked\StreamRecovery.cs" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />

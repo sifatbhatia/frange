@@ -24,6 +24,48 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
     private readonly Dictionary<string, ActivityItem> _activities = [];
 
     public BridgeClient Bridge { get; } = bridge;
+
+    private readonly ConnectionMonitor _monitor = new(bridge);
+
+    /// <summary>Reachability of the PC, for the header dot: quiet while Connected.</summary>
+    public BridgeConnection Connection => _monitor.State;
+
+    private static readonly Microsoft.UI.Xaml.Media.SolidColorBrush ConnectedBrush = new(Microsoft.UI.ColorHelper.FromArgb(255, 0x7F, 0xB6, 0x85));
+    private static readonly Microsoft.UI.Xaml.Media.SolidColorBrush ReconnectingBrush = new(Microsoft.UI.ColorHelper.FromArgb(255, 0xD9, 0xA4, 0x41));
+    private static readonly Microsoft.UI.Xaml.Media.SolidColorBrush OfflineBrush = new(Microsoft.UI.ColorHelper.FromArgb(255, 0xC8, 0x66, 0x5E));
+
+    public Microsoft.UI.Xaml.Media.SolidColorBrush ConnectionBrush => Connection switch
+    {
+        BridgeConnection.Reconnecting => ReconnectingBrush,
+        BridgeConnection.Offline => OfflineBrush,
+        _ => ConnectedBrush,
+    };
+
+    /// <summary>The quiet header line: the agent's name, and its model when that adds anything.</summary>
+    public string StatusName => AgentName ?? "Hermes";
+
+    public string StatusLine
+    {
+        get
+        {
+            var line = StatusName;
+            if (ModelName.Length > 0 && ModelName != "Model" && ModelName != StatusName) line += "  ·  " + ModelName;
+            return line;
+        }
+    }
+
+    public string ConnectionAutomation => $"Connected to {StatusName}";
+
+    private void OnMonitorChanged()
+    {
+        _ = App.RunOnUiAsync(() =>
+        {
+            OnPropertyChanged(nameof(Connection));
+            OnPropertyChanged(nameof(ConnectionBrush));
+            return Task.CompletedTask;
+        });
+    }
+
     public string ThreadId { get; private set; } = NewId();
 
     [ObservableProperty]
@@ -36,6 +78,7 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
     /// session only exists once the first run starts; opening conversations and toasts need it.
     /// </summary>
     public string? SessionId { get; private set; }
+    private string? _botProfile;
 
     /// <summary>The sidebar's name for this conversation once known; set by the page when a row is opened or a title lands.</summary>
     public string? ThreadTitle { get; set; }
@@ -88,7 +131,11 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
 
     public string ModelDisplayName => FusionActive && !IsAgentThread ? "Fusion" : ModelName;
     partial void OnFusionActiveChanged(bool value) => OnPropertyChanged(nameof(ModelDisplayName));
-    partial void OnModelNameChanged(string value) => OnPropertyChanged(nameof(ModelDisplayName));
+    partial void OnModelNameChanged(string value)
+    {
+        OnPropertyChanged(nameof(ModelDisplayName));
+        OnPropertyChanged(nameof(StatusLine));
+    }
 
     [ObservableProperty]
     public partial int WorkingSubagentCount { get; set; }
@@ -141,13 +188,16 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
 
     public bool IsAgentThread => AgentName is not null;
 
-    public string Placeholder => AgentName is null ? "Say something to Hermes" : $"Say something to {AgentName}";
+    public string Placeholder => $"Message {AgentName ?? "Hermes"}";
 
     partial void OnAgentNameChanged(string? value)
     {
         OnPropertyChanged(nameof(ModelDisplayName));
         OnPropertyChanged(nameof(IsAgentThread));
         OnPropertyChanged(nameof(Placeholder));
+        OnPropertyChanged(nameof(StatusName));
+        OnPropertyChanged(nameof(StatusLine));
+        OnPropertyChanged(nameof(ConnectionAutomation));
     }
 
     partial void OnIsOpeningChanged(bool value) => OnPropertyChanged(nameof(ShowEmpty));
@@ -180,6 +230,7 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
 
     public async Task InitAsync()
     {
+        _monitor.Changed += OnMonitorChanged;
         Items.CollectionChanged += (_, _) =>
         {
             OnPropertyChanged(nameof(IsEmpty));
@@ -280,6 +331,7 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
         {
             var opened = botProfile is null ? await Bridge.OpenThreadAsync(sessionId) : await Bridge.OpenBotAsync(botProfile);
             if (version != _openVersion) return;
+            _botProfile = botProfile;
             ThreadId = opened["threadId"]!.GetValue<string>();
             SessionId = opened["sessionId"]?.GetValue<string>() ?? sessionId;
             Exists = true;
@@ -643,6 +695,81 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
         if (remote is not null) { SetWorkingSubagents(null); IsRunning = false; Updated?.Invoke(); }
     }
 
+    /// <summary>
+    /// The stream died but the bridge keeps the turn: retry the same open call with backoff,
+    /// then either reattach (WatchRemoteAsync polls it to completion like the open path) or
+    /// take the finished transcript. Runs inside the run's task, so Stop and thread-switching
+    /// cancel it through the same token. True when the failure was handled here.
+    /// </summary>
+    private async Task<bool> TryResumeAsync(Exception error)
+    {
+        if (!StreamRecovery.IsTransportFailure(error)) return false;
+        if (SessionId is null && _botProfile is null) return false;
+        var sessionId = SessionId;
+        var botProfile = _botProfile;
+        var thread = ThreadId;
+        var version = _openVersion;
+        var token = _cts?.Token ?? CancellationToken.None;
+        _resumedToRemote = false;
+        _monitor.SetReconnecting(true);
+        try
+        {
+            foreach (var wait in StreamRecovery.BackoffMs)
+            {
+                try { await Task.Delay(wait, token); }
+                catch (OperationCanceledException) { return true; }
+                JsonNode? opened;
+                try
+                {
+                    opened = botProfile is null ? await Bridge.OpenThreadAsync(sessionId ?? "") : await Bridge.OpenBotAsync(botProfile);
+                }
+                catch (OperationCanceledException) { return true; }
+                catch { continue; }
+                if (version != _openVersion || thread != ThreadId) return true;
+                var messages = opened["messages"]?.AsArray() ?? [];
+                var running = opened["running"]?.GetValue<bool>() == true;
+                // A still-running thread may have nothing stored: keep the bubbles on screen.
+                if (StreamRecovery.ShouldReplaceTranscript(running, messages.Count))
+                {
+                    // Replace the transcript exactly like the open path does.
+                    Items.Clear();
+                    var history = HistoryBuilder.Build(messages);
+                    if (history.Count > MaxHistoryItems)
+                    {
+                        Items.Add(new NoteItem { Text = $"{history.Count - MaxHistoryItems:N0} earlier items are not shown here." });
+                        history = history.GetRange(history.Count - MaxHistoryItems, MaxHistoryItems);
+                    }
+                    foreach (var item in history) Items.Add(item);
+                    _messages.Clear();
+                    _tools.Clear();
+                    _work = null;
+                    _thought = null;
+                }
+                if (running)
+                {
+                    _resumedToRemote = true;
+                    _remoteCts?.Cancel();
+                    _remoteCts = new CancellationTokenSource();
+                    _ = WatchRemoteAsync(sessionId ?? "", botProfile, version, _remoteCts.Token);
+                }
+                Updated?.Invoke();
+                _resumed = true;
+                return true;
+            }
+            _monitor.NoteReachable(false);
+            Error = Errors.Friendly(error, Bridge);
+            Sounds.Play("error");
+            return true;
+        }
+        finally
+        {
+            _monitor.SetReconnecting(false);
+        }
+    }
+
+    private bool _resumedToRemote;
+    private bool _resumed;
+
     private async Task RunAsync(JsonNode content)
     {
         var finished = false;
@@ -650,6 +777,8 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
         _heardReply = false;
         IsRunning = true;
         _cts = new CancellationTokenSource();
+        _resumedToRemote = false;
+        _resumed = false;
         try
         {
             await foreach (var ev in Bridge.RunAsync(ThreadId, content, _cts.Token))
@@ -665,28 +794,41 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
         }
         catch (Exception e)
         {
-            Error = Errors.Friendly(e, Bridge);
-            Sounds.Play("error");
+            if (!await TryResumeAsync(e))
+            {
+                Error = Errors.Friendly(e, Bridge);
+                Sounds.Play("error");
+            }
         }
         finally
         {
-            SetWorkingSubagents(null);
-            CloseWork();
-            foreach (var reply in Items.OfType<AssistantItem>()) reply.Streaming = false;
-            IsRunning = false;
-            Updated?.Invoke();
-            RunFinished?.Invoke();
-            // Only worth a sound if you went elsewhere while Hermes worked.
-            // A quiet chime while you watch, a clearer one if you went elsewhere.
-            if (finished) Sounds.Play("done", App.IsActive ? 0.14 : 0.3);
-            // The session is minted lazily by the first run; pick it up so toasts can reopen the chat.
-            if (SessionId is null && AgentName is null)
-                try { SessionId = await Bridge.SessionIdForAsync(ThreadId); } catch { }
-            // And a toast when the window is not in front (stopped runs say nothing).
-            if (!App.IsActive)
+            if (_resumedToRemote)
             {
-                if (finished) Notifications.Show($"Done · {ToastTitle()}", ReplyPreview(), OpenId());
-                else if (Error is not null) Notifications.Show($"Error · {ToastTitle()}", null, OpenId());
+                // The reply is still being written on the PC; WatchRemoteAsync ends it instead —
+                // no end-of-run sound, toast or sidebar refresh for a run that has not ended.
+                Updated?.Invoke();
+            }
+            else
+            {
+                if (_resumed && Error is null) finished = true;
+                SetWorkingSubagents(null);
+                CloseWork();
+                foreach (var reply in Items.OfType<AssistantItem>()) reply.Streaming = false;
+                IsRunning = false;
+                Updated?.Invoke();
+                RunFinished?.Invoke();
+                // Only worth a sound if you went elsewhere while Hermes worked.
+                // A quiet chime while you watch, a clearer one if you went elsewhere.
+                if (finished) Sounds.Play("done", App.IsActive ? 0.14 : 0.3);
+                // The session is minted lazily by the first run; pick it up so toasts can reopen the chat.
+                if (SessionId is null && AgentName is null)
+                    try { SessionId = await Bridge.SessionIdForAsync(ThreadId); } catch { }
+                // And a toast when the window is not in front (stopped runs say nothing).
+                if (!App.IsActive)
+                {
+                    if (finished) Notifications.Show($"Done · {ToastTitle()}", ReplyPreview(), OpenId());
+                    else if (Error is not null) Notifications.Show($"Error · {ToastTitle()}", null, OpenId());
+                }
             }
         }
     }

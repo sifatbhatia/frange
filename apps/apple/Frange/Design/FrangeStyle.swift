@@ -10,7 +10,7 @@ enum Theme {
     static let text = color(0xD6D3C8)
     static let textBright = color(0xEFEBDF)
     static let textDim = color(0x9A978D)
-    static let textFaint = color(0x6E6C65)
+    static let textFaint = color(0x8A8780)
     static let accent = color(0x8DB8E8)
     static let accentHover = color(0xA5C8EE)
     static let accentPressed = color(0x6F9BC9)

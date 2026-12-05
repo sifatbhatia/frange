@@ -256,6 +256,7 @@ public struct AgentThread: Codable, Equatable, Sendable {
     public let title: String?
     public let updatedAt: Double?
     public let project: String?
+    public let running: Bool?
 }
 
 public struct ThreadsResponse: Codable, Equatable, Sendable {

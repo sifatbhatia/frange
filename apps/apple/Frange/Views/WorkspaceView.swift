@@ -2,6 +2,7 @@ import FrangeKit
 import SwiftUI
 
 struct WorkspaceView: View {
+    @Environment(\.scenePhase) private var scenePhase
     @State private var sidebar: SidebarModel
     @State private var chat: ChatModel
     @State private var compactColumn: NavigationSplitViewColumn = .detail
@@ -67,6 +68,16 @@ struct WorkspaceView: View {
             } catch {}
         }
         .onDisappear { chat.dispose() }
+        .onChange(of: scenePhase) { _, phase in chat.setForeground(phase == .active) }
+        // While the app is in front, keep the running dots honest.
+        .task(id: scenePhase) {
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(15))
+                if Task.isCancelled || scenePhase != .active { break }
+                await sidebar.searchSessions(debounce: false)
+                await sidebar.refreshAgentThreads()
+            }
+        }
         .sheet(isPresented: $showSettings) {
             SettingsView(client: client, settings: settings) {
                 showSettings = false
@@ -172,7 +183,7 @@ private struct SidebarView: View {
                         if let id = thread.threadId {
                             let title = thread.title ?? "Agent conversation"
                             let name = model.agents.first { $0.id == thread.agent }?.name ?? thread.agent
-                            row(title, key: "agentThread:" + id, subtitle: name, onDelete: { deleteTarget = "agentThread:" + id }) { open(.agentThread(id: id, title: title, name: name)) }
+                            row(title, key: "agentThread:" + id, subtitle: name, running: thread.running == true, onDelete: { deleteTarget = "agentThread:" + id }) { open(.agentThread(id: id, title: title, name: name)) }
                         }
                     }
                 }
@@ -183,7 +194,7 @@ private struct SidebarView: View {
                     ForEach(group.rows, id: \.id) { session in
                         if let id = session.id {
                             let title = [session.title, session.preview].compactMap { $0?.trimmingCharacters(in: .whitespaces) }.first { !$0.isEmpty } ?? "Untitled conversation"
-                            row(title, key: "session:" + id, subtitle: session.preview, onDelete: { deleteTarget = "session:" + id }) { open(.session(id: id, title: title)) }
+                            row(title, key: "session:" + id, subtitle: session.preview, running: session.running == true, onDelete: { deleteTarget = "session:" + id }) { open(.session(id: id, title: title)) }
                         }
                     }
                 }
@@ -280,8 +291,9 @@ private struct SidebarView: View {
         .background { Theme.sidebar.ignoresSafeArea() }
     }
 
-    private func row(_ title: String, key: String, subtitle: String?, available: Bool = true, onDelete: (() -> Void)? = nil, action: @escaping () -> Void) -> some View {
+    private func row(_ title: String, key: String, subtitle: String?, available: Bool = true, running: Bool = false, onDelete: (() -> Void)? = nil, action: @escaping () -> Void) -> some View {
         let current = chat.selection == key
+        let runningDot = running || (current && chat.isRunning)
         return Button {
             #if os(iOS)
             searchFocused = false
@@ -291,10 +303,19 @@ private struct SidebarView: View {
             } else if !selecting { action() }
         } label: {
             Label {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title).lineLimit(2)
-                    if let subtitle, !subtitle.isEmpty {
-                        Text(subtitle).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+                HStack(spacing: 8) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(title).lineLimit(2)
+                        if let subtitle, !subtitle.isEmpty {
+                            Text(subtitle).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+                        }
+                    }
+                    Spacer(minLength: 0)
+                    if runningDot {
+                        Circle()
+                            .fill(Theme.accent)
+                            .frame(width: 6, height: 6)
+                            .accessibilityLabel("Running")
                     }
                 }
             } icon: {

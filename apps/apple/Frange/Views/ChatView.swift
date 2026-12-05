@@ -137,6 +137,11 @@ struct ChatView: View {
 
     private var composer: some View {
         VStack(alignment: .leading, spacing: 9) {
+            if model.connection != .connected {
+                Text(model.connection == .reconnecting ? "Reconnecting…" : "Can't reach your PC - retrying")
+                    .foregroundStyle(Theme.textDim).font(.footnote)
+                    .accessibilityElement(children: .combine)
+            }
             if let error = model.error { Text(error).foregroundStyle(Theme.error).font(.footnote) }
             if let route = model.fusionRouteStatus {
                 Text(route).font(.system(.footnote, design: .monospaced)).foregroundStyle(Theme.textDim)
@@ -203,7 +208,7 @@ struct ChatView: View {
             }
             HStack(alignment: .top, spacing: 10) {
                 Text("›").font(.system(.body, design: .monospaced)).foregroundStyle(Theme.accent).accessibilityHidden(true)
-                TextField(model.isRunning ? "Add a note…" : "Write a message…", text: $model.draft, axis: .vertical)
+                TextField(model.isRunning ? "Add a note…" : "Message \(model.agentName ?? "Hermes")", text: $model.draft, axis: .vertical)
                     .textFieldStyle(.plain)
                     .lineLimit(1...6)
                     .focused($composerFocused)

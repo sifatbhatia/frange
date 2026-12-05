@@ -75,7 +75,7 @@ public sealed partial class SidebarViewModel(BridgeClient bridge) : ObservableOb
         var source = s["source"]?.GetValue<string>();
         if (source is "gui" or "local" or "tui" or "cli" or "desktop") source = null;
         var at = s["last_active_at"]?.GetValue<double>() ?? s["started_at"]?.GetValue<double>() ?? 0;
-        return new SidebarRow(id, title, source, at) { Active = id == _activeId };
+        return new SidebarRow(id, title, source, at) { Active = id == _activeId, ServerRunning = s["running"]?.GetValue<bool>() == true };
     }
 
     public async Task LoadAsync()
@@ -207,7 +207,8 @@ public sealed partial class SidebarViewModel(BridgeClient bridge) : ObservableOb
                 var title = Clean(t["title"]?.GetValue<string>());
                 if (title.Length == 0) continue;
                 var at = (t["updatedAt"]?.GetValue<double>() ?? 0) / 1000;
-                fresh.Add(existing.TryGetValue(id, out var old) && old.Title == title && old.LastActive == at ? old : new SidebarRow(id, title, null, at) { Active = id == _activeId });
+                var running = t["running"]?.GetValue<bool>() == true;
+                fresh.Add(existing.TryGetValue(id, out var old) && old.Title == title && old.LastActive == at && old.ServerRunning == running ? old : new SidebarRow(id, title, null, at) { Active = id == _activeId, ServerRunning = running });
             }
             _agentThreads.Clear();
             _agentThreads.AddRange(fresh);
@@ -237,6 +238,13 @@ public sealed partial class SidebarViewModel(BridgeClient bridge) : ObservableOb
         await LoadAsync();
     }
 
+    /// <summary>The dot for the conversation open in the main panel while its reply runs locally.</summary>
+    public void SetLocalRunning(IEnumerable<string> ids, bool running)
+    {
+        var match = ids.ToHashSet();
+        foreach (var row in _rows.Concat(_agentThreads).Concat(_bots)) row.LocalRunning = running && match.Contains(row.Id);
+    }
+
     public void SetActive(string? id)
     {
         _activeId = id;
@@ -252,7 +260,7 @@ public sealed partial class SidebarViewModel(BridgeClient bridge) : ObservableOb
         var existing = new Dictionary<string, SidebarRow>();
         foreach (var row in _rows) existing.TryAdd(row.Id, row);
         return fresh
-            .Select(r => existing.TryGetValue(r.Id, out var old) && old.Title == r.Title && old.Source == r.Source && old.LastActive == r.LastActive ? old : r)
+            .Select(r => existing.TryGetValue(r.Id, out var old) && old.Title == r.Title && old.Source == r.Source && old.LastActive == r.LastActive && old.ServerRunning == r.ServerRunning ? old : r)
             .ToList();
     }
 

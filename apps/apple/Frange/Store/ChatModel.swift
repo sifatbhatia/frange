@@ -104,6 +104,52 @@ final class ChatModel {
     private let client: BridgeClient
     var bridgeHost: String { client.host }
     private let settings: SettingsModel
+
+    enum FrangeConnection: Sendable {
+        case connected, offline, reconnecting
+    }
+
+    /// Reachability of the PC, for the banner: quiet while connected.
+    private(set) var connection: FrangeConnection = .connected
+    private var reachable: Bool?
+    private var reconnecting = false
+    @ObservationIgnored private var monitorTask: Task<Void, Never>?
+
+    private func recomputeConnection() {
+        connection = reconnecting ? .reconnecting : (reachable == false ? .offline : .connected)
+    }
+
+    func noteReachable(_ ok: Bool) {
+        reachable = ok
+        recomputeConnection()
+    }
+
+    private func setReconnecting(_ on: Bool) {
+        reconnecting = on
+        recomputeConnection()
+    }
+
+    /// A quiet /health poll every ten seconds while the app is in front; paused in the background.
+    func setForeground(_ foreground: Bool) {
+        if foreground {
+            guard monitorTask == nil else { return }
+            monitorTask = Task { [weak self] in
+                while !Task.isCancelled {
+                    guard let self else { return }
+                    do {
+                        _ = try await self.client.health()
+                        self.noteReachable(true)
+                    } catch {
+                        if !Task.isCancelled { self.noteReachable(false) }
+                    }
+                    try? await Task.sleep(for: .seconds(10))
+                }
+            }
+        } else {
+            monitorTask?.cancel()
+            monitorTask = nil
+        }
+    }
     private var exists = false
     private var storedSessionID: String?
     private var remoteRunning = false
@@ -121,6 +167,7 @@ final class ChatModel {
     init(client: BridgeClient, settings: SettingsModel) {
         self.client = client
         self.settings = settings
+        setForeground(true)
     }
 
     func newChat() {
@@ -352,6 +399,44 @@ final class ChatModel {
         startRun(text, files: [])
     }
 
+    /// Where this thread can be reopened, or nil for a chat the bridge has never seen.
+    private func currentDestination() -> Destination? {
+        guard let selection else { return nil }
+        if selection.hasPrefix("session:") { return .session(id: String(selection.dropFirst("session:".count)), title: title) }
+        if selection.hasPrefix("bot:") { return .bot(profile: String(selection.dropFirst("bot:".count)), title: title) }
+        if selection.hasPrefix("agentThread:") { return .agentThread(id: String(selection.dropFirst("agentThread:".count)), title: title, name: agentName) }
+        return nil
+    }
+
+    /// The stream died but the bridge keeps the turn: retry the same open call with backoff,
+    /// then either reattach (watchRemote polls it to completion like the open path) or take
+    /// the finished transcript. Runs inside the run task, so Stop and thread-switching cancel
+    /// it through the existing fields. No Done/Failed live activity while retrying.
+    private func resumeRun(_ destination: Destination, thread: String) async {
+        setReconnecting(true)
+        defer { setReconnecting(false) }
+        for wait in Reconnect.backoff {
+            try? await Task.sleep(for: wait)
+            if Task.isCancelled { return }
+            guard let result = try? await fetch(destination, client: client) else { continue }
+            if threadID != thread { return }
+            noteReachable(true)
+            let messages = result.messages ?? []
+            // A still-running thread may have nothing stored: keep the bubbles on screen.
+            if Reconnect.shouldReplaceTranscript(running: result.running == true, messageCount: messages.count) {
+                transcript = Transcript(items: HistoryBuilder.build(messages))
+            }
+            if result.running == true {
+                transcript.beginRun(at: .now)
+                remoteRunning = true
+                watchRemote(destination, client: client, thread: thread)
+            }
+            return
+        }
+        noteReachable(false)
+        apply(.runError(BridgeFailure.friendly(URLError(.networkConnectionLost), host: client.host)))
+    }
+
     private func startRun(_ text: String, files: [Attachment]) {
         error = nil
         fusionRouteStatus = nil
@@ -364,14 +449,18 @@ final class ChatModel {
 
         runTask = Task {
             defer {
-                setWorkingSubagents([])
-                transcript.endRun(at: .now)
-                #if os(iOS)
-                endLiveActivity(phase: .done)
-                #endif
                 runTask = nil
                 lastSteer = nil
-                finishedRuns += 1
+                // A handed-off run is ended by watchRemote instead: no endRun here,
+                // no Done live activity for a reply that is still being written.
+                if !remoteRunning {
+                    setWorkingSubagents([])
+                    transcript.endRun(at: .now)
+                    #if os(iOS)
+                    endLiveActivity(phase: .done)
+                    #endif
+                    finishedRuns += 1
+                }
             }
             do {
                 let content = try await upload(files: files, text: text, client: client)
@@ -380,7 +469,11 @@ final class ChatModel {
                 try await client.run(threadId: id, content: content) { [weak self] in self?.apply($0) }
             } catch {
                 guard !Task.isCancelled else { return }
-                apply(.runError(BridgeFailure.friendly(error, host: client.host)))
+                if Reconnect.isTransportFailure(error), let destination = currentDestination() {
+                    await resumeRun(destination, thread: id)
+                } else {
+                    apply(.runError(BridgeFailure.friendly(error, host: client.host)))
+                }
             }
         }
     }
@@ -546,6 +639,8 @@ final class ChatModel {
         endLiveActivity(phase: .stopped)
         #endif
         pendingOpen = nil
+        monitorTask?.cancel()
+        monitorTask = nil
         remoteTask?.cancel()
         runTask?.cancel()
         steerExpiry?.cancel()

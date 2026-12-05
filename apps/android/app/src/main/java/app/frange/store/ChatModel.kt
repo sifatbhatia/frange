@@ -8,6 +8,8 @@ import androidx.compose.runtime.setValue
 import app.frange.RunService
 import app.frange.bridge.BridgeClient
 import app.frange.bridge.BridgeFailure
+import app.frange.bridge.Connection
+import app.frange.bridge.ConnectionMonitor
 import app.frange.kit.*
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
@@ -123,6 +125,15 @@ class ChatModel(
 
     private var remoteRunning by mutableStateOf(false)
     private var remoteTask: Job? = null
+    private val monitor = ConnectionMonitor(client, scope)
+
+    /** Reachability of the PC, for the banner: quiet while Connected. */
+    val connection: Connection get() = monitor.state
+
+    fun setForeground(foreground: Boolean) {
+        monitor.setForeground(foreground)
+        if (foreground) monitor.pollNow()
+    }
     private var pendingOpen: UUID? = null
     private var steerExpiry: Job? = null
     private var runJob by mutableStateOf<Job?>(null)
@@ -422,6 +433,57 @@ class ChatModel(
         startRun(trimmed, emptyList())
     }
 
+    /** Where this thread can be reopened, or null for a chat the bridge has never seen. */
+    private fun currentDestination(): Destination? {
+        val sel = selection ?: return null
+        return when {
+            sel.startsWith("session:") -> Destination.Session(sel.removePrefix("session:"), title)
+            sel.startsWith("bot:") -> Destination.Bot(sel.removePrefix("bot:"), title)
+            sel.startsWith("agentThread:") -> Destination.AgentThreadDest(sel.removePrefix("agentThread:"), title, agentName)
+            else -> null
+        }
+    }
+
+    /**
+     * The stream died but the bridge keeps the turn: retry the same open call with
+     * backoff, then either reattach (watchRemote polls it to completion like the open
+     * path) or take the finished transcript. Runs inside the run job, so Stop and
+     * thread-switching cancel it through the existing fields. No Done/Failed
+     * notification while retrying — the foreground notification keeps showing the run.
+     */
+    private suspend fun resumeRun(destination: Destination, thread: String) {
+        monitor.setReconnecting(true)
+        try {
+            for (wait in Reconnect.backoffMs) {
+                delay(wait)
+                val result = try {
+                    fetch(destination)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
+                } ?: continue
+                if (threadID != thread) return
+                monitor.noteReachable(true)
+                val messages = result.messages.orEmpty()
+                // A still-running thread may have nothing stored: keep the bubbles on screen.
+                if (Reconnect.shouldReplaceTranscript(result.running == true, messages.size)) {
+                    transcript = newTranscript(HistoryBuilder.build(messages))
+                }
+                if (result.running == true) {
+                    transcript.beginRun(now())
+                    remoteRunning = true
+                    watchRemote(destination, thread)
+                }
+                return
+            }
+            monitor.noteReachable(false)
+            apply(RunEvent.RunError(BridgeFailure.friendly(java.net.SocketTimeoutException("unreachable"), client.host)))
+        } finally {
+            monitor.setReconnecting(false)
+        }
+    }
+
     private fun startRun(text: String, files: List<Attachment>) {
         error = null
         fusionRouteStatus = null
@@ -442,16 +504,27 @@ class ChatModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                if (isActive) apply(RunEvent.RunError(BridgeFailure.friendly(e, client.host)))
+                if (isActive) {
+                    val destination = currentDestination()
+                    if (Reconnect.isTransportFailure(e) && destination != null) {
+                        resumeRun(destination, id)
+                    } else {
+                        apply(RunEvent.RunError(BridgeFailure.friendly(e, client.host)))
+                    }
+                }
             } finally {
                 if (runJob === coroutineContext.job) {
-                    updateWorkingSubagents(emptyList())
-                    transcript.endRun(now())
                     runJob = null
                     lastSteer = null
-                    finishedRuns += 1
-                    if (RunNotifier.state.value?.threadId == id && RunNotifier.state.value?.terminal == false) {
-                        endRunNotification(RunNotifier.Phase.Done, includeReply = true)
+                    if (!remoteRunning) {
+                        // A handed-off run is ended by watchRemote instead: no endRun here,
+                        // no Done notification for a reply that is still being written.
+                        updateWorkingSubagents(emptyList())
+                        transcript.endRun(now())
+                        finishedRuns += 1
+                        if (RunNotifier.state.value?.threadId == id && RunNotifier.state.value?.terminal == false) {
+                            endRunNotification(RunNotifier.Phase.Done, includeReply = true)
+                        }
                     }
                 }
             }

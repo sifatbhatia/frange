@@ -23,7 +23,7 @@
             <SolidColorBrush x:Key="HermesText" Color="#D6D3C8" />
             <SolidColorBrush x:Key="HermesTextBright" Color="#EFEBDF" />
             <SolidColorBrush x:Key="HermesTextDim" Color="#9A978D" />
-            <SolidColorBrush x:Key="HermesTextFaint" Color="#6E6C65" />
+            <SolidColorBrush x:Key="HermesTextFaint" Color="#8A8780" />
             <SolidColorBrush x:Key="HermesLink" Color="#8DB8E8" />
             <SolidColorBrush x:Key="HermesError" Color="#E07B6A" />
             <SolidColorBrush x:Key="SynKeyword" Color="#8DB8E8" />

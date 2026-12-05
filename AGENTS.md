@@ -1,7 +1,9 @@
-# Hermes Companion — architecture & project knowledge
+# Frange — architecture & project knowledge
 
-A cross-platform app (iOS · Android · web · desktop) for the Hermes Agent
-(NousResearch/hermes-agent, MIT) with OpenIntelligentUI generative-UI integration.
+Frange is one native app for Hermes and your coding agents — OpenCode, Devin, Cursor, Claude Code, Codex,
+Antigravity, Freebuff — on Windows, iPhone/Mac and Android, talking to a private bridge that runs on the user's
+own PC. Hermes is the [NousResearch/hermes-agent](https://github.com/NousResearch/hermes-agent) gateway (MIT), with
+OpenIntelligentUI generative-UI integration.
 
 ## Architecture
 
@@ -103,6 +105,27 @@ The bridge also drives coding-agent CLIs (OpenCode, Devin, Cursor, Codex, Claude
   `~/.hermes-companion/agents.json` (edited on the PC). Do not add an endpoint that accepts a command or a path.
 - Test without a real agent: `scripts/fake-acp-agent.mjs` (`ask` = permission question, `slow` = waits for cancel) and
   `scripts/acp-probe.ts <cmd> <args> -- "prompt"`.
+- Terminal-transport agents (Freebuff today): no ACP at all — the agent is a full-screen terminal program. The bridge
+  runs it under node-pty (`src/terminal.ts`) and serves an xterm.js page at `/terminal` (the client embeds it in a
+  WebView); control is `GET/POST/DELETE /api/terminal/*` plus a WebSocket for the byte stream. The child inherits the
+  bridge environment MINUS anything credential-shaped (`API_KEY`/`TOKEN`/`SECRET`/`PASSWORD`/`PASSWD`/`CREDENTIAL`,
+  plus `FRANGE_`/`BRIDGE_`/`FUSION_`/`OPENROUTER_` prefixes — see `terminalEnv`); `closeAll()` runs on bridge shutdown
+  so terminals are never orphaned. Tested end-to-end by `scripts/terminal-e2e.mjs` (repo root, isolated port 18792).
+- Tool results cache (`src/tool-results.ts`): large tool outputs are spooled to `<dataDir>/tool-results/` (mode 0600,
+  20 KB kept per result, at most 100 per session) and the transcript keeps a reference instead. NOT redacted — treat
+  as sensitive as the transcript itself; deleted with the thread.
+- Fusion routing (`src/fusion-router.ts`): optional per-chat classifier that picks lead-vs-sidekick model per request.
+  It sends only the current text plus up to two recent messages to OpenRouter — never attachments, never long or
+  sensitive-looking context — and only trusts a well-formed answer with confidence >= 0.85; anything else stays on the lead.
+- `FRANGE_BRIDGE_DATA_DIR` overrides the data dir (default `~/.hermes-companion`) — tests use it to stay isolated.
+- `integrations/hermes-alibaba-image` is a Hermes plugin (installed into the Hermes profile, not the bridge) that
+  teaches Hermes image generation through Alibaba's DashScope; the `MEDIA:` pipeline above is what its output renders through.
+- Reconnect behaviour: when the event stream dies mid-reply the turn keeps running on the PC (Hermes sessions outlive
+  surfaces; ACP turns are only cancelled by an explicit interrupt — verified by `scripts/acp-resume.test.ts`). Clients
+  classify the failure (transport vs HTTP answer — pure seam: `Reconnect.kt` / `StreamRecovery.cs` / FrangeKit
+  `Reconnect.swift`), show a quiet "Reconnecting…" state, and retry the open call with backoff 1/2/4/8/8/8 s. On success
+  they replace the transcript from history and reattach the remote-watch polling; only if every attempt fails does the
+  user see the error. A `/health` poll every 10 s while foreground feeds the header/banner connection state.
 
 ## Current state (verified live against a real Hermes gateway)
 

@@ -31,6 +31,18 @@ public sealed partial class SidebarRow(string id, string title, string? source, 
 
     [ObservableProperty]
     public partial bool Active { get; set; }
+
+    /// <summary>What the bridge last said; not observable because it is set before the row is shown.</summary>
+    public bool ServerRunning { get; set; }
+
+    /// <summary>The conversation open in the main panel running a reply right now.</summary>
+    [ObservableProperty]
+    public partial bool LocalRunning { get; set; }
+
+    /// <summary>The trailing dot: a turn is live on the PC, here or elsewhere.</summary>
+    public bool Running => ServerRunning || LocalRunning;
+
+    partial void OnLocalRunningChanged(bool value) => OnPropertyChanged(nameof(Running));
 }
 
 /// <summary>A file the user attached; its bytes stay in memory until the message is sent.</summary>

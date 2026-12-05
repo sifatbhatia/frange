@@ -297,7 +297,7 @@ export function startServer(config: BridgeConfig) {
           const model = opts ? opts.options.find(o => o.value === opts.current)?.name ?? opts.current : agentThread.model
           const messages = core.transcripts.read(id).map(row => row.role === 'assistant' && typeof row.content === 'string'
             ? { ...row, content: presentMediaImages(row.content) } : row)
-          json(res, 200, { threadId: id, sessionId: agentThread.sessionId, messages, running: false, info: { model: model ?? name }, agent: { id: agentThread.agent, name, transport: core.agents.get(agentThread.agent)?.transport ?? 'acp' } })
+          json(res, 200, { threadId: id, sessionId: agentThread.sessionId, messages, running: core.acp.isBusy(agentThread.agent, agentThread.acpSessionId ?? ''), info: { model: model ?? name }, agent: { id: agentThread.agent, name, transport: core.agents.get(agentThread.agent)?.transport ?? 'acp' } })
           return
         }
         json(res, 200, await core.threads.open(id))
@@ -350,7 +350,7 @@ export function startServer(config: BridgeConfig) {
       const projects = core.agents.projects()
       json(res, 200, {
         threads: core.registry.list().filter(r => r.agent).sort((a, b) => (b.updatedAt ?? b.createdAt) - (a.updatedAt ?? a.createdAt)).map(r => ({
-          threadId: r.threadId, agent: r.agent, title: r.title ?? null, updatedAt: r.updatedAt ?? r.createdAt, project: projects.find(p => p.path === r.cwd)?.name ?? null,
+          threadId: r.threadId, agent: r.agent, title: r.title ?? null, updatedAt: r.updatedAt ?? r.createdAt, project: projects.find(p => p.path === r.cwd)?.name ?? null, running: core.acp.isBusy(r.agent ?? '', r.acpSessionId ?? ''),
         })),
       })
       return
@@ -599,6 +599,12 @@ export function startServer(config: BridgeConfig) {
   server.listen(config.port, config.host, () => {
     printBanner({ port: config.port, token: config.token, hasWeb: !!getWebRoot() })
   })
+
+  // Terminals are real processes: do not orphan them when the bridge stops.
+  for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+    process.on(signal, () => { core.terminals.closeAll(); process.exit(0) })
+  }
+  process.on('exit', () => core.terminals.closeAll())
 
   return { server, core }
 }

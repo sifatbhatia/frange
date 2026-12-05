@@ -68,7 +68,7 @@ fun PairingView(model: PairingModel) {
                 Emblem()
                 Text("Frange", style = Theme.body.copy(fontFamily = Theme.mono, fontSize = 22.sp, color = Theme.textBright))
             }
-            Text("Connect to the bridge running next to Hermes.", style = Theme.body.copy(color = Theme.textDim))
+            Text("Connect to the Frange bridge running on your PC.", style = Theme.body.copy(color = Theme.textDim))
             Hairline()
 
             Text("Bridge address", style = Theme.monoLabel)

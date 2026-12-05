@@ -29,12 +29,16 @@ public sealed class BridgeClient
 
     private static bool? s_reachable;
 
+    /// <summary>Every request answers "is the PC reachable"; the connection monitor listens.</summary>
+    public static event Action<bool>? ReachabilityNoted;
+
     /// <summary>Plays a sound when the bridge goes away or comes back; the first answer is silent.</summary>
     private static void NoteReachable(bool ok)
     {
         if (s_reachable == true && !ok) Sounds.Play("lost");
         else if (s_reachable == false && ok) Sounds.Play("connected");
         s_reachable = ok;
+        ReachabilityNoted?.Invoke(ok);
     }
 
     private async Task<JsonNode> SendAsync(HttpMethod method, string path, JsonNode? body, CancellationToken ct)

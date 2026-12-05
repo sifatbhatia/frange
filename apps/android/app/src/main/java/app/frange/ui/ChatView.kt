@@ -90,6 +90,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import app.frange.RunService
+import app.frange.bridge.Connection
 import app.frange.kit.ChatItem
 import app.frange.mobile.R
 import app.frange.kit.ModelNames
@@ -282,6 +283,18 @@ fun ChatView(model: ChatModel, settings: SettingsModel) {
                 onPhoto = { photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                 onFile = { filePicker.launch(arrayOf("*/*")) },
                 onContent = contentReceiver,
+                )
+            }
+            if (model.connection == Connection.Reconnecting) {
+                Text(
+                    "Reconnecting…",
+                    style = Theme.monoLabel.copy(color = Theme.textDim),
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = 10.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Theme.raised)
+                        .padding(horizontal = 12.dp, vertical = 5.dp),
                 )
             }
         }
@@ -558,6 +571,13 @@ private fun Composer(
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(9.dp),
     ) {
+        if (model.connection != Connection.Connected) {
+            Text(
+                if (model.connection == Connection.Reconnecting) "Reconnecting…" else "Can't reach your PC - retrying",
+                style = Theme.body.copy(fontSize = 13.sp, color = Theme.textDim),
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            )
+        }
         model.error?.let { Text(it, style = Theme.body.copy(fontSize = 13.sp, color = Theme.error)) }
         if (model.workingSubagentCount > 0) {
             Row(
@@ -624,7 +644,7 @@ private fun Composer(
             Box(Modifier.weight(1f)) {
                 if (model.draft.isEmpty()) {
                     Text(
-                        if (model.isRunning) "Add a note…" else "Write a message…",
+                        if (model.isRunning) "Add a note…" else "Message ${model.agentName ?: "Hermes"}",
                         style = Theme.body.copy(color = Theme.textFaint),
                     )
                 }

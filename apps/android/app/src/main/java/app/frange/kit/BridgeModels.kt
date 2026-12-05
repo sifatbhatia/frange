@@ -205,6 +205,7 @@ data class AgentThread(
     val title: String? = null,
     val updatedAt: Double? = null,
     val project: String? = null,
+    val running: Boolean? = null,
 )
 
 @Serializable

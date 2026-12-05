@@ -1,5 +1,17 @@
 # Handoff: moving Frange to macOS and a native iPhone app
 
+> **STATUS 2026-12-04 — reconnect resilience, running dots, terminal hardening.** Frange is now positioned as one
+> native app for Hermes AND coding agents (README/AGENTS rewritten; pairing copy says "Connect to the Frange bridge
+> running on your PC."). This round changed: the bridge answers `running` on agent-thread open/list and never cancels
+> an ACP turn when the SSE client drops (new `acp-resume.test.ts`); terminal children no longer inherit bridge
+> secrets (`terminalEnv` denylist) and are reaped on shutdown; the faint text tier is `#8A8780` on every client
+> (5.26:1, was 3.59:1); the Windows header lost its duplicate "New" button and gained a quiet connection status line
+> (green/amber/red dot); every sidebar shows a running dot on live threads (agent threads included) refreshed every
+> 15 s; and a dropped stream no longer kills the visible reply — clients retry the open call with backoff 1/2/4/8/8/8 s,
+> reattach through the remote-watch path, and only error after ~30 s of failure, with a calm banner
+> ("Reconnecting…" / "Can't reach your PC - retrying") on mobile. Open: device verification of the terminal,
+> the composer blur, and the Reconnecting banner/dots on iPhone and Android; signed releases; files-to-agents.
+
 > **STATUS UPDATE (Dec 2026): this handoff is largely COMPLETE.** The native Apple app exists at `apps/apple`
 > (SwiftUI, macOS + iOS + widget, compiles green in the `Apple app` GitHub Actions workflow on every push — there is
 > no local compiler on Windows). A native **Android** app also exists now at `apps/android` (Kotlin/Jetpack Compose,

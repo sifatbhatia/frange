@@ -68,6 +68,9 @@ class BridgeClient(
     /** host[:port] as the user typed it, for error messages. */
     val host: String = baseURL.substringAfter("://").substringBefore("/")
 
+    /** Fed by the connection monitor: every request answers "is the PC reachable". */
+    var reachability: ((Boolean) -> Unit)? = null
+
     private val base = OkHttpClient()
 
     private fun client(timeoutSeconds: Long): OkHttpClient =
@@ -128,10 +131,16 @@ class BridgeClient(
         withContext(Dispatchers.IO) {
             val call = client(timeoutSeconds).newCall(request)
             kotlinx.coroutines.currentCoroutineContext().job.invokeOnCompletion { call.cancel() }
-            call.execute().use { response ->
-                val data = response.body.bytes()
-                validate(response.code, data)
-                data
+            try {
+                call.execute().use { response ->
+                    val data = response.body.bytes()
+                    validate(response.code, data)
+                    reachability?.invoke(true)
+                    data
+                }
+            } catch (e: java.io.IOException) {
+                if (isActive && "canceled" !in e.message.orEmpty().lowercase()) reachability?.invoke(false)
+                throw e
             }
         }
 
@@ -325,6 +334,7 @@ class BridgeClient(
                 }
             } catch (e: IOException) {
                 if (!isActive) return@withContext
+                if ("canceled" !in e.message.orEmpty().lowercase()) reachability?.invoke(false)
                 throw e
             }
         }

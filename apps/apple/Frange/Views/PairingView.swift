@@ -15,7 +15,7 @@ struct PairingView: View {
                     Text("Frange").font(.system(.title2, design: .monospaced)).foregroundStyle(Theme.textBright)
                 }
                 .accessibilityAddTraits(.isHeader)
-                Text("Connect to the bridge running next to Hermes.")
+                Text("Connect to the Frange bridge running on your PC.")
                     .foregroundStyle(Theme.textDim)
                 Hairline()
 

@@ -15,7 +15,7 @@
             Margin="0,0,0,12"
             FontSize="16"
             Foreground="{StaticResource HermesTextDim}"
-            Text="Connect to the bridge running next to your Hermes gateway."
+            Text="Connect to the Frange bridge running on your PC."
             TextWrapping="Wrap" />
 
         <TextBlock FontSize="13" Foreground="{StaticResource HermesTextFaint}" Text="Address" />
