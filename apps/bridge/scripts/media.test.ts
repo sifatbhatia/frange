@@ -182,5 +182,15 @@ configureMedia('test-secret', dataDir)
 t('registry survives reconfigure', !!persistedId && mediaEntry(persistedId)?.name === 'shot.png',
   mediaEntry(persistedId)?.name ?? 'missing')
 
+// Inline data: images (Hermes embeds screenshots this way) become cached media.
+const inlinePng = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64')
+const dataMd = 'look:\n\n![shot](data:image/png;base64,' + inlinePng.toString('base64') + ')\n\ndone'
+const viaData = rewriteAgentMedia(dataMd)
+t('data image becomes frange-media', /!\[shot\]\(frange-media:[A-Za-z0-9_-]{22}\?n=image-[0-9a-f]{16}\.png&t=image%2Fpng&s=\d+\)/.test(viaData) && !viaData.includes('base64,'), viaData.slice(0, 160))
+t('data image keeps surrounding text', viaData.startsWith('look:') && viaData.trimEnd().endsWith('done'))
+t('same data image reuses one id', rewriteAgentMedia(dataMd) === viaData)
+t('svg data image left alone', rewriteAgentMedia('![x](data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=)').includes('data:image/svg+xml'))
+t('data image inside code left alone', rewriteAgentMedia('`![shot](data:image/png;base64,' + inlinePng.toString('base64') + ')`').includes('base64,'))
+
 console.log(`\n${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)

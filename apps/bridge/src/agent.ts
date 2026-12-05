@@ -77,6 +77,7 @@ export class HermesAgent extends AbstractAgent {
       let sawChild = false
       const activeChildren = new Set<string>()
       let completionTimer: ReturnType<typeof setTimeout> | undefined
+      let rosterTimer: ReturnType<typeof setInterval> | undefined
       let gateway: ReturnType<BridgeCore['gatewayFor']> | undefined
       let eventQueue = Promise.resolve()
       const candidates = new Map<string, GatewayEvent[]>()
@@ -98,6 +99,8 @@ export class HermesAgent extends AbstractAgent {
 
       const cleanup = () => {
         if (completionTimer) clearTimeout(completionTimer)
+        if (rosterTimer) clearInterval(rosterTimer)
+        rosterTimer = undefined
         offEvents?.()
         offRequests?.()
         offEvents = undefined
@@ -191,8 +194,26 @@ export class HermesAgent extends AbstractAgent {
           if (sawChild || activeChildren.size) {
             followingDelegation = true
             if (activeChildren.size === 0) awaitCompletion()
+            else watchRoster()
           } else finish()
         }
+      }
+
+      // A missed subagent.complete must not hold the run open for ever (the next message
+      // would be refused as "Thread already running"): the gateway's roster is the truth.
+      const watchRoster = () => {
+        if (rosterTimer || !gateway || !sessionId) return
+        const g = gateway, sid = sessionId
+        rosterTimer = setInterval(() => {
+          g.rpc<{ subagents?: { status?: string }[] }>('subagent.list', { session_id: sid }, 5_000).then(roster => {
+            if (disposed || finished || !followingDelegation) return
+            if ((roster.subagents ?? []).some(c => c.status === 'queued' || c.status === 'running')) return
+            activeChildren.clear()
+            if (rosterTimer) clearInterval(rosterTimer)
+            rosterTimer = undefined
+            awaitCompletion()
+          }).catch(() => { /* Try again on the next tick; awaitCompletion still bounds the wait. */ })
+        }, 5_000)
       }
 
       const enqueue = (ev: GatewayEvent) => {

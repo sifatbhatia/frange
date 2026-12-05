@@ -11,8 +11,8 @@
  * `frange-media:<id>`; the id is an unguessable HMAC of the real path, served by
  * `GET /api/media/<id>`. Tags that fail validation stay as text, like Hermes.
  */
-import { createHmac, randomUUID } from 'node:crypto'
-import { createReadStream, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { createHash, createHmac, randomUUID } from 'node:crypto'
+import { createReadStream, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { homedir } from 'node:os'
 import path from 'node:path'
@@ -528,9 +528,40 @@ export function presentMediaImages(text: string): string {
   return pos ? out + text.slice(pos) : text
 }
 
-/** MEDIA: tags and local markdown links in one pass, as streamed agent text needs. */
+const DATA_IMAGE_RE = /!\[([^\]\n]*)\]\(data:(image\/(?:png|jpeg|gif|webp));base64,([A-Za-z0-9+/=]+)\)/g
+
+/**
+ * Inline images (`![alt](data:image/png;base64,…)`) — Hermes embeds screenshots this way —
+ * become cached files: no client renders data: URLs, and megabytes of base64 do not belong
+ * in every history load. Named by content, so reopening a thread reuses the same file and id.
+ * SVG stays out (it can carry script).
+ */
+export function rewriteDataImages(text: string): string {
+  if (!cacheDir || !text.includes('](data:image/')) return text
+  const masked = maskProtectedSpans(text)
+  let out = ''
+  let pos = 0
+  for (const m of masked.matchAll(DATA_IMAGE_RE)) {
+    const bytes = Buffer.from(text.slice(m.index + m[0].length - 1 - m[3].length, m.index + m[0].length - 1), 'base64')
+    if (bytes.length === 0 || bytes.length > MAX_BYTES) continue
+    const mime = m[2]
+    const name = `image-${createHash('sha256').update(bytes).digest('hex').slice(0, 16)}.${EXT_FOR_MIME[mime]}`
+    try {
+      mkdirSync(cacheDir, { recursive: true })
+      const file = path.join(cacheDir, name)
+      if (!existsSync(file)) writeFileSync(file, bytes)
+      const id = register({ path: file, name, mime, size: bytes.length })
+      const label = text.slice(m.index + 2, m.index + 2 + m[1].length)
+      out += text.slice(pos, m.index) + `![${label}](frange-media:${id}?n=${encodeURIComponent(name)}&t=${encodeURIComponent(mime)}&s=${bytes.length})`
+      pos = m.index + m[0].length
+    } catch { /* Leave the original embed if the cache cannot be written. */ }
+  }
+  return pos ? out + text.slice(pos) : text
+}
+
+/** MEDIA: tags, inline data images and local markdown links in one pass, as streamed agent text needs. */
 export function rewriteAgentMedia(text: string, cwd?: string): string {
-  return presentMediaImages(rewriteLocalMarkdownLinks(rewriteMedia(text), cwd))
+  return presentMediaImages(rewriteLocalMarkdownLinks(rewriteDataImages(rewriteMedia(text)), cwd))
 }
 
 // ── Streaming window ─────────────────────────────────────────────────────────

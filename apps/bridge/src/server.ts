@@ -10,7 +10,7 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { randomUUID, timingSafeEqual } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
-import { CopilotRuntime } from '@copilotkit/runtime/v2'
+import { CopilotRuntime, InMemoryAgentRunner } from '@copilotkit/runtime/v2'
 import { createCopilotNodeListener } from '@copilotkit/runtime/v2/node'
 import type { BridgeConfig } from './config.js'
 import { BridgeCore } from './core.js'
@@ -55,6 +55,10 @@ export function startServer(config: BridgeConfig) {
     // Single-user personal bridge behind a bearer token: threads are shared, and the
     // app's thread list comes from the control API (hermes owns sessions server-side).
     threads: { access: 'open' },
+    // A new message on a thread whose previous run is still open (waiting on a delegated
+    // follow-up, or wedged) replaces that run instead of failing "Thread already running".
+    // Aborting only detaches the stream: the Hermes turn itself is never interrupted here.
+    runner: new InMemoryAgentRunner({ onConcurrentRun: 'supersede' }),
   } as never)
 
   // The CopilotKit handler owns everything under /copilotkit (agent runs, info…).
