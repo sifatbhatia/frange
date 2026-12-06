@@ -112,6 +112,17 @@ public struct ActivityContent: Codable, Equatable, Sendable {
     public let initialHeight: Double?
     public let placeholderMessages: [String]?
     public let error: String?
+
+    public init(status: String? = nil, html: String? = nil, css: String? = nil, jsFunctions: [String: String]? = nil, jsExpressions: [String: String]? = nil, initialHeight: Double? = nil, placeholderMessages: [String]? = nil, error: String? = nil) {
+        self.status = status
+        self.html = html
+        self.css = css
+        self.jsFunctions = jsFunctions
+        self.jsExpressions = jsExpressions
+        self.initialHeight = initialHeight
+        self.placeholderMessages = placeholderMessages
+        self.error = error
+    }
 }
 
 public struct SteerResponse: Codable, Equatable, Sendable {

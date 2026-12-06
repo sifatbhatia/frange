@@ -1,18 +1,16 @@
 /**
- * Streaming parser for ```` ```ui-spec ```` blocks in the assistant text stream.
+ * Streaming parser for ```` ```ui-spec ```` blocks in assistant text.
  *
- * A hermes skill teaches the agent to emit these blocks with the OpenIntelligentUI
- * field ordering (initialHeight, placeholderMessages, css, html, jsFunctions,
- * jsExpressions). The parser strips them from visible text and re-emits them as
- * `open-generative-ui` activity content matching the shape CopilotKit/OpenIntelligentUI
- * renderers consume.
- *
- * Chunk boundaries are arbitrary: a fence opener may split across chunks, so the
- * parser holds back a tail of up to FENCE_LEN chars until it can decide.
+ * Blocks are stripped from visible text and re-emitted as `open-generative-ui`
+ * activity content. While a block streams the parser emits `building` snapshots
+ * (same index, so clients update one placeholder); the closing fence emits the
+ * parsed spec as `ready` (or `error` when malformed). Chunk boundaries are
+ * arbitrary: a fence opener may split across chunks, so the parser holds back a
+ * tail of up to the fence length until it can decide.
  */
 
 export interface UiSpecContent {
-  status: 'ready' | 'error'
+  status: 'building' | 'ready' | 'error'
   initialHeight?: number
   placeholderMessages?: string[]
   css?: string
@@ -29,51 +27,98 @@ export type UiPiece =
 
 const OPEN_FENCE = '```ui-spec'
 const CLOSE_FENCE = '```'
-/** Longest prefix of OPEN_FENCE we may need to hold at a chunk boundary. */
-const HOLD_LEN = OPEN_FENCE.length
+const MAX_BODY = 400_000
 
+/**
+ * The parser is line-oriented because a mention of the format mid-sentence
+ * ("I can answer with a ```ui-spec block") must stay plain text: an opening fence
+ * only counts at the start of a line, and the block only becomes a card once the
+ * body's first non-whitespace character is `{`. States: outside, pending (opening
+ * line consumed, waiting for the first body character), card.
+ */
 export class UiSpecParser {
   private outside = ''
-  private inside = false
+  /** True when the start of `outside` is also the start of a line in the stream. */
+  private sol = true
+  private state: 'outside' | 'pending' | 'card' = 'outside'
+  private openingLine = ''
   private blockBuf = ''
   private activityCount = 0
+  private hintKey = ''
 
   feed(chunk: string): UiPiece[] {
     const pieces: UiPiece[] = []
     this.outside += chunk
 
     for (;;) {
-      if (!this.inside) {
-        const openAt = this.outside.indexOf(OPEN_FENCE)
-        if (openAt === -1) {
-          // No opener in sight — but a trailing partial opener must be held back.
-          const hold = holdbackIndex(this.outside, OPEN_FENCE)
-          const emitLen = this.outside.length - hold
+      if (this.state === 'outside') {
+        const open = findOpeningLine(this.outside, this.sol)
+        if (!open) {
+          // No complete opening line — hold back only a trailing partial one.
+          const emitLen = this.outside.length - holdbackLen(this.outside, this.sol)
           if (emitLen > 0) {
             pieces.push({ kind: 'text', text: this.outside.slice(0, emitLen) })
+            this.sol = this.outside[emitLen - 1] === '\n'
             this.outside = this.outside.slice(emitLen)
           }
           break
         }
-        // Emit everything before the opener as text, enter the block.
-        if (openAt > 0) pieces.push({ kind: 'text', text: this.outside.slice(0, openAt) })
-        this.outside = this.outside.slice(openAt + OPEN_FENCE.length)
-        this.inside = true
+        if (open.start > 0) {
+          pieces.push({ kind: 'text', text: this.outside.slice(0, open.start) })
+          this.sol = this.outside[open.start - 1] === '\n'
+        }
+        this.openingLine = this.outside.slice(open.start, open.end)
+        this.outside = this.outside.slice(open.end)
+        this.sol = true // the opening line ended with a line break
+        this.state = 'pending'
         this.blockBuf = ''
+        this.hintKey = ''
       }
 
-      if (this.inside) {
+      if (this.state === 'pending') {
         this.blockBuf += this.outside
         this.outside = ''
-        const closeAt = this.blockBuf.indexOf(CLOSE_FENCE)
-        if (closeAt === -1) break
+        const first = this.blockBuf.search(/\S/)
+        if (first === -1) break // only whitespace so far
+        if (this.blockBuf[first] === '{') {
+          this.activityCount += 1
+          pieces.push({ kind: 'activity', index: this.activityCount, content: { status: 'building' } })
+          this.state = 'card'
+        } else {
+          // Not a card: the fence mention and everything held is plain text, and
+          // the same fence is never re-detected because it leaves as text here.
+          const text = this.openingLine + this.blockBuf
+          pieces.push({ kind: 'text', text })
+          this.blockBuf = ''
+          this.state = 'outside'
+          this.sol = text.endsWith('\n')
+          break
+        }
+      }
+
+      if (this.state === 'card') {
+        this.blockBuf += this.outside
+        this.outside = ''
+        const closeAt = findCloseFence(this.blockBuf)
+        if (closeAt === -1) {
+          // Hints the partial buffer already reveals drive the placeholder while the rest streams.
+          const hints = readHints(this.blockBuf)
+          const key = `${hints.initialHeight ?? ''}|${hints.messagesKey}`
+          if (key !== this.hintKey && key !== '|') {
+            this.hintKey = key
+            const content: UiSpecContent = { status: 'building' }
+            if (hints.initialHeight != null) content.initialHeight = hints.initialHeight
+            if (hints.placeholderMessages) content.placeholderMessages = hints.placeholderMessages
+            pieces.push({ kind: 'activity', index: this.activityCount, content })
+          }
+          break
+        }
         const body = this.blockBuf.slice(0, closeAt)
-        this.blockBuf = this.blockBuf.slice(closeAt + CLOSE_FENCE.length)
         // Anything after the closer is outside text again — requeue it.
-        this.outside = this.blockBuf + this.outside
+        this.outside = this.blockBuf.slice(closeAt + CLOSE_FENCE.length) + this.outside
         this.blockBuf = ''
-        this.inside = false
-        this.activityCount += 1
+        this.state = 'outside'
+        this.sol = false // mid-line unless a line break follows, unknown here
         pieces.push({ kind: 'activity', index: this.activityCount, content: parseSpec(body) })
       }
     }
@@ -81,46 +126,236 @@ export class UiSpecParser {
     return pieces
   }
 
-  /** Turn end: anything still held renders as plain text (an unterminated block). */
+  /** Turn end: a cut-off card is an error piece; anything else is the plain text it always was. */
   flush(): UiPiece[] {
     const pieces: UiPiece[] = []
-    if (this.inside) {
-      const text = OPEN_FENCE + this.blockBuf
-      if (text.trim()) pieces.push({ kind: 'text', text })
+    if (this.state === 'card') {
+      pieces.push({ kind: 'activity', index: this.activityCount, content: { status: 'error', error: 'This card was cut off before it finished.' } })
+    } else if (this.state === 'pending') {
+      const text = this.openingLine + this.blockBuf + this.outside
+      if (text) pieces.push({ kind: 'text', text })
     } else if (this.outside) {
       pieces.push({ kind: 'text', text: this.outside })
     }
     this.outside = ''
-    this.inside = false
+    this.state = 'outside'
     this.blockBuf = ''
+    this.openingLine = ''
     return pieces
   }
 }
 
-/** How many chars at the end of `buf` could be the start of an opener (must be held back). */
-function holdbackIndex(buf: string, fence: string): number {
-  const max = Math.min(buf.length, fence.length - 1)
-  for (let len = max; len > 0; len--) {
-    if (buf.endsWith(fence.slice(0, len))) return len
+/**
+ * The first complete opening line in `buf`: up to 3 spaces of indent, the fence,
+ * optional spaces/tabs, then a line break. `solAtStart` tells whether offset 0 is a
+ * line start in the stream. Returns the line's span (end includes the line break).
+ */
+function findOpeningLine(buf: string, solAtStart: boolean): { start: number; end: number } | null {
+  let pos = 0
+  for (;;) {
+    const isSol = pos === 0 ? solAtStart : true
+    const nl = buf.indexOf('\n', pos)
+    if (nl === -1) return null
+    const line = buf.slice(pos, nl)
+    if (isSol && /^ {0,3}```ui-spec[ \t]*\r?$/.test(line)) {
+      return { start: pos, end: nl + 1 }
+    }
+    pos = nl + 1
+    if (pos >= buf.length) return null
+  }
+}
+
+/**
+ * How much of `buf`'s tail could still become an opening line: the last line is
+ * nothing but up to 3 spaces plus a prefix of the fence (or the full fence plus
+ * trailing spaces/tabs/CR, waiting for its line break). Everything else is safe to emit.
+ */
+function holdbackLen(buf: string, solAtStart: boolean): number {
+  const nl = buf.lastIndexOf('\n')
+  const lineStart = nl === -1 ? 0 : nl + 1
+  if (lineStart > 0 || solAtStart) {
+    const tail = buf.slice(lineStart)
+    if (tail && couldBeOpeningLine(tail)) return tail.length
   }
   return 0
 }
 
-function parseSpec(body: string): UiSpecContent {
-  const trimmed = body.trim()
-  try {
-    const spec = JSON.parse(trimmed)
-    if (typeof spec !== 'object' || spec === null) throw new Error('spec is not an object')
-    return {
-      status: 'ready',
-      initialHeight: typeof spec.initialHeight === 'number' ? spec.initialHeight : undefined,
-      placeholderMessages: Array.isArray(spec.placeholderMessages) ? spec.placeholderMessages.filter((m: unknown) => typeof m === 'string') : undefined,
-      css: typeof spec.css === 'string' ? spec.css : undefined,
-      html: typeof spec.html === 'string' ? spec.html : undefined,
-      jsFunctions: spec.jsFunctions && typeof spec.jsFunctions === 'object' ? spec.jsFunctions : undefined,
-      jsExpressions: spec.jsExpressions && typeof spec.jsExpressions === 'object' ? spec.jsExpressions : undefined,
-    }
-  } catch (e) {
-    return { status: 'error', error: `ui-spec parse failed: ${(e as Error).message}` }
+function couldBeOpeningLine(tail: string): boolean {
+  const indent = tail.match(/^ */)?.[0].length ?? 0
+  if (indent > 3) return false
+  const rest = tail.slice(indent)
+  if (rest === '') return true // just spaces so far
+  if (OPEN_FENCE.startsWith(rest) && !rest.includes(' ')) return true // a prefix of the fence
+  if (rest.startsWith(OPEN_FENCE) && /^```ui-spec[ \t]*\r?$/.test(rest)) return true // fence complete, awaiting the line break
+  return false
+}
+
+/**
+ * The first closing fence in `buf`: "```" at the start of a line (up to 3 spaces of
+ * indent) or preceded on its line by `}` plus optional whitespace. A mid-content
+ * "```" (inside an html string) does not close the block.
+ */
+function findCloseFence(buf: string): number {
+  let i = buf.indexOf(CLOSE_FENCE)
+  while (i !== -1) {
+    const lineStart = buf.lastIndexOf('\n', i - 1) + 1
+    const prefix = buf.slice(lineStart, i)
+    if (/^ {0,3}$/.test(prefix) || /}\s*$/.test(prefix)) return i
+    i = buf.indexOf(CLOSE_FENCE, i + 1)
   }
+  return -1
+}
+
+/** initialHeight / placeholderMessages legible in a partial JSON body. */
+function readHints(buf: string): { initialHeight?: number; placeholderMessages?: string[]; messagesKey: string } {
+  const out: { initialHeight?: number; placeholderMessages?: string[]; messagesKey: string } = { messagesKey: '' }
+  const h = /"initialHeight"\s*:\s*(\d+(?:\.\d+)?)\s*[,}]/.exec(buf)
+  if (h) out.initialHeight = Number(h[1])
+  const m = /"placeholderMessages"\s*:\s*(\[[^\]]*\])/.exec(buf)
+  if (m) {
+    try {
+      const arr = JSON.parse(m[1])
+      if (Array.isArray(arr)) {
+        const msgs = arr.filter((x): x is string => typeof x === 'string')
+        if (msgs.length) out.placeholderMessages = msgs
+        out.messagesKey = m[1]
+      }
+    } catch { /* partial or invalid array — no hint yet */ }
+  }
+  return out
+}
+
+/** Remove trailing commas before } or ] — only outside JSON strings. */
+function stripTrailingCommas(s: string): string {
+  let out = ''
+  let inStr = false
+  let esc = false
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i]
+    if (inStr) {
+      out += c
+      if (esc) esc = false
+      else if (c === '\\') esc = true
+      else if (c === '"') inStr = false
+      continue
+    }
+    if (c === '"') { inStr = true; out += c; continue }
+    if (c === ',') {
+      let j = i + 1
+      while (j < s.length && /\s/.test(s[j])) j++
+      if (s[j] === '}' || s[j] === ']') continue // drop the comma
+    }
+    out += c
+  }
+  return out
+}
+
+export function parseSpec(body: string): UiSpecContent {
+  if (body.length > MAX_BODY) return { status: 'error', error: 'This card is too large to show.' }
+  const trimmed = body.trim()
+  let spec: unknown
+  try {
+    spec = JSON.parse(trimmed)
+  } catch {
+    // Repair once: prose around the JSON and trailing commas are common model slips.
+    const start = trimmed.indexOf('{')
+    const end = trimmed.lastIndexOf('}')
+    if (start !== -1 && end > start) {
+      try {
+        spec = JSON.parse(stripTrailingCommas(trimmed.slice(start, end + 1)))
+      } catch { /* falls through to the malformed error */ }
+    }
+  }
+  if (typeof spec !== 'object' || spec === null || Array.isArray(spec)) {
+    return { status: 'error', error: "The card's data was malformed, so it can't be shown." }
+  }
+  const raw = spec as Record<string, unknown>
+
+  const stringsOnly = (v: unknown): Record<string, string> | undefined => {
+    if (!v || typeof v !== 'object' || Array.isArray(v)) return undefined
+    const out: Record<string, string> = {}
+    for (const [k, val] of Object.entries(v as Record<string, unknown>)) {
+      if (typeof val === 'string') out[k] = val
+    }
+    return Object.keys(out).length ? out : undefined
+  }
+
+  let initialHeight: number | undefined
+  if (typeof raw.initialHeight === 'number' && Number.isFinite(raw.initialHeight)) {
+    initialHeight = Math.min(1600, Math.max(60, raw.initialHeight))
+  }
+
+  let placeholderMessages: string[] | undefined
+  if (Array.isArray(raw.placeholderMessages)) {
+    const msgs = raw.placeholderMessages.filter((m): m is string => typeof m === 'string').slice(0, 5).map(m => m.slice(0, 120))
+    if (msgs.length) placeholderMessages = msgs
+  }
+
+  const css = typeof raw.css === 'string' && raw.css.trim() ? raw.css : undefined
+  const html = typeof raw.html === 'string' && raw.html.trim() ? raw.html : undefined
+  if (!html && !css) return { status: 'error', error: 'The card had nothing to show.' }
+
+  return {
+    status: 'ready',
+    initialHeight,
+    placeholderMessages,
+    css,
+    html,
+    jsFunctions: stringsOnly(raw.jsFunctions),
+    jsExpressions: stringsOnly(raw.jsExpressions),
+  }
+}
+
+/** Stored assistant text → pieces; `building` snapshots never persist, so they drop out. */
+export function splitStoredText(text: string): UiPiece[] {
+  const parser = new UiSpecParser()
+  const pieces = [...parser.feed(text), ...parser.flush()]
+  return pieces.filter(p => !(p.kind === 'activity' && p.content.status === 'building'))
+}
+
+interface RowLike {
+  id?: unknown
+  role?: unknown
+  content?: unknown
+  toolCalls?: unknown
+  ts?: unknown
+  [key: string]: unknown
+}
+
+/**
+ * Expand stored transcript rows for rendering: an assistant row whose content holds a
+ * ui-spec block (and carries no tool calls) becomes text rows plus activity rows, in
+ * order. Everything else passes through untouched.
+ */
+export function expandStoredRows<T extends RowLike>(rows: T[]): T[] {
+  const out: T[] = []
+  for (const row of rows) {
+    if (row.role !== 'assistant' || typeof row.content !== 'string' || !row.content.includes(OPEN_FENCE) || row.toolCalls) {
+      out.push(row)
+      continue
+    }
+    let plain = ''
+    let n = 0
+    const flushText = () => {
+      if (!plain.trim()) { n += 1; return }
+      out.push({ ...row, id: n === 0 ? row.id : `${row.id}-p${n}`, content: plain.trim(), toolCalls: undefined } as unknown as T)
+      plain = ''
+      n += 1
+    }
+    for (const piece of splitStoredText(row.content)) {
+      if (piece.kind === 'text') plain += piece.text
+      else {
+        flushText()
+        out.push({
+          id: `${row.id}-ui${piece.index}`,
+          role: 'activity',
+          activityType: 'open-generative-ui',
+          activityContent: piece.content,
+          ts: row.ts,
+        } as unknown as T)
+      }
+    }
+    flushText()
+  }
+  return out
 }

@@ -43,14 +43,39 @@ Desktop = the Expo web build wrapped in a native shell (Tauri), last milestone.
 ### Generative UI (OpenIntelligentUI integration)
 
 Two channels:
-1. **Native catalog** — hermes tool calls map to AG-UI tool-call events; the app registers
-   native RN renderers per tool name (terminal, file ops, web search, cron…).
-2. **Sandboxed generated UI** — a Hermes skill teaches the agent to emit fenced `ui-spec`
-   blocks (OUI field ordering: initialHeight, placeholderMessages, css, html, jsFunctions,
-   jsExpressions). The bridge parses them out of the assistant stream, strips them from
-   visible text, and emits `open-generative-ui` activity messages. Rendered in a sandboxed
-   WebView (native) / iframe (web) with the OUI importmap + theme and host callbacks
-   `sendPrompt({text})` / `openLink({url})` — same contract as CopilotKit/OpenIntelligentUI.
+1. **Native catalog** — hermes tool calls map to AG-UI tool-call events; each app renders them natively
+   (the folded "Worked for N seconds" line, tool cards, approvals).
+2. **Sandboxed generated UI ("cards")** — an agent emits a fenced `ui-spec` block (OUI field ordering:
+   initialHeight, placeholderMessages, css, html, jsFunctions, jsExpressions). The bridge parses it out of the
+   assistant stream (`src/ui-spec.ts`), strips it from visible text and emits `ACTIVITY_SNAPSHOT`
+   (`open-generative-ui`) events; every client renders it in a locked web view.
+
+Card facts (all covered by `apps/bridge/scripts/ui-spec.test.ts`, 35 checks):
+- The agent learns the format from `src/ui-brief.ts`: `HERMES_SURFACE_NOTE` (trails a Hermes thread's first message)
+  and `AGENT_SURFACE_NOTE` (sent with the first prompt of a fresh ACP session, never stored). Both are ONE LINE:
+  the apps strip a `[Companion app]` note to the end of its line. The fuller guide is the optional skill in
+  `integrations/hermes-ui` (copy into `<Hermes home>/skills`); nothing depends on it being installed.
+- The parser is line-oriented. An opening fence counts only at the start of a line, followed by a line break, and
+  the block becomes a card only when its body starts with `{`; a mention of the format in prose stays text. The
+  closing fence is a ``` at a line start or right after `}`.
+- One block = one activity id (`<base>-ui-<n>`) for its whole life: `status:'building'` when the body starts (plus
+  one more when initialHeight/placeholderMessages become readable), then `ready` or `error`. A block still open at
+  the end of the turn becomes an `error` card, never raw text. Clients replace the item with the same id.
+- A card ends the open text message and starts the next segment, so text written after it gets a new messageId and
+  lands below it (`emitUiPieces` in `translate.ts`; used for Hermes and for ACP agents).
+- `parseSpec` repairs prose-wrapped JSON and trailing commas, keeps only string jsFunctions/jsExpressions, clamps
+  initialHeight to 60..1600, and answers with plain sentences in `error`.
+- Stored text is split the same way on reopen: `splitStoredText` (Hermes history) and `expandStoredRows` (ACP
+  transcripts, which keep the raw block).
+- **One card document on every client** (Windows `Services/CardDocument.cs`, Android `kit/WebDocument.kt`, Apple
+  FrangeKit `WebDocument.swift`, Expo `src/lib/card-document.ts`; each has tests): the same CSP meta, the same
+  `--frange-*` theme variables, the import map (three, echarts, chart.js), jsFunctions then jsExpressions each
+  SORTED BY KEY, expressions wrapped so a throw calls `window.__frangeCardError`. Host API: `sendPrompt`, `openLink`
+  (both only while the user has just tapped), `reportHeight`, and a `cardError` message that shows one fixed line
+  under the card. Change one builder, change all four. `node scripts/card-shell-check.mjs` runs a document in real
+  Edge.
+- Windows pairing: `GET /api/pairing` returns each reachable address with its `hermescompanion://pair?…` link and
+  the QR as rows of 0/1 (`qrMatrix` in `pairing.ts`, decoded back by jsQR in the test); Settings draws it.
 
 ### Vendoring
 

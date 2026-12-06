@@ -76,7 +76,7 @@ network or [Tailscale](https://tailscale.com) and allow local network access whe
 | **Bots** | Every Hermes profile is a bot with one permanent chat ("Bot Chat", resolved by title, never by remembered id). Open any bot from the sidebar. All bots share your providers, MCP servers and models ([`share-default-capabilities.py`](scripts/share-default-capabilities.py)). |
 | **Preview** | HTML and SVG replies render as the preview by default, with **Source** and **Copy** underneath. Scripts run, including the three/echarts/chart.js import map; while the block is still being written you get a quiet loader instead of scrolling code. |
 | **Code** | Syntax highlighting in a muted palette, a language header, **Copy**, and a fold after 30 lines. |
-| **Generated UI** | Hermes can emit a `ui-spec` block; it renders as a live card (calculator, chart…) in a sandbox and can send prompts back. |
+| **Generated UI** | Hermes and the coding agents can answer with a `ui-spec` block: it renders as a live card (calculator, chart, comparison) in a sandbox, the same way on every app. A placeholder appears while the card is being written, text after it stays below it, a card can send a prompt or open a link when you tap something, and a card whose script fails says so. Nothing to install: the format travels with the first message of a chat. |
 | **Attach** | Paste, drop or pick files of any type, and photos. Images shrink to 2048 px and upload as soon as they are attached; HEIC and other formats Hermes' vision path refuses arrive as files. Up to 25 MB each. Drag and drop works on every app. |
 | **Files from Hermes** | When Hermes sends a file with a `MEDIA:` path (as it does on Telegram), you get the file itself: images inline with a viewer, audio you can play, anything else with Open and Save. Paths are checked with Hermes' own delivery rules plus Frange's, so credentials and system folders are never served. |
 | **Files from coding agents** | Files an agent makes or sends render in the chat the same way: image, audio and resource content blocks arrive inline, and markdown links to local files (`![chart](out/chart.png)`, absolute paths, `file://` — relative ones resolve against the project) become real files when they pass the same checks. Web links and missing files stay plain text. |
@@ -90,7 +90,7 @@ network or [Tailscale](https://tailscale.com) and allow local network access whe
 | **Terminal agents** | An agent that is a terminal program rather than an ACP server (Freebuff) opens in a real interactive terminal inside the chat: your keystrokes go to the program on your PC, with an Esc/Tab/arrows/Ctrl+C key row on the phone. The terminal survives leaving the thread and reconnecting; deleting the thread ends it. |
 | **Stays connected** | If the network drops under a reply (Wi-Fi to LTE, a tunnel flap), the app says "Reconnecting…", retries for about 30 seconds and picks the reply back up, because the bridge keeps the turn running. Windows shows a status line (connection, who you are talking to, the model); phones show a banner only when the PC cannot be reached. A small dot in the sidebar marks threads that are running. |
 | **Tool details** | Tool calls fold to one line; open one for its arguments and output, with **Show full details** for long output. Reopened threads keep their tool output. |
-| **Settings** | Connection, sounds, notifications, scheduled jobs (pause/resume), installed skills. |
+| **Settings** | Connection, sounds, notifications, scheduled jobs (pause/resume), installed skills. On Windows, **Pair a phone** shows a pairing code for each address the PC can be reached on. |
 
 Windows extras: a custom header in the app's colour, `Ctrl+N` new chat, `Ctrl+K` search, `Ctrl+B` sidebar, `Esc` stop,
 `Tab` takes the first slash completion, a window that collapses its sidebar below 900 px, and respect for Windows'
@@ -159,7 +159,9 @@ What has actually been exercised, not what is merely written. **Tested** = drive
 | Terminal agents (Freebuff) | Built (bridge tested: 17-check script, real Freebuff) | - | Built | Built (CI) | - |
 | Reconnect after a dropped stream | Built (unit-tested logic) | - | Built (unit-tested logic) | Built (CI, unit-tested logic) | - |
 | Status line, running dots, offline banner | Header tested (screenshot); dots built | - | Built | Built (CI) | - |
-| Generated UI cards | Tested (render + click) | Built | Built | Built (CI) | Built |
+| Generated UI cards | Tested (render + click; the current card document is run in the browser engine by a test) | Built | Built | Built (CI) | Built |
+| Cards from coding agents | Built (test agent end to end through the bridge) | - | Built | Built (CI) | - |
+| Pair a phone from Settings | Built (the code is decoded back to the link by a test; not yet scanned by a phone) | - | - | - | - |
 | Loading states (Blocks) | Tested | Tested | Tested | Built (CI) | Built |
 | Notifications | Built | - | Tested (approval alert not) | Built (CI) | - |
 | Sounds | Built (never listened to) | - | Built | Built (CI) | - |
@@ -171,7 +173,7 @@ Android was exercised on two Android 15 phones over Tailscale. For iPhone and Ma
 **Apple app** workflow (FrangeKit tests, macOS app and iPhone app); an earlier native build ran on an iPhone, and live checks
 for this revision are pending. See the [Apple checklist](apps/apple/TODO.md).
 
-Windows has 45 unit tests and a 19-check end-to-end script that drives the real window (`scripts/win-e2e.mjs`).
+Windows has 58 unit tests and a 19-check end-to-end script that drives the real window (`scripts/win-e2e.mjs`).
 Last full run: all 19 passed in one go. The two checks that stop the bridge are skipped unless you set `KILL_BRIDGE=1`,
 so the script can run while phones use the same bridge. It only ever deletes conversations it created itself.
 
@@ -186,14 +188,16 @@ Fusion routing is separate from Hermes plugin guidance: installing the plugin al
 ### Known limits
 
 - **A note trails your first message.** Hermes believes it is inside its Desktop app and writes HTML files. Frange
-  appends a short private `[Companion app]…` note to a chat's first message so it answers inline instead. The gateway
-  refuses a hidden seed message on this build, so the note is visible to Hermes (and could be repeated if asked
-  point-blank). Frange strips it from what you see.
+  appends a private `[Companion app]…` note to a chat's first message so it answers inline instead, and so it knows the
+  format of a generated card. The gateway refuses a hidden seed message on this build, so the note is visible to Hermes
+  (and could be repeated if asked point-blank). Frange strips it from what you see. A coding agent gets a similar note
+  with the first message of a new thread; it is sent to the agent but never stored in the thread.
 - **The Windows bridge is HTTP, bound to all interfaces.** Fine on your LAN or Tailscale; do not expose it. See [Security](#security).
 - **Long chats are capped to the last 200 items** when opened (the list is not virtualised yet); a bot's permanent chat
   can run to thousands of rows.
-- **The installed Windows app's bridge does not serve the web app** (the web build is not bundled), so phone pairing
-  by QR needs `pnpm start` from source for now.
+- **The installed Windows app's bridge does not serve the web app** (the web build is not bundled). The phone apps do
+  not need it: pair them from **Settings → Pair a phone** on Windows. That pairing code is new and has been decoded by
+  a test, not yet scanned by a phone.
 - **A coding agent's reply is saved when its turn ends.** If the connection drops mid-turn, the app keeps what is on
   screen and shows the finished reply when the turn completes; a different device that opens the thread meanwhile sees it
   running but not the text so far. Reconnecting is tested as logic, not yet over a real network switch.
@@ -209,64 +213,22 @@ Fusion routing is separate from Hermes plugin guidance: installing the plugin al
 
 ## Roadmap
 
-Where Frange is heading. These are priorities, not promises: there are no dates, and the order can change as people use
-it. If something here matters to you, or something is missing, [open an issue](../../issues) and say so.
+The full list, with what is done and what is only built, is in [`ROADMAP.md`](ROADMAP.md). In short:
 
-**The principles stay the same:** a calm interface, your conversations and files stay on your own machines (Frange talks
-to your Hermes, not to a service of ours), and this page stays honest about what is finished and what is not.
+- **Just shipped:** generated cards that behave the same on every app (placeholder while a card is written, text in the
+  right order, repaired card data, a visible script-error line, tap-only actions), cards from coding agents, cards
+  without installing a skill, and pairing a phone from the installed Windows app.
+- **Getting to 1.0:** verification on real devices. The iPhone and Mac build against a live bridge, an Android pass over
+  what is new, a phone scanning the Windows pairing code, a clean-machine Windows install, and a real coding agent
+  drawing a card.
+- **Next:** automatic releases, trusted signing, TestFlight and a signed Android build, more for coding agents (files,
+  approval modes, projects, diffs), safe access away from home, self-updating on Windows.
+- **Then:** generated UI further (open a card on its own, cards that keep their state, native pieces for common
+  results, a light theme through the same variables), long conversations, approvals that show their scope, replayable
+  streams, accessibility, Windows on ARM.
 
-### Getting to a solid 1.0
-
-- **iPhone, checked against a live bridge.** Verify pairing by QR, attachments, and Live Activity updates on an iPhone
-  running the current native build.
-- **Windows, proven on a clean machine.** Installing from the release on a fresh PC, and running the full set of
-  end-to-end checks on every change instead of by hand.
-- **Pairing from the installed app.** Scanning a QR code to connect your phone should work from the installed Windows
-  app, not only when running from source.
-- **Device checks for what is newly built.** The terminal, the translucent composer, the Reconnecting banner and a real
-  network switch (Wi-Fi to LTE mid-reply) need a pass on an iPhone and an Android phone.
-
-### Next: easier to install and to reach
-
-- **Automatic releases.** Every tagged version ships with its Windows installer and iPhone build attached, built and
-  tested by CI.
-- **Installers you don't have to trust by hand.** Signing with a trusted certificate so installing needs no extra step,
-  then winget and the Microsoft Store.
-- **iPhone through TestFlight and the App Store**, as a signed build, alongside the sideloadable one.
-- **A signed Android release.** A debug APK already comes from CI (the same code, built locally, ran on two phones); a signed or Play
-  release has not.
-- **Coding agents, further:** send files and images to them, an approval mode (ask / auto-accept edits / full access) per
-  thread, choose a project and add agents from the app, import an agent's existing sessions, and a diff view for edits.
-- **Safe access away from home.** Step-by-step guides for Tailscale and tunnels, and secure (HTTPS) pairing links, so your
-  access token never travels unencrypted.
-- **Updates that install themselves** on Windows.
-
-### Then: polish and depth
-
-- **Long conversations open whole and fast**, however many messages they hold.
-- **Approvals that show their scope.** A pending approval card that states what the agent will read, write or run, the
-  target path, and a second confirmation for destructive commands.
-- **Replayable streams.** Numbered stream events so a reconnect can replay exactly what was missed, instead of reloading the thread.
-- **Accessibility pass:** a screen-reader walkthrough, a high-contrast theme, keyboard-only use and text scaling.
-- **Windows on ARM.**
-- **A cleaner hand-off to Hermes.** Today Frange adds a short private hint to the first message of a chat so Hermes
-  replies inline instead of writing files. A proper way to tell Hermes which app it is in would remove that.
-
-### Later: ideas
-
-- **Bots:** create, rename and configure them from the app; conversations between bots.
-- **Scheduled jobs and skills:** create and edit them, not only list and pause.
-- **Inline previews** for PDFs, images and spreadsheets, and a way to browse a session's files.
-- **Voice:** speak to Hermes and have replies read aloud.
-- **A light theme** and accent options, kept as calm as the dark one.
-- **Linux** desktop app.
-- **Multi-window** and a quick-ask hotkey from the tray.
-- **More languages.**
-
-### Project housekeeping
-
-- Choosing an open-source licence (until one is added, all rights are reserved).
-- Contribution guidelines beyond the notes below, once the first outside contributions arrive.
+These are priorities, not promises: there are no dates, and the order can change as people use it. If something matters
+to you, or something is missing, [open an issue](../../issues) and say so.
 
 ## Run from source
 
@@ -289,10 +251,11 @@ pnpm start              # the bridge: prints a QR code, pairing links and the to
 ## Development
 
 ```
-apps/windows/          Native WinUI 3 app (C#); tests in apps/windows.tests (45, xUnit, linking the real source)
-apps/android/          Native Kotlin + Compose app; JVM tests in apps/android/app/src/test (64)
+apps/windows/          Native WinUI 3 app (C#); tests in apps/windows.tests (58, xUnit, linking the real source)
+apps/android/          Native Kotlin + Compose app; JVM tests in apps/android/app/src/test (71)
 apps/bridge/           Node bridge (TypeScript): gateway + ACP agents -> AG-UI, media, terminals, uploads, pairing, one-file exe build
-integrations/          hermes-alibaba-image: a Hermes plugin that adds Alibaba Token Plan image generation
+integrations/          hermes-ui: the Hermes skill with the full guide to generated cards (optional; copy it into
+                       <Hermes home>/skills). hermes-alibaba-image: a Hermes plugin for Alibaba Token Plan image generation
 apps/apple/            Native SwiftUI iOS/macOS app, FrangeKit tests, and iOS widget extension
 apps/mobile/           Expo web client. npm, not pnpm: Metro and pnpm symlinks do not mix
 packages/hermes-gateway/  vendored subset of Hermes' gateway client + generated contract (MIT, see LICENSE-upstream)
@@ -308,7 +271,8 @@ HANDOFF.md            moving to macOS and a native iPhone app: API, events, desi
 | `pnpm typecheck && npm --prefix apps/mobile run lint` | typecheck bridge/packages and lint the Expo app |
 | `dotnet test apps/windows.tests/Frange.Tests.csproj` | Windows unit tests |
 | `cd apps/android && gradlew testDebugUnitTest lintDebug` | Android unit tests and lint |
-| `cd apps/bridge && npx tsx scripts/media.test.ts` (also `acp-media`, `acp-resume`, `terminal-env`) | bridge tests: media rules, agent files, resuming a running agent turn, terminal environment (45, 15, 8, 18 checks) |
+| `cd apps/bridge && npx tsx scripts/media.test.ts` (also `acp-media`, `acp-resume`, `terminal-env`, `ui-spec`) | bridge tests: media rules, agent files, resuming a running agent turn, terminal environment, generated cards and pairing (50, 15, 8, 18, 35 checks) |
+| `node scripts/card-shell-check.mjs <card.html>…` | runs a card document in the real browser engine (Edge): fails on a page error, a missing helper, or a start-up script that did not run |
 | `node scripts/terminal-e2e.mjs` | 17 checks of the terminal against a throwaway bridge and the real Freebuff (isolated port and data dir) |
 | `node scripts/win-e2e.mjs` | 19 end-to-end checks driving the real Windows app (needs it built and Hermes running; `ONLY="regex"` runs a subset) |
 | `node scripts/win-smoke.mjs` | the quick 6-check version |
@@ -349,9 +313,12 @@ expose the port to the internet; put it behind Tailscale or a TLS tunnel. Regene
 `~/.hermes-companion/bridge.json`. Uploaded files sit in the OS temp dir until their turn consumes them (max 1 hour).
 CopilotKit telemetry is disabled.
 
-Generated cards and previews run in an isolated web view: no host objects, no devtools or context menu, links open only
-if they are `https://`, prompt text is length-limited, and the only messages a card can send are *send a prompt*, *open a
-link* and *report my height*.
+Generated cards and previews run in an isolated web view with the same rules on every app: no host objects, no devtools
+or context menu, and a content policy that allows inline code and `https:` only (no plain-http requests, frames or form
+posts). The only messages a card can send are *send a prompt*, *open a link*, *report my height* and *a script failed*.
+A prompt or a link needs a tap first, links open only if they are `https://`, and prompt text is length-limited. On
+Windows and the web the tap check runs inside the page, so it stops a card that tries to send by itself rather than one
+written to get around it; the app still validates every message. Text a card reports about its own error is never shown.
 
 `scripts/share-default-capabilities.py --copy-keys` copies provider keys between profile `.env` files and MCP server
 definitions (which may carry tokens) between profile `config.yaml` files. It is additive, backs every file up first as

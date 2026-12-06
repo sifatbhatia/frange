@@ -9,7 +9,8 @@ import type { RunSink } from './agents.js'
 import type { BridgeCore } from './core.js'
 import { rewriteAgentMedia, saveMediaBlob } from './media.js'
 import type { ThreadRecord } from './sessions.js'
-import { advanceSegment, beginTools, emitStreamText, flushMedia, newTurnState, type Emit, type TurnTranslateState } from './translate.js'
+import { advanceSegment, beginTools, emitStreamText, emitUiPieces, flushMedia, newTurnState, type Emit, type TurnTranslateState } from './translate.js'
+import { AGENT_SURFACE_NOTE } from './ui-brief.js'
 
 const now = () => Date.now()
 const asRecord = (v: unknown): Json => (v && typeof v === 'object' ? (v as Json) : {})
@@ -149,6 +150,7 @@ function showTool(turn: Turn, id: string) {
 
 function closeText(turn: Turn) {
   const { state, emit } = turn
+  emitUiPieces(state, emit, state.uiParser.flush(), turn.cwd)
   flushMedia(state, emit, turn.cwd)
   if (state.reasoningOpen) {
     state.reasoningOpen = false
@@ -204,7 +206,9 @@ function translate(update: Json, turn: Turn) {
         state.reasoningOpen = false
         emit({ type: EventType.REASONING_MESSAGE_END, messageId: `${state.messageId}-reasoning`, timestamp: now() } as BaseEvent)
       }
-      emitStreamText(state, emit, text, turn.cwd)
+      // ui-spec blocks leave the visible stream and become activity cards; the raw
+      // text is still what the transcript stores.
+      emitUiPieces(state, emit, state.uiParser.feed(text), turn.cwd)
       addText(turn, 'assistant', text)
       return
     }
@@ -338,8 +342,11 @@ export async function runAcp(core: BridgeCore, record: ThreadRecord, input: RunA
     },
   }
 
+  // A fresh agent session has never seen the app: the first (and only the first)
+  // prompt carries the private surface note. The stored user row stays the plain prompt.
+  const wireText = session.fresh ? `${text}\n\n${AGENT_SURFACE_NOTE}` : text
   try {
-    const stopReason = await core.acp.prompt(agentId, session.sessionId, text, sink)
+    const stopReason = await core.acp.prompt(agentId, session.sessionId, wireText, sink)
     closeText(turn)
     store()
     if (stopReason === 'refusal') return { failed: 'The agent declined this request.' }

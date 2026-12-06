@@ -74,6 +74,8 @@ public sealed class BridgeClient
 
     public Task<JsonNode> HealthAsync(CancellationToken ct = default) => SendAsync(HttpMethod.Get, "/health", null, ct);
 
+    public Task<JsonNode> PairingLinksAsync(CancellationToken ct = default) => SendAsync(HttpMethod.Get, "/api/pairing", null, ct);
+
     public Task<JsonNode> SessionsAsync(int limit = 40, string? cursor = null, string? query = null, CancellationToken ct = default)
     {
         var path = $"/api/sessions?limit={limit}";

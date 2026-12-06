@@ -10,6 +10,7 @@
   <!-- The code under test is linked, not copied: these files have no WinUI dependency. -->
   <ItemGroup>
     <Compile Include="..\windows\Models\ChatItems.cs" Link="Linked\ChatItems.cs" />
+    <Compile Include="..\windows\Services\CardDocument.cs" Link="Linked\CardDocument.cs" />
     <Compile Include="..\windows\Services\Highlight.cs" Link="Linked\Highlight.cs" />
     <Compile Include="..\windows\Services\MediaRef.cs" Link="Linked\MediaRef.cs" />
     <Compile Include="..\windows\Services\HistoryBuilder.cs" Link="Linked\HistoryBuilder.cs" />
@@ -17,6 +18,7 @@
     <Compile Include="..\windows\Services\Pairing.cs" Link="Linked\Pairing.cs" />
     <Compile Include="..\windows\Services\Sounds.cs" Link="Linked\Sounds.cs" />
     <Compile Include="..\windows\Services\StreamRecovery.cs" Link="Linked\StreamRecovery.cs" />
+    <Compile Include="..\windows\Services\QrGeometry.cs" Link="Linked\QrGeometry.cs" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />

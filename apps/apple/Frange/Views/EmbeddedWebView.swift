@@ -76,48 +76,26 @@ struct WebCard: View {
     var sendPrompt: ((String) -> Void)?
     @Environment(\.openURL) private var openURL
     @State private var measuredHeight: Double?
+    @State private var scriptError = false
 
     var body: some View {
-        EmbeddedWebView(document: document, sendPrompt: sendPrompt, openLink: { url in
-            openURL(url)
-        }, resize: { height in measuredHeight = height })
-        .frame(maxWidth: .infinity)
-        .frame(height: min(1400, max(120, measuredHeight ?? initialHeight)))
+        VStack(spacing: 0) {
+            EmbeddedWebView(document: document, sendPrompt: sendPrompt, openLink: { url in
+                openURL(url)
+            }, resize: { height in measuredHeight = height }, cardError: { scriptError = true })
+            .frame(maxWidth: .infinity)
+            .frame(height: min(1400, max(120, measuredHeight ?? initialHeight)))
+            if scriptError {
+                Text("This card ran into a script error, so it may be incomplete.")
+                    .font(.caption)
+                    .foregroundStyle(Theme.textFaint)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 10)
+            }
+        }
         .cardFrame()
         .accessibilityLabel("Interactive content")
-    }
-}
-
-struct WebDocument: Equatable {
-    let source: String
-    let interactive: Bool
-
-    static func activity(_ content: ActivityContent) -> WebDocument {
-        let functions = (content.jsFunctions ?? [:]).sorted { $0.key < $1.key }.map {
-            "window[\(jsString($0.key))] = \($0.value);"
-        }
-        let expressions = (content.jsExpressions ?? [:]).sorted { $0.key < $1.key }.map {
-            "try { window[\(jsString($0.key))] = (\($0.value)); } catch {}"
-        }
-        return make(html: content.html ?? "", css: content.css ?? "", script: (functions + expressions).joined(separator: "\n"), interactive: true)
-    }
-
-    static func preview(_ html: String) -> WebDocument { make(html: html, css: "", script: "", interactive: true) }
-
-    private static func jsString(_ text: String) -> String {
-        guard let data = try? JSONEncoder().encode(text) else { return "\"\"" }
-        return String(decoding: data, as: UTF8.self).replacingOccurrences(of: "<", with: "\\u003c")
-    }
-
-    private static func make(html: String, css: String, script: String, interactive: Bool) -> WebDocument {
-        return WebDocument(source: """
-        <!doctype html><html><head><meta charset="utf-8">
-        <meta name="viewport" content="width=device-width,initial-scale=1">
-        <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' https: blob:; style-src 'unsafe-inline' https:; img-src data: blob: https:; font-src data: https:; connect-src https:; media-src data: blob: https:; frame-src 'none'; form-action 'none'; base-uri 'none'">
-        <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","echarts":"https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.esm.min.js","chart.js":"https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"}}</script>
-        <style>html,body{margin:0;padding:0;background:#1A1918;color:#D6D3C8;font-family:system-ui,sans-serif}*{box-sizing:border-box}\(css)</style>
-        </head><body>\(html)<script>\(script)</script></body></html>
-        """, interactive: interactive)
     }
 }
 
@@ -126,6 +104,7 @@ private struct EmbeddedWebView {
     let sendPrompt: ((String) -> Void)?
     let openLink: (URL) -> Void
     let resize: (Double) -> Void
+    var cardError: (() -> Void)?
 
     @MainActor
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -152,6 +131,7 @@ private struct EmbeddedWebView {
         coordinator.sendPrompt = sendPrompt
         coordinator.openLink = openLink
         coordinator.resize = resize
+        coordinator.cardError = cardError
         guard coordinator.document != document else { return }
         coordinator.document = document
         coordinator.allowInitial = true
@@ -180,15 +160,25 @@ private struct EmbeddedWebView {
         if (typeof url === 'string')
             document.dispatchEvent(new CustomEvent('frange-open-link', {detail: url}))
     }
+    window.reportHeight = () => document.dispatchEvent(new CustomEvent('frange-report-height'))
+    window.__frangeCardError = error => {
+        const message = String((error && error.message) || error || 'script error').slice(0, 200)
+        document.dispatchEvent(new CustomEvent('frange-card-error', {detail: message}))
+    }
+    window.addEventListener('error', event => {
+        const message = String(event.message || '')
+        if (!/^ResizeObserver loop/.test(message)) window.__frangeCardError(message)
+    })
+    window.addEventListener('unhandledrejection', event => window.__frangeCardError(event.reason))
     """
 
     private static let messageHelpers = """
     document.addEventListener('frange-send-prompt', event => {
-        if (navigator.userActivation?.isActive && typeof event.detail === 'string')
+        if ((!navigator.userActivation || navigator.userActivation.isActive) && typeof event.detail === 'string')
             window.webkit.messageHandlers.sendPrompt.postMessage({text: event.detail})
     })
     document.addEventListener('frange-open-link', event => {
-        if (navigator.userActivation?.isActive && typeof event.detail === 'string')
+        if ((!navigator.userActivation || navigator.userActivation.isActive) && typeof event.detail === 'string')
             window.webkit.messageHandlers.openLink.postMessage({url: event.detail})
     })
     document.addEventListener('DOMContentLoaded', () => {
@@ -196,17 +186,30 @@ private struct EmbeddedWebView {
         new ResizeObserver(resize).observe(document.body)
         resize()
     })
+    document.addEventListener('frange-report-height', () => {
+        if (document.body)
+            window.webkit.messageHandlers.resize.postMessage({height: Math.max(document.body.scrollHeight, document.body.offsetHeight)})
+    })
+    document.addEventListener('frange-card-error', event => {
+        window.webkit.messageHandlers.cardError.postMessage({message: String(event.detail || '').slice(0, 200)})
+    })
+    window.addEventListener('load', () => {
+        const resize = () => window.webkit.messageHandlers.resize.postMessage({height: Math.max(document.body.scrollHeight, document.body.offsetHeight)})
+        setTimeout(resize, 60)
+        setTimeout(resize, 400)
+    })
     """
 
     @MainActor
     final class Coordinator: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
-        enum Handler: String, CaseIterable { case sendPrompt, openLink, resize }
+        enum Handler: String, CaseIterable { case sendPrompt, openLink, resize, cardError }
 
         var document: WebDocument?
         var allowInitial = false
         var sendPrompt: ((String) -> Void)?
         var openLink: ((URL) -> Void)?
         var resize: ((Double) -> Void)?
+        var cardError: (() -> Void)?
 
         func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction) async -> WKNavigationActionPolicy {
             guard allowInitial, navigationAction.targetFrame?.isMainFrame == true,
@@ -232,6 +235,9 @@ private struct EmbeddedWebView {
             case .resize:
                 guard let height = value["height"] as? Double, height.isFinite else { return }
                 resize?(min(1600, max(80, height)))
+            case .cardError:
+                // The page-supplied message never reaches the UI — the flag alone is shown.
+                cardError?()
             }
         }
     }

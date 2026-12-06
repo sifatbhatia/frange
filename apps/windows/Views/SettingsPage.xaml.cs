@@ -40,6 +40,111 @@ public sealed partial class SettingsPage : Page
         if (Frame.CanGoBack) Frame.GoBack();
     }
 
+    protected override void OnNavigatedFrom(NavigationEventArgs e)
+    {
+        base.OnNavigatedFrom(e);
+        HidePairing();
+    }
+
+    private sealed record PairLink(string Kind, string Address, string Link, string[] Qr);
+
+    private List<PairLink>? _pairLinks;
+    private int _pairIndex;
+
+    private async void OnPairPhone(object sender, RoutedEventArgs e)
+    {
+        if (PairPanel.Visibility == Visibility.Visible) { HidePairing(); return; }
+        PairPanel.Visibility = Visibility.Visible;
+        var bridge = App.Bridge;
+        if (bridge is null) { ShowPairError(); return; }
+        try
+        {
+            var result = await bridge.PairingLinksAsync();
+            var links = (result["links"] as JsonArray) ?? [];
+            _pairLinks = links.Select(node => new PairLink(
+                node?["kind"]?.GetValue<string>() ?? "network",
+                node?["address"]?.GetValue<string>() ?? "",
+                node?["link"]?.GetValue<string>() ?? "",
+                (node?["qr"] as JsonArray)?.Select(row => row?.GetValue<string>() ?? "").ToArray() ?? [])).ToList();
+            if (_pairLinks.Count == 0) { ShowPairError(); return; }
+            PairErrorText.Visibility = Visibility.Collapsed;
+            PairContent.Visibility = Visibility.Visible;
+            PairLinkPicker.Items.Clear();
+            foreach (var link in _pairLinks) PairLinkPicker.Items.Add($"{link.Address} · {(link.Kind == "tailscale" ? "Tailscale" : "Network")}");
+            PairLinkPicker.Visibility = _pairLinks.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+            ShowPairLink(0);
+        }
+        catch
+        {
+            ShowPairError();
+        }
+    }
+
+    private void ShowPairError()
+    {
+        _pairLinks = null;
+        PairContent.Visibility = Visibility.Collapsed;
+        PairErrorText.Visibility = Visibility.Visible;
+    }
+
+    private void OnPairLinkChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_pairLinks is not null && PairLinkPicker.SelectedIndex >= 0) ShowPairLink(PairLinkPicker.SelectedIndex);
+    }
+
+    private void ShowPairLink(int index)
+    {
+        if (_pairLinks is null || index >= _pairLinks.Count) return;
+        _pairIndex = index;
+        var link = _pairLinks[index];
+        if (PairLinkPicker.SelectedIndex != index) PairLinkPicker.SelectedIndex = index;
+        PairAddressText.Text = $"{link.Address} · {(link.Kind == "tailscale" ? "Tailscale" : "Network")}";
+        DrawQr(link.Qr);
+    }
+
+    private void DrawQr(string[] matrix)
+    {
+        QrCanvas.Children.Clear();
+        if (matrix.Length == 0) return;
+        const int quiet = 4;
+        var modules = Hermes.Services.QrGeometry.ModulePixels(matrix.Length, quiet, 200);
+        var plate = Hermes.Services.QrGeometry.PlatePixels(matrix.Length, quiet, modules);
+        QrCanvas.Width = plate;
+        QrCanvas.Height = plate;
+        var dark = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0x1A, 0x19, 0x18));
+        foreach (var run in Hermes.Services.QrGeometry.DarkRuns(matrix))
+        {
+            var rect = new Microsoft.UI.Xaml.Shapes.Rectangle
+            {
+                Width = run.Width * modules,
+                Height = modules,
+                Fill = dark,
+            };
+            Canvas.SetLeft(rect, (run.X + quiet) * modules);
+            Canvas.SetTop(rect, (run.Y + quiet) * modules);
+            QrCanvas.Children.Add(rect);
+        }
+    }
+
+    private void OnCopyPairLink(object sender, RoutedEventArgs e)
+    {
+        if (_pairLinks is null) return;
+        var package = new Windows.ApplicationModel.DataTransfer.DataPackage();
+        package.SetText(_pairLinks[_pairIndex].Link);
+        Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(package);
+    }
+
+    private void OnHidePairing(object sender, RoutedEventArgs e) => HidePairing();
+
+    private void HidePairing()
+    {
+        PairPanel.Visibility = Visibility.Collapsed;
+        PairContent.Visibility = Visibility.Collapsed;
+        PairErrorText.Visibility = Visibility.Collapsed;
+        QrCanvas.Children.Clear();
+        _pairLinks = null;
+    }
+
     private void OnDisconnect(object sender, RoutedEventArgs e)
     {
         Pairing.Clear();

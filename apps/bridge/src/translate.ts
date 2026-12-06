@@ -8,7 +8,7 @@
  */
 import { EventType, type BaseEvent } from '@ag-ui/client'
 import type { GatewayEvent } from '@hermes-companion/gateway'
-import { UiSpecParser } from './ui-spec.js'
+import { UiSpecParser, type UiPiece } from './ui-spec.js'
 import { mediaEmitWindow, rewriteAgentMedia } from './media.js'
 import { formatToolOutput } from './tool-output.js'
 
@@ -33,6 +33,8 @@ export interface TurnTranslateState {
   openStep: string | null
   /** Stream text held back while a `MEDIA:` tag on the current line may still be growing. */
   mediaBuf: string
+  /** ui-spec block index -> the activity messageId first used for it (building/ready share it). */
+  uiIds: Map<number, string>
   usage?: unknown
 }
 
@@ -51,6 +53,7 @@ export function newTurnState(rng: () => string): TurnTranslateState {
     workingChildren: new Set(),
     openStep: null,
     mediaBuf: '',
+    uiIds: new Map(),
   }
 }
 
@@ -99,11 +102,47 @@ export function flushMedia(state: TurnTranslateState, emit: Emit, cwd?: string) 
   emit({ type: EventType.TEXT_MESSAGE_CONTENT, messageId: state.messageId, delta, timestamp: now() } as BaseEvent)
 }
 
+/**
+ * The one consumer of parser output: text streams through the media window; an activity
+ * piece closes any open reasoning/text message and starts the next segment, so text
+ * written after a card lands BELOW it (a new messageId) rather than appending above.
+ * Building and ready/error snapshots of one block share the activity messageId.
+ */
+export function emitUiPieces(state: TurnTranslateState, emit: Emit, pieces: UiPiece[], cwd?: string) {
+  for (const piece of pieces) {
+    if (piece.kind === 'text') {
+      if (piece.text) emitStreamText(state, emit, piece.text, cwd)
+      continue
+    }
+    let id = state.uiIds.get(piece.index)
+    if (!id) {
+      flushMedia(state, emit, cwd)
+      if (state.reasoningOpen) {
+        state.reasoningOpen = false
+        emit({ type: EventType.REASONING_MESSAGE_END, messageId: `${state.messageId}-reasoning`, timestamp: now() } as BaseEvent)
+      }
+      if (state.textOpen) {
+        state.textOpen = false
+        emit({ type: EventType.TEXT_MESSAGE_END, messageId: state.messageId, timestamp: now() } as BaseEvent)
+      }
+      state.seg += 1
+      state.messageId = `${state.base}-m${state.seg}`
+      id = `${state.base}-ui-${piece.index}`
+      state.uiIds.set(piece.index, id)
+    }
+    emit({
+      type: EventType.ACTIVITY_SNAPSHOT,
+      messageId: id,
+      activityType: 'open-generative-ui',
+      content: piece.content,
+      timestamp: now(),
+    } as BaseEvent)
+  }
+}
+
 /** A tool call (or prompt) is starting: end any open text/reasoning so order is preserved. */
 export function beginTools(state: TurnTranslateState, emit: Emit): string {
-  for (const piece of state.uiParser.flush()) {
-    if (piece.kind === 'text' && piece.text) emitStreamText(state, emit, piece.text)
-  }
+  emitUiPieces(state, emit, state.uiParser.flush())
   flushMedia(state, emit)
   if (state.reasoningOpen) {
     state.reasoningOpen = false
@@ -187,25 +226,9 @@ export function translateGatewayEvent(
       const text = payload.text
       if (typeof text !== 'string' || text.length === 0) return { done: false }
       advanceSegment(state)
-      if (!state.textOpen) {
-        state.textOpen = true
-        emit({ type: EventType.TEXT_MESSAGE_START, messageId: state.messageId, role: 'assistant', timestamp: now() } as BaseEvent)
-      }
       // The ui-spec parser strips generative-UI blocks out of the visible text
-      // and surfaces them as activity events.
-      for (const piece of state.uiParser.feed(text)) {
-        if (piece.kind === 'text' && piece.text) {
-          emitStreamText(state, emit, piece.text)
-        } else if (piece.kind === 'activity') {
-          emit({
-            type: EventType.ACTIVITY_SNAPSHOT,
-            messageId: `${state.messageId}-ui-${piece.index}`,
-            activityType: 'open-generative-ui',
-            content: piece.content,
-            timestamp: now(),
-          } as BaseEvent)
-        }
-      }
+      // and surfaces them as activity events; text opens lazily in emitStreamText.
+      emitUiPieces(state, emit, state.uiParser.feed(text))
       return { done: false }
     }
 
@@ -312,20 +335,8 @@ export function translateGatewayEvent(
     }
 
     case 'message.complete': {
-      // Flush anything the ui-spec parser still holds (an unterminated block renders as text).
-      for (const piece of state.uiParser.flush()) {
-        if (piece.kind === 'text' && piece.text) {
-          emitStreamText(state, emit, piece.text)
-        } else if (piece.kind === 'activity') {
-          emit({
-            type: EventType.ACTIVITY_SNAPSHOT,
-            messageId: `${state.messageId}-ui-${piece.index}`,
-            activityType: 'open-generative-ui',
-            content: piece.content,
-            timestamp: now(),
-          } as BaseEvent)
-        }
-      }
+      // Flush anything the ui-spec parser still holds (a cut-off block ends as an error card).
+      emitUiPieces(state, emit, state.uiParser.flush())
       flushMedia(state, emit)
       if (state.openStep) {
         emit({ type: EventType.STEP_FINISHED, stepName: state.openStep, timestamp: now() } as BaseEvent)

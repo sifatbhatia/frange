@@ -17,7 +17,8 @@ import { BridgeCore } from './core.js'
 import { HermesAgent } from './agent.js'
 import { openAgentSession } from './acp-run.js'
 import { findWebRoot, serveStatic } from './static.js'
-import { printBanner } from './pairing.js'
+import { pairingLinks, printBanner } from './pairing.js'
+import { expandStoredRows } from './ui-spec.js'
 import { configureMedia, presentMediaImages, serveMedia } from './media.js'
 import { fusionDefaults, resolveFusionKey } from './fusion-router.js'
 import { statusError } from './threads.js'
@@ -300,7 +301,7 @@ export function startServer(config: BridgeConfig) {
           const name = core.agents.get(agentThread.agent)?.name ?? agentThread.agent
           const opts = agentThread.acpSessionId ? core.acp.modelOptions(agentThread.agent, agentThread.acpSessionId) : null
           const model = opts ? opts.options.find(o => o.value === opts.current)?.name ?? opts.current : agentThread.model
-          const messages = core.transcripts.read(id).map(row => row.role === 'assistant' && typeof row.content === 'string'
+          const messages = expandStoredRows(core.transcripts.read(id)).map(row => row.role === 'assistant' && typeof row.content === 'string'
             ? { ...row, content: presentMediaImages(row.content) } : row)
           json(res, 200, { threadId: id, sessionId: agentThread.sessionId, messages, running: core.acp.isBusy(agentThread.agent, agentThread.acpSessionId ?? ''), info: { model: model ?? name }, agent: { id: agentThread.agent, name, transport: core.agents.get(agentThread.agent)?.transport ?? 'acp' } })
           return
@@ -309,6 +310,12 @@ export function startServer(config: BridgeConfig) {
       } catch (e) {
         json(res, 502, { error: (e as Error).message })
       }
+      return
+    }
+
+    // Pairing links + QR matrices for the Windows app's "Pair a phone" panel.
+    if (path === '/api/pairing' && req.method === 'GET') {
+      json(res, 200, { port: config.port, links: pairingLinks(config.port, config.token) })
       return
     }
 

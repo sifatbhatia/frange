@@ -11,7 +11,7 @@
 import { randomUUID } from 'node:crypto'
 import type { HermesGateway } from './hermes.js'
 import type { SessionRegistry, ThreadRecord } from './sessions.js'
-import { UiSpecParser } from './ui-spec.js'
+import { splitStoredText } from './ui-spec.js'
 import { rewriteAgentMedia } from './media.js'
 import { formatToolOutput } from './tool-output.js'
 import type { ToolResults } from './tool-results.js'
@@ -422,8 +422,7 @@ export function toAguiMessages(rows: TranscriptRow[]): AguiHistoryMessage[] {
       if (text.trim()) {
         // Live runs turn ```ui-spec blocks into activities; do the same for stored text.
         // Deliverable MEDIA: tags first become frange-media: links, as in the stream.
-        const parser = new UiSpecParser()
-        const pieces = [...parser.feed(rewriteAgentMedia(text)), ...parser.flush()]
+        const pieces = splitStoredText(rewriteAgentMedia(text))
         let plain = ''
         let n = 0
         const flush = () => {

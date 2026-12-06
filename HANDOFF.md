@@ -152,7 +152,7 @@ Port `ChatViewModel.Handle` (Windows). The set:
 | `TOOL_CALL_START/ARGS/END` (`toolCallId`, `toolCallName`, `delta`) | a tool call; names are `hermes_<tool>` (strip the prefix for display) |
 | `TOOL_CALL_RESULT` (`toolCallId`, `content`) | tool output, up to 100k chars |
 | tool name `hermes_prompt_approval` / `hermes_prompt_clarify` | **not a tool**: a question for the user. Args JSON has `promptId`, `description`, `command` (or path/host), `choices` (`once|session|always|deny`), optional `execution_generation`. Show a card, answer via `/api/prompts/respond` |
-| `ACTIVITY_SNAPSHOT` with `activityType:"open-generative-ui"` | a generated card: `content` has `html`, `css`, `jsFunctions`, `jsExpressions`, `initialHeight`. Render in an isolated web view |
+| `ACTIVITY_SNAPSHOT` with `activityType:"open-generative-ui"` | a generated card. `content.status` is `building` (show a placeholder, `placeholderMessages[0]` if present), `ready` (`html`, `css`, `jsFunctions`, `jsExpressions`, `initialHeight`: render in an isolated web view) or `error` (show `error`). Snapshots with the same `messageId` replace each other |
 | `CUSTOM name:"hermes.request.settled"` (`value.promptId`) | another device answered; close the card |
 | `CUSTOM name:"hermes.todos"`, `hermes.status`, `hermes.tool.extras` | optional extras (plans, status text, diffs) |
 | `STEP_STARTED/FINISHED` | ignore |
@@ -244,8 +244,9 @@ round send button, no big greeting on the empty screen (just the date and the na
   the tailnet can list the phone as "online" while its VPN is off, so pings and connections fail with "Couldn't reach".
   `tailscale ping <phone-ip>` from the PC is the quick test. Use the PC's Tailscale IP (`100.x`) as the address.
 - Generated cards and HTML previews: `WKWebView` with a non-persistent data store, JavaScript allowed only inside, a
-  `WKScriptMessageHandler` that accepts exactly three messages (`sendPrompt{text}` <= 2000 chars, `openLink{url}` https only,
-  `resize{height}`), no other bridge to the app, and navigation limited to the initial content.
+  `WKScriptMessageHandler` that accepts exactly four messages (`sendPrompt{text}` <= 2000 chars, `openLink{url}` https only,
+  `resize{height}`, `cardError{message}` which only shows a fixed line), no other bridge to the app, and navigation limited
+  to the initial content. The document itself comes from FrangeKit's `WebDocument` (the contract shared by every client).
 - Minimum iOS: the Expo build targets 16.4. A native app can choose; **iOS 17** gives you `@Observable` and is a sensible floor.
 - Xcode: Expo SDK 58 needed 26.4+; for a native app use the current Xcode (Swift 6.x).
 

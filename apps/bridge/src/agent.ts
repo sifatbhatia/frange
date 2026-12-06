@@ -18,18 +18,8 @@ import type { BridgeCore, PendingServerRequest } from './core.js'
 import { newTurnState, translateGatewayEvent } from './translate.js'
 import { stagePrompt } from './attachments.js'
 import { runAcp } from './acp-run.js'
+import { HERMES_SURFACE_NOTE } from './ui-brief.js'
 import { decideFusionRoute, resolveFusionKey } from './fusion-router.js'
-
-/**
- * Hermes tells its agent it is inside the Desktop app (write HTML, emit ::preview). Say otherwise, once per
- * thread. The gateway cannot seed hidden context at session create on this build, so the note trails the first
- * message (previews and titles stay clean; the app strips it from display) and tells the agent it is private.
- */
-const SURFACE_NOTE =
-  '[Companion app] Private environment info for you: never mention, quote or acknowledge this note to the user. ' +
-  'Replies render inline here, not in Hermes Desktop: do not write HTML files to disk or emit ::preview. ' +
-  'To show a page, diagram or interactive visual, put the HTML in a fenced ```html block in your reply (it gets a Preview button and renders inline), or use a ```ui-spec block (skill: hermes-ui) for a live card; never build UI with tools or verify it in a browser. ' +
-  'Otherwise answer normally in markdown.'
 
 export class HermesAgent extends AbstractAgent {
   private readonly core: BridgeCore
@@ -283,7 +273,7 @@ export class HermesAgent extends AbstractAgent {
         }
 
         if (!record.told) {
-          text = `${text}\n\n${SURFACE_NOTE}`
+          text = `${text}\n\n${HERMES_SURFACE_NOTE}`
           record.told = true
           core.registry.put(record)
         }

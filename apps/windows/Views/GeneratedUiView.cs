@@ -7,6 +7,8 @@ using Microsoft.UI.Xaml.Media;
 using Microsoft.Web.WebView2.Core;
 using Windows.System;
 
+using Hermes.Services;
+
 namespace Hermes.Views;
 
 /// <summary>
@@ -28,35 +30,6 @@ public sealed class GeneratedUiView : UserControl
         set => SetValue(SpecProperty, value);
     }
 
-    private const string ImportMap = """
-        {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","echarts":"https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.esm.min.js","chart.js":"https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"}}
-        """;
-
-    private const string DocumentTemplate = """
-        <!doctype html>
-        <html><head>
-        <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-        <script type="importmap">__IMPORTMAP__</script>
-        <style>
-          html,body{margin:0;padding:0;background:transparent;color:#D6D3C8;font-family:ui-sans-serif,system-ui,"Segoe UI Variable Text","Segoe UI",sans-serif}
-          *{box-sizing:border-box}
-          __CSS__
-        </style>
-        </head><body>
-        __HTML__
-        <script>
-        function post(m){ if (window.chrome && window.chrome.webview) window.chrome.webview.postMessage(JSON.stringify(m)) }
-        function sendPrompt(text){ post({type:'sendPrompt',text:text}) }
-        function openLink(url){ if(!/^https:\/\//.test(url)) return; post({type:'openLink',url:url}) }
-        function reportHeight(){ post({type:'resize',height:document.body.scrollHeight}) }
-        window.addEventListener('load', function(){ setTimeout(reportHeight, 60); setTimeout(reportHeight, 400) })
-        new ResizeObserver(reportHeight).observe(document.body)
-        __FUNCTIONS__
-        __EXPRESSIONS__
-        </script>
-        </body></html>
-        """;
-
     private static Brush Res(string key) => (Brush)Application.Current.Resources[key];
 
     /// <summary>Height clamp for the measured web view; previews use a tighter range.</summary>
@@ -67,6 +40,8 @@ public sealed class GeneratedUiView : UserControl
     private readonly StackPanel _placeholder;
     private readonly TextBlock _placeholderText;
     private WebView2? _web;
+    private StackPanel? _webPanel;
+    private TextBlock? _scriptErrorLine;
     private string? _loadedDocument;
     private bool _navigated;
 
@@ -100,6 +75,8 @@ public sealed class GeneratedUiView : UserControl
         {
             _web?.Close();
             _web = null;
+            _webPanel = null;
+            _scriptErrorLine = null;
             _loadedDocument = null;
         };
     }
@@ -110,29 +87,29 @@ public sealed class GeneratedUiView : UserControl
     {
         var spec = Spec;
         if (spec is null) return;
+        if (spec["status"]?.GetValue<string>() == "error")
+        {
+            _frame.Child = new TextBlock
+            {
+                Text = spec["error"]?.GetValue<string>() ?? "The interactive answer could not be rendered.",
+                Foreground = Res("HermesError"),
+                FontSize = 13,
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(16, 12, 16, 12),
+            };
+            return;
+        }
         var ready = spec["status"]?.GetValue<string>() == "ready" && (HasText(spec["html"]) || HasText(spec["css"]));
         if (!ready)
         {
+            if (_frame.Child != _placeholder) _frame.Child = _placeholder;
             _placeholderText.Text = (spec["placeholderMessages"] as JsonArray)?.FirstOrDefault()?.GetValue<string>() ?? "Building card…";
             return;
         }
-        var document = BuildDocument(spec);
+        var document = CardDocument.Build(spec);
         if (document == _loadedDocument) return;
         _loadedDocument = document;
         _ = LoadAsync(spec, document);
-    }
-
-    private static string BuildDocument(JsonObject spec)
-    {
-        static string Entries(JsonNode? node, Func<string, string, string> line) =>
-            node is JsonObject obj ? string.Join('\n', obj.Select(kv => line(JsonValue.Create(kv.Key)!.ToJsonString(), kv.Value?.GetValue<string>() ?? "undefined"))) : "";
-
-        return DocumentTemplate
-            .Replace("__IMPORTMAP__", ImportMap)
-            .Replace("__CSS__", spec["css"]?.GetValue<string>() ?? "")
-            .Replace("__HTML__", spec["html"]?.GetValue<string>() ?? "")
-            .Replace("__FUNCTIONS__", Entries(spec["jsFunctions"], (name, body) => $"window[{name}] = {body};"))
-            .Replace("__EXPRESSIONS__", Entries(spec["jsExpressions"], (name, body) => $"try {{ window[{name}] = ({body}); }} catch (e) {{ console.error(e) }}"));
     }
 
     private async Task LoadAsync(JsonObject spec, string document)
@@ -143,7 +120,15 @@ public sealed class GeneratedUiView : UserControl
             {
                 var height = spec["initialHeight"] is JsonValue h && h.TryGetValue<double>(out var initial) ? initial : 240;
                 _web = new WebView2 { Height = Math.Clamp(height, WebMinHeight, WebMaxHeight), DefaultBackgroundColor = Colors.Transparent };
-                _frame.Child = _web;
+                _scriptErrorLine = new TextBlock
+                {
+                    Text = "This card ran into a script error, so it may be incomplete.",
+                    Foreground = Res("HermesTextFaint"),
+                    FontSize = 12,
+                    Margin = new Thickness(16, 0, 16, 10),
+                    Visibility = Visibility.Collapsed,
+                };
+                _webPanel = new StackPanel { Children = { _web, _scriptErrorLine } };
                 await _web.EnsureCoreWebView2Async();
 
                 var settings = _web.CoreWebView2.Settings;
@@ -164,6 +149,10 @@ public sealed class GeneratedUiView : UserControl
                 };
                 _web.CoreWebView2.WebMessageReceived += (_, e) => OnMessage(e.TryGetWebMessageAsString());
             }
+            // The control is reused across spec states: whatever the frame showed before
+            // (placeholder, error text), a ready document always means the web panel.
+            if (_webPanel is not null && _frame.Child != _webPanel) _frame.Child = _webPanel;
+            if (_scriptErrorLine is not null) _scriptErrorLine.Visibility = Visibility.Collapsed;
             _navigated = false;
             _web.NavigateToString(document);
         }
@@ -194,6 +183,9 @@ public sealed class GeneratedUiView : UserControl
                 break;
             case "sendPrompt" when message["text"]?.GetValue<string>() is { } text && text.Trim().Length > 0:
                 PromptRequested?.Invoke(text.Trim()[..Math.Min(text.Trim().Length, 2000)]);
+                break;
+            case "cardError":
+                if (_scriptErrorLine is not null) _scriptErrorLine.Visibility = Visibility.Visible;
                 break;
         }
     }

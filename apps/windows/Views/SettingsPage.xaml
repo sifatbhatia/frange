@@ -25,6 +25,60 @@
             <TextBlock x:Name="StatusText" FontSize="14" Foreground="{StaticResource HermesTextDim}" Text="Checking…" />
             <Button
                 Margin="0,6,0,0"
+                Click="OnPairPhone"
+                Padding="0,4"
+                Style="{StaticResource QuietButtonStyle}">
+                <TextBlock FontSize="14" Foreground="{StaticResource HermesLink}" Text="Pair a phone" />
+            </Button>
+
+            <StackPanel x:Name="PairPanel" Margin="0,10,0,0" Spacing="10" Visibility="Collapsed">
+                <TextBlock
+                    x:Name="PairErrorText"
+                    FontSize="13"
+                    Foreground="{StaticResource HermesTextFaint}"
+                    Text="This bridge can’t show a pairing code. Update it, or pair with the address and token."
+                    TextWrapping="Wrap"
+                    Visibility="Collapsed" />
+                <StackPanel x:Name="PairContent" Spacing="10" Visibility="Collapsed">
+                    <Border
+                        Padding="0"
+                        HorizontalAlignment="Left"
+                        Background="#EFEBDF"
+                        CornerRadius="8">
+                        <Canvas x:Name="QrCanvas" Margin="8" />
+                    </Border>
+                    <TextBlock
+                        MaxWidth="420"
+                        FontSize="13"
+                        Foreground="{StaticResource HermesTextDim}"
+                        Text="Open Frange on your phone and scan this code. The phone has to reach this PC: the same Wi-Fi, or Tailscale on both."
+                        TextWrapping="Wrap" />
+                    <TextBlock x:Name="PairAddressText" FontSize="13" Foreground="{StaticResource HermesTextFaint}" IsTextSelectionEnabled="True" />
+                    <ComboBox
+                        x:Name="PairLinkPicker"
+                        MinWidth="240"
+                        HorizontalAlignment="Left"
+                        SelectionChanged="OnPairLinkChanged"
+                        Visibility="Collapsed" />
+                    <StackPanel Orientation="Horizontal" Spacing="18">
+                        <Button
+                            Click="OnCopyPairLink"
+                            Padding="0,4"
+                            Style="{StaticResource QuietButtonStyle}">
+                            <TextBlock FontSize="14" Foreground="{StaticResource HermesLink}" Text="Copy pairing link" />
+                        </Button>
+                        <Button
+                            Click="OnHidePairing"
+                            Padding="0,4"
+                            Style="{StaticResource QuietButtonStyle}">
+                            <TextBlock FontSize="14" Foreground="{StaticResource HermesLink}" Text="Hide" />
+                        </Button>
+                    </StackPanel>
+                </StackPanel>
+            </StackPanel>
+
+            <Button
+                Margin="0,6,0,0"
                 Click="OnDisconnect"
                 Padding="0,4"
                 Style="{StaticResource QuietButtonStyle}">

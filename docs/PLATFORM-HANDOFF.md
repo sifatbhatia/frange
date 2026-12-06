@@ -40,7 +40,12 @@ Behaviour to copy:
 - Rebuild lists by diffing, never clear-and-refill.
 - Strip the `[Companion app]...` note and the `--- Attached Context ---` block from displayed history; show
   attachments as chips (`HistoryBuilder`).
-- Generated cards run in an isolated web view that may only: send a prompt, open an https link, report its height.
+- Generated cards run in an isolated web view that may only: send a prompt, open an https link, report its height,
+  and report that a script failed. Build the page exactly like the other clients (`CardDocument.cs` is the reference):
+  the same CSP meta tag, the `--frange-*` theme variables, the import map, jsFunctions then jsExpressions each sorted
+  by key, every expression wrapped so a throw reaches `window.__frangeCardError`, and `sendPrompt`/`openLink` that act
+  only after a tap. Card states: `building` (placeholder), `ready` (the page), `error` (one sentence). A `cardError`
+  message shows the fixed line "This card ran into a script error, so it may be incomplete." and never the page's text.
 - Friendly errors: 401 returns to pairing, an unreachable bridge says so and what to do.
 
 ## 3. Bot Mode rules (Hermes-owned, not up for debate)

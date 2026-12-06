@@ -11,10 +11,12 @@ import android.webkit.WebViewClient
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -28,6 +30,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import app.frange.kit.ActivityContent
+import app.frange.kit.WebDocument
 import app.frange.kit.BridgeJson
 import kotlinx.serialization.json.JsonPrimitive
 
@@ -66,49 +69,27 @@ fun CardFrame(content: @Composable () -> Unit) {
     ) { content() }
 }
 
-data class WebDocument(val source: String, val interactive: Boolean) {
-    companion object {
-        fun activity(content: ActivityContent): WebDocument {
-            val functions = content.jsFunctions.orEmpty().toSortedMap().map { (key, value) ->
-                "window[${jsString(key)}] = $value;"
-            }
-            val expressions = content.jsExpressions.orEmpty().toSortedMap().map { (key, value) ->
-                "try { window[${jsString(key)}] = ($value); } catch {}"
-            }
-            return make(content.html ?: "", content.css ?: "", (functions + expressions).joinToString("\n"), interactive = true)
-        }
-
-        fun preview(html: String) = make(html, "", "", interactive = true)
-
-        private fun jsString(text: String): String =
-            JsonPrimitive(text).toString().replace("<", "\\u003c")
-
-        private fun make(html: String, css: String, script: String, interactive: Boolean): WebDocument {
-            return WebDocument(
-                """
-                <!doctype html><html><head><meta charset="utf-8">
-                <meta name="viewport" content="width=device-width,initial-scale=1">
-                <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' https: blob:; style-src 'unsafe-inline' https:; img-src data: blob: https:; font-src data: https:; connect-src https:; media-src data: blob: https:; frame-src 'none'; form-action 'none'; base-uri 'none'">
-                <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","echarts":"https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.esm.min.js","chart.js":"https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"}}</script>
-                <style>html,body{margin:0;padding:0;background:#1A1918;color:#D6D3C8;font-family:system-ui,sans-serif}*{box-sizing:border-box}$css</style>
-                </head><body>$html<script>$script</script></body></html>
-                """.trimIndent(),
-                interactive,
-            )
-        }
-    }
-}
-
 @Composable
 fun WebCard(document: WebDocument, initialHeight: Double, sendPrompt: ((String) -> Unit)? = null) {
     var measuredHeight by remember { mutableStateOf<Double?>(null) }
+    var scriptError by remember(document) { mutableStateOf(false) }
     val height = measuredHeight?.coerceIn(120.0, 1400.0) ?: initialHeight.coerceIn(120.0, 1400.0)
     CardFrame {
-        AndroidView(
-            factory = { context -> EmbeddedWebView.create(context, document) },
-            update = { view -> view.update(document, sendPrompt) { h -> measuredHeight = h } },
-            modifier = Modifier.height(height.dp),
-        )
+        Column {
+            AndroidView(
+                factory = { context -> EmbeddedWebView.create(context, document) },
+                update = { view -> view.update(document, sendPrompt, { h -> measuredHeight = h }) { scriptError = true } },
+                modifier = Modifier.height(height.dp),
+            )
+            if (scriptError) {
+                Text(
+                    "This card ran into a script error, so it may be incomplete.",
+                    color = Theme.textFaint,
+                    fontSize = androidx.compose.ui.unit.TextUnit(12f, androidx.compose.ui.unit.TextUnitType.Sp),
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
+                )
+            }
+        }
     }
 }
 
@@ -122,6 +103,7 @@ class EmbeddedWebView @JvmOverloads constructor(
 
     private var sendPrompt: ((String) -> Unit)? = null
     private var resize: ((Double) -> Unit)? = null
+    private var cardError: (() -> Unit)? = null
     private var loadedDocument: WebDocument? = null
 
     private inner class Bridge {
@@ -149,6 +131,10 @@ class EmbeddedWebView @JvmOverloads constructor(
                     val height = (value["height"] as? JsonPrimitive)?.content?.toDoubleOrNull() ?: return
                     if (!height.isFinite()) return
                     post { resize?.invoke(height.coerceIn(80.0, 1600.0)) }
+                }
+                "cardError" -> {
+                    // The page-supplied message never reaches the UI — the flag alone is shown.
+                    post { cardError?.invoke() }
                 }
             }
         }
@@ -194,9 +180,10 @@ class EmbeddedWebView @JvmOverloads constructor(
         }
     }
 
-    fun update(document: WebDocument, sendPrompt: ((String) -> Unit)?, resize: (Double) -> Unit) {
+    fun update(document: WebDocument, sendPrompt: ((String) -> Unit)?, resize: (Double) -> Unit, cardError: () -> Unit = {}) {
         this.sendPrompt = sendPrompt
         this.resize = resize
+        this.cardError = cardError
         if (loadedDocument != document) {
             loadedDocument = document
             loadDataWithBaseURL(null, document.source, "text/html", "utf-8", null)
@@ -217,21 +204,43 @@ class EmbeddedWebView @JvmOverloads constructor(
             if (typeof url === 'string')
                 document.dispatchEvent(new CustomEvent('frange-open-link', {detail: url}))
         }
+        window.reportHeight = () => document.dispatchEvent(new CustomEvent('frange-report-height'))
+        window.__frangeCardError = error => {
+            const message = String((error && error.message) || error || 'script error').slice(0, 200)
+            document.dispatchEvent(new CustomEvent('frange-card-error', {detail: message}))
+        }
+        window.addEventListener('error', event => {
+            const message = String(event.message || '')
+            if (!/^ResizeObserver loop/.test(message)) window.__frangeCardError(message)
+        })
+        window.addEventListener('unhandledrejection', event => window.__frangeCardError(event.reason))
         """
 
         private const val MESSAGE_HELPERS = """
         document.addEventListener('frange-send-prompt', event => {
-            if (navigator.userActivation?.isActive && typeof event.detail === 'string')
+            if ((!navigator.userActivation || navigator.userActivation.isActive) && typeof event.detail === 'string')
                 window.FrangeBridge.post('sendPrompt', JSON.stringify({text: event.detail}))
         })
         document.addEventListener('frange-open-link', event => {
-            if (navigator.userActivation?.isActive && typeof event.detail === 'string')
+            if ((!navigator.userActivation || navigator.userActivation.isActive) && typeof event.detail === 'string')
                 window.FrangeBridge.post('openLink', JSON.stringify({url: event.detail}))
+        })
+        document.addEventListener('frange-report-height', () => {
+            if (document.body)
+                window.FrangeBridge.post('resize', JSON.stringify({height: Math.max(document.body.scrollHeight, document.body.offsetHeight)}))
+        })
+        document.addEventListener('frange-card-error', event => {
+            window.FrangeBridge.post('cardError', JSON.stringify({message: String(event.detail || '').slice(0, 200)}))
         })
         document.addEventListener('DOMContentLoaded', () => {
             const resize = () => window.FrangeBridge.post('resize', JSON.stringify({height: Math.max(document.body.scrollHeight, document.body.offsetHeight)}))
             new ResizeObserver(resize).observe(document.body)
             resize()
+        })
+        window.addEventListener('load', () => {
+            const resize = () => window.FrangeBridge.post('resize', JSON.stringify({height: Math.max(document.body.scrollHeight, document.body.offsetHeight)}))
+            setTimeout(resize, 60)
+            setTimeout(resize, 400)
         })
         """
     }

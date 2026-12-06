@@ -9,58 +9,17 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { View, Text, StyleSheet, Platform, ActivityIndicator, Linking } from 'react-native'
 import { colors, spacing, typography, radii } from '../../lib/theme'
 import { useChatActions } from './chat-context'
+import { buildDocument } from '../../lib/card-document'
 
 interface Props {
   activityType: string
   content: Record<string, any>
 }
 
-const IMPORTMAP = {
-  imports: {
-    three: 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js',
-    echarts: 'https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.esm.min.js',
-    'chart.js': 'https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js',
-  },
-}
-
-function buildDocument(content: Record<string, any>): string {
-  const css = content.css ?? ''
-  const html = content.html ?? ''
-  const jsFunctions = content.jsFunctions ?? {}
-  const jsExpressions = content.jsExpressions ?? {}
-  const fns = Object.entries(jsFunctions)
-    .map(([name, body]) => `window[${JSON.stringify(name)}] = ${body};`)
-    .join('\n')
-  const exprs = Object.entries(jsExpressions)
-    .map(([key, body]) => `try { window[${JSON.stringify(key)}] = (${body}); } catch (e) { console.error(e) }`)
-    .join('\n')
-
-  return `<!doctype html>
-<html><head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<script type="importmap">${JSON.stringify(IMPORTMAP)}</script>
-<style>
-  html,body{margin:0;padding:0;background:transparent;color:#D6D3C8;font-family:ui-sans-serif,system-ui,sans-serif}
-  *{box-sizing:border-box}
-  ${css}
-</style>
-</head><body>
-${html}
-<script>
-function sendPrompt(text){ window.ReactNativeWebView ? window.ReactNativeWebView.postMessage(JSON.stringify({type:'sendPrompt',text})) : parent.postMessage({type:'sendPrompt',text}, '*') }
-function openLink(url){ if(!/^https:\\/\\//.test(url)) return; window.ReactNativeWebView ? window.ReactNativeWebView.postMessage(JSON.stringify({type:'openLink',url})) : parent.postMessage({type:'openLink',url}, '*') }
-function reportHeight(){ var h = document.body.scrollHeight; window.ReactNativeWebView ? window.ReactNativeWebView.postMessage(JSON.stringify({type:'resize',height:h})) : parent.postMessage({type:'resize',height:h}, '*') }
-window.addEventListener('load', function(){ setTimeout(reportHeight, 60); setTimeout(reportHeight, 400) })
-new ResizeObserver(reportHeight).observe(document.body)
-${fns}
-${exprs}
-</script>
-</body></html>`
-}
-
 export function GenerativeUIActivityView({ activityType, content }: Props) {
   const [height, setHeight] = useState<number>(typeof content.initialHeight === 'number' ? content.initialHeight : 240)
   const webviewRef = useRef<any>(null)
+  const [scriptError, setScriptError] = useState(false)
   const { sendPrompt } = useChatActions()
   const ready = content.status === 'ready' && (content.html || content.css)
   const errored = content.status === 'error'
@@ -77,6 +36,9 @@ export function GenerativeUIActivityView({ activityType, content }: Props) {
         Linking.openURL(data.url)
       } else if (data.type === 'sendPrompt') {
         if (typeof data.text === 'string' && data.text.trim()) sendPrompt(data.text.trim().slice(0, 2000))
+      } else if (data.type === 'cardError') {
+        // The page-supplied message never reaches the UI — the flag alone is shown.
+        setScriptError(true)
       }
     } catch { /* malformed frame */ }
   }, [sendPrompt])
@@ -95,7 +57,7 @@ export function GenerativeUIActivityView({ activityType, content }: Props) {
   if (errored) {
     return (
       <View style={styles.frame}>
-        <Text style={styles.errorText}>generative UI failed to parse — the agent’s answer continues in text</Text>
+        <Text style={styles.errorText}>{typeof content.error === 'string' && content.error ? content.error : 'The interactive answer could not be rendered.'}</Text>
       </View>
     )
   }
@@ -104,24 +66,31 @@ export function GenerativeUIActivityView({ activityType, content }: Props) {
     return (
       <View style={[styles.frame, { height: Math.min(height, 200) }, styles.center]}>
         <ActivityIndicator color={colors.action} />
-        <Text style={styles.placeholder}>{content.placeholderMessages?.[0] ?? 'building interactive answer…'}</Text>
+        <Text style={styles.placeholder}>{content.placeholderMessages?.[0] ?? 'Building card…'}</Text>
       </View>
     )
   }
 
   const onMessage = (event: any) => handle(event.nativeEvent?.data)
 
+  const errorLine = scriptError ? (
+    <Text style={styles.scriptErrorLine}>This card ran into a script error, so it may be incomplete.</Text>
+  ) : null
+
   if (Platform.OS === 'web') {
     return (
-      <View style={[styles.frame, { height }]}>
-        <iframe
-          ref={frameRef}
-          title="generative-ui"
-          sandbox="allow-scripts"
-          srcDoc={doc}
-          style={{ width: '100%', height: '100%', border: 'none', background: 'transparent' }}
-          onLoad={() => {}}
-        />
+      <View style={styles.frame}>
+        <View style={{ height }}>
+          <iframe
+            ref={frameRef}
+            title="generative-ui"
+            sandbox="allow-scripts"
+            srcDoc={doc}
+            style={{ width: '100%', height: '100%', border: 'none', background: 'transparent' }}
+            onLoad={() => {}}
+          />
+        </View>
+        {errorLine}
       </View>
     )
   }
@@ -129,20 +98,23 @@ export function GenerativeUIActivityView({ activityType, content }: Props) {
   // eslint-disable-next-line @typescript-eslint/no-require-imports -- native-only; must not load on web
   const WebView = require('react-native-webview').WebView
   return (
-    <View style={[styles.frame, { height }]}>
-      <WebView
-        ref={webviewRef}
-        originWhitelist={['about:blank']}
-        source={{ html: doc, baseUrl: 'about:blank' }}
-        onMessage={onMessage}
-        javaScriptEnabled
-        domStorageEnabled={false}
-        allowsFileAccess={false}
-        allowFileAccessFromFileURLs={false}
-        allowUniversalAccessFromFileURLs={false}
-        mixedContentMode="never"
-        style={{ backgroundColor: 'transparent' }}
-      />
+    <View style={styles.frame}>
+      <View style={{ height }}>
+        <WebView
+          ref={webviewRef}
+          originWhitelist={['about:blank']}
+          source={{ html: doc, baseUrl: 'about:blank' }}
+          onMessage={onMessage}
+          javaScriptEnabled
+          domStorageEnabled={false}
+          allowsFileAccess={false}
+          allowFileAccessFromFileURLs={false}
+          allowUniversalAccessFromFileURLs={false}
+          mixedContentMode="never"
+          style={{ backgroundColor: 'transparent' }}
+        />
+      </View>
+      {errorLine}
     </View>
   )
 }
@@ -160,4 +132,10 @@ const styles = StyleSheet.create({
   center: { alignItems: 'center', justifyContent: 'center', gap: spacing.sm },
   placeholder: { ...typography.small, color: colors.textDim },
   errorText: { ...typography.small, color: colors.warn, padding: spacing.md },
+  scriptErrorLine: {
+    fontSize: 12,
+    color: colors.textFaint ?? colors.textDim,
+    paddingHorizontal: 16,
+    paddingBottom: 10,
+  },
 })

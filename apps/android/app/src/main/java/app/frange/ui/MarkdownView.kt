@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import app.frange.kit.Markdown
+import app.frange.kit.WebDocument
 import app.frange.kit.MarkdownBlock
 import app.frange.kit.MediaFetcher
 import kotlinx.coroutines.launch

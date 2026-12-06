@@ -78,6 +78,28 @@ rl.on('line', async line => {
     update(sessionId, { sessionUpdate: 'agent_message_chunk', content: { type: 'resource_link', uri: path.join(cwd, 'report.pdf'), name: 'report.pdf', mimeType: 'application/pdf' } })
     return send({ id, result: { stopReason: 'end_turn' } })
   }
+  if (text.startsWith('echo-prompt')) {
+    // Answers with the exact prompt it received, so tests can check what the bridge sent.
+    say('prompt was: ' + text)
+    return send({ id, result: { stopReason: 'end_turn' } })
+  }
+
+  if (text.startsWith('card')) {
+    // A ui-spec block streamed in pieces, the opening fence split across two chunks.
+    const spec = JSON.stringify({
+      initialHeight: 200,
+      placeholderMessages: ['Drawing chart…'],
+      css: '.chart{color:var(--frange-accent)}',
+      html: '<div class="chart">trend</div>',
+      jsExpressions: { boot: '(function(){})()' },
+    })
+    say('Here is the chart.\n\n```ui-')
+    say('spec\n' + spec.slice(0, 40))
+    say(spec.slice(40) + '\n```')
+    say('\n\nThat is the trend.')
+    return send({ id, result: { stopReason: 'end_turn' } })
+  }
+
   say('echo: ' + text)
   send({ id, result: { stopReason: 'end_turn' } })
 })
