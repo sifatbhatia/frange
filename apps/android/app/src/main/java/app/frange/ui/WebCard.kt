@@ -10,10 +10,12 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -73,20 +75,55 @@ fun CardFrame(content: @Composable () -> Unit) {
 fun WebCard(document: WebDocument, initialHeight: Double, sendPrompt: ((String) -> Unit)? = null) {
     var measuredHeight by remember { mutableStateOf<Double?>(null) }
     var scriptError by remember(document) { mutableStateOf(false) }
-    val height = measuredHeight?.coerceIn(120.0, 1400.0) ?: initialHeight.coerceIn(120.0, 1400.0)
+    var fullscreen by remember { mutableStateOf(false) }
+    // A document preview is a still thumbnail: it stops growing well under a screenful and
+    // a tap opens the full viewer. Scrolling inside the chat list never reaches the page
+    // itself — the fullscreen viewer is where the document scrolls and answers taps.
+    // An interactive card sizes itself to fit and works inline instead.
+    val cap = if (document.interactive) 1400.0 else 480.0
+    val height = measuredHeight?.coerceIn(120.0, cap) ?: initialHeight.coerceIn(120.0, cap)
     CardFrame {
         Column {
-            AndroidView(
-                factory = { context -> EmbeddedWebView.create(context, document) },
-                update = { view -> view.update(document, sendPrompt, { h -> measuredHeight = h }) { scriptError = true } },
-                modifier = Modifier.height(height.dp),
-            )
+            Box {
+                AndroidView(
+                    factory = { context -> EmbeddedWebView.create(context, document) },
+                    update = { view -> view.update(document, sendPrompt, { h -> measuredHeight = h }) { scriptError = true } },
+                    modifier = Modifier.height(height.dp),
+                )
+                if (!document.interactive) {
+                    Box(Modifier.matchParentSize().clickable(
+                        interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                        indication = null,
+                    ) { fullscreen = true })
+                }
+            }
             if (scriptError) {
                 Text(
                     "This card ran into a script error, so it may be incomplete.",
                     color = Theme.textFaint,
                     fontSize = androidx.compose.ui.unit.TextUnit(12f, androidx.compose.ui.unit.TextUnitType.Sp),
                     modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
+                )
+            }
+        }
+    }
+    if (fullscreen) {
+        androidx.compose.ui.window.Dialog(
+            onDismissRequest = { fullscreen = false },
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+        ) {
+            Column(Modifier.fillMaxSize().background(Theme.bg)) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Preview", style = Theme.monoLabel, modifier = Modifier.weight(1f))
+                    InterfrangeAction(onClick = { fullscreen = false }) { Text("Close", style = Theme.monoLabel) }
+                }
+                AndroidView(
+                    factory = { context -> EmbeddedWebView.create(context, document) },
+                    update = { view -> view.update(document, sendPrompt, {}, {}) },
+                    modifier = Modifier.fillMaxSize(),
                 )
             }
         }
@@ -156,7 +193,7 @@ class EmbeddedWebView @JvmOverloads constructor(
             setGeolocationEnabled(false)
             mediaPlaybackRequiresUserGesture = true
         }
-        isVerticalScrollBarEnabled = false
+        isNestedScrollingEnabled = true
         addJavascriptInterface(Bridge(), "InterfrangeBridge")
         webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {

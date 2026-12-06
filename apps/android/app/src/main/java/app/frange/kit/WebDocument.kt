@@ -28,7 +28,7 @@ data class WebDocument(val source: String, val interactive: Boolean) {
         fun activity(content: ActivityContent): WebDocument =
             make(content.html ?: "", content.css ?: "", entries(content), interactive = true)
 
-        fun preview(html: String) = make(html, "", "", interactive = true)
+        fun preview(html: String) = make(html, "", "", interactive = false)
 
         private fun jsString(text: String): String =
             JsonPrimitive(text).toString().replace("<", "\\u003c")
@@ -40,7 +40,7 @@ data class WebDocument(val source: String, val interactive: Boolean) {
                 <meta name="viewport" content="width=device-width,initial-scale=1">
                 <meta http-equiv="Content-Security-Policy" content="$CONTENT_SECURITY_POLICY">
                 <script type="importmap">$IMPORT_MAP</script>
-                <style>:root{color-scheme:dark;--frange-bg:#1A1918;--frange-raised:#232220;--frange-border:#302E2B;--frange-text:#D6D3C8;--frange-bright:#EFEBDF;--frange-dim:#9A978D;--frange-accent:#8DB8E8;--frange-radius:12px}html,body{margin:0;padding:0;background:var(--frange-bg);color:var(--frange-text);font-family:system-ui,sans-serif}*{box-sizing:border-box}$css</style>
+                <style>:root{color-scheme:dark;--frange-bg:#1A1918;--frange-raised:#232220;--frange-border:#302E2B;--frange-text:#D6D3C8;--frange-bright:#EFEBDF;--frange-dim:#9A978D;--frange-accent:#8DB8E8;--frange-radius:12px}html,body{margin:0;background:var(--frange-bg);color:var(--frange-text);font-family:system-ui,sans-serif}body{padding:0 10px}*{box-sizing:border-box}$css</style>
                 </head><body>$html<script>$script</script></body></html>
                 """.trimIndent(),
                 interactive,

@@ -79,12 +79,15 @@ struct WebCard: View {
     @State private var scriptError = false
 
     var body: some View {
-        VStack(spacing: 0) {
+        // A document preview is a viewport: it stops growing well under a screenful and its
+        // content scrolls inside the frame. An interactive card sizes itself to fit instead.
+        let cap = document.interactive ? 1400.0 : 480.0
+        return VStack(spacing: 0) {
             EmbeddedWebView(document: document, sendPrompt: sendPrompt, openLink: { url in
                 openURL(url)
             }, resize: { height in measuredHeight = height }, cardError: { scriptError = true })
             .frame(maxWidth: .infinity)
-            .frame(height: min(1400, max(120, measuredHeight ?? initialHeight)))
+            .frame(height: min(cap, max(120, measuredHeight ?? initialHeight)))
             if scriptError {
                 Text("This card ran into a script error, so it may be incomplete.")
                     .font(.caption)

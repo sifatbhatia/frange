@@ -60,7 +60,7 @@ public static class CardDocument
         <meta name="viewport" content="width=device-width,initial-scale=1">
         <meta http-equiv="Content-Security-Policy" content="{{ContentSecurityPolicy}}">
         <script type="importmap">{{ImportMap}}</script>
-        <style>:root{color-scheme:dark;--frange-bg:#1A1918;--frange-raised:#232220;--frange-border:#302E2B;--frange-text:#D6D3C8;--frange-bright:#EFEBDF;--frange-dim:#9A978D;--frange-accent:#8DB8E8;--frange-radius:12px}html,body{margin:0;padding:0;background:var(--frange-bg);color:var(--frange-text);font-family:{{FontStack}}}*{box-sizing:border-box}{{css}}</style>
+        <style>:root{color-scheme:dark;--frange-bg:#1A1918;--frange-raised:#232220;--frange-border:#302E2B;--frange-text:#D6D3C8;--frange-bright:#EFEBDF;--frange-dim:#9A978D;--frange-accent:#8DB8E8;--frange-radius:12px}html,body{margin:0;background:var(--frange-bg);color:var(--frange-text);font-family:{{FontStack}}}body{padding:0 10px}*{box-sizing:border-box}{{css}}</style>
         <script>{{HostScript}}</script>
         </head><body>{{html}}<script>{{entries}}</script></body></html>
         """;

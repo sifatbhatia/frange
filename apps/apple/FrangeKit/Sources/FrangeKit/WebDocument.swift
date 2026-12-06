@@ -27,7 +27,7 @@ public struct WebDocument: Equatable, Sendable {
         make(html: content.html ?? "", css: content.css ?? "", script: entries(content), interactive: true)
     }
 
-    public static func preview(_ html: String) -> WebDocument { make(html: html, css: "", script: "", interactive: true) }
+    public static func preview(_ html: String) -> WebDocument { make(html: html, css: "", script: "", interactive: false) }
 
     private static func jsString(_ text: String) -> String {
         guard let data = try? JSONEncoder().encode(text) else { return "\"\"" }
@@ -40,7 +40,7 @@ public struct WebDocument: Equatable, Sendable {
         <meta name="viewport" content="width=device-width,initial-scale=1">
         <meta http-equiv="Content-Security-Policy" content="\(contentSecurityPolicy)">
         <script type="importmap">\(importMap)</script>
-        <style>:root{color-scheme:dark;--frange-bg:#1A1918;--frange-raised:#232220;--frange-border:#302E2B;--frange-text:#D6D3C8;--frange-bright:#EFEBDF;--frange-dim:#9A978D;--frange-accent:#8DB8E8;--frange-radius:12px}html,body{margin:0;padding:0;background:var(--frange-bg);color:var(--frange-text);font-family:system-ui,sans-serif}*{box-sizing:border-box}\(css)</style>
+        <style>:root{color-scheme:dark;--frange-bg:#1A1918;--frange-raised:#232220;--frange-border:#302E2B;--frange-text:#D6D3C8;--frange-bright:#EFEBDF;--frange-dim:#9A978D;--frange-accent:#8DB8E8;--frange-radius:12px}html,body{margin:0;background:var(--frange-bg);color:var(--frange-text);font-family:system-ui,sans-serif}body{padding:0 10px}*{box-sizing:border-box}\(css)</style>
         </head><body>\(html)<script>\(script)</script></body></html>
         """, interactive: interactive)
     }

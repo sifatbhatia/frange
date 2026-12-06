@@ -374,7 +374,7 @@ public sealed class MarkdownView : UserControl
         stack.Children.Add(new GeneratedUiView
         {
             WebMinHeight = 120,
-            WebMaxHeight = 1400,
+            WebMaxHeight = 480,
             Spec = new System.Text.Json.Nodes.JsonObject
             {
                 ["status"] = "ready",
