@@ -22,3 +22,6 @@ xcuserdata/
 
 __pycache__/
 *.pyc
+
+# turbo task cache
+.turbo/
