@@ -21,4 +21,14 @@ object ModelNames {
             casing[part.lowercase()] ?: part.replaceFirstChar { it.uppercase() }
         }
     }
+
+    /**
+     * Display names for one provider's list: pretty names, except where two models would read the
+     * same ("deepseek-v4-flash" and "deepseek-v4-flash-0731"): those show their id instead.
+     */
+    fun labels(models: List<String>, names: Map<String, String>): Map<String, String> {
+        val pretty = models.associateWith { names[it] ?: pretty(it) }
+        val counts = pretty.values.groupingBy { it }.eachCount()
+        return pretty.mapValues { (id, name) -> if ((counts[name] ?: 0) > 1) "$name · ${id.substringAfterLast('/')}" else name }
+    }
 }

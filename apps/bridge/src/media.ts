@@ -536,13 +536,42 @@ const DATA_IMAGE_RE = /!\[([^\]\n]*)\]\(data:(image\/(?:png|jpeg|gif|webp));base
  * in every history load. Named by content, so reopening a thread reuses the same file and id.
  * SVG stays out (it can carry script).
  */
+/** Recent conversions: reopening or polling a thread would otherwise decode and hash every image again. */
+const DATA_IMAGE_MEMO = new Map<string, { b64: string; md: string }>()
+
+/** Whole-message results for big embeds: masking a multi-megabyte reply costs ~0.1-0.4 s, and an open
+ * thread is re-read on every poll. A hit is confirmed by full string equality. */
+const DATA_TEXT_MEMO = new Map<string, { text: string; out: string }>()
+
 export function rewriteDataImages(text: string): string {
   if (!cacheDir || !text.includes('](data:image/')) return text
+  const textKey = text.length > 100_000 ? `${text.length}:${text.slice(0, 256)}:${text.slice(-256)}` : ''
+  const hit = textKey ? DATA_TEXT_MEMO.get(textKey) : undefined
+  if (hit && hit.text === text) return hit.out
+  const out = rewriteDataImagesUncached(text)
+  if (textKey && out !== text) {
+    DATA_TEXT_MEMO.set(textKey, { text, out })
+    while (DATA_TEXT_MEMO.size > 16) DATA_TEXT_MEMO.delete(DATA_TEXT_MEMO.keys().next().value!)
+  }
+  return out
+}
+
+function rewriteDataImagesUncached(text: string): string {
+  if (!cacheDir) return text
   const masked = maskProtectedSpans(text)
   let out = ''
   let pos = 0
   for (const m of masked.matchAll(DATA_IMAGE_RE)) {
-    const bytes = Buffer.from(text.slice(m.index + m[0].length - 1 - m[3].length, m.index + m[0].length - 1), 'base64')
+    const b64 = text.slice(m.index + m[0].length - 1 - m[3].length, m.index + m[0].length - 1)
+    const label = text.slice(m.index + 2, m.index + 2 + m[1].length)
+    const memoKey = `${m[2]}:${b64.length}:${b64.slice(0, 128)}:${b64.slice(-128)}`
+    const memo = DATA_IMAGE_MEMO.get(memoKey)
+    if (memo && memo.b64 === b64 && existsSync(mediaEntry(/frange-media:([A-Za-z0-9_-]{22})/.exec(memo.md)?.[1] ?? '')?.path ?? '')) {
+      out += text.slice(pos, m.index) + `![${label}]` + memo.md
+      pos = m.index + m[0].length
+      continue
+    }
+    const bytes = Buffer.from(b64, 'base64')
     if (bytes.length === 0 || bytes.length > MAX_BYTES) continue
     const mime = m[2]
     const name = `image-${createHash('sha256').update(bytes).digest('hex').slice(0, 16)}.${EXT_FOR_MIME[mime]}`
@@ -551,8 +580,10 @@ export function rewriteDataImages(text: string): string {
       const file = path.join(cacheDir, name)
       if (!existsSync(file)) writeFileSync(file, bytes)
       const id = register({ path: file, name, mime, size: bytes.length })
-      const label = text.slice(m.index + 2, m.index + 2 + m[1].length)
-      out += text.slice(pos, m.index) + `![${label}](frange-media:${id}?n=${encodeURIComponent(name)}&t=${encodeURIComponent(mime)}&s=${bytes.length})`
+      const target = `(frange-media:${id}?n=${encodeURIComponent(name)}&t=${encodeURIComponent(mime)}&s=${bytes.length})`
+      DATA_IMAGE_MEMO.set(memoKey, { b64, md: target })
+      while (DATA_IMAGE_MEMO.size > 32) DATA_IMAGE_MEMO.delete(DATA_IMAGE_MEMO.keys().next().value!)
+      out += text.slice(pos, m.index) + `![${label}]` + target
       pos = m.index + m[0].length
     } catch { /* Leave the original embed if the cache cannot be written. */ }
   }
@@ -561,7 +592,8 @@ export function rewriteDataImages(text: string): string {
 
 /** MEDIA: tags, inline data images and local markdown links in one pass, as streamed agent text needs. */
 export function rewriteAgentMedia(text: string, cwd?: string): string {
-  return presentMediaImages(rewriteLocalMarkdownLinks(rewriteDataImages(rewriteMedia(text)), cwd))
+  // Inline images first: they shrink megabytes of base64 to one link before the other passes scan the text.
+  return presentMediaImages(rewriteLocalMarkdownLinks(rewriteMedia(rewriteDataImages(text)), cwd))
 }
 
 // ── Streaming window ─────────────────────────────────────────────────────────

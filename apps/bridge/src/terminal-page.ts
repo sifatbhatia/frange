@@ -16,12 +16,12 @@ const terminal=new Terminal({cursorBlink:true,fontFamily:'ui-monospace, Consolas
 const fit=new FitAddon.FitAddon();terminal.loadAddon(fit);terminal.open(document.getElementById('terminal'));
 let after=0, stopped=false, chain=Promise.resolve(), size='';
 async function api(route,body){const r=await fetch('/api/terminal/'+route,{method:body?'POST':'GET',headers,body:body?JSON.stringify(body):undefined,cache:'no-store'});const data=await r.json();if(!r.ok)throw Error(data.error||'Connection failed');return data}
-function send(data){chain=chain.then(()=>api('input',{threadId,data})).catch(e=>{status.textContent=e.message})}
+function send(data){chain=chain.then(()=>api('input',{threadId,data})).then(r=>{wake&&wake();return r}).catch(e=>{status.textContent=e.message})}
 terminal.onData(send);
 const key={esc:'\\x1b',tab:'\\t',up:'\\x1b[A',down:'\\x1b[B',right:'\\x1b[C',left:'\\x1b[D',ctrlc:'\\x03'};
 document.getElementById('keys').addEventListener('click',e=>{const k=e.target.dataset.key;if(k==='keyboard')terminal.focus();else if(key[k]){send(key[k]);terminal.focus()}});
 async function resize(){try{fit.fit();const next=terminal.cols+','+terminal.rows;if(next!==size&&terminal.cols>=20&&terminal.rows>=5){size=next;await api('resize',{threadId,cols:terminal.cols,rows:terminal.rows})}}catch{}}
 new ResizeObserver(()=>resize()).observe(document.getElementById('terminal'));
-async function run(){try{await api('start',{threadId});status.textContent='';await resize();while(!stopped){const result=await api('output?threadId='+encodeURIComponent(threadId)+'&after='+after);for(const chunk of result.chunks){terminal.write(chunk.data);after=chunk.seq}if(!result.running){status.textContent='Terminal ended. Reopen this chat to start again.';break}await new Promise(r=>setTimeout(r,180))}}catch(e){status.textContent='Connection lost. Reopen this chat to reconnect.'}}
+let wake=null;const nap=ms=>new Promise(r=>{const t=setTimeout(r,ms);wake=()=>{clearTimeout(t);r()}});async function run(){let failures=0,quiet=0,pid=null;while(!stopped){try{const started=await api('start',{threadId});if(pid!==null&&started.pid!==pid){after=0;terminal.reset()}pid=started.pid;await resize();failures=0;status.textContent='';while(!stopped){const result=await api('output?threadId='+encodeURIComponent(threadId)+'&after='+after);status.textContent='';for(const chunk of result.chunks){terminal.write(chunk.data);after=chunk.seq}quiet=result.chunks.length?0:quiet+1;if(!result.running){status.textContent='Terminal ended. Reopen this chat to start again.';stopped=true;break}await nap(quiet<10?150:quiet<40?500:1500)}}catch(e){if(stopped)break;failures++;if(/unknown terminal thread|not installed/i.test(e.message)){status.textContent=e.message;break}status.textContent='Reconnecting…';await nap(Math.min(10000,1000*2**Math.min(failures-1,3)))}}}
 window.addEventListener('pagehide',()=>{stopped=true});run();
 })()`

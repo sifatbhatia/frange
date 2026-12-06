@@ -69,6 +69,13 @@ final class HelperTests: XCTestCase {
         XCTAssertEqual(ModelNames.pretty(nil), "Model")
     }
 
+    func testModelLabelsTellLookalikesApart() {
+        let labels = ModelNames.labels(["deepseek-v4-flash", "deepseek-v4-flash-0731", "qwen3.7-max"], names: [:])
+        XCTAssertEqual(labels["deepseek-v4-flash"], "DeepSeek V4 Flash · deepseek-v4-flash")
+        XCTAssertEqual(labels["deepseek-v4-flash-0731"], "DeepSeek V4 Flash · deepseek-v4-flash-0731")
+        XCTAssertEqual(labels["qwen3.7-max"], "Qwen3.7 Max")
+    }
+
     func testPairingAddressesAndLinks() {
         XCTAssertEqual(Pairing.normalizeBaseURL("localhost")?.absoluteString, "http://localhost:8787")
         XCTAssertEqual(Pairing.normalizeBaseURL("192.168.1.5:9000")?.absoluteString, "http://192.168.1.5:9000")

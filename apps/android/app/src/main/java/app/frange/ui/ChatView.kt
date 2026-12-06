@@ -48,6 +48,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
@@ -739,8 +740,10 @@ private fun ModelPickerSheet(model: ChatModel) {
 
     LaunchedEffect(refreshVersion) { model.loadModels(refresh = refreshVersion > 0) }
 
+    // Open at full height: a half-open sheet that grows while providers arrive moves the rows under the finger.
     ModalBottomSheet(
         onDismissRequest = { model.showModels = false },
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = Theme.canvas,
         contentColor = Theme.text,
     ) {
@@ -757,6 +760,11 @@ private fun ModelPickerSheet(model: ChatModel) {
             }
             FrangeField(value = search, onValueChange = { search = it }, placeholder = "Search models")
             if (model.agentName == null && fusionStep == 0) {
+                // Hold the pair's two lines while it loads so the list below does not jump when it arrives.
+                if (model.fusionDefaults == null && !model.fusionStatusLoaded) {
+                    Text("Hermes pair: …", style = Theme.body.copy(color = Theme.textDim, fontSize = 13.sp))
+                    FrangeAction(onClick = {}, enabled = false) { Text("Use Hermes pair", style = Theme.body.copy(color = Theme.textFaint)) }
+                }
                 model.fusionDefaults?.let { defaults ->
                     Text("Hermes pair: ${ModelNames.pretty(defaults.lead.model)} + ${ModelNames.pretty(defaults.sidekick.model)}", style = Theme.body.copy(color = Theme.textDim, fontSize = 13.sp))
                     FrangeAction(onClick = { model.enableFusion(defaults.lead.model, defaults.lead.provider, defaults.sidekick.model, defaults.sidekick.provider) }, enabled = !model.completing && model.fusionKeyAvailable) {
@@ -795,9 +803,10 @@ private fun ModelPickerSheet(model: ChatModel) {
                 }
                 for (provider in model.modelProviders) {
                     val names = provider.names.orEmpty()
+                    val labels = ModelNames.labels(provider.models.orEmpty(), names)
                     val models = provider.models.orEmpty().filter {
                         search.isEmpty() || it.contains(search, ignoreCase = true) ||
-                            (names[it] ?: ModelNames.pretty(it)).contains(search, ignoreCase = true)
+                            (labels[it] ?: it).contains(search, ignoreCase = true)
                     }
                     if (models.isEmpty()) continue
                     Text(
@@ -823,7 +832,7 @@ private fun ModelPickerSheet(model: ChatModel) {
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Text(
-                                (if (selected) "✓ " else "  ") + (names[choice] ?: ModelNames.pretty(choice)),
+                                (if (selected) "✓ " else "  ") + (labels[choice] ?: choice),
                                 style = Theme.body.copy(fontSize = 15.sp),
                             )
                         }

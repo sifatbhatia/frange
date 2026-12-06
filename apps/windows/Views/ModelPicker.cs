@@ -132,7 +132,8 @@ public static class ModelPicker
                 var name = provider["name"]?.GetValue<string>() ?? slug;
                 var names = provider["names"] as JsonObject;
                 var models = (provider["models"]?.AsArray() ?? []).Select(m => m?.GetValue<string>()).Where(m => !string.IsNullOrEmpty(m)).Cast<string>().ToList();
-                string Display(string m) => names?[m]?.GetValue<string>() ?? ModelNames.Pretty(m);
+                var labels = ModelNames.Labels(models, m => names?[m]?.GetValue<string>());
+                string Display(string m) => labels.TryGetValue(m, out var label) ? label : ModelNames.Pretty(m);
                 var shown = query.Length == 0
                     ? models.Take(PerProviderCap).ToList()
                     : models.Where(m => m.Contains(query, StringComparison.OrdinalIgnoreCase) || Display(m).Contains(query, StringComparison.OrdinalIgnoreCase)).Take(PerProviderCap).ToList();

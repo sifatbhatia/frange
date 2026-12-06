@@ -17,4 +17,16 @@ public enum ModelNames {
         }
         return parts.map { casing[$0.lowercased()] ?? ($0.prefix(1).uppercased() + $0.dropFirst()) }.joined(separator: " ")
     }
+
+    /// Display names for one provider's list: pretty names, except where two models would read the
+    /// same ("deepseek-v4-flash" and "deepseek-v4-flash-0731"): those show their id instead.
+    public static func labels(_ models: [String], names: [String: String]) -> [String: String] {
+        let pretty = Dictionary(models.map { ($0, names[$0] ?? Self.pretty($0)) }, uniquingKeysWith: { first, _ in first })
+        var counts: [String: Int] = [:]
+        for name in pretty.values { counts[name, default: 0] += 1 }
+        return pretty.reduce(into: [:]) { result, entry in
+            let id = entry.key.components(separatedBy: "/").last ?? entry.key
+            result[entry.key] = (counts[entry.value] ?? 0) > 1 ? "\(entry.value) · \(id)" : entry.value
+        }
+    }
 }

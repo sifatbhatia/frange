@@ -467,7 +467,7 @@ private struct ModelPicker: View {
     @State private var fusionLead: Choice?
 
     private func display(_ value: String, in provider: ModelProvider) -> String {
-        provider.names?[value] ?? ModelNames.pretty(value)
+        ModelNames.labels(provider.models ?? [], names: provider.names ?? [:])[value] ?? ModelNames.pretty(value)
     }
 
     private func choices(for provider: ModelProvider) -> [Choice] {
@@ -507,6 +507,9 @@ private struct ModelPicker: View {
                                 .disabled(model.completing || model.fusionStatus?.available != true)
                         }
                         if model.fusionStatus == nil {
+                            // Hold the pair's rows while it loads so the model list below does not jump when it arrives.
+                            Text("Hermes pair: …").font(.footnote).foregroundStyle(Theme.textDim)
+                            Button("Use Hermes pair") {}.disabled(true)
                             Text(model.loadingModels ? "Checking Fusion setup…" : "Couldn’t check Fusion setup. Refresh to try again.")
                                 .font(.footnote).foregroundStyle(Theme.textDim)
                         } else if model.fusionStatus?.available == false {

@@ -23,4 +23,14 @@ public static partial class ModelNames
         while (parts.Count > 1 && BuildNumber().IsMatch(parts[^1])) parts.RemoveAt(parts.Count - 1);
         return string.Join(' ', parts.Select(p => Casing.TryGetValue(p, out var known) ? known : char.ToUpperInvariant(p[0]) + p[1..]));
     }
+
+    /// <summary>Display names for one provider's list: pretty names, except where two models would read the
+    /// same ("deepseek-v4-flash" and "deepseek-v4-flash-0731"): those show their id instead.</summary>
+    public static Dictionary<string, string> Labels(IEnumerable<string> models, Func<string, string?> name)
+    {
+        var pretty = new Dictionary<string, string>();
+        foreach (var m in models) pretty.TryAdd(m, name(m) ?? Pretty(m));
+        var counts = pretty.Values.GroupBy(v => v).ToDictionary(g => g.Key, g => g.Count());
+        return pretty.ToDictionary(e => e.Key, e => counts[e.Value] > 1 ? $"{e.Value} · {e.Key.Split('/').Last()}" : e.Value);
+    }
 }

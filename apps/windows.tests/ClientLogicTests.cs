@@ -84,6 +84,15 @@ public class SmallHelperTests
     [InlineData(null, "Model")]
     public void ModelNamesAreReadable(string? id, string expected) => Assert.Equal(expected, ModelNames.Pretty(id));
 
+    [Fact]
+    public void ModelLabelsTellLookalikesApart()
+    {
+        var labels = ModelNames.Labels(["deepseek-v4-flash", "deepseek-v4-flash-0731", "qwen3.7-max"], _ => null);
+        Assert.Equal("DeepSeek V4 Flash · deepseek-v4-flash", labels["deepseek-v4-flash"]);
+        Assert.Equal("DeepSeek V4 Flash · deepseek-v4-flash-0731", labels["deepseek-v4-flash-0731"]);
+        Assert.Equal("Qwen3.7 Max", labels["qwen3.7-max"]);
+    }
+
     [Theory]
     [InlineData("localhost", "http://localhost:8787")]
     [InlineData("192.168.1.5:9000", "http://192.168.1.5:9000")]

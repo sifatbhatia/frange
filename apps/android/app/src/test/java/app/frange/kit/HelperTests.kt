@@ -78,6 +78,14 @@ class HelperTests {
     }
 
     @Test
+    fun modelLabelsTellLookalikesApart() {
+        val labels = ModelNames.labels(listOf("deepseek-v4-flash", "deepseek-v4-flash-0731", "qwen3.7-max"), emptyMap())
+        assertEquals("DeepSeek V4 Flash · deepseek-v4-flash", labels["deepseek-v4-flash"])
+        assertEquals("DeepSeek V4 Flash · deepseek-v4-flash-0731", labels["deepseek-v4-flash-0731"])
+        assertEquals("Qwen3.7 Max", labels["qwen3.7-max"])
+    }
+
+    @Test
     fun pairingAddressesAndLinks() {
         assertEquals("http://localhost:8787", Pairing.normalizeBaseURL("localhost"))
         assertEquals("http://192.168.1.5:9000", Pairing.normalizeBaseURL("192.168.1.5:9000"))
