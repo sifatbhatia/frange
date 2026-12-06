@@ -49,6 +49,7 @@
                     </Border>
                     <TextBlock
                         MaxWidth="420"
+                        HorizontalAlignment="Left"
                         FontSize="13"
                         Foreground="{StaticResource HermesTextDim}"
                         Text="Open Interfrange on your phone and scan this code. The phone has to reach this PC: the same Wi-Fi, or Tailscale on both."
