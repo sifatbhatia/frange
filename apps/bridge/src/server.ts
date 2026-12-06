@@ -15,7 +15,7 @@ import { createCopilotNodeListener } from '@copilotkit/runtime/v2/node'
 import type { BridgeConfig } from './config.js'
 import { BridgeCore } from './core.js'
 import { HermesAgent } from './agent.js'
-import { openAgentSession } from './acp-run.js'
+import { inflightRows, openAgentSession } from './acp-run.js'
 import { findWebRoot, serveStatic } from './static.js'
 import { pairingLinks, printBanner } from './pairing.js'
 import { expandStoredRows } from './ui-spec.js'
@@ -302,7 +302,8 @@ export function startServer(config: BridgeConfig) {
           const name = core.agents.get(agentThread.agent)?.name ?? agentThread.agent
           const opts = agentThread.acpSessionId ? core.acp.modelOptions(agentThread.agent, agentThread.acpSessionId) : null
           const model = opts ? opts.options.find(o => o.value === opts.current)?.name ?? opts.current : agentThread.model
-          const messages = options.statusOnly ? [] : expandStoredRows(core.transcripts.read(id)).map(row => row.role === 'assistant' && typeof row.content === 'string'
+          // A running turn is stored when it ends; until then the open shows it from memory.
+          const messages = options.statusOnly ? [] : expandStoredRows([...core.transcripts.read(id), ...inflightRows(id)]).map(row => row.role === 'assistant' && typeof row.content === 'string'
             ? { ...row, content: presentMediaImages(row.content) } : row)
           json(res, 200, { threadId: id, sessionId: agentThread.sessionId, messages, running: core.acp.isBusy(agentThread.agent, agentThread.acpSessionId ?? ''), info: { model: model ?? name }, agent: { id: agentThread.agent, name, transport: core.agents.get(agentThread.agent)?.transport ?? 'acp' } })
           return

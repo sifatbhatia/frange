@@ -188,7 +188,7 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
 
     public bool IsAgentThread => AgentName is not null;
 
-    public string Placeholder => $"Message {AgentName ?? "Hermes"}";
+    public string Placeholder => IsRunning && AgentName is not null ? $"Send to stop {AgentName} and ask this instead…" : $"Message {AgentName ?? "Hermes"}";
 
     partial void OnAgentNameChanged(string? value)
     {
@@ -218,6 +218,7 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
     partial void OnIsRunningChanged(bool value)
     {
         OnPropertyChanged(nameof(CanSend));
+        OnPropertyChanged(nameof(Placeholder));
         OnPropertyChanged(nameof(ShowStop));
         OnPropertyChanged(nameof(CanRedirect));
         OnPropertyChanged(nameof(Hint));
@@ -498,8 +499,14 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
                 Error = "Files can be sent once the reply has finished.";
                 return;
             }
-            await SteerAsync(text);
-            return;
+            if (AgentName is null)
+            {
+                await SteerAsync(text);
+                return;
+            }
+            // A coding agent has no way to read a note mid-turn: stop it, then send this as the next turn.
+            await StopAsync();
+            if (IsRunning) return;
         }
         if (files.Count == 0 && text.StartsWith('/'))
         {

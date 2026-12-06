@@ -208,7 +208,7 @@ struct ChatView: View {
             }
             HStack(alignment: .top, spacing: 10) {
                 Text("›").font(.system(.body, design: .monospaced)).foregroundStyle(Theme.accent).accessibilityHidden(true)
-                TextField(model.isRunning ? "Add a note…" : "Message \(model.agentName ?? "Hermes")", text: $model.draft, axis: .vertical)
+                TextField(model.isRunning ? (model.agentName.map { "Send to stop \($0) and ask this instead…" } ?? "Add a note…") : "Message \(model.agentName ?? "Hermes")", text: $model.draft, axis: .vertical)
                     .textFieldStyle(.plain)
                     .lineLimit(1...6)
                     .focused($composerFocused)

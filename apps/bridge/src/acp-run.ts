@@ -13,6 +13,12 @@ import { advanceSegment, beginTools, emitStreamText, emitUiPieces, flushMedia, n
 import { AGENT_SURFACE_NOTE } from './ui-brief.js'
 
 const now = () => Date.now()
+
+/** Turns still running, by thread: a turn is stored when it ends, so an open in the meantime reads it from here. */
+const inflight = new Map<string, () => Json[]>()
+
+/** The running turn's rows so far (the question, and the reply and tool calls up to now); empty when idle. */
+export const inflightRows = (threadId: string): Json[] => inflight.get(threadId)?.() ?? []
 const asRecord = (v: unknown): Json => (v && typeof v === 'object' ? (v as Json) : {})
 const firstString = (...values: unknown[]) => values.find((v): v is string => typeof v === 'string' && v.length > 0)
 
@@ -303,12 +309,11 @@ export async function runAcp(core: BridgeCore, record: ThreadRecord, input: RunA
   // Rows accumulate raw stream text; markdown links and MEDIA: tags become frange-media
   // links here, catching any that were split across stream chunks. Idempotent over what
   // the live stream already rewrote.
-  const store = () => core.transcripts.append(
-    record.threadId,
-    [userRow, ...turn.rows.map(r => (r.role === 'assistant' && typeof r.content === 'string' && r.content
-      ? { ...r, content: rewriteAgentMedia(String(r.content), cwd) }
-      : r))],
-  )
+  const rowsSoFar = (): Json[] => [userRow, ...turn.rows.map(r => (r.role === 'assistant' && typeof r.content === 'string' && r.content
+    ? { ...r, content: rewriteAgentMedia(String(r.content), cwd) }
+    : r))]
+  const store = () => core.transcripts.append(record.threadId, rowsSoFar())
+  inflight.set(record.threadId, rowsSoFar)
   let stopped: string | undefined
 
   const sink: RunSink = {
@@ -355,5 +360,7 @@ export async function runAcp(core: BridgeCore, record: ThreadRecord, input: RunA
     closeText(turn)
     store()
     return { failed: stopped ?? (e as Error).message }
+  } finally {
+    inflight.delete(record.threadId)
   }
 }

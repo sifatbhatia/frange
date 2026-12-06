@@ -381,8 +381,11 @@ final class ChatModel {
         if isRunning {
             if lastSteer != nil, attachments.isEmpty { await redirect(); return }
             guard attachments.isEmpty else { error = "Files can be sent once the reply has finished."; return }
-            if !text.isEmpty { await steer(text) }
-            return
+            guard !text.isEmpty else { return }
+            if agentName == nil { await steer(text); return }
+            // A coding agent has no way to read a note mid-turn: stop it, then send this as the next turn.
+            await stop()
+            if isRunning { return }
         }
         guard !text.isEmpty || !attachments.isEmpty else { return }
         guard attachments.isEmpty || agentName == nil else { error = "Coding agents do not accept attachments yet."; return }

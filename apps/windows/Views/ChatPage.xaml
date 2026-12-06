@@ -627,10 +627,12 @@
                         ToolTipService.ToolTip="Choose a model"
                         AutomationProperties.Name="Choose a model">
                         <TextBlock
+                            MaxWidth="340"
                             FontFamily="Cascadia Mono"
                             FontSize="12"
                             Foreground="{StaticResource HermesTextDim}"
-                            Text="{x:Bind local:Ui.ModelLabel(ViewModel.ModelDisplayName, ViewModel.IsAgentThread), Mode=OneWay}" />
+                            Text="{x:Bind local:Ui.ModelLabel(ViewModel.ModelDisplayName, ViewModel.IsAgentThread), Mode=OneWay}"
+                            TextTrimming="CharacterEllipsis" />
                     </Button>
                     <Grid Grid.Column="2" ColumnSpacing="10">
                         <Grid.ColumnDefinitions>
