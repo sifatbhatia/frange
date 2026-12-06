@@ -45,6 +45,12 @@
                     Foreground="{StaticResource HermesTextFaint}"
                     Text="↳ steering the current reply"
                     Visibility="{x:Bind local:Ui.Show(IsSteer)}" />
+                <TextBlock
+                    Margin="24,0,0,0"
+                    FontSize="16"
+                    AutomationProperties.Name="Hermes reacted"
+                    Text="{x:Bind Reactions, Mode=OneWay}"
+                    Visibility="{x:Bind local:Ui.Show(HasReactions), Mode=OneWay}" />
                 <ItemsControl Margin="24,0,0,0" ItemsSource="{x:Bind Files}" Visibility="{x:Bind local:Ui.Show(HasFiles)}">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>

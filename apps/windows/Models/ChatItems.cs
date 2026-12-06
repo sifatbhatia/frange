@@ -16,6 +16,13 @@ public sealed partial class UserItem : ChatItem
     /// <summary>Sent while a reply was running, to steer it rather than start a new turn.</summary>
     public bool IsSteer { get; init; }
 
+    /// <summary>Emoji on the message (Hermes's react_to_message), one per author, space-separated.</summary>
+    [ObservableProperty]
+    public partial string Reactions { get; set; } = "";
+
+    public bool HasReactions => Reactions.Length > 0;
+    partial void OnReactionsChanged(string value) => OnPropertyChanged(nameof(HasReactions));
+
     public bool HasText => Text.Length > 0;
     public bool HasFiles => Files.Count > 0;
 }

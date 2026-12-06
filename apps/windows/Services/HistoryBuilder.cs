@@ -7,6 +7,10 @@ namespace Hermes.Services;
 /// <summary>Turns a stored Hermes transcript (as the bridge returns it) into the items the chat shows.</summary>
 public static partial class HistoryBuilder
 {
+    /// <summary>A message's reactions as one line of emoji (blank ones dropped).</summary>
+    public static string ReactionsOf(JsonNode? reactions) =>
+        string.Join(" ", (reactions as JsonArray ?? []).Select(r => r?["emoji"]?.GetValue<string>()?.Trim() ?? "").Where(e => e.Length > 0));
+
     [GeneratedRegex(@"\n*\[Companion app\][^\n]*")]
     private static partial Regex CompanionNote();
 
@@ -79,7 +83,7 @@ public static partial class HistoryBuilder
                 {
                     CloseWork(at);
                     var (body, files) = SplitAttachmentRefs(CompanionNote().Replace(content, ""));
-                    if (body.Length > 0 || files.Count > 0) items.Add(new UserItem { Text = body, Files = files });
+                    if (body.Length > 0 || files.Count > 0) items.Add(new UserItem { Text = body, Files = files, Reactions = ReactionsOf(m["reactions"]) });
                     break;
                 }
                 case "assistant":

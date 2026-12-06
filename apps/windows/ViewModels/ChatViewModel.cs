@@ -956,6 +956,10 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
                 }
                 break;
 
+            case "CUSTOM" when ev["name"]?.GetValue<string>() == "hermes.reaction":
+                // Live messages have no Hermes row id: the latest message you sent takes the reaction.
+                if (Items.OfType<UserItem>().LastOrDefault() is { } reacted) reacted.Reactions = HistoryBuilder.ReactionsOf(ev["value"]?["reactions"]);
+                break;
             case "CUSTOM" when ev["name"]?.GetValue<string>() == "hermes.request.settled":
                 if (ev["value"]?["promptId"]?.GetValue<string>() is { } settled && _promptItems.TryGetValue(settled, out var item2) && item2.IsOpen)
                     item2.Answer = "handled on another device";
