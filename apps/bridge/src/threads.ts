@@ -12,6 +12,7 @@ import { randomUUID } from 'node:crypto'
 import type { HermesGateway } from './hermes.js'
 import type { SessionRegistry, ThreadRecord } from './sessions.js'
 import { splitStoredText } from './ui-spec.js'
+import { normalizeReactions, REACT_TOOL } from './translate.js'
 import { rewriteAgentMedia } from './media.js'
 import { formatToolOutput } from './tool-output.js'
 import type { ToolResults } from './tool-results.js'
@@ -38,6 +39,8 @@ interface TranscriptRow {
   row_kind?: string | null
   /** session.transcript only: the row was cut to fit the page. */
   truncated?: boolean | null
+  /** Display extras; `reactions` holds the message's emoji reactions (one per author). */
+  display_metadata?: Record<string, unknown> | null
 }
 
 type Resumed = Record<string, unknown> & { session_id: string; stored_session_id?: string; messages?: TranscriptRow[] }
@@ -59,6 +62,8 @@ export interface AguiHistoryMessage {
   ts?: number
   /** A tool result whose output the bridge holds but did not send (lazyTools): fetch it with /api/threads/tool-result. */
   contentPending?: boolean
+  /** Emoji reactions on this message (Hermes's react_to_message, or a tapback). */
+  reactions?: { emoji: string; author: string }[]
 }
 
 /**
@@ -536,11 +541,13 @@ export function toAguiMessages(rows: TranscriptRow[]): AguiHistoryMessage[] {
     const id = `h-${row.row_id ?? i}`
     const text = typeof row.text === 'string' ? row.text : typeof row.content === 'string' ? row.content : ''
     const ts = typeof row.timestamp === 'number' ? row.timestamp : undefined
+    const reactions = normalizeReactions(row.display_metadata?.reactions)
+    const reacted = reactions.length ? { reactions } : {}
     if (row.role === 'user') {
       // This is a gateway-produced wake-up carrying a delegated result, not
       // something the user sent. The lead's actual reply is rendered below.
       if (row.display_kind === 'async_delegation_complete') return
-      if (text.trim()) out.push({ id, role: 'user', content: text, ts })
+      if (text.trim()) out.push({ id, role: 'user', content: text, ts, ...reacted })
     } else if (row.role === 'assistant') {
       if (row.reasoning?.trim()) out.push({ id: `${id}-r`, role: 'reasoning', content: row.reasoning, ts })
       if (text.trim()) {
@@ -550,7 +557,7 @@ export function toAguiMessages(rows: TranscriptRow[]): AguiHistoryMessage[] {
         let plain = ''
         let n = 0
         const flush = () => {
-          if (plain.trim()) out.push({ id: n === 0 ? id : `${id}-p${n}`, role: 'assistant', content: plain.trim(), ts })
+          if (plain.trim()) out.push({ id: n === 0 ? id : `${id}-p${n}`, role: 'assistant', content: plain.trim(), ts, ...(n === 0 ? reacted : {}) })
           plain = ''
           n += 1
         }
@@ -564,6 +571,8 @@ export function toAguiMessages(rows: TranscriptRow[]): AguiHistoryMessage[] {
         flush()
       }
     } else if (row.role === 'tool') {
+      // A reaction shows as the emoji on its message, not as a tool call.
+      if (row.name === REACT_TOOL) return
       const callId = row.tool_call_id || `${id}-t`
       const args = row.args ?? (row.context ? { context: row.context } : {})
       out.push({

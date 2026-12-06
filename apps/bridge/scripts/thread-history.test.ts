@@ -12,6 +12,8 @@ import { configureMedia } from '../src/media.js'
 import { SessionRegistry } from '../src/sessions.js'
 import { ThreadService } from '../src/threads.js'
 import { ToolResults } from '../src/tool-results.js'
+import { newTurnState, translateGatewayEvent } from '../src/translate.js'
+import { toAguiMessages } from '../src/threads.js'
 
 let pass = 0, fail = 0
 const t = (name: string, cond: boolean, extra = '') => {
@@ -132,6 +134,31 @@ gateway.rows = [
   gateway.calls = []
   const status = await threads.open('s1', { statusOnly: true })
   t('statusOnly: no history and no transcript read', status.messages.length === 0 && status.running === false && !gateway.calls.includes('session.transcript'), gateway.calls.join(','))
+}
+
+{
+  // Reactions: stored on the reacted row's display metadata; the react_to_message call itself is not shown.
+  const messages = toAguiMessages([
+    { role: 'user', text: 'that worked!', row_id: 50, display_metadata: { reactions: [{ emoji: '🎉', author: 'agent', at: 1 }, { emoji: ' ', author: 'user' }] } },
+    { role: 'tool', name: 'react_to_message', tool_call_id: 'r1', text: '{"success": true}' },
+    { role: 'assistant', text: 'glad it did', row_id: 52 },
+  ] as never)
+  const user = messages.find(m => m.role === 'user')
+  t('stored reactions ride on their message', JSON.stringify(user?.reactions) === JSON.stringify([{ emoji: '🎉', author: 'agent' }]), JSON.stringify(user))
+  t('the react_to_message call is not shown', !messages.some(m => m.role === 'tool' || m.toolCalls?.some(c => c.function.name.includes('react'))), JSON.stringify(messages.map(m => m.role)))
+}
+{
+  // Live: the tool call is quiet; its result (or Hermes's message.reaction event) becomes hermes.reaction.
+  const events: Array<Record<string, unknown>> = []
+  const state = newTurnState(() => 'b1')
+  const send = (type: string, payload: Record<string, unknown>) => translateGatewayEvent({ type, payload } as never, state, e => events.push(e as never), { admissionId: 'a' })
+  send('tool.start', { tool_id: 'r1', name: 'react_to_message', args: { emoji: '👍' } })
+  send('tool.complete', { tool_id: 'r1', result_text: '{"success": true, "row_id": 7, "reactions": [{"emoji": "👍", "author": "agent", "at": 1}]}' })
+  send('message.reaction', { row_id: 7, role: 'user', reactions: [{ emoji: '❤️', author: 'agent', at: 2 }] })
+  const tools = events.filter(e => String(e.type).startsWith('TOOL_CALL'))
+  const reactions = events.filter(e => e.type === 'CUSTOM' && e.name === 'hermes.reaction').map(e => e.value as { rowId: number; role: string; reactions: { emoji: string }[] })
+  t('live: no tool-call events for a reaction', tools.length === 0, JSON.stringify(tools))
+  t('live: result and event both paint the message', reactions.length === 2 && reactions[0].rowId === 7 && reactions[0].reactions[0].emoji === '👍' && reactions[1].reactions[0].emoji === '❤️', JSON.stringify(reactions))
 }
 
 console.log(`\n${pass} passed, ${fail} failed`)

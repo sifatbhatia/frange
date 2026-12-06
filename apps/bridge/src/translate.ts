@@ -15,6 +15,8 @@ import { formatToolOutput } from './tool-output.js'
 export interface TurnTranslateState {
   /** Turn-unique prefix; text and tool messages are numbered segments of it. */
   base: string
+  /** Tool calls the apps show some other way (react_to_message becomes an emoji on the message). */
+  quietTools: Set<string>
   /** Segment counter: text goes in `m<seg>`, the tool calls that follow in `t<seg>`. */
   seg: number
   toolsOpenInSeg: boolean
@@ -49,6 +51,7 @@ export function newTurnState(rng: () => string): TurnTranslateState {
     reasoningOpen: false,
     uiParser: new UiSpecParser(),
     toolArgsSent: new Set(),
+    quietTools: new Set(),
     children: new Set(),
     workingChildren: new Set(),
     openStep: null,
@@ -245,10 +248,19 @@ export function translateGatewayEvent(
       return { done: false }
     }
 
+    case 'message.reaction': {
+      emitReaction(emit, payload)
+      return { done: false }
+    }
+
     case 'tool.start': {
       const toolId = String(payload.tool_id ?? '')
       const name = String(payload.name ?? 'tool')
       if (!toolId) return { done: false }
+      if (name === REACT_TOOL) {
+        state.quietTools.add(toolId)
+        return { done: false }
+      }
       const parent = beginTools(state, emit)
       emit({ type: EventType.TOOL_CALL_START, toolCallId: toolId, toolCallName: `hermes_${name}`, parentMessageId: parent, timestamp: now() } as BaseEvent)
       const args = payload.args ?? null
@@ -265,7 +277,7 @@ export function translateGatewayEvent(
       // The model is still emitting arguments — surface as args deltas when present.
       const toolId = String(payload.tool_id ?? '')
       const delta = typeof payload.args_text === 'string' ? payload.args_text : typeof payload.delta === 'string' ? payload.delta : ''
-      if (toolId && delta && !state.toolArgsSent.has(toolId)) {
+      if (toolId && delta && !state.toolArgsSent.has(toolId) && !state.quietTools.has(toolId)) {
         emit({ type: EventType.TOOL_CALL_ARGS, toolCallId: toolId, delta, timestamp: now() } as BaseEvent)
       }
       return { done: false }
@@ -281,6 +293,14 @@ export function translateGatewayEvent(
           : payload.result != null
             ? payload.result
             : ''
+      if (state.quietTools.has(toolId)) {
+        // The tool's answer carries the message's reactions: paint them, show no tool call.
+        try {
+          const parsed = JSON.parse(String(result)) as Record<string, unknown>
+          if (parsed.success) emitReaction(emit, { row_id: parsed.row_id, reactions: parsed.reactions, role: 'user' })
+        } catch { /* a failed reaction shows nothing, like Hermes's own app */ }
+        return { done: false }
+      }
       const content = formatToolOutput(result)
       emit({
         type: EventType.TOOL_CALL_RESULT,
@@ -391,4 +411,27 @@ export function translateGatewayEvent(
     default:
       return { done: false }
   }
+}
+
+/** Hermes's emoji reaction tool. Its call is not shown; the emoji appears on the message it reacts to. */
+export const REACT_TOOL = 'react_to_message'
+
+/** A message's reactions as the apps take them: who reacted and with what, empty strings dropped. */
+export function normalizeReactions(value: unknown): { emoji: string; author: string }[] {
+  if (!Array.isArray(value)) return []
+  return value.flatMap(item => {
+    const r = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>
+    const emoji = typeof r.emoji === 'string' ? r.emoji.trim() : ''
+    return emoji ? [{ emoji, author: typeof r.author === 'string' ? r.author : 'agent' }] : []
+  })
+}
+
+/** hermes.reaction: the reactions of one message, by Hermes row id (live messages match the latest of that role). */
+function emitReaction(emit: Emit, payload: Record<string, unknown>) {
+  emit({
+    type: EventType.CUSTOM,
+    name: 'hermes.reaction',
+    value: { rowId: typeof payload.row_id === 'number' ? payload.row_id : null, role: typeof payload.role === 'string' ? payload.role : 'user', reactions: normalizeReactions(payload.reactions) },
+    timestamp: now(),
+  } as BaseEvent)
 }
