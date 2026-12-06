@@ -957,9 +957,37 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
                 break;
 
             case "CUSTOM" when ev["name"]?.GetValue<string>() == "hermes.reaction":
-                // Live messages have no Hermes row id: the latest message you sent takes the reaction.
-                if (Items.OfType<UserItem>().LastOrDefault() is { } reacted) reacted.Reactions = HistoryBuilder.ReactionsOf(ev["value"]?["reactions"]);
+            {
+                // History items carry their Hermes row id in MessageId, so an exact match paints the
+                // very message Hermes chose — even one far back. A reaction to the message that
+                // triggered the live turn belongs to a row newer than anything history loaded: those
+                // fall back to the latest visible message of that role. A row id inside the loaded
+                // range but not in view means the target scrolled out of the window — painting a
+                // stranger is worse than painting nothing.
+                var value = ev["value"];
+                long? rowId = value?["rowId"] is JsonValue rowValue && rowValue.TryGetValue<long>(out var row) ? row : null;
+                var role = value?["role"]?.GetValue<string>() ?? "user";
+                var reactions = HistoryBuilder.ReactionsOf(value?["reactions"]);
+                UserItem? target = null;
+                if (rowId is { } wanted)
+                    target = Items.OfType<UserItem>().FirstOrDefault(item => HistoryBuilder.RowIdOf(item.MessageId) == wanted);
+                if (target is null)
+                {
+                    var maxRow = Items.Select(item => HistoryBuilder.RowIdOf(item switch
+                    {
+                        UserItem user => user.MessageId,
+                        AssistantItem assistant => assistant.MessageId,
+                        ActivityItem activity => activity.MessageId,
+                        _ => null,
+                    })).Where(r => r is not null).Max();
+                    var liveTarget = rowId is null || maxRow is null || rowId > maxRow;
+                    if (!liveTarget) break;
+                    if (role != "assistant")
+                        target = Items.OfType<UserItem>().LastOrDefault();
+                }
+                if (target is not null) target.Reactions = reactions;
                 break;
+            }
             case "CUSTOM" when ev["name"]?.GetValue<string>() == "hermes.request.settled":
                 if (ev["value"]?["promptId"]?.GetValue<string>() is { } settled && _promptItems.TryGetValue(settled, out var item2) && item2.IsOpen)
                     item2.Answer = "handled on another device";

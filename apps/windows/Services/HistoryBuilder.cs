@@ -11,6 +11,14 @@ public static partial class HistoryBuilder
     public static string ReactionsOf(JsonNode? reactions) =>
         string.Join(" ", (reactions as JsonArray ?? []).Select(r => r?["emoji"]?.GetValue<string>()?.Trim() ?? "").Where(e => e.Length > 0));
 
+    /// <summary>The Hermes row id behind a history item id (`h-<rowId>`, with `-r`/`-p<n>` pieces), or null.</summary>
+    public static long? RowIdOf(string? id)
+    {
+        if (id is null || !id.StartsWith("h-")) return null;
+        var digits = id[2..].TakeWhile(char.IsDigit).ToArray();
+        return digits.Length > 0 && long.TryParse(digits, out var row) ? row : null;
+    }
+
     [GeneratedRegex(@"\n*\[Companion app\][^\n]*")]
     private static partial Regex CompanionNote();
 
@@ -83,7 +91,7 @@ public static partial class HistoryBuilder
                 {
                     CloseWork(at);
                     var (body, files) = SplitAttachmentRefs(CompanionNote().Replace(content, ""));
-                    if (body.Length > 0 || files.Count > 0) items.Add(new UserItem { Text = body, Files = files, Reactions = ReactionsOf(m["reactions"]) });
+                    if (body.Length > 0 || files.Count > 0) items.Add(new UserItem { Text = body, Files = files, MessageId = m["id"]?.GetValue<string>(), Reactions = ReactionsOf(m["reactions"]) });
                     break;
                 }
                 case "assistant":

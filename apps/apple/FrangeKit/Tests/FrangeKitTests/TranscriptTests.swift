@@ -124,4 +124,55 @@ final class TranscriptTests: XCTestCase {
         XCTAssertEqual(card.html, "b")
         XCTAssertEqual(transcript.items.last?.content, .note(text: "offline", isError: true))
     }
+
+    // MARK: hermes.reaction targeting
+
+    private func reactionEvent(rowId: Int?, role: String = "user", emojis: [String] = ["👍"]) -> RunEvent {
+        var fields: [String: JSONValue] = [
+            "role": .string(role),
+            "reactions": .array(emojis.map { .object(["emoji": .string($0), "author": .string("agent")]) }),
+        ]
+        if let rowId { fields["rowId"] = .number(Double(rowId)) }
+        return .custom(name: "hermes.reaction", value: .object(fields))
+    }
+
+    func testReactionExactRowIdPaintsTheMatchingHistoryMessage() {
+        let older = ChatItem(id: "h-100", content: .user(text: "old question", files: []))
+        let newer = ChatItem(id: "h-105", content: .user(text: "new question", files: []))
+        var transcript = Transcript(items: [older, newer])
+        transcript.apply(reactionEvent(rowId: 100), at: Date(timeIntervalSince1970: 100))
+        XCTAssertEqual(transcript.items[0].reactions, ["👍"])
+        XCTAssertEqual(transcript.items[1].reactions, [])
+    }
+
+    func testReactionLiveTurnTargetFallsBackToLatestUserMessage() {
+        // The reply to the message you just sent is a row newer than anything history loaded.
+        var transcript = Transcript(items: [ChatItem(id: "h-100", content: .user(text: "earlier", files: []))])
+        let liveId = transcript.appendUser("just sent")
+        transcript.apply(reactionEvent(rowId: 130), at: Date(timeIntervalSince1970: 100))
+        let live = transcript.items.first { $0.id == liveId }
+        XCTAssertEqual(live?.reactions, ["👍"])
+        XCTAssertEqual(transcript.items[0].reactions, [])
+    }
+
+    func testReactionWithoutRowIdFallsBackLikeBefore() {
+        var transcript = Transcript()
+        let liveId = transcript.appendUser("hello")
+        transcript.apply(reactionEvent(rowId: nil), at: Date(timeIntervalSince1970: 100))
+        XCTAssertEqual(transcript.items.first { $0.id == liveId }?.reactions, ["👍"])
+    }
+
+    func testReactionToStoredRowOutsideTheWindowPaintsNothing() {
+        // Row 90 is inside the loaded range (max is 100) but not in view: painting the latest
+        // message instead would decorate a stranger.
+        var transcript = Transcript(items: [ChatItem(id: "h-100", content: .user(text: "visible", files: []))])
+        transcript.apply(reactionEvent(rowId: 90), at: Date(timeIntervalSince1970: 100))
+        XCTAssertEqual(transcript.items[0].reactions, [])
+    }
+
+    func testReactionRetractionClearsEmoji() {
+        var transcript = Transcript(items: [ChatItem(id: "h-100", content: .user(text: "visible", files: []), reactions: ["👍"])])
+        transcript.apply(reactionEvent(rowId: 100, emojis: []), at: Date(timeIntervalSince1970: 100))
+        XCTAssertEqual(transcript.items[0].reactions, [])
+    }
 }

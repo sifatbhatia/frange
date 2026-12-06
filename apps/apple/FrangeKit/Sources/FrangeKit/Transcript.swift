@@ -275,9 +275,34 @@ public struct Transcript: Equatable, Sendable {
         case let .custom(name, value) where name == "hermes.request.settled":
             if let id = value?["promptId"]?.string { settlePrompt(id, answer: "handled on another device") }
         case let .custom(name, value) where name == "hermes.reaction":
-            // Live messages have no Hermes row id: the latest message you sent takes the reaction.
+            // History items carry their Hermes row id in the item id, so an exact match paints the
+            // very message Hermes chose — even one far back. A reaction to the message that triggered
+            // the live turn belongs to a row newer than anything history loaded: those fall back to
+            // the latest visible message of that role. A row id inside the loaded range but not in
+            // view means the target scrolled out of the window — painting a stranger is worse than
+            // painting nothing.
             let emoji = (value?["reactions"]?.array ?? []).compactMap { $0["emoji"]?.string?.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-            if let index = items.lastIndex(where: { if case .user = $0.content { return true } else { return false } }) {
+            let rowId = value?["rowId"]?.number.map { Int($0) }
+            let role = value?["role"]?.string ?? "user"
+            var index = rowId.flatMap { target in items.firstIndex { rowId(of: $0.id) == target } }
+            if index == nil {
+                let liveTarget: Bool
+                if let rowId, let maxRowInView = items.compactMap({ rowId(of: $0.id) }).max() {
+                    liveTarget = rowId > maxRowInView
+                } else {
+                    // No row id on the wire, or a chat with no history rows yet: the live-turn case.
+                    liveTarget = true
+                }
+                if liveTarget {
+                    index = items.lastIndex {
+                        switch role {
+                        case "assistant": if case .assistant = $0.content { return true }; return false
+                        default: if case .user = $0.content { return true }; return false
+                        }
+                    }
+                }
+            }
+            if let index {
                 items[index].reactions = emoji
             }
         case .custom, .unknown:
@@ -286,6 +311,13 @@ public struct Transcript: Equatable, Sendable {
     }
 
     private func index(of id: String) -> Int? { items.lastIndex { $0.id == id } }
+
+    /// The Hermes row id behind a history item id (`h-<rowId>`, with `-r`/`-p<n>` pieces), or nil.
+    private func rowId(of id: String) -> Int? {
+        guard id.hasPrefix("h-") else { return nil }
+        let digits = id.dropFirst(2).prefix(while: { $0.isNumber })
+        return digits.isEmpty ? nil : Int(digits)
+    }
 
     private mutating func ensureWork(at now: Date) -> String {
         if let currentWork { return currentWork }

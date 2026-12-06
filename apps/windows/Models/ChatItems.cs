@@ -13,6 +13,10 @@ public sealed partial class UserItem : ChatItem
     public required string Text { get; init; }
     public IReadOnlyList<string> Files { get; init; } = [];
 
+    /// <summary>The history id (`h-<rowId>`) when this message came from the stored transcript;
+    /// null for one typed live — reactions match it exactly by Hermes row id.</summary>
+    public string? MessageId { get; init; }
+
     /// <summary>Sent while a reply was running, to steer it rather than start a new turn.</summary>
     public bool IsSteer { get; init; }
 

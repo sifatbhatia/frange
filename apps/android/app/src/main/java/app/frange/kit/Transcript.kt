@@ -219,13 +219,39 @@ class Transcript(initial: List<ChatItem> = emptyList()) {
         onChange?.invoke()
     }
 
-    /** Hermes reacted to a message: live messages have no Hermes row id, so the latest user message takes it. */
+    /** The Hermes row id behind a history item id (`h-<rowId>`, with `-r`/`-p<n>` pieces), or null. */
+    private fun rowIdOf(id: String): Long? {
+        if (!id.startsWith("h-")) return null
+        val digits = id.substring(2).takeWhile { it.isDigit() }
+        return digits.toLongOrNull()
+    }
+
+    /** Hermes reacted to a message. History items carry their row id in the item id, so an exact
+     * match paints the very message Hermes chose — even one far back. A reaction to the message
+     * that triggered the live turn belongs to a row newer than anything history loaded: those
+     * fall back to the latest visible message of that role. A row id inside the loaded range but
+     * not in view means the target scrolled out of the window — painting a stranger is worse than
+     * painting nothing. */
     private fun applyReaction(value: kotlinx.serialization.json.JsonElement?) {
         val emojis = value["reactions"].arr?.mapNotNull { it["emoji"].str?.takeIf { e -> e.isNotBlank() } }.orEmpty()
-        val index = _items.indexOfLast { it.content is ChatItem.Content.User }
+        val rowId = value["rowId"].num?.toLong()
+        val role = value["role"].str ?: "user"
+        var index = rowId?.let { target -> _items.indexOfFirst { rowIdOf(it.id) == target } } ?: -1
+        if (index < 0) {
+            val maxRowInView = _items.mapNotNull { rowIdOf(it.id) }.maxOrNull()
+            val liveTarget = rowId == null || maxRowInView == null || rowId > maxRowInView
+            if (!liveTarget) return
+            index = when (role) {
+                "assistant" -> _items.indexOfLast { it.content is ChatItem.Content.Assistant }
+                else -> _items.indexOfLast { it.content is ChatItem.Content.User }
+            }
+        }
         if (index < 0) return
-        val user = _items[index].content as ChatItem.Content.User
-        _items[index] = _items[index].copy(content = user.copy(reactions = emojis))
+        when (val content = _items[index].content) {
+            is ChatItem.Content.User ->
+                _items[index] = _items[index].copy(content = content.copy(reactions = emojis))
+            else -> Unit  // only user messages paint reactions today
+        }
     }
 
     fun apply(event: RunEvent, at: Double) {
