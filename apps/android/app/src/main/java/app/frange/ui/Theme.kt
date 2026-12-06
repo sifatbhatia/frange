@@ -9,6 +9,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -33,11 +34,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.frange.mobile.R
 import kotlin.math.sin
 
 object Theme {
@@ -108,19 +111,11 @@ fun FrangeAction(
 
 @Composable
 fun Emblem(modifier: Modifier = Modifier) {
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        val widths = listOf(18.dp, 14.dp, 10.dp)
-        val colors = listOf(Theme.accent, Color(0xFF76A0CC), Color(0xFF5F87B0))
-        widths.forEachIndexed { i, w ->
-            Box(
-                Modifier
-                    .width(w)
-                    .height(3.dp)
-                    .clip(RoundedCornerShape(1.5.dp))
-                    .background(colors[i])
-            )
-        }
-    }
+    Image(
+        painterResource(R.drawable.emblem),
+        contentDescription = null,
+        modifier = modifier.width(18.dp).height(17.4.dp),
+    )
 }
 
 @Composable
