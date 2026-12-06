@@ -44,6 +44,8 @@ type Resumed = Record<string, unknown> & { session_id: string; stored_session_id
 
 /** Rows read back for one open. The apps show the last 200 items; this bounds a long chat with no compaction. */
 const MAX_HISTORY_ROWS = 2400
+/** Chats whose rows stay cached for a cheap reopen; the least recently opened one is dropped first. */
+const ROW_CACHE_SESSIONS = 24
 
 export interface AguiHistoryMessage {
   id: string
@@ -199,7 +201,9 @@ export class ThreadService {
       if (rows) rows = await this.withFullRows(gateway, sessionId, scope, rows.slice(-MAX_HISTORY_ROWS))
     }
     rows ??= await this.history(gateway, sessionId, scope)
+    this.rowCache.delete(sessionId)
     this.rowCache.set(sessionId, rows)
+    if (this.rowCache.size > ROW_CACHE_SESSIONS) this.rowCache.delete(this.rowCache.keys().next().value!)
     return rows
   }
 
