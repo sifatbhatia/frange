@@ -334,6 +334,8 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
             _botProfile = botProfile;
             ThreadId = opened["threadId"]!.GetValue<string>();
             SessionId = opened["sessionId"]?.GetValue<string>() ?? sessionId;
+            var historySession = SessionId;
+            WorkEntry.LoadOutput = callId => Bridge.ToolResultAsync(historySession, callId);
             Exists = true;
             var history = HistoryBuilder.Build(opened["messages"]?.AsArray() ?? []);
             // A long-lived chat (a bot's permanent one runs to thousands of rows) would build every element at once.
@@ -385,7 +387,8 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
             while (!cancellation.IsCancellationRequested)
             {
                 await Task.Delay(3000, cancellation);
-                var opened = botProfile is null ? await Bridge.OpenThreadAsync(sessionId) : await Bridge.OpenBotAsync(botProfile);
+                // Running state only: the whole history is read once, when the reply has finished.
+                var opened = botProfile is null ? await Bridge.OpenThreadAsync(sessionId, statusOnly: true) : await Bridge.OpenBotAsync(botProfile, statusOnly: true);
                 if (cancellation.IsCancellationRequested || version != _openVersion) return;
                 if (opened["info"]?["model"]?.GetValue<string>() is { } model)
                     ModelName = ModelNames.Pretty(model);
@@ -393,8 +396,10 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
                 FusionActive = opened["info"]?["fusion_active"]?.GetValue<bool>() == true;
                 SetWorkingSubagents(opened["info"]?["active_subagents"]);
                 if (opened["running"]?.GetValue<bool>() == true) continue;
+                var finished = botProfile is null ? await Bridge.OpenThreadAsync(sessionId) : await Bridge.OpenBotAsync(botProfile);
+                if (cancellation.IsCancellationRequested || version != _openVersion) return;
                 Items.Clear();
-                var history = HistoryBuilder.Build(opened["messages"]?.AsArray() ?? []);
+                var history = HistoryBuilder.Build(finished["messages"]?.AsArray() ?? []);
                 if (history.Count > MaxHistoryItems) history = history.GetRange(history.Count - MaxHistoryItems, MaxHistoryItems);
                 foreach (var item in history) Items.Add(item);
                 IsRunning = false;

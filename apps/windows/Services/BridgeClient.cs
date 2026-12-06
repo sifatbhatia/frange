@@ -94,11 +94,23 @@ public sealed class BridgeClient
     public Task<JsonNode> NewAgentThreadAsync(string agentId, string? project = null, CancellationToken ct = default) =>
         SendAsync(HttpMethod.Post, "/api/agents/threads", new JsonObject { ["agentId"] = agentId, ["project"] = project }, ct);
 
-    public Task<JsonNode> OpenBotAsync(string profile, CancellationToken ct = default) =>
-        SendAsync(HttpMethod.Post, "/api/bots/open", new JsonObject { ["profile"] = profile }, ct);
+    public Task<JsonNode> OpenBotAsync(string profile, bool statusOnly = false, CancellationToken ct = default) =>
+        SendAsync(HttpMethod.Post, "/api/bots/open", new JsonObject { ["profile"] = profile, ["lazyTools"] = true, ["statusOnly"] = statusOnly }, ct);
 
-    public Task<JsonNode> OpenThreadAsync(string sessionId, CancellationToken ct = default) =>
-        SendAsync(HttpMethod.Post, "/api/threads/open", new JsonObject { ["sessionId"] = sessionId }, ct);
+    /// <summary>History with tool outputs left out (fetched on demand); statusOnly answers running state and info only.</summary>
+    public Task<JsonNode> OpenThreadAsync(string sessionId, bool statusOnly = false, CancellationToken ct = default) =>
+        SendAsync(HttpMethod.Post, "/api/threads/open", new JsonObject { ["sessionId"] = sessionId, ["lazyTools"] = true, ["statusOnly"] = statusOnly }, ct);
+
+    /// <summary>One tool output a history marked contentPending; null when the bridge no longer has it.</summary>
+    public async Task<string?> ToolResultAsync(string sessionId, string toolCallId, CancellationToken ct = default)
+    {
+        try
+        {
+            var r = await SendAsync(HttpMethod.Get, $"/api/threads/tool-result?sessionId={Uri.EscapeDataString(sessionId)}&toolCallId={Uri.EscapeDataString(toolCallId)}", null, ct);
+            return r["content"]?.GetValue<string>();
+        }
+        catch (BridgeException) { return null; }
+    }
 
     /// <summary>
     /// The hermes session a client-minted thread became (null while unknown or after a bridge restart).

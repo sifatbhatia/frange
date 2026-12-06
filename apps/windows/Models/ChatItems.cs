@@ -90,13 +90,31 @@ public sealed partial class WorkEntry : ObservableObject
     [ObservableProperty]
     public partial bool ShowAllDetails { get; set; }
 
+    /// <summary>The output exists on the bridge but was left out of the history; it loads when the entry opens.</summary>
+    public bool Pending { get; set; }
+
+    /// <summary>Fetches a pending output by tool call id (set by the chat that owns the history).</summary>
+    public static Func<string, Task<string?>>? LoadOutput { get; set; }
+
     public string DetailsTitle => $"{(DetailsExpanded ? "▾" : "▸")} {Title}";
     public int DetailMaxLines => ShowAllDetails ? 0 : 8;
     public string MoreDetailsLabel => ShowAllDetails ? "Show less" : "Show full details";
     public bool HasLongDetails => Text.Length > 600 || (Result?.Length ?? 0) > 600 || Text.Count(c => c == '\n') > 7 || (Result?.Count(c => c == '\n') ?? 0) > 7;
     partial void OnTextChanged(string value) => OnPropertyChanged(nameof(HasLongDetails));
     partial void OnResultChanged(string? value) => OnPropertyChanged(nameof(HasLongDetails));
-    partial void OnDetailsExpandedChanged(bool value) => OnPropertyChanged(nameof(DetailsTitle));
+    partial void OnDetailsExpandedChanged(bool value)
+    {
+        OnPropertyChanged(nameof(DetailsTitle));
+        if (value && Pending && string.IsNullOrEmpty(Result) && LoadOutput is { } load) _ = FetchOutputAsync(load);
+    }
+
+    private async Task FetchOutputAsync(Func<string, Task<string?>> load)
+    {
+        Pending = false;
+        Result = "Loading output…";
+        try { Result = await load(CallId) ?? ""; }
+        catch { Result = ""; }
+    }
     partial void OnShowAllDetailsChanged(bool value) { OnPropertyChanged(nameof(DetailMaxLines)); OnPropertyChanged(nameof(MoreDetailsLabel)); }
     [RelayCommand] private void ToggleDetails() => DetailsExpanded = !DetailsExpanded;
     [RelayCommand] private void ToggleMoreDetails() => ShowAllDetails = !ShowAllDetails;

@@ -104,7 +104,11 @@ public static partial class HistoryBuilder
                     if (content.Trim().Length > 0) Ensure(at).Entries.Add(new WorkEntry { IsTool = false, Text = content });
                     break;
                 case "tool":
-                    if (m["toolCallId"]?.GetValue<string>() is { } call2 && tools.TryGetValue(call2, out var t) && content.Length > 0) t.Result = content;
+                    if (m["toolCallId"]?.GetValue<string>() is { } call2 && tools.TryGetValue(call2, out var t))
+                    {
+                        if (content.Length > 0) t.Result = content;
+                        else if (m["contentPending"]?.GetValue<bool>() == true) t.Pending = true;
+                    }
                     break;
                 case "activity":
                     CloseWork(at);
