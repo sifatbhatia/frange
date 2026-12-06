@@ -90,6 +90,12 @@ public struct HistoryMessage: Codable, Equatable, Sendable {
     public let toolCallId: String?
     public let activityType: String?
     public let activityContent: ActivityContent?
+    /// A tool output the bridge holds but left out of the history; fetched when its entry opens.
+    public let contentPending: Bool?
+}
+
+public struct ToolResultResponse: Codable, Equatable, Sendable {
+    public let content: String?
 }
 
 public struct HistoryToolCall: Codable, Equatable, Sendable {

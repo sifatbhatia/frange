@@ -322,7 +322,7 @@ private struct TranscriptRow: View {
                 }
             }
         case let .work(work):
-            WorkFold(work: work, copy: copy)
+            WorkFold(work: work, copy: copy, model: model)
         case let .note(text, isError):
             Text(text)
                 .font(.callout)
@@ -339,6 +339,7 @@ private struct TranscriptRow: View {
 private struct WorkFold: View {
     let work: Work
     let copy: (String) -> Void
+    let model: ChatModel
     @State private var expanded = false
 
     var body: some View {
@@ -365,7 +366,7 @@ private struct WorkFold: View {
                             case .reasoning:
                                 MarkdownView(text: entry.text, copy: copy)
                             case let .tool(name):
-                                ToolWorkEntry(entry: entry, name: name)
+                                ToolWorkEntry(entry: entry, name: name, model: model)
                             }
                         }
                         .padding(.leading, 12)
@@ -381,8 +382,13 @@ private struct WorkFold: View {
 private struct ToolWorkEntry: View {
     let entry: Work.Entry
     let name: String
+    let model: ChatModel
     @State private var expanded = false
     @State private var showAll = false
+    @State private var fetched: String?
+
+    private var waiting: Bool { entry.pending && (entry.result ?? "").isEmpty && fetched == nil }
+    private var output: String? { (entry.result ?? "").isEmpty ? fetched : entry.result }
 
     private var longDetails: Bool {
         entry.text.count > 600 || (entry.result?.count ?? 0) > 600 ||
@@ -400,7 +406,10 @@ private struct ToolWorkEntry: View {
                 if !entry.text.isEmpty {
                     Text(entry.text).lineLimit(showAll ? nil : 8).textSelection(.enabled)
                 }
-                if let result = entry.result, !result.isEmpty {
+                if waiting {
+                    Text("Loading output…").foregroundStyle(Theme.textFaint)
+                }
+                if let result = output, !result.isEmpty {
                     Text(result).lineLimit(showAll ? nil : 8).textSelection(.enabled)
                 }
                 if longDetails {
@@ -410,6 +419,10 @@ private struct ToolWorkEntry: View {
             }
         }
         .font(.system(.footnote, design: .monospaced))
+        // Reopened threads leave tool output on the bridge; it loads the first time the entry opens.
+        .task(id: expanded) {
+            if expanded, waiting { fetched = await model.toolOutput(entry.id) ?? "" }
+        }
     }
 }
 

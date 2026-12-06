@@ -99,9 +99,9 @@ public enum HistoryBuilder {
                     _ = appendWork(.init(kind: .reasoning, text: text, done: true), at: at)
                 }
             case "tool":
-                if let callId = message.toolCallId, let position = tools[callId], !text.isEmpty,
+                if let callId = message.toolCallId, let position = tools[callId], !text.isEmpty || message.contentPending == true,
                    case var .work(work) = items[position.item].content {
-                    work.entries[position.entry].result = text
+                    if text.isEmpty { work.entries[position.entry].pending = true } else { work.entries[position.entry].result = text }
                     items[position.item].content = .work(work)
                 }
             case "activity":

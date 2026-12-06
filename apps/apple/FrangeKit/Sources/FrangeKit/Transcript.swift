@@ -31,6 +31,8 @@ public struct Work: Equatable, Sendable {
         public internal(set) var text: String
         public internal(set) var result: String?
         public internal(set) var done: Bool
+        /// The output exists on the bridge but was not sent with the history.
+        public internal(set) var pending = false
 
         init(id: String = UUID().uuidString, kind: Kind, text: String = "", result: String? = nil, done: Bool = false) {
             self.id = id

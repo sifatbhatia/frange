@@ -239,6 +239,7 @@ final class ChatModel {
                 threadID = threadId
                 selection = key
                 if case .session = destination { storedSessionID = result.sessionId }
+                openSessionID = result.sessionId
                 transcript = Transcript(items: HistoryBuilder.build(result.messages ?? []))
                 agentName = result.agent?.name ?? result.agent?.id ?? fallbackAgent
                 isTerminal = result.agent?.transport == "terminal"
@@ -263,10 +264,19 @@ final class ChatModel {
         }
     }
 
-    private func fetch(_ destination: Destination, client: BridgeClient) async throws -> OpenThreadResponse {
+    /// The session the open thread's history came from: tool outputs left out of it are fetched against it.
+    private var openSessionID: String?
+
+    /// A tool output the history marked pending, fetched when its entry opens.
+    func toolOutput(_ toolCallId: String) async -> String? {
+        guard let session = openSessionID else { return nil }
+        return await client.toolResult(sessionId: session, toolCallId: toolCallId)
+    }
+
+    private func fetch(_ destination: Destination, client: BridgeClient, statusOnly: Bool = false) async throws -> OpenThreadResponse {
         switch destination {
-        case let .session(id, _), let .agentThread(id, _, _): return try await client.open(sessionId: id)
-        case let .bot(profile, _): return try await client.openBot(profile: profile)
+        case let .session(id, _), let .agentThread(id, _, _): return try await client.open(sessionId: id, statusOnly: statusOnly)
+        case let .bot(profile, _): return try await client.openBot(profile: profile, statusOnly: statusOnly)
         case .newAgent: throw BridgeFailure.invalidResponse
         }
     }
@@ -278,15 +288,17 @@ final class ChatModel {
                 while !Task.isCancelled {
                     try await Task.sleep(for: .seconds(3))
                     guard let self, self.threadID == thread else { return }
-                    let result = try await self.fetch(destination, client: client)
+                    // Running state only: the whole history is read once, when the reply has finished.
+                    let result = try await self.fetch(destination, client: client, statusOnly: true)
                     guard !Task.isCancelled else { return }
                     if let model = result.info?["model"]?.string { self.modelName = model }
                     self.fusionRoutingActive = self.agentName == nil && result.info?["fusion_routing"]?.bool == true
                     self.fusionActive = self.agentName == nil && result.info?["fusion_active"]?.bool == true
                     self.setWorkingSubagents(result.info?["active_subagents"]?.array?.compactMap(\.string) ?? [])
                     if result.running != true {
-                        if let messages = result.messages { self.transcript = Transcript(items: HistoryBuilder.build(messages)) }
-                        else { self.transcript.endRun(at: .now) }
+                        let finished = try await self.fetch(destination, client: client)
+                        guard !Task.isCancelled, self.threadID == thread else { return }
+                        self.transcript = Transcript(items: HistoryBuilder.build(finished.messages ?? []))
                         self.remoteRunning = false
                         #if os(iOS)
                         self.endLiveActivity(phase: .done)

@@ -106,8 +106,17 @@ struct BridgeClient: Sendable {
         return try await get("/api/sessions", query: items)
     }
 
-    func open(sessionId: String) async throws -> OpenThreadResponse {
-        try await post("/api/threads/open", ["sessionId": .string(sessionId)])
+    /// History with tool outputs left out (fetched on demand); statusOnly answers running state and info only.
+    func open(sessionId: String, statusOnly: Bool = false) async throws -> OpenThreadResponse {
+        try await post("/api/threads/open", ["sessionId": .string(sessionId), "lazyTools": .bool(true), "statusOnly": .bool(statusOnly)])
+    }
+
+    /// One tool output a history marked contentPending; nil when the bridge no longer has it.
+    func toolResult(sessionId: String, toolCallId: String) async -> String? {
+        let response: ToolResultResponse? = try? await get("/api/threads/tool-result", query: [
+            .init(name: "sessionId", value: sessionId), .init(name: "toolCallId", value: toolCallId),
+        ])
+        return response?.content
     }
 
     /// Delete a conversation for good — a hermes session or a coding-agent thread.
@@ -117,8 +126,8 @@ struct BridgeClient: Sendable {
 
     func bots() async throws -> BotsResponse { try await get("/api/bots") }
 
-    func openBot(profile: String) async throws -> OpenThreadResponse {
-        try await post("/api/bots/open", ["profile": .string(profile)])
+    func openBot(profile: String, statusOnly: Bool = false) async throws -> OpenThreadResponse {
+        try await post("/api/bots/open", ["profile": .string(profile), "lazyTools": .bool(true), "statusOnly": .bool(statusOnly)])
     }
 
     func agents() async throws -> AgentsResponse { try await get("/api/agents") }
