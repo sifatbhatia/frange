@@ -306,6 +306,9 @@ private struct TranscriptRow: View {
                         Label(file, systemImage: "paperclip").font(.footnote).foregroundStyle(Theme.textDim)
                             .accessibilityLabel("Attachment, \(file)")
                     }
+                    if !item.reactions.isEmpty {
+                        Text(item.reactions.joined(separator: " ")).accessibilityLabel("Hermes reacted \(item.reactions.joined(separator: " "))")
+                    }
                 }
             }
         case let .assistant(text, streaming):

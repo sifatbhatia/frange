@@ -12,10 +12,13 @@ public struct ChatItem: Identifiable, Equatable, Sendable {
 
     public let id: String
     public internal(set) var content: Content
+    /// Emoji on the message (Hermes's react_to_message), one per author.
+    public internal(set) var reactions: [String] = []
 
-    init(id: String = UUID().uuidString, content: Content) {
+    init(id: String = UUID().uuidString, content: Content, reactions: [String] = []) {
         self.id = id
         self.content = content
+        self.reactions = reactions
     }
 }
 
@@ -271,6 +274,12 @@ public struct Transcript: Equatable, Sendable {
             else { items.append(item) }
         case let .custom(name, value) where name == "hermes.request.settled":
             if let id = value?["promptId"]?.string { settlePrompt(id, answer: "handled on another device") }
+        case let .custom(name, value) where name == "hermes.reaction":
+            // Live messages have no Hermes row id: the latest message you sent takes the reaction.
+            let emoji = (value?["reactions"]?.array ?? []).compactMap { $0["emoji"]?.string?.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+            if let index = items.lastIndex(where: { if case .user = $0.content { return true } else { return false } }) {
+                items[index].reactions = emoji
+            }
         case .custom, .unknown:
             break
         }

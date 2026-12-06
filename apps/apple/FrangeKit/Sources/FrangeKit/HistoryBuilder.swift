@@ -82,7 +82,8 @@ public enum HistoryBuilder {
             case "user":
                 closeWork(at: at)
                 let (body, files) = splitAttachmentRefs(text.replacingOccurrences(of: companionNote, with: "", options: .regularExpression))
-                if !body.isEmpty || !files.isEmpty { items.append(ChatItem(id: id, content: .user(text: body, files: files))) }
+                let reactions = (message.reactions ?? []).compactMap { $0.emoji?.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+                if !body.isEmpty || !files.isEmpty { items.append(ChatItem(id: id, content: .user(text: body, files: files), reactions: reactions)) }
             case "assistant":
                 for call in message.toolCalls ?? [] {
                     let name = call.function?.name ?? "tool"

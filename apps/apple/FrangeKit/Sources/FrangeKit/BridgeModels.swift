@@ -92,6 +92,12 @@ public struct HistoryMessage: Codable, Equatable, Sendable {
     public let activityContent: ActivityContent?
     /// A tool output the bridge holds but left out of the history; fetched when its entry opens.
     public let contentPending: Bool?
+    public let reactions: [HistoryReaction]?
+}
+
+public struct HistoryReaction: Codable, Equatable, Sendable {
+    public let emoji: String?
+    public let author: String?
 }
 
 public struct ToolResultResponse: Codable, Equatable, Sendable {
