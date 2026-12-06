@@ -4,7 +4,8 @@ import java.util.UUID
 
 data class ChatItem(val id: String, var content: Content) {
     sealed interface Content {
-        data class User(val text: String, val files: List<String>) : Content
+        /** reactions: emoji on the message (Hermes's react_to_message), one per author. */
+        data class User(val text: String, val files: List<String>, val reactions: List<String> = emptyList()) : Content
         data class Assistant(val text: String, val streaming: Boolean) : Content
         data class WorkItem(val work: Work) : Content
         data class Note(val text: String, val isError: Boolean) : Content
@@ -218,6 +219,15 @@ class Transcript(initial: List<ChatItem> = emptyList()) {
         onChange?.invoke()
     }
 
+    /** Hermes reacted to a message: live messages have no Hermes row id, so the latest user message takes it. */
+    private fun applyReaction(value: kotlinx.serialization.json.JsonElement?) {
+        val emojis = value["reactions"].arr?.mapNotNull { it["emoji"].str?.takeIf { e -> e.isNotBlank() } }.orEmpty()
+        val index = _items.indexOfLast { it.content is ChatItem.Content.User }
+        if (index < 0) return
+        val user = _items[index].content as ChatItem.Content.User
+        _items[index] = _items[index].copy(content = user.copy(reactions = emojis))
+    }
+
     fun apply(event: RunEvent, at: Double) {
         when (event) {
             RunEvent.RunStarted -> beginRun(at)
@@ -301,6 +311,7 @@ class Transcript(initial: List<ChatItem> = emptyList()) {
                 if (event.name == "hermes.request.settled") {
                     event.value["promptId"].str?.let { settlePrompt(it, "handled on another device") }
                 }
+                if (event.name == "hermes.reaction") applyReaction(event.value)
             }
             RunEvent.Unknown -> Unit
         }

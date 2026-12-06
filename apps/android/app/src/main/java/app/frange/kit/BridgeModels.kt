@@ -58,7 +58,11 @@ data class HistoryMessage(
     val activityContent: ActivityContent? = null,
     /** A tool output the bridge holds but left out of the history; fetched when its fold opens. */
     val contentPending: Boolean? = null,
+    val reactions: List<HistoryReaction>? = null,
 )
+
+@Serializable
+data class HistoryReaction(val emoji: String? = null, val author: String? = null)
 
 @Serializable
 data class ToolResultResponse(val content: String? = null)

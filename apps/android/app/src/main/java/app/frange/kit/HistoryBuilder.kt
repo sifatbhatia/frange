@@ -85,7 +85,7 @@ object HistoryBuilder {
                     closeWork(at)
                     val (body, files) = splitAttachmentRefs(companionNote.replace(text, ""))
                     if (body.isNotEmpty() || files.isNotEmpty()) {
-                        items.add(ChatItem(id, ChatItem.Content.User(body, files)))
+                        items.add(ChatItem(id, ChatItem.Content.User(body, files, message.reactions.orEmpty().mapNotNull { it.emoji?.takeIf { e -> e.isNotBlank() } })))
                     }
                 }
                 "assistant" -> {

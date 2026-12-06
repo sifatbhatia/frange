@@ -383,6 +383,9 @@ private fun TranscriptRow(item: ChatItem, model: ChatModel, copy: (String) -> Un
                 for (file in content.files) {
                     Text("📎 $file", style = Theme.monoLabel)
                 }
+                if (content.reactions.isNotEmpty()) {
+                    Text(content.reactions.joinToString(" "), style = Theme.body, modifier = Modifier.semantics { contentDescription = "Hermes reacted ${content.reactions.joinToString(" ")}" })
+                }
             }
         }
         is ChatItem.Content.Assistant -> {
