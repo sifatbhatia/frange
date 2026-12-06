@@ -5,5 +5,5 @@
         android:drawable="@drawable/emblem"
         android:gravity="center"
         android:width="36dp"
-        android:height="18dp" />
+        android:height="35dp" />
 </layer-list>

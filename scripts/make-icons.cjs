@@ -1,6 +1,7 @@
 // Builds every app icon from the brand images in apps/windows/Assets/Brand.
-//   emblem.png  the F mark on the app background (square)
-//   lockup.png  the F mark + "frange" wordmark (2:1)
+//   emblem.png  the Interfrange mark on the app background (square)
+//   lockup.png  the mark + "Interfrange" wordmark
+// Both are made by scripts/render-brand.mjs from the vectors in brand/.
 // Run from the repo root:  node scripts/make-icons.cjs
 const fs = require('node:fs')
 const path = require('node:path')
@@ -12,8 +13,8 @@ const brand = path.join(root, 'apps/windows/Assets/Brand')
 const win = path.join(root, 'apps/windows/Assets')
 const mobile = path.join(root, 'apps/mobile/assets')
 
-// The bars sit in the middle of the emblem image; crops are centred on them.
-const BARS = { cx: 627, cy: 627 }
+// The new mark sits in the middle of the emblem image (360 px wide); crops are centred on it.
+const MARK = { cx: 627, cy: 627 }
 
 const hex = ({ r, g, b }) => '#' + [r, g, b].map(v => v.toString(16).padStart(2, '0')).join('')
 
@@ -24,10 +25,10 @@ async function main() {
   const bgInt = Jimp.rgbaToInt(bg.r, bg.g, bg.b, 255)
   console.log('background', hex(bg))
 
-  /** A square of the emblem, `side` source pixels wide around the bars, resized to `size`. */
+  /** A square of the emblem, `side` source pixels wide around the mark, resized to `size`. */
   const square = (side, size) => {
     const half = side / 2
-    return emblem.clone().crop(Math.round(BARS.cx - half), Math.round(BARS.cy - half), side, side).resize(size, size, Jimp.RESIZE_BICUBIC)
+    return emblem.clone().crop(Math.round(MARK.cx - half), Math.round(MARK.cy - half), side, side).resize(size, size, Jimp.RESIZE_BICUBIC)
   }
   const save = async (img, file) => {
     fs.mkdirSync(path.dirname(file), { recursive: true })
@@ -76,13 +77,19 @@ async function main() {
   console.log('wrote apps/windows/Assets/AppIcon.ico', sizes.join(','))
 
   // ---- Phone / web assets
-  await save(square(680, 1024), path.join(mobile, 'icon.png'))
+  await save(square(712, 1024), path.join(mobile, 'icon.png'))
   await save(square(980, 1024), path.join(mobile, 'android-icon-foreground.png'))
   await save(new Jimp(1024, 1024, bgInt), path.join(mobile, 'android-icon-background.png'))
   await save(square(520, 48), path.join(mobile, 'favicon.png'))
   await save(square(520, 512), path.join(mobile, 'splash-icon.png'))
 
-  // Monochrome (themed icons): the bars as white on transparent, alpha from distance to the background.
+  // ---- Apple app icons (same 712 crop as the main icon: the mark is about half the icon)
+  const apple = path.join(root, 'apps/apple/Frange')
+  await save(square(712, 1024), path.join(apple, 'Assets.xcassets/AppIcon.appiconset/AppIcon.png'))
+  await save(square(712, 120), path.join(apple, 'AppIcon60x60@2x.png'))
+  await save(square(712, 180), path.join(apple, 'AppIcon60x60@3x.png'))
+
+  // Monochrome (themed icons): the mark as white on transparent, alpha from distance to the background.
   const mono = square(980, 1024)
   mono.scan(0, 0, 1024, 1024, function (x, y, idx) {
     const d = Math.abs(this.bitmap.data[idx] - bg.r) + Math.abs(this.bitmap.data[idx + 1] - bg.g) + Math.abs(this.bitmap.data[idx + 2] - bg.b)
