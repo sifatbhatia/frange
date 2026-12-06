@@ -40,7 +40,8 @@ final class WebDocumentTests: XCTestCase {
     func testScriptClosingNameIsEscaped() {
         let doc = WebDocument.activity(spec(functions: ["x</script><script>alert(1)</script>": "function a(){}"]))
         XCTAssertFalse(doc.source.contains("window[\"x</script>"))
-        XCTAssertTrue(doc.source.contains("\\u003c/script>"))
+        // JSONEncoder also escapes "/", so the page holds \u003c\/script>.
+        XCTAssertTrue(doc.source.contains("\\u003c\\/script>"))
     }
 
     func testExpressionsReportErrorsToTheHost() {
