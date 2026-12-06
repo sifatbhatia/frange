@@ -91,7 +91,7 @@ network or [Tailscale](https://tailscale.com) and allow local network access whe
 | **Coding agents** | Talk to the coding-agent CLIs installed on your PC from the same app: OpenCode, Devin, Cursor, Codex, Claude Code, Antigravity (agy), GitHub Copilot, Goose and any other [ACP](https://agentclientprotocol.com) agent (Freebuff runs in a terminal, below). Streaming text, thinking, tool calls with their arguments and results, plans, permission questions that appear as the same approval card, and model switching. Stop ends a turn. Threads reopen with their history. They work in a scratch folder or a project you list yourself (see below). |
 | **Terminal agents** | An agent that is a terminal program rather than an ACP server (Freebuff) opens in a real interactive terminal inside the chat: your keystrokes go to the program on your PC, with an Esc/Tab/arrows/Ctrl+C key row on the phone. The terminal survives leaving the thread and reconnecting; deleting the thread ends it. |
 | **Stays connected** | If the network drops under a reply (Wi-Fi to LTE, a tunnel flap), the app says "Reconnecting…", retries for about 30 seconds and picks the reply back up, because the bridge keeps the turn running. Windows shows a status line (connection, who you are talking to, the model); phones show a banner only when the PC cannot be reached. A small dot in the sidebar marks threads that are running. |
-| **Tool details** | Tool calls fold to one line; open one for its arguments and output, with **Show full details** for long output. Reopened threads keep their tool output. |
+| **Tool details** | Tool calls fold to one line; open one for its arguments and output, with **Show full details** for long output. Reopened threads keep their tool output: it stays on your PC until you open the fold, so long chats open lighter. |
 | **Settings** | Connection, sounds, notifications, scheduled jobs (pause/resume), installed skills. On Windows, **Pair a phone** shows a pairing code for each address the PC can be reached on. |
 
 Windows extras: a custom header in the app's colour, `Ctrl+N` new chat, `Ctrl+K` search, `Ctrl+B` sidebar, `Esc` stop,
@@ -175,7 +175,7 @@ Android was exercised on two Android 15 phones over Tailscale. For iPhone and Ma
 **Apple app** workflow (FrangeKit tests, macOS app and iPhone app); an earlier native build ran on an iPhone, and live checks
 for this revision are pending. See the [Apple checklist](apps/apple/TODO.md).
 
-Windows has 58 unit tests and a 19-check end-to-end script that drives the real window (`scripts/win-e2e.mjs`).
+Windows has 60 unit tests and a 19-check end-to-end script that drives the real window (`scripts/win-e2e.mjs`).
 Last full run: all 19 passed in one go. The two checks that stop the bridge are skipped unless you set `KILL_BRIDGE=1`,
 so the script can run while phones use the same bridge. It only ever deletes conversations it created itself.
 
@@ -253,7 +253,7 @@ pnpm start              # the bridge: prints a QR code, pairing links and the to
 ## Development
 
 ```
-apps/windows/          Native WinUI 3 app (C#); tests in apps/windows.tests (58, xUnit, linking the real source)
+apps/windows/          Native WinUI 3 app (C#); tests in apps/windows.tests (60, xUnit, linking the real source)
 apps/android/          Native Kotlin + Compose app; JVM tests in apps/android/app/src/test (71)
 apps/bridge/           Node bridge (TypeScript): gateway + ACP agents -> AG-UI, media, terminals, uploads, pairing, one-file exe build
 integrations/          hermes-ui: the Hermes skill with the full guide to generated cards (optional; copy it into
@@ -273,7 +273,7 @@ HANDOFF.md            moving to macOS and a native iPhone app: API, events, desi
 | `pnpm typecheck && npm --prefix apps/mobile run lint` | typecheck bridge/packages and lint the Expo app |
 | `dotnet test apps/windows.tests/Frange.Tests.csproj` | Windows unit tests |
 | `cd apps/android && gradlew testDebugUnitTest lintDebug` | Android unit tests and lint |
-| `cd apps/bridge && npx tsx scripts/media.test.ts` (also `acp-media`, `acp-resume`, `terminal-env`, `ui-spec`, `thread-history`) | bridge tests: media rules, agent files, resuming a running agent turn, terminal environment, generated cards and pairing, thread history (50, 15, 8, 18, 35, 8 checks) |
+| `cd apps/bridge && npx tsx scripts/media.test.ts` (also `acp-media`, `acp-resume`, `terminal-env`, `ui-spec`, `thread-history`) | bridge tests: media rules, agent files, resuming a running agent turn, terminal environment, generated cards and pairing, thread history and on-demand tool output (50, 15, 8, 18, 35, 12 checks) |
 | `cd apps/bridge && npx tsx ../../scripts/thread-open-compare.ts` | opens real threads through the live bridge and a throwaway one running this checkout: same rendering, and how long each open takes |
 | `node scripts/card-shell-check.mjs <card.html>…` | runs a card document in the real browser engine (Edge): fails on a page error, a missing helper, or a start-up script that did not run |
 | `node scripts/terminal-e2e.mjs` | 17 checks of the terminal against a throwaway bridge and the real Freebuff (isolated port and data dir) |

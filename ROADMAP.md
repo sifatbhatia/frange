@@ -36,6 +36,11 @@ exercised on a real device. Everything else is not started.
   rows the apps show, and a reopen reads one page. That chat reopens in 1.4 s instead of 2.2 s through the bridge, and
   while a reply runs the apps' check every 3 seconds no longer pulls the whole history each time. **Done** (same
   rendering verified on real threads; every open still pays about 0.4 s inside Hermes).
+- **Lighter opens and lighter waiting.** A reopened chat no longer carries every tool's output: each loads when its
+  fold opens (1.1 of the 1.2 MB the QLO chat used to send). While a reply runs on another device, the apps ask only
+  "is it still running?" every 3 seconds and read the history once at the end. Android, Windows and iPhone/Mac.
+  **Done** on Android (S21: tool output loaded on opening its fold, a running reply followed from another device);
+  Windows unit-tested; Apple compiled in CI.
 - **Stays connected.** A dropped stream reconnects and picks the reply back up, on every app. **Built** (logic
   unit-tested on each platform; not yet tried over a real Wi-Fi to LTE switch).
 

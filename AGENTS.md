@@ -170,6 +170,11 @@ Gateway facts that bit us (all verified):
   that has a `row_id` (tool rows have none). Tests: `scripts/thread-history.test.ts`; parity and timing against the live
   bridge: `scripts/thread-open-compare.ts`. Any resume still costs ~0.4 s on the gateway (it rebuilds the tools/skills/
   version info every time).
+- `POST /api/threads/open` and `/api/bots/open` take two flags the native apps send: `lazyTools` (tool outputs the bridge
+  cached are sent as `content: ''` plus `contentPending: true`; the app fetches one with `GET /api/threads/tool-result?
+  sessionId=&toolCallId=` the first time its fold opens) and `statusOnly` (running state and info, `messages: []`, no
+  transcript read). The apps poll with `statusOnly` every 3 s while a reply runs elsewhere and read the full history
+  once when it ends. A client that sends neither gets the old full answer. The tool-output cache is read once per open.
 - Model changes, rename, branch go through fenced `session.mutate` (`expected_revision` + `expected_generation`); `config.set` model is refused. `session.interrupt` and `approval/clarify.respond` need `execution_generation` — ThreadService learns it from RPC results, event payloads, and stale refusals.
 - `prompt.submit` needs `submission_id`. `GatewayClient.drain()` must be called or no events flow.
 - Real approval/clarify events carry `prompt_id`, `execution_generation`, `question`/`choices` (no `session_id`); we emit them as `hermes_prompt_approval|clarify` tool calls, answered via `POST /api/prompts/respond`.
