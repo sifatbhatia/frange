@@ -296,20 +296,29 @@ export function startServer(config: BridgeConfig) {
       try {
         const body = JSON.parse(await readBody(req))
         const id = String(body.sessionId ?? '')
+        const options = { statusOnly: body.statusOnly === true, lazyTools: body.lazyTools === true }
         const agentThread = core.registry.get(id)
         if (agentThread?.agent) {
           const name = core.agents.get(agentThread.agent)?.name ?? agentThread.agent
           const opts = agentThread.acpSessionId ? core.acp.modelOptions(agentThread.agent, agentThread.acpSessionId) : null
           const model = opts ? opts.options.find(o => o.value === opts.current)?.name ?? opts.current : agentThread.model
-          const messages = expandStoredRows(core.transcripts.read(id)).map(row => row.role === 'assistant' && typeof row.content === 'string'
+          const messages = options.statusOnly ? [] : expandStoredRows(core.transcripts.read(id)).map(row => row.role === 'assistant' && typeof row.content === 'string'
             ? { ...row, content: presentMediaImages(row.content) } : row)
           json(res, 200, { threadId: id, sessionId: agentThread.sessionId, messages, running: core.acp.isBusy(agentThread.agent, agentThread.acpSessionId ?? ''), info: { model: model ?? name }, agent: { id: agentThread.agent, name, transport: core.agents.get(agentThread.agent)?.transport ?? 'acp' } })
           return
         }
-        json(res, 200, await core.threads.open(id))
+        json(res, 200, await core.threads.open(id, options))
       } catch (e) {
         json(res, 502, { error: (e as Error).message })
       }
+      return
+    }
+
+    // One tool output a lazily loaded history left out (contentPending), fetched when its fold opens.
+    if (path === '/api/threads/tool-result' && req.method === 'GET') {
+      const content = core.threads.toolResult(url.searchParams.get('sessionId') ?? '', url.searchParams.get('toolCallId') ?? '')
+      if (content === undefined) json(res, 404, { error: 'no stored output for that tool call' })
+      else json(res, 200, { content })
       return
     }
 
@@ -345,7 +354,7 @@ export function startServer(config: BridgeConfig) {
     if (path === '/api/bots/open' && req.method === 'POST') {
       try {
         const body = JSON.parse(await readBody(req))
-        json(res, 200, await core.threads.openBot(String(body.profile ?? '')))
+        json(res, 200, await core.threads.openBot(String(body.profile ?? ''), { statusOnly: body.statusOnly === true, lazyTools: body.lazyTools === true }))
       } catch (e) {
         json(res, 502, { error: (e as Error).message })
       }

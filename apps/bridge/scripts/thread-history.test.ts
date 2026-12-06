@@ -47,7 +47,8 @@ class FakeGateway {
 const dir = mkdtempSync(path.join(tmpdir(), 'frange-history-'))
 configureMedia('test-secret', dir)
 const gateway = new FakeGateway()
-const threads = new ThreadService(gateway as never, new SessionRegistry(dir), () => gateway as never, new ToolResults(path.join(dir, 'tool-results')), new FullRows(path.join(dir, 'full-rows.json')))
+const toolResults = new ToolResults(path.join(dir, 'tool-results'))
+const threads = new ThreadService(gateway as never, new SessionRegistry(dir), () => gateway as never, toolResults, new FullRows(path.join(dir, 'full-rows.json')))
 const texts = (messages: Array<{ role: string; content?: unknown }>) => messages.filter(m => (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string').map(m => String(m.content))
 
 // Rows 1-3 are before a compaction; the display starts after it. Tool rows carry no row id, as in Hermes.
@@ -111,6 +112,26 @@ gateway.rows = [
   const opened = await threads.open('s1')
   const roles = opened.messages.map(m => m.role).join(',')
   t('tool rows without ids are kept once', texts(opened.messages).join('|') === 'u1|calling|done|u2' && (roles.match(/tool/g) ?? []).length === 2, `${texts(opened.messages).join('|')} roles=${roles}`)
+}
+
+{
+  // Hermes omits tool output on resume; the bridge's cache fills it, or marks it for later with lazyTools.
+  gateway.rows = [
+    { role: 'user', text: 'list files', row_id: 40 },
+    { role: 'tool', text: '', tool_call_id: 'c9' },
+    { role: 'assistant', text: 'two files', row_id: 42 },
+  ]
+  toolResults.put('s1', 'c9', 'a.txt\nb.txt')
+  const full = await threads.open('s1')
+  const lazy = await threads.open('s1', { lazyTools: true })
+  const fullTool = full.messages.find(m => m.role === 'tool')
+  const lazyTool = lazy.messages.find(m => m.role === 'tool')
+  t('default open fills cached tool output', fullTool?.content === 'a.txt\nb.txt' && !fullTool?.contentPending, JSON.stringify(fullTool))
+  t('lazyTools leaves it out and marks it', lazyTool?.content === '' && lazyTool?.contentPending === true, JSON.stringify(lazyTool))
+  t('the marked output is served on request', threads.toolResult('s1', 'c9') === 'a.txt\nb.txt')
+  gateway.calls = []
+  const status = await threads.open('s1', { statusOnly: true })
+  t('statusOnly: no history and no transcript read', status.messages.length === 0 && status.running === false && !gateway.calls.includes('session.transcript'), gateway.calls.join(','))
 }
 
 console.log(`\n${pass} passed, ${fail} failed`)

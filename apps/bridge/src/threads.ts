@@ -57,6 +57,17 @@ export interface AguiHistoryMessage {
   activityContent?: unknown
   /** Stored wall-clock (seconds), so history can show how long Hermes worked. */
   ts?: number
+  /** A tool result whose output the bridge holds but did not send (lazyTools): fetch it with /api/threads/tool-result. */
+  contentPending?: boolean
+}
+
+/**
+ * statusOnly: running state and info, no history (the apps poll this while a reply runs elsewhere).
+ * lazyTools: cached tool outputs are marked contentPending instead of being sent with the history.
+ */
+export interface OpenOptions {
+  statusOnly?: boolean
+  lazyTools?: boolean
 }
 
 export interface OpenedThread {
@@ -166,7 +177,7 @@ export class ThreadService {
   }
 
   /** Open a stored hermes session as a thread and return its history as AG-UI messages. */
-  async open(storedSessionId: string): Promise<OpenedThread> {
+  async open(storedSessionId: string, options: OpenOptions = {}): Promise<OpenedThread> {
     // A bot's chat lives behind that bot's own connection; the registry remembers which one.
     const profile = this.registry.get(storedSessionId)?.profile
     const gateway = this.gatewayForProfile(profile)
@@ -174,8 +185,8 @@ export class ThreadService {
     // Metadata only: a rendering resume reads the whole compaction lineage and sends it twice (16.8 MB for a
     // 300-message chat with screenshots). The rows the apps show come from the paged transcript.
     const resumed = await gateway.rpc<Resumed>('session.resume', { session_id: storedSessionId, omit_messages: true, ...scope }, 60_000)
-    resumed.messages = await this.rows(gateway, resumed.session_id, scope)
-    return this.adopt_resumed(storedSessionId, resumed, profile)
+    resumed.messages = options.statusOnly ? [] : await this.rows(gateway, resumed.session_id, scope)
+    return this.adopt_resumed(storedSessionId, resumed, profile, options)
   }
 
   /**
@@ -265,7 +276,7 @@ export class ThreadService {
     return whole
   }
 
-  private async adopt_resumed(threadId: string, resumed: Resumed, profile?: string): Promise<OpenedThread> {
+  private async adopt_resumed(threadId: string, resumed: Resumed, profile?: string, options: OpenOptions = {}): Promise<OpenedThread> {
     const sessionId = resumed.session_id
     this.sessionProfiles.set(sessionId, profile)
     this.attached.add(sessionId)
@@ -281,10 +292,13 @@ export class ThreadService {
       pendingSubagents = children.some(child => child.status === 'queued' || child.status === 'running')
     } catch { /* Older gateways may not support the child roster. */ }
     const messages = toAguiMessages(resumed.messages ?? [])
+    const outputs = messages.some(message => message.role === 'tool' && !message.content) ? this.toolResults.all(sessionId) : {}
     for (const message of messages) {
-      if (message.role === 'tool' && !message.content && message.toolCallId) {
-        message.content = this.toolResults.get(sessionId, message.toolCallId) ?? ''
-      }
+      if (message.role !== 'tool' || message.content || !message.toolCallId) continue
+      const output = outputs[message.toolCallId]
+      if (typeof output !== 'string') message.content = ''
+      else if (options.lazyTools) { message.content = ''; message.contentPending = true }
+      else message.content = output
     }
     return {
       threadId,
@@ -295,11 +309,16 @@ export class ThreadService {
     }
   }
 
+  /** One cached tool output (the history marked it contentPending). */
+  toolResult(sessionId: string, toolCallId: string): string | undefined {
+    return this.toolResults.get(sessionId, toolCallId)
+  }
+
   /**
    * A bot is a Hermes profile and its one permanent chat is the session titled exactly "Bot Chat" in that profile.
    * Resolve it by that title every time (never a stored id) and only create it when nothing carries the title.
    */
-  async openBot(profile: string): Promise<OpenedThread> {
+  async openBot(profile: string, options: OpenOptions = {}): Promise<OpenedThread> {
     const botProfile = profile === 'default' || !profile ? undefined : profile
     const gateway = this.gatewayForProfile(botProfile)
     // A bot's own connection is host-scoped: its requests must also name the profile they are for.
@@ -312,8 +331,8 @@ export class ThreadService {
       const created = await gateway.rpc<{ session_id: string }>('session.create', { title: 'Bot Chat', hidden: true, ...scope })
       resumed = await gateway.rpc<Resumed>('session.resume', { session_id: created.session_id, omit_messages: true, ...scope }, 60_000)
     }
-    resumed.messages = await this.rows(gateway, resumed.session_id, scope)
-    return this.adopt_resumed(String(resumed.stored_session_id ?? resumed.session_id), resumed, botProfile)
+    resumed.messages = options.statusOnly ? [] : await this.rows(gateway, resumed.session_id, scope)
+    return this.adopt_resumed(String(resumed.stored_session_id ?? resumed.session_id), resumed, botProfile, options)
   }
 
   /**

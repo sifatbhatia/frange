@@ -24,6 +24,8 @@ data class Work(val startedAt: Double? = null) {
         var text: String = "",
         var result: String? = null,
         var done: Boolean = false,
+        /** The output exists on the bridge but was not sent with the history. */
+        var pending: Boolean = false,
     ) {
         sealed interface Kind {
             data object Reasoning : Kind

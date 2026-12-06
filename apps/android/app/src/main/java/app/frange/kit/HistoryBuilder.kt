@@ -112,9 +112,10 @@ object HistoryBuilder {
                     val callId = message.toolCallId
                     val position = callId?.let { tools[it] }
                     val content = position?.let { items.getOrNull(it.first)?.content }
-                    if (position != null && content is ChatItem.Content.WorkItem && text.isNotEmpty()) {
+                    if (position != null && content is ChatItem.Content.WorkItem && (text.isNotEmpty() || message.contentPending == true)) {
                         val work = content.work.deepCopy()
-                        work.entries[position.second].result = text
+                        if (text.isNotEmpty()) work.entries[position.second].result = text
+                        else work.entries[position.second].pending = true
                         items[position.first] = items[position.first].copy(content = ChatItem.Content.WorkItem(work))
                     }
                 }

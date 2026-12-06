@@ -24,6 +24,11 @@ export class ToolResults {
     return typeof value === 'string' ? value : undefined
   }
 
+  /** Every cached output of a session in one read (a thread open asks for up to a hundred). */
+  all(sessionId: string): Record<string, string> {
+    return this.read(sessionId)
+  }
+
   remove(sessionId: string): void {
     try { rmSync(this.file(sessionId), { force: true }) } catch { /* Cache cleanup is best effort. */ }
   }

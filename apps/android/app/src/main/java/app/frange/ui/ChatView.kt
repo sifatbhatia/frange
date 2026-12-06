@@ -399,7 +399,7 @@ private fun TranscriptRow(item: ChatItem, model: ChatModel, copy: (String) -> Un
                 }
             }
         }
-        is ChatItem.Content.WorkItem -> WorkFold(content.work, copy)
+        is ChatItem.Content.WorkItem -> WorkFold(content.work, copy, model::toolOutput)
         is ChatItem.Content.Note -> SelectionContainer {
             Text(content.text, style = Theme.body.copy(fontSize = 15.sp, color = if (content.isError) Theme.error else Theme.textDim))
         }
@@ -409,7 +409,7 @@ private fun TranscriptRow(item: ChatItem, model: ChatModel, copy: (String) -> Un
 }
 
 @Composable
-private fun WorkFold(work: Work, copy: (String) -> Unit) {
+private fun WorkFold(work: Work, copy: (String) -> Unit, loadOutput: suspend (String) -> String?) {
     var expanded by remember { mutableStateOf(false) }
     if (work.entries.isEmpty()) {
         LoadingLabel(work.label)
@@ -429,7 +429,7 @@ private fun WorkFold(work: Work, copy: (String) -> Unit) {
                 for (entry in work.entries) {
                     when (val kind = entry.kind) {
                         Work.Entry.Kind.Reasoning -> MarkdownView(entry.text, copy)
-                        is Work.Entry.Kind.Tool -> ToolWorkEntry(entry, kind.name)
+                        is Work.Entry.Kind.Tool -> ToolWorkEntry(entry, kind.name, loadOutput)
                     }
                 }
             }
@@ -438,10 +438,16 @@ private fun WorkFold(work: Work, copy: (String) -> Unit) {
 }
 
 @Composable
-private fun ToolWorkEntry(entry: Work.Entry, name: String) {
+private fun ToolWorkEntry(entry: Work.Entry, name: String, loadOutput: suspend (String) -> String?) {
     var expanded by remember(entry.id) { mutableStateOf(false) }
     var showAll by remember(entry.id) { mutableStateOf(false) }
-    val output = entry.result.orEmpty()
+    var fetched by remember(entry.id) { mutableStateOf<String?>(null) }
+    // Reopened threads leave long tool output on the bridge; it loads the first time the entry opens.
+    LaunchedEffect(entry.id, expanded) {
+        if (expanded && entry.pending && entry.result.isNullOrEmpty() && fetched == null) fetched = loadOutput(entry.id) ?: ""
+    }
+    val output = entry.result?.takeIf { it.isNotEmpty() } ?: fetched.orEmpty()
+    val loading = expanded && entry.pending && entry.result.isNullOrEmpty() && fetched == null
     Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
         InterfrangeAction(onClick = { expanded = !expanded }, tint = Theme.textBright) {
             Text("${if (expanded) "▾" else "▸"} ${name.removePrefix("hermes_")}", style = Theme.monoLabel)
@@ -450,6 +456,7 @@ private fun ToolWorkEntry(entry: Work.Entry, name: String) {
             if (entry.text.isNotEmpty()) SelectionContainer {
                 Text(entry.text, style = Theme.monoLabel, maxLines = if (showAll) Int.MAX_VALUE else 8)
             }
+            if (loading) Text("Loading output…", style = Theme.monoLabel.copy(color = Theme.textFaint))
             if (output.isNotEmpty()) SelectionContainer {
                 Text(output, style = Theme.monoLabel, maxLines = if (showAll) Int.MAX_VALUE else 8)
             }

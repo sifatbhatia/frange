@@ -264,6 +264,7 @@ class ChatModel(
                     threadID = threadId
                     selection = key
                     if (destination is Destination.Session) storedSessionID = result.sessionId
+                    openSessionID = result.sessionId
                     transcript = newTranscript(HistoryBuilder.build(result.messages.orEmpty()))
                     agentName = result.agent?.name ?: result.agent?.id ?: fallbackAgent
                     isTerminal = result.agent?.transport == "terminal"
@@ -292,12 +293,18 @@ class ChatModel(
         }
     }
 
-    private suspend fun fetch(destination: Destination): OpenThreadResponse = when (destination) {
-        is Destination.Session -> client.open(destination.id)
-        is Destination.AgentThreadDest -> client.open(destination.id)
-        is Destination.Bot -> client.openBot(destination.profile)
+    private suspend fun fetch(destination: Destination, statusOnly: Boolean = false): OpenThreadResponse = when (destination) {
+        is Destination.Session -> client.open(destination.id, statusOnly)
+        is Destination.AgentThreadDest -> client.open(destination.id, statusOnly)
+        is Destination.Bot -> client.openBot(destination.profile, statusOnly)
         is Destination.NewAgent -> throw BridgeFailure.InvalidResponse()
     }
+
+    /** The session the open thread's history came from: tool outputs left out of it are fetched against it. */
+    private var openSessionID: String? = null
+
+    /** A tool output the history marked pending, fetched when its fold opens. */
+    suspend fun toolOutput(toolCallId: String): String? = openSessionID?.let { client.toolResult(it, toolCallId) }
 
     private fun watchRemote(destination: Destination, thread: String) {
         remoteTask?.cancel()
@@ -306,14 +313,16 @@ class ChatModel(
                 while (isActive) {
                     delay(3000)
                     if (threadID != thread) return@launch
-                    val result = fetch(destination)
+                    // Running state only: the whole history is read once, when the reply has finished.
+                    val result = fetch(destination, statusOnly = true)
                     result.info?.get("model")?.str?.let { modelName = it }
                     fusionRoutingActive = agentName == null && result.info?.get("fusion_routing")?.bool == true
                     fusionActive = agentName == null && result.info?.get("fusion_active")?.bool == true
                     updateWorkingSubagents(result.info?.get("active_subagents").arr?.mapNotNull { it.str }.orEmpty())
                     if (result.running != true) {
-                        result.messages?.let { transcript = newTranscript(HistoryBuilder.build(it)) }
-                            ?: transcript.endRun(now())
+                        val finished = fetch(destination)
+                        if (threadID != thread) return@launch
+                        transcript = newTranscript(HistoryBuilder.build(finished.messages.orEmpty()))
                         remoteRunning = false
                         lastSteer = null
                         finishedRuns += 1

@@ -165,13 +165,18 @@ class BridgeClient(
         return decode(get("/api/sessions", items))
     }
 
-    suspend fun open(sessionId: String): OpenThreadResponse =
-        decode(post("/api/threads/open", jsonObject("sessionId" to jsonString(sessionId))))
+    /** History with tool outputs left out (fetched on demand); statusOnly answers running state and info only. */
+    suspend fun open(sessionId: String, statusOnly: Boolean = false): OpenThreadResponse =
+        decode(post("/api/threads/open", jsonObject("sessionId" to jsonString(sessionId), "lazyTools" to jsonBool(true), "statusOnly" to jsonBool(statusOnly))))
+
+    /** One tool output a history marked contentPending; null when the bridge no longer has it. */
+    suspend fun toolResult(sessionId: String, toolCallId: String): String? =
+        runCatching { decode<ToolResultResponse>(get("/api/threads/tool-result", listOf("sessionId" to sessionId, "toolCallId" to toolCallId))).content }.getOrNull()
 
     suspend fun bots(): BotsResponse = decode(get("/api/bots"))
 
-    suspend fun openBot(profile: String): OpenThreadResponse =
-        decode(post("/api/bots/open", jsonObject("profile" to jsonString(profile))))
+    suspend fun openBot(profile: String, statusOnly: Boolean = false): OpenThreadResponse =
+        decode(post("/api/bots/open", jsonObject("profile" to jsonString(profile), "lazyTools" to jsonBool(true), "statusOnly" to jsonBool(statusOnly))))
 
     suspend fun agents(): AgentsResponse = decode(get("/api/agents"))
 

@@ -56,7 +56,12 @@ data class HistoryMessage(
     val toolCallId: String? = null,
     val activityType: String? = null,
     val activityContent: ActivityContent? = null,
+    /** A tool output the bridge holds but left out of the history; fetched when its fold opens. */
+    val contentPending: Boolean? = null,
 )
+
+@Serializable
+data class ToolResultResponse(val content: String? = null)
 
 @Serializable
 data class HistoryToolCall(
