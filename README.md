@@ -273,7 +273,8 @@ HANDOFF.md            moving to macOS and a native iPhone app: API, events, desi
 | `pnpm typecheck && npm --prefix apps/mobile run lint` | typecheck bridge/packages and lint the Expo app |
 | `dotnet test apps/windows.tests/Frange.Tests.csproj` | Windows unit tests |
 | `cd apps/android && gradlew testDebugUnitTest lintDebug` | Android unit tests and lint |
-| `cd apps/bridge && npx tsx scripts/media.test.ts` (also `acp-media`, `acp-resume`, `terminal-env`, `ui-spec`) | bridge tests: media rules, agent files, resuming a running agent turn, terminal environment, generated cards and pairing (50, 15, 8, 18, 35 checks) |
+| `cd apps/bridge && npx tsx scripts/media.test.ts` (also `acp-media`, `acp-resume`, `terminal-env`, `ui-spec`, `thread-history`) | bridge tests: media rules, agent files, resuming a running agent turn, terminal environment, generated cards and pairing, thread history (50, 15, 8, 18, 35, 8 checks) |
+| `cd apps/bridge && npx tsx ../../scripts/thread-open-compare.ts` | opens real threads through the live bridge and a throwaway one running this checkout: same rendering, and how long each open takes |
 | `node scripts/card-shell-check.mjs <card.html>…` | runs a card document in the real browser engine (Edge): fails on a page error, a missing helper, or a start-up script that did not run |
 | `node scripts/terminal-e2e.mjs` | 17 checks of the terminal against a throwaway bridge and the real Freebuff (isolated port and data dir) |
 | `node scripts/win-e2e.mjs` | 19 end-to-end checks driving the real Windows app (needs it built and Hermes running; `ONLY="regex"` runs a subset) |

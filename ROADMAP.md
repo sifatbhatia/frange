@@ -31,6 +31,11 @@ exercised on a real device. Everything else is not started.
   [`integrations/hermes-ui`](integrations/hermes-ui).
 - **Pair a phone from the installed Windows app.** Settings shows a pairing code for each address the PC can be
   reached on. **Built** (the code is decoded back to the pairing link by a test; no phone has scanned it yet).
+- **Long conversations reopen faster, and replies stream with less load on the PC.** Opening a chat used to fetch its
+  whole history from Hermes twice over (16.8 MB for a 300-message chat with screenshots); the bridge now reads only the
+  rows the apps show, and a reopen reads one page. That chat reopens in 1.4 s instead of 2.2 s through the bridge, and
+  while a reply runs the apps' check every 3 seconds no longer pulls the whole history each time. **Done** (same
+  rendering verified on real threads; every open still pays about 0.4 s inside Hermes).
 - **Stays connected.** A dropped stream reconnects and picks the reply back up, on every app. **Built** (logic
   unit-tested on each platform; not yet tried over a real Wi-Fi to LTE switch).
 

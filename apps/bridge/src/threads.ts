@@ -15,6 +15,7 @@ import { splitStoredText } from './ui-spec.js'
 import { rewriteAgentMedia } from './media.js'
 import { formatToolOutput } from './tool-output.js'
 import type { ToolResults } from './tool-results.js'
+import type { FullRow, FullRows } from './full-rows.js'
 
 interface Fences {
   revision: number
@@ -33,7 +34,16 @@ interface TranscriptRow {
   context?: string | null
   reasoning?: string | null
   display_kind?: string | null
+  /** session.transcript only: 'message' (a display row) or 'compaction' (a summary at a compaction point). */
+  row_kind?: string | null
+  /** session.transcript only: the row was cut to fit the page. */
+  truncated?: boolean | null
 }
+
+type Resumed = Record<string, unknown> & { session_id: string; stored_session_id?: string; messages?: TranscriptRow[] }
+
+/** Rows read back for one open. The apps show the last 200 items; this bounds a long chat with no compaction. */
+const MAX_HISTORY_ROWS = 2400
 
 export interface AguiHistoryMessage {
   id: string
@@ -80,9 +90,12 @@ export class ThreadService {
     private readonly registry: SessionRegistry,
     private readonly gatewayForProfile: (profile?: string) => HermesGateway,
     private readonly toolResults: ToolResults,
+    private readonly fullRows: FullRows,
   ) {}
 
   private readonly sessionProfiles = new Map<string, string | undefined>()
+  /** The rows each open last returned: a reopen (or a poll while a reply runs) reads only the newest page. */
+  private readonly rowCache = new Map<string, TranscriptRow[]>()
 
   /** The connection a session lives on: the default one, or its bot's own. */
   gatewayOf(sessionId: string): HermesGateway {
@@ -154,15 +167,101 @@ export class ThreadService {
   async open(storedSessionId: string): Promise<OpenedThread> {
     // A bot's chat lives behind that bot's own connection; the registry remembers which one.
     const profile = this.registry.get(storedSessionId)?.profile
-    const resumed = await this.gatewayForProfile(profile).rpc<Record<string, unknown> & { session_id: string; messages?: TranscriptRow[] }>(
-      'session.resume',
-      { session_id: storedSessionId, ...(profile ? { profile } : {}) },
-      60_000,
-    )
+    const gateway = this.gatewayForProfile(profile)
+    const scope = profile ? { profile } : {}
+    // Metadata only: a rendering resume reads the whole compaction lineage and sends it twice (16.8 MB for a
+    // 300-message chat with screenshots). The rows the apps show come from the paged transcript.
+    const resumed = await gateway.rpc<Resumed>('session.resume', { session_id: storedSessionId, omit_messages: true, ...scope }, 60_000)
+    resumed.messages = await this.rows(gateway, resumed.session_id, scope)
     return this.adopt_resumed(storedSessionId, resumed, profile)
   }
 
-  private async adopt_resumed(threadId: string, resumed: Record<string, unknown> & { session_id: string; messages?: TranscriptRow[] }, profile?: string): Promise<OpenedThread> {
+  /**
+   * The thread's rows, from the cache when it still lines up: one newest page from the transcript, stitched onto
+   * the cached rows at the page's first row that has an id (tool rows have none, so the cached prefix is kept by
+   * position), or the whole tail replaced when the page holds a compaction. A page whose anchor row is not in the
+   * cache (many new rows, an undo, a rewind) reads the whole history again.
+   */
+  private async rows(gateway: HermesGateway, sessionId: string, scope: Record<string, unknown>): Promise<TranscriptRow[]> {
+    const cached = this.rowCache.get(sessionId)
+    let rows: TranscriptRow[] | null = null
+    if (cached) {
+      const page = await gateway.rpc<{ rows?: TranscriptRow[] }>('session.transcript', {
+        session_id: sessionId, order: 'latest', limit: 200, inline_images: true, ...scope,
+      }, 60_000)
+      const latest = page.rows ?? []
+      const cut = latest.map(row => row.row_kind).lastIndexOf('compaction')
+      const first = latest.findIndex(row => row.row_id != null)
+      const at = first === -1 ? -1 : cached.findIndex(row => row.row_id === latest[first].row_id)
+      if (cut !== -1) rows = latest.slice(cut + 1)
+      else if (latest.length === 0) rows = []
+      else if (at !== -1) rows = [...cached.slice(0, at), ...latest.slice(first)]
+      if (rows) rows = await this.withFullRows(gateway, sessionId, scope, rows.slice(-MAX_HISTORY_ROWS))
+    }
+    rows ??= await this.history(gateway, sessionId, scope)
+    this.rowCache.set(sessionId, rows)
+    return rows
+  }
+
+  /**
+   * The rows a rendering resume returns, read from session.transcript instead: newest page first, back to the
+   * latest compaction (the display projection shows nothing before it), at most MAX_HISTORY_ROWS rows. Pages run
+   * backwards in time with their rows in order. The transcript truncates a huge row (a reply carrying a
+   * multi-megabyte inline image): such a row comes from the full-row cache, or this open falls back to one
+   * rendering resume, which fills the cache for the next open.
+   */
+  async history(gateway: HermesGateway, sessionId: string, scope: Record<string, unknown> = {}): Promise<TranscriptRow[]> {
+    type Page = { rows?: TranscriptRow[]; next_cursor?: string | null; reset?: boolean | null }
+    let pages: TranscriptRow[][] = []
+    let cursor: string | undefined
+    let total = 0
+    let restarted = false
+    for (;;) {
+      const page = await gateway.rpc<Page>('session.transcript', {
+        session_id: sessionId, order: 'latest', limit: 200, inline_images: true, ...scope, ...(cursor ? { cursor } : {}),
+      }, 60_000)
+      // The session changed under the cursor: read it again from the newest page, once.
+      if (page.reset && cursor && !restarted) {
+        restarted = true
+        pages = []
+        total = 0
+        cursor = undefined
+        continue
+      }
+      const rows = page.rows ?? []
+      const cut = rows.map(row => row.row_kind).lastIndexOf('compaction')
+      pages.push(cut === -1 ? rows : rows.slice(cut + 1))
+      total += rows.length
+      if (cut !== -1 || !page.next_cursor || total >= MAX_HISTORY_ROWS) break
+      cursor = page.next_cursor
+    }
+    return this.withFullRows(gateway, sessionId, scope, pages.reverse().flat())
+  }
+
+  /** Truncated rows replaced by their full text, from the cache or from one rendering resume that fills it. */
+  private async withFullRows(gateway: HermesGateway, sessionId: string, scope: Record<string, unknown>, rows: TranscriptRow[]): Promise<TranscriptRow[]> {
+    const truncated = rows.filter(row => row.truncated)
+    if (!truncated.length) return rows
+    if (truncated.every(row => row.row_id != null && this.fullRows.get(sessionId, row.row_id))) {
+      return rows.map(row => {
+        if (!row.truncated || row.row_id == null) return row
+        const full = this.fullRows.get(sessionId, row.row_id)!
+        return { ...row, text: full.text, reasoning: full.reasoning, truncated: false }
+      })
+    }
+    const resumed = await gateway.rpc<Resumed>('session.resume', { session_id: sessionId, ...scope }, 60_000)
+    const whole = resumed.messages ?? []
+    const byId = new Map(whole.filter(row => row.row_id != null).map(row => [row.row_id!, row]))
+    this.fullRows.put(sessionId, truncated.flatMap((row): Array<[number, FullRow]> => {
+      const full = row.row_id != null ? byId.get(row.row_id) : undefined
+      return full && row.row_id != null
+        ? [[row.row_id, { text: full.text ? rewriteAgentMedia(full.text) : full.text ?? null, reasoning: full.reasoning ?? null }]]
+        : []
+    }))
+    return whole
+  }
+
+  private async adopt_resumed(threadId: string, resumed: Resumed, profile?: string): Promise<OpenedThread> {
     const sessionId = resumed.session_id
     this.sessionProfiles.set(sessionId, profile)
     this.attached.add(sessionId)
@@ -201,15 +300,15 @@ export class ThreadService {
     const gateway = this.gatewayForProfile(botProfile)
     // A bot's own connection is host-scoped: its requests must also name the profile they are for.
     const scope = botProfile ? { profile: botProfile } : {}
-    type Resumed = Record<string, unknown> & { session_id: string; stored_session_id?: string; messages?: TranscriptRow[] }
     let resumed: Resumed
     try {
-      resumed = await gateway.rpc<Resumed>('session.resume', { title: 'Bot Chat', ...scope }, 60_000)
+      resumed = await gateway.rpc<Resumed>('session.resume', { title: 'Bot Chat', omit_messages: true, ...scope }, 60_000)
     } catch (e) {
       if (!/not.?found/i.test(String((e as Error).message))) throw e
       const created = await gateway.rpc<{ session_id: string }>('session.create', { title: 'Bot Chat', hidden: true, ...scope })
-      resumed = await gateway.rpc<Resumed>('session.resume', { session_id: created.session_id, ...scope }, 60_000)
+      resumed = await gateway.rpc<Resumed>('session.resume', { session_id: created.session_id, omit_messages: true, ...scope }, 60_000)
     }
+    resumed.messages = await this.rows(gateway, resumed.session_id, scope)
     return this.adopt_resumed(String(resumed.stored_session_id ?? resumed.session_id), resumed, botProfile)
   }
 
@@ -371,6 +470,8 @@ export class ThreadService {
       }
     }
     this.toolResults.remove(sessionId)
+    this.fullRows.remove(sessionId)
+    this.rowCache.delete(sessionId)
     for (const rec of this.registry.list()) if (rec.sessionId === sessionId) this.registry.remove(rec.threadId)
     this.fences.delete(sessionId)
     this.attached.delete(sessionId)

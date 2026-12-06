@@ -82,6 +82,8 @@ Card facts (all covered by `apps/bridge/scripts/ui-spec.test.ts`, 35 checks):
 `packages/hermes-gateway` is vendored from `NousResearch/hermes-agent` `apps/shared` (MIT —
 keep LICENSE-upstream). It is private upstream (`@hermes/shared`, not on npm), so we track
 it by copying; update by re-copying the same file set and re-running typecheck.
+One local patch to carry over when re-copying: `gateway-canonical.ts` forwards `omit_messages` on
+`session.resume` (upstream deletes it, so every resume read the whole history). Thread history depends on it.
 
 ## Commands
 
@@ -158,6 +160,16 @@ Run: `pnpm build:web && pnpm desktop` (bridge + app window) or `pnpm start` (bri
 
 Gateway facts that bit us (all verified):
 - `session.list` defaults to *live* sessions only; history needs `{scope:'stored', picker:true}` (cursor + `query` supported).
+- Thread history is NOT read from `session.resume`: a rendering resume reads the whole compaction lineage and sends it
+  twice (`messages` + `display_messages`; 16.8 MB for a 313-message chat with two pasted screenshots). `ThreadService.open`
+  does a metadata-only resume (`omit_messages: true`: fences, running, info) and reads rows with `session.transcript`
+  (`order:'latest'`, pages run backwards in time, rows in order within a page) back to the latest `row_kind:'compaction'`
+  row, which is exactly what the display projection shows. The transcript truncates rows over ~1.3 MB (`truncated:true`):
+  those come from `full-rows.json` in the data dir, or the open falls back to one rendering resume that fills it. A reopen
+  (and the apps' 3 s poll while a reply runs) reads ONE page and stitches it onto the cached rows at the page's first row
+  that has a `row_id` (tool rows have none). Tests: `scripts/thread-history.test.ts`; parity and timing against the live
+  bridge: `scripts/thread-open-compare.ts`. Any resume still costs ~0.4 s on the gateway (it rebuilds the tools/skills/
+  version info every time).
 - Model changes, rename, branch go through fenced `session.mutate` (`expected_revision` + `expected_generation`); `config.set` model is refused. `session.interrupt` and `approval/clarify.respond` need `execution_generation` — ThreadService learns it from RPC results, event payloads, and stale refusals.
 - `prompt.submit` needs `submission_id`. `GatewayClient.drain()` must be called or no events flow.
 - Real approval/clarify events carry `prompt_id`, `execution_generation`, `question`/`choices` (no `session_id`); we emit them as `hermes_prompt_approval|clarify` tool calls, answered via `POST /api/prompts/respond`.

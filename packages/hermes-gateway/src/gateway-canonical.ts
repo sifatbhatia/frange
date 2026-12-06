@@ -71,9 +71,13 @@ export function canonicalRequest(
     // a metadata-only activation (`omit_messages`) never paints a transcript.
     const renders = !params.omit_messages
     delete params.cols
-    delete params.omit_messages
 
-    if (renders) { params.display_projection = true }
+    // Interfrange patch (upstream drops the flag here): a metadata-only activation is forwarded, so the
+    // gateway skips the history read. A rendering resume reads the whole compaction lineage and sends it twice.
+    if (renders) {
+      delete params.omit_messages
+      params.display_projection = true
+    }
   }
 
   return { method, params }

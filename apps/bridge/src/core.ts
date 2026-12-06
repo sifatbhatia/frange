@@ -14,6 +14,7 @@ import { SessionRegistry } from './sessions.js'
 import { ThreadService } from './threads.js'
 import { UploadStore } from './uploads.js'
 import { ToolResults } from './tool-results.js'
+import { FullRows } from './full-rows.js'
 import { TerminalHost } from './terminal.js'
 
 export interface PendingServerRequest {
@@ -51,7 +52,8 @@ export class BridgeCore {
     this.acp = new AcpHost(this.agents)
     this.terminals = new TerminalHost(this.agents, this.registry)
     this.transcripts = new AcpTranscripts(join(dataDir, 'acp'))
-    this.threads = new ThreadService(this.gateway, this.registry, profile => this.gatewayFor(profile), this.toolResults)
+    this.threads = new ThreadService(this.gateway, this.registry, profile => this.gatewayFor(profile), this.toolResults,
+      new FullRows(join(dataDir, 'full-rows.json')))
     this.gateway.onServerRequest(req => this.handleServerRequest(req))
   }
 
