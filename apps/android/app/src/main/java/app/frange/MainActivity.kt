@@ -86,7 +86,7 @@ class MainActivity : ComponentActivity() {
         RunNotifier.requestOpen(
             threadId,
             intent.getStringExtra(RunService.EXTRA_SELECTION),
-            intent.getStringExtra(RunService.EXTRA_TITLE) ?: "Frange",
+            intent.getStringExtra(RunService.EXTRA_TITLE) ?: "Interfrange",
         )
     }
 }

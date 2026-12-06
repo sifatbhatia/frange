@@ -43,7 +43,7 @@ export default function ConnectScreen() {
 
   return (
     <ScrollView style={styles.scroll} contentContainerStyle={[styles.container, { paddingTop: insets.top + spacing.xxl }]} keyboardShouldPersistTaps="handled">
-      <Text style={styles.title}>Frange</Text>
+      <Text style={styles.title}>Interfrange</Text>
       <Text style={styles.blurb}>Connect to the bridge running next to your Hermes gateway.</Text>
 
       {Platform.OS !== 'web' && (

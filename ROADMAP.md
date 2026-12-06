@@ -1,10 +1,10 @@
-# Frange roadmap
+# Interfrange roadmap
 
-Where Frange is heading. These are priorities, not promises: there are no dates, and the order can change as people
+Where Interfrange is heading. These are priorities, not promises: there are no dates, and the order can change as people
 use it. If something here matters to you, or something is missing, [open an issue](../../issues) and say so.
 
 **The principles stay the same.** A calm interface. Native on every platform: WinUI 3 on Windows, SwiftUI on iPhone
-and Mac, Jetpack Compose on Android. Your conversations and files stay on your own machines (Frange talks to your
+and Mac, Jetpack Compose on Android. Your conversations and files stay on your own machines (Interfrange talks to your
 Hermes and your coding agents, not to a service of ours). And the [status table](README.md#status) stays honest about
 what has been exercised and what has only been built.
 
@@ -85,7 +85,7 @@ What stands between today and calling it 1.0 is verification on real devices, no
   the thread, and a coding agent's partial reply is visible from a second device.
 - **Accessibility pass:** a screen-reader walkthrough, a high-contrast theme, keyboard-only use and text scaling.
 - **Windows on ARM.**
-- **A cleaner hand-off to Hermes.** Today Frange adds a private note to the first message of a chat. A proper way to
+- **A cleaner hand-off to Hermes.** Today Interfrange adds a private note to the first message of a chat. A proper way to
   tell Hermes which app it is in would remove it.
 - **Retire or keep the Expo web client.** It is the browser path today; the native apps have passed it everywhere else.
 

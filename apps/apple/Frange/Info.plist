@@ -12,6 +12,8 @@
 			</array>
 		</dict>
 	</dict>
+	<key>CFBundleDisplayName</key>
+	<string>Interfrange</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
@@ -37,9 +39,9 @@
 		</dict>
 	</dict>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Frange connects to the bridge running next to Hermes on your PC.</string>
+	<string>Interfrange connects to the bridge running next to Hermes on your PC.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>Frange uses the camera to scan the bridge pairing QR code.</string>
+	<string>Interfrange uses the camera to scan the bridge pairing QR code.</string>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
 	<key>UILaunchScreen</key>

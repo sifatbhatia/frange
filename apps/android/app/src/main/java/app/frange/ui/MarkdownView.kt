@@ -145,11 +145,11 @@ private fun CodeBlock(block: MarkdownBlock.Code, copy: (String) -> Unit) {
     Column(Modifier.fillMaxWidth()) {
         WebCard(WebDocument.preview(block.text), initialHeight = 300.0)
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.End) {
-            FrangeAction(onClick = { showSource = !showSource }) {
+            InterfrangeAction(onClick = { showSource = !showSource }) {
                 Text(if (showSource) "Hide source" else "Source", style = Theme.monoLabel)
             }
             Box(Modifier.width(14.dp))
-            FrangeAction(onClick = { copy(block.text) }) {
+            InterfrangeAction(onClick = { copy(block.text) }) {
                 Text("Copy", style = Theme.monoLabel)
             }
         }
@@ -183,7 +183,7 @@ private fun CodeBlockContainer(language: String, text: String, copy: (String) ->
         ) {
             Text(language.lowercase().ifEmpty { "code" }, style = Theme.monoLabel.copy(color = Theme.textFaint))
             Box(Modifier.weight(1f))
-            FrangeAction(onClick = { copy(text); copied = true }) {
+            InterfrangeAction(onClick = { copy(text); copied = true }) {
                 Text(if (copied) "Copied" else "Copy", style = Theme.monoLabel)
             }
         }
@@ -197,11 +197,11 @@ private fun CodeBlockContainer(language: String, text: String, copy: (String) ->
             }
         }
         if (!expanded && lines.size > 30) {
-            FrangeAction(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) {
+            InterfrangeAction(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) {
                 Text("Show all ${lines.size} lines", style = Theme.monoLabel.copy(color = Theme.accent))
             }
         } else if (expanded && lines.size > 30) {
-            FrangeAction(onClick = { expanded = false }, modifier = Modifier.fillMaxWidth()) {
+            InterfrangeAction(onClick = { expanded = false }, modifier = Modifier.fillMaxWidth()) {
                 Text("Show less", style = Theme.monoLabel.copy(color = Theme.accent))
             }
         }

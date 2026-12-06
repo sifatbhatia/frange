@@ -1067,7 +1067,7 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
         if (string.IsNullOrWhiteSpace(title)) title = Items.OfType<UserItem>().FirstOrDefault(u => !u.IsSteer)?.Text;
         title = System.Text.RegularExpressions.Regex.Replace(title ?? "", @"\s+", " ").Trim();
         if (title.Length > 60) title = title[..60].TrimEnd() + "…";
-        return title.Length == 0 ? "Frange" : title;
+        return title.Length == 0 ? "Interfrange" : title;
     }
 
     /// <summary>The first ~80 chars of the last reply, one line, for the "Done" toast.</summary>

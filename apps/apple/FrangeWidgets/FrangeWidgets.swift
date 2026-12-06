@@ -139,7 +139,7 @@ struct FrangeWidgets: Widget {
                 DynamicIslandExpandedRegion(.leading) {
                     HStack(spacing: 6) {
                         Emblem()
-                        Text(context.attributes.agent ?? "Frange")
+                        Text(context.attributes.agent ?? "Interfrange")
                             .font(.system(.caption2, design: .monospaced))
                             .foregroundStyle(WidgetTheme.faint)
                     }
@@ -157,7 +157,7 @@ struct FrangeWidgets: Widget {
                             .lineLimit(1)
                         phaseLine(context.state)
                         if context.state.needsAttention {
-                            Text("Open Frange to answer")
+                            Text("Open Interfrange to answer")
                                 .font(.caption2)
                                 .foregroundStyle(WidgetTheme.faint)
                         }
@@ -216,7 +216,7 @@ struct FrangeWidgets: Widget {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Emblem()
-                Text(context.attributes.agent.map { "Frange · \($0)" } ?? "Frange")
+                Text(context.attributes.agent.map { "Interfrange · \($0)" } ?? "Interfrange")
                     .font(.system(.caption2, design: .monospaced))
                     .foregroundStyle(WidgetTheme.faint)
                 Spacer()
@@ -228,7 +228,7 @@ struct FrangeWidgets: Widget {
                 .lineLimit(2)
             phaseLine(context.state)
             if context.state.needsAttention {
-                Text("Open Frange to answer")
+                Text("Open Interfrange to answer")
                     .font(.caption2)
                     .foregroundStyle(WidgetTheme.faint)
             }

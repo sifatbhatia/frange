@@ -50,7 +50,7 @@ extension View {
     }
 }
 
-struct FrangeAction: ButtonStyle {
+struct InterfrangeAction: ButtonStyle {
     var tint = Theme.accent
     @Environment(\.isEnabled) private var enabled
 

@@ -392,7 +392,7 @@ private fun TranscriptRow(item: ChatItem, model: ChatModel, copy: (String) -> Un
                     if (content.streaming) {
                         LoadingLabel("Reply arriving…")
                     } else {
-                        FrangeAction(onClick = { copy(content.text) }, tint = Theme.textDim) {
+                        InterfrangeAction(onClick = { copy(content.text) }, tint = Theme.textDim) {
                             Text("Copy reply", style = Theme.monoLabel)
                         }
                     }
@@ -417,7 +417,7 @@ private fun WorkFold(work: Work, copy: (String) -> Unit) {
     }
     Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
         Hairline()
-        FrangeAction(onClick = { expanded = !expanded }, tint = Theme.textDim) {
+        InterfrangeAction(onClick = { expanded = !expanded }, tint = Theme.textDim) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (work.live) Blocks()
                 Text(if (expanded) "▾" else "▸", style = Theme.monoLabel)
@@ -443,7 +443,7 @@ private fun ToolWorkEntry(entry: Work.Entry, name: String) {
     var showAll by remember(entry.id) { mutableStateOf(false) }
     val output = entry.result.orEmpty()
     Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-        FrangeAction(onClick = { expanded = !expanded }, tint = Theme.textBright) {
+        InterfrangeAction(onClick = { expanded = !expanded }, tint = Theme.textBright) {
             Text("${if (expanded) "▾" else "▸"} ${name.removePrefix("hermes_")}", style = Theme.monoLabel)
         }
         if (expanded) {
@@ -454,7 +454,7 @@ private fun ToolWorkEntry(entry: Work.Entry, name: String) {
                 Text(output, style = Theme.monoLabel, maxLines = if (showAll) Int.MAX_VALUE else 8)
             }
             if (entry.text.length > 600 || output.length > 600 || entry.text.count { it == '\n' } > 7 || output.count { it == '\n' } > 7) {
-                FrangeAction(onClick = { showAll = !showAll }, tint = Theme.accent) {
+                InterfrangeAction(onClick = { showAll = !showAll }, tint = Theme.accent) {
                     Text(if (showAll) "Show less" else "Show full details", style = Theme.monoLabel)
                 }
             }
@@ -482,13 +482,13 @@ private fun PromptCard(prompt: Prompt, model: ChatModel) {
             val busy = prompt.promptId in model.responding
             Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 for (choice in prompt.choices) {
-                    FrangeAction(onClick = { model.respond(prompt, choice.value) }, enabled = !busy) {
+                    InterfrangeAction(onClick = { model.respond(prompt, choice.value) }, enabled = !busy) {
                         Text(choice.label, style = Theme.body.copy(fontSize = 15.sp))
                     }
                 }
                 if (prompt.kind == Prompt.Kind.Clarify) {
-                    FrangeField(value = response, onValueChange = { response = it }, placeholder = "Your answer")
-                    FrangeAction(
+                    InterfrangeField(value = response, onValueChange = { response = it }, placeholder = "Your answer")
+                    InterfrangeAction(
                         onClick = { model.respond(prompt, response) },
                         enabled = !busy && response.isNotBlank(),
                     ) {
@@ -505,7 +505,7 @@ private fun PromptCard(prompt: Prompt, model: ChatModel) {
 }
 
 @Composable
-fun FrangeField(
+fun InterfrangeField(
     value: String,
     onValueChange: (String) -> Unit,
     placeholder: String,
@@ -595,14 +595,14 @@ private fun Composer(
         }
         val steer = model.lastSteer
         if (steer != null) {
-            FrangeAction(onClick = sendMessage) {
+            InterfrangeAction(onClick = sendMessage) {
                 Text("↩ Steered · Redirect", style = Theme.monoLabel.copy(color = Theme.accent))
             }
         }
         if (model.suggestions.isNotEmpty()) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (item in model.suggestions) {
-                    FrangeAction(onClick = { model.applySuggestion(item) }) {
+                    InterfrangeAction(onClick = { model.applySuggestion(item) }) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(item.display ?: item.text.orEmpty(), style = Theme.monoLabel)
                             item.meta?.let { Text(it, style = Theme.monoLabel) }
@@ -618,20 +618,20 @@ private fun Composer(
                         when (val state = file.upload) {
                             Attachment.Upload.Uploading -> {
                                 Blocks()
-                                FrangeAction(onClick = { model.remove(file) }) {
+                                InterfrangeAction(onClick = { model.remove(file) }) {
                                     Text("⊘ ${file.name}", style = Theme.monoLabel)
                                 }
                             }
                             is Attachment.Upload.Failed -> {
-                                FrangeAction(onClick = { model.retryUpload(file) }) {
+                                InterfrangeAction(onClick = { model.retryUpload(file) }) {
                                     Text("! ${file.name} — retry", style = Theme.monoLabel.copy(color = Theme.error))
                                 }
-                                FrangeAction(onClick = { model.remove(file) }) {
+                                InterfrangeAction(onClick = { model.remove(file) }) {
                                     Text("⊘", style = Theme.monoLabel)
                                 }
                             }
                             is Attachment.Upload.Ready -> {
-                                FrangeAction(onClick = { model.remove(file) }) {
+                                InterfrangeAction(onClick = { model.remove(file) }) {
                                     Text("⊘ ${file.name}", style = Theme.monoLabel)
                                 }
                             }
@@ -667,7 +667,7 @@ private fun Composer(
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             val agentLabel = model.agentName?.takeIf { model.modelName != null && model.modelName != it }
                 ?.let { "$it · ${ModelNames.pretty(model.modelName)}" }
-            FrangeAction(
+            InterfrangeAction(
                 onClick = { model.showModels = true },
                 enabled = !model.isRunning,
                 tint = Theme.textDim,
@@ -677,10 +677,10 @@ private fun Composer(
             Box(Modifier.weight(1f))
             if (addingAttachment) Blocks()
             if (copying) Text("Copied", style = Theme.monoLabel)
-            FrangeAction(onClick = onFile, enabled = !addingAttachment && !model.isRunning, tint = Theme.textDim) {
+            InterfrangeAction(onClick = onFile, enabled = !addingAttachment && !model.isRunning, tint = Theme.textDim) {
                 Text("Attach", style = Theme.monoLabel)
             }
-            FrangeAction(onClick = onPhoto, enabled = !addingAttachment && !model.isRunning, tint = Theme.textDim) {
+            InterfrangeAction(onClick = onPhoto, enabled = !addingAttachment && !model.isRunning, tint = Theme.textDim) {
                 Text("Photo", style = Theme.monoLabel)
             }
             if (model.isRunning || model.stopping) {
@@ -751,35 +751,35 @@ private fun ModelPickerSheet(model: ChatModel) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(when (fusionStep) { 1 -> "Choose the lead"; 2 -> "Choose the sidekick"; else -> "Model" }, style = Theme.body.copy(fontWeight = FontWeight.SemiBold, color = Theme.textBright))
                 Box(Modifier.weight(1f))
-                FrangeAction(onClick = { refreshVersion += 1 }, enabled = !model.loadingModels, tint = Theme.textDim) {
+                InterfrangeAction(onClick = { refreshVersion += 1 }, enabled = !model.loadingModels, tint = Theme.textDim) {
                     Text("Refresh", style = Theme.monoLabel)
                 }
-                FrangeAction(onClick = { model.showModels = false }) {
+                InterfrangeAction(onClick = { model.showModels = false }) {
                     Text("Done", style = Theme.monoLabel)
                 }
             }
-            FrangeField(value = search, onValueChange = { search = it }, placeholder = "Search models")
+            InterfrangeField(value = search, onValueChange = { search = it }, placeholder = "Search models")
             if (model.agentName == null && fusionStep == 0) {
                 // Hold the pair's two lines while it loads so the list below does not jump when it arrives.
                 if (model.fusionDefaults == null && !model.fusionStatusLoaded) {
                     Text("Hermes pair: …", style = Theme.body.copy(color = Theme.textDim, fontSize = 13.sp))
-                    FrangeAction(onClick = {}, enabled = false) { Text("Use Hermes pair", style = Theme.body.copy(color = Theme.textFaint)) }
+                    InterfrangeAction(onClick = {}, enabled = false) { Text("Use Hermes pair", style = Theme.body.copy(color = Theme.textFaint)) }
                 }
                 model.fusionDefaults?.let { defaults ->
                     Text("Hermes pair: ${ModelNames.pretty(defaults.lead.model)} + ${ModelNames.pretty(defaults.sidekick.model)}", style = Theme.body.copy(color = Theme.textDim, fontSize = 13.sp))
-                    FrangeAction(onClick = { model.enableFusion(defaults.lead.model, defaults.lead.provider, defaults.sidekick.model, defaults.sidekick.provider) }, enabled = !model.completing && model.fusionKeyAvailable) {
+                    InterfrangeAction(onClick = { model.enableFusion(defaults.lead.model, defaults.lead.provider, defaults.sidekick.model, defaults.sidekick.provider) }, enabled = !model.completing && model.fusionKeyAvailable) {
                         Text("Use Hermes pair", style = Theme.body.copy(color = if (model.fusionKeyAvailable) Theme.accent else Theme.textFaint))
                     }
                 }
                 if (!model.fusionStatusLoaded) Text(if (model.loadingModels) "Checking Fusion setup…" else "Couldn’t check Fusion setup. Refresh to try again.", style = Theme.body.copy(color = Theme.textDim, fontSize = 13.sp))
                 else if (!model.fusionKeyAvailable) Text("Add an OpenRouter key to the bridge to enable routing.", style = Theme.body.copy(color = Theme.textDim, fontSize = 13.sp))
-                FrangeAction(onClick = { fusionStep = 1; search = "" }, enabled = !model.completing) {
+                InterfrangeAction(onClick = { fusionStep = 1; search = "" }, enabled = !model.completing) {
                     Text(if (model.fusionRoutingActive) "Change Fusion models" else "Set up Fusion routing", style = Theme.body.copy(color = Theme.accent))
                 }
                 Text("Routes requests using OpenRouter. The request and recent chat context are sent for classification.", style = Theme.body.copy(color = Theme.textDim, fontSize = 13.sp))
             }
             if (fusionStep != 0) {
-                FrangeAction(onClick = { fusionStep = 0; fusionLead = null }, enabled = !model.completing) { Text("Cancel setup", style = Theme.monoLabel) }
+                InterfrangeAction(onClick = { fusionStep = 0; fusionLead = null }, enabled = !model.completing) { Text("Cancel setup", style = Theme.monoLabel) }
             } else if (model.fusionActive && !model.fusionRoutingActive) {
                 Text("Lead: ${ModelNames.pretty(model.modelName)}. The lead delegates when useful.", style = Theme.body.copy(color = Theme.textDim, fontSize = 13.sp), modifier = Modifier.padding(top = 8.dp))
             }
@@ -816,7 +816,7 @@ private fun ModelPickerSheet(model: ChatModel) {
                     )
                     for (choice in models) {
                         val selected = fusionStep == 0 && (choice == model.modelName || names[choice] == model.modelName)
-                        FrangeAction(
+                        InterfrangeAction(
                             onClick = {
                                 if (fusionStep == 1 && provider.slug != null) {
                                     fusionLead = choice to provider.slug

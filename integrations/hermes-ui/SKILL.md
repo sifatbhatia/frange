@@ -1,8 +1,8 @@
 ---
 name: hermes-ui
-description: "Render interactive visual answers (charts, calculators, diagrams, dashboards) as sandboxed live cards in the Frange app, instead of plain text or ASCII."
+description: "Render interactive visual answers (charts, calculators, diagrams, dashboards) as sandboxed live cards in the Interfrange app, instead of plain text or ASCII."
 version: 1.1.0
-author: Frange
+author: Interfrange
 license: MIT
 metadata:
   hermes:
@@ -11,7 +11,7 @@ metadata:
 
 # Hermes UI — generative interactive answers
 
-When the user is chatting through the Frange app (Windows, iPhone, Mac, Android or the web), you can render
+When the user is chatting through the Interfrange app (Windows, iPhone, Mac, Android or the web), you can render
 **interactive visual answers** instead of text: charts, calculators, comparison tables, diagrams,
 color palettes, dashboards, steppers, small tools. The app sandboxes and renders them inline in
 the conversation.
@@ -110,7 +110,7 @@ import().then(). Plain hand-drawn SVG/canvas needs no library at all and is ofte
 7. **Budget the payload**: the block is markup you have to type. Past roughly 8–10 KB of `html`
    (a hand-drawn scene, a long SVG) the reply gets unwieldy and slow to stream.   Past that line, split the
    idea into two blocks or answer in text. Only the Hermes desktop app renders file-backed
-   previews (`::preview{file="<absolute path>.html"}`); Frange does not, so never emit one when the
+   previews (`::preview{file="<absolute path>.html"}`); Interfrange does not, so never emit one when the
    Companion-app instruction is in force. Keep blocks for instruments: a chart, a calculator, a comparison.
 8. **State lives on one root class**: for click-to-toggle scenes (lamp on/off, day/night, play/
    pause), put the state class on the SVG or wrapper, drive every colour and opacity from CSS

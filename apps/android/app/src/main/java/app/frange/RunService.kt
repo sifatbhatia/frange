@@ -62,19 +62,19 @@ class RunService : Service() {
         val manager = getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(
             NotificationChannel(CHANNEL_RUN, "Replies in progress", NotificationManager.IMPORTANCE_LOW).apply {
-                description = "Ongoing Frange replies"
+                description = "Ongoing Interfrange replies"
                 setSound(null, null)
                 enableVibration(false)
             }
         )
         manager.createNotificationChannel(
             NotificationChannel(CHANNEL_ATTENTION, "Needs you", NotificationManager.IMPORTANCE_HIGH).apply {
-                description = "Frange needs an approval or an answer"
+                description = "Interfrange needs an approval or an answer"
             }
         )
         manager.createNotificationChannel(
             NotificationChannel(CHANNEL_FINISHED, "Finished replies", NotificationManager.IMPORTANCE_DEFAULT).apply {
-                description = "Replies that finished while Frange was closed"
+                description = "Replies that finished while Interfrange was closed"
             }
         )
     }
@@ -102,7 +102,7 @@ class RunService : Service() {
     private fun publicNotification(text: String): Notification =
         NotificationCompat.Builder(this, CHANNEL_RUN)
             .setSmallIcon(R.drawable.ic_stat_frange)
-            .setContentTitle("Frange")
+            .setContentTitle("Interfrange")
             .setContentText(text)
             .setOngoing(true)
             .build()
@@ -125,7 +125,7 @@ class RunService : Service() {
             .setWhen(state.startedAt)
             .setUsesChronometer(true)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-            .setPublicVersion(publicNotification("Frange · Working"))
+            .setPublicVersion(publicNotification("Interfrange · Working"))
             .setContentIntent(openPendingIntent(state))
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .addAction(0, "Stop", stopIntent)
@@ -167,7 +167,7 @@ class RunService : Service() {
                         .setContentTitle(text)
                         .setAutoCancel(true)
                         .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-                        .setPublicVersion(publicNotification("Frange · Needs you"))
+                        .setPublicVersion(publicNotification("Interfrange · Needs you"))
                         .setContentIntent(openPendingIntent(state))
                         .build()
                     runCatching { NotificationManagerCompat.from(this).notify(ID_ATTENTION, notification) }
@@ -188,7 +188,7 @@ class RunService : Service() {
                     .setAutoCancel(true)
                     .setOnlyAlertOnce(true)
                     .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-                    .setPublicVersion(publicNotification("Frange · Reply ready"))
+                    .setPublicVersion(publicNotification("Interfrange · Reply ready"))
                     .setContentIntent(openPendingIntent(state))
                 val detail = if (done) state.replyPreview else state.detail
                 if (!detail.isNullOrEmpty()) builder.setContentText(detail)

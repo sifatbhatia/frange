@@ -449,7 +449,7 @@
                             FontFamily="Cascadia Mono"
                             FontSize="12"
                             Foreground="{StaticResource HermesTextFaint}"
-                            Text="Frange" />
+                            Text="Interfrange" />
                     </StackPanel>
                     <StackPanel
                         HorizontalAlignment="Center"

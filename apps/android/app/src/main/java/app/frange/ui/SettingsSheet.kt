@@ -168,7 +168,7 @@ fun SettingsSheet(
                                 )
                                 Text(job.detail, style = Theme.monoLabel, maxLines = 1)
                             }
-                            FrangeAction(onClick = {
+                            InterfrangeAction(onClick = {
                                 scope.launch {
                                     withContext(Dispatchers.IO) {
                                         try {
@@ -210,7 +210,7 @@ fun SettingsSheet(
             )
 
             Hairline()
-            FrangeAction(onClick = {
+            InterfrangeAction(onClick = {
                 onDismiss()
                 disconnect()
             }, tint = Theme.error) {

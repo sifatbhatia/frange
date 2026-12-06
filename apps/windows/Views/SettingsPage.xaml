@@ -51,7 +51,7 @@
                         MaxWidth="420"
                         FontSize="13"
                         Foreground="{StaticResource HermesTextDim}"
-                        Text="Open Frange on your phone and scan this code. The phone has to reach this PC: the same Wi-Fi, or Tailscale on both."
+                        Text="Open Interfrange on your phone and scan this code. The phone has to reach this PC: the same Wi-Fi, or Tailscale on both."
                         TextWrapping="Wrap" />
                     <TextBlock x:Name="PairAddressText" FontSize="13" Foreground="{StaticResource HermesTextFaint}" IsTextSelectionEnabled="True" />
                     <ComboBox
@@ -106,7 +106,7 @@
             <TextBlock
                 FontSize="13"
                 Foreground="{StaticResource HermesTextFaint}"
-                Text="A toast when Hermes needs an answer or a reply finishes while Frange is behind another window. Clicking it opens the conversation."
+                Text="A toast when Hermes needs an answer or a reply finishes while Interfrange is behind another window. Clicking it opens the conversation."
                 TextWrapping="Wrap" />
 
             <TextBlock Margin="0,28,0,4" FontSize="12" Foreground="{StaticResource HermesTextFaint}" Text="SCHEDULED JOBS" />

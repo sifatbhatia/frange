@@ -12,10 +12,10 @@ struct PairingView: View {
             VStack(alignment: .leading, spacing: 18) {
                 HStack(spacing: 8) {
                     Emblem()
-                    Text("Frange").font(.system(.title2, design: .monospaced)).foregroundStyle(Theme.textBright)
+                    Text("Interfrange").font(.system(.title2, design: .monospaced)).foregroundStyle(Theme.textBright)
                 }
                 .accessibilityAddTraits(.isHeader)
-                Text("Connect to the Frange bridge running on your PC.")
+                Text("Connect to the Interfrange bridge running on your PC.")
                     .foregroundStyle(Theme.textDim)
                 Hairline()
 

@@ -1,4 +1,4 @@
-# Native Frange checklist
+# Native Interfrange checklist
 
 - [x] Create shared SwiftUI macOS and iOS targets.
 - [x] Pairing: manual entry, pairing links and iOS QR scanning; health and token verification; Keychain with a private fallback when entitlements are missing.

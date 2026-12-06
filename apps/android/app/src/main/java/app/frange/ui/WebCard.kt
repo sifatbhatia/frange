@@ -157,7 +157,7 @@ class EmbeddedWebView @JvmOverloads constructor(
             mediaPlaybackRequiresUserGesture = true
         }
         isVerticalScrollBarEnabled = false
-        addJavascriptInterface(Bridge(), "FrangeBridge")
+        addJavascriptInterface(Bridge(), "InterfrangeBridge")
         webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val uri = request.url
@@ -219,26 +219,26 @@ class EmbeddedWebView @JvmOverloads constructor(
         private const val MESSAGE_HELPERS = """
         document.addEventListener('frange-send-prompt', event => {
             if ((!navigator.userActivation || navigator.userActivation.isActive) && typeof event.detail === 'string')
-                window.FrangeBridge.post('sendPrompt', JSON.stringify({text: event.detail}))
+                window.InterfrangeBridge.post('sendPrompt', JSON.stringify({text: event.detail}))
         })
         document.addEventListener('frange-open-link', event => {
             if ((!navigator.userActivation || navigator.userActivation.isActive) && typeof event.detail === 'string')
-                window.FrangeBridge.post('openLink', JSON.stringify({url: event.detail}))
+                window.InterfrangeBridge.post('openLink', JSON.stringify({url: event.detail}))
         })
         document.addEventListener('frange-report-height', () => {
             if (document.body)
-                window.FrangeBridge.post('resize', JSON.stringify({height: Math.max(document.body.scrollHeight, document.body.offsetHeight)}))
+                window.InterfrangeBridge.post('resize', JSON.stringify({height: Math.max(document.body.scrollHeight, document.body.offsetHeight)}))
         })
         document.addEventListener('frange-card-error', event => {
-            window.FrangeBridge.post('cardError', JSON.stringify({message: String(event.detail || '').slice(0, 200)}))
+            window.InterfrangeBridge.post('cardError', JSON.stringify({message: String(event.detail || '').slice(0, 200)}))
         })
         document.addEventListener('DOMContentLoaded', () => {
-            const resize = () => window.FrangeBridge.post('resize', JSON.stringify({height: Math.max(document.body.scrollHeight, document.body.offsetHeight)}))
+            const resize = () => window.InterfrangeBridge.post('resize', JSON.stringify({height: Math.max(document.body.scrollHeight, document.body.offsetHeight)}))
             new ResizeObserver(resize).observe(document.body)
             resize()
         })
         window.addEventListener('load', () => {
-            const resize = () => window.FrangeBridge.post('resize', JSON.stringify({height: Math.max(document.body.scrollHeight, document.body.offsetHeight)}))
+            const resize = () => window.InterfrangeBridge.post('resize', JSON.stringify({height: Math.max(document.body.scrollHeight, document.body.offsetHeight)}))
             setTimeout(resize, 60)
             setTimeout(resize, 400)
         })

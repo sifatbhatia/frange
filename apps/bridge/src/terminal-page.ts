@@ -10,7 +10,7 @@ export const terminalJs = `(()=>{
 const args=new URLSearchParams(location.hash.slice(1)), token=args.get('token'), threadId=args.get('threadId');
 history.replaceState(null,'',location.pathname);
 const status=document.getElementById('status');
-if(!token||!threadId){status.textContent='Missing connection details. Open this terminal from Frange.';return}
+if(!token||!threadId){status.textContent='Missing connection details. Open this terminal from Interfrange.';return}
 const headers={'Authorization':'Bearer '+token,'Content-Type':'application/json'};
 const terminal=new Terminal({cursorBlink:true,fontFamily:'ui-monospace, Consolas, monospace',fontSize:14,scrollback:4000,theme:{background:'#101010',foreground:'#eeeeee'}});
 const fit=new FitAddon.FitAddon();terminal.loadAddon(fit);terminal.open(document.getElementById('terminal'));

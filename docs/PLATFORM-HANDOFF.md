@@ -1,4 +1,4 @@
-# Building Frange on another platform
+# Building Interfrange on another platform
 
 The bridge, its HTTP surface and the design rules are the same everywhere. A new platform only needs a
 front end. The Windows app (`apps/windows`) is the reference; read it next to this page.

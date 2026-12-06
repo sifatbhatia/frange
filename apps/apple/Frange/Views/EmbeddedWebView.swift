@@ -147,7 +147,7 @@ private struct EmbeddedWebView {
         }
     }
 
-    @MainActor private static let messageWorld = WKContentWorld.world(name: "Frange")
+    @MainActor private static let messageWorld = WKContentWorld.world(name: "Interfrange")
 
     private static let pageHelpers = """
     window.sendPrompt = value => {

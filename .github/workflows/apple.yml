@@ -2,7 +2,7 @@ name: Apple app
 
 # Compiles the native SwiftUI app (apps/apple) on every push that touches it, so the Swift can be
 # checked without a Mac at hand: FrangeKit's tests, the macOS app, and the iPhone app with its
-# widget extension. The iPhone build is also packaged as Frange-unsigned.ipa (a build artifact;
+# widget extension. The iPhone build is also packaged as Interfrange-unsigned.ipa (a build artifact;
 # sign it yourself before installing). Compiler errors are listed on the run's summary page.
 on:
   push:
@@ -61,7 +61,7 @@ jobs:
               xcodebuild -project apps/apple/Frange.xcodeproj -scheme 'Frange macOS' -destination 'generic/platform=macOS' -derivedDataPath "$RUNNER_TEMP/derived" \
                 -configuration Debug CODE_SIGNING_ALLOWED=NO build > "$log" 2>&1 ;;
             ios)
-              apps/apple/scripts/build-unsigned-ipa.sh "$RUNNER_TEMP/out/Frange-unsigned.ipa" > "$log" 2>&1 ;;
+              apps/apple/scripts/build-unsigned-ipa.sh "$RUNNER_TEMP/out/Interfrange-unsigned.ipa" > "$log" 2>&1 ;;
           esac
           status=$?
           set -e
@@ -94,8 +94,8 @@ jobs:
         if: matrix.kind == 'ios' && success()
         uses: actions/upload-artifact@v4
         with:
-          name: Frange-unsigned-ipa
-          path: ${{ runner.temp }}/out/Frange-unsigned.ipa
+          name: Interfrange-unsigned-ipa
+          path: ${{ runner.temp }}/out/Interfrange-unsigned.ipa
           retention-days: 14
 
       - name: Upload the build log

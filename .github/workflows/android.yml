@@ -1,7 +1,7 @@
 name: Android app
 
 # Builds and tests the native Android app (apps/android) on every push that touches it, and
-# publishes the debug APK as a build artifact (Frange-debug-apk) to install with adb or a file manager.
+# publishes the debug APK as a build artifact (Interfrange-debug-apk) to install with adb or a file manager.
 on:
   push:
     paths:
@@ -42,7 +42,7 @@ jobs:
       - name: Upload the debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: Frange-debug-apk
+          name: Interfrange-debug-apk
           path: apps/android/app/build/outputs/apk/debug/app-debug.apk
           retention-days: 14
 

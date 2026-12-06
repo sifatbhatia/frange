@@ -1,11 +1,13 @@
-# Frange
+# Interfrange
 
-Frange is one native app for [Hermes Agent](https://github.com/NousResearch/hermes-agent) and your coding agents —
+Interfrange is one native app for [Hermes Agent](https://github.com/NousResearch/hermes-agent) and your coding agents —
 OpenCode, Devin, Cursor, Claude Code, Codex, Antigravity, Freebuff — on **Windows**, **iPhone**, **Mac** and **Android**
 (plus a **web** client), all talking to a private bridge that runs on your own PC. A calm, text-first design: one chat
 column, hairlines instead of boxes, one soft blue accent. Everything Hermes does is here: streaming replies, tools,
 approvals, files of any type, every past session from every surface, your bots, model switching, and generated
 interactive UI — and the coding agents get the same chat, with their streaming, tools, plans and permission questions.
+
+Interfrange was called Frange until December 2026; package identifiers, the Xcode project and a few internal names still carry the old name so existing installs, pairing and saved data keep working.
 
 <p align="center">
   <img src="docs/screenshots/home.png" width="49%" alt="Home">
@@ -33,11 +35,11 @@ interactive UI — and the coding agents get the same chat, with their streaming
 
 Needs Windows 10 1809+ and [Hermes](https://github.com/NousResearch/hermes-agent) installed (`hermes gateway attach` must work).
 
-1. From the [latest release](../../releases/latest) download `Frange-<version>-x64.msix`, `Frange.cer` and
+1. From the [latest release](../../releases/latest) download `Interfrange-<version>-x64.msix`, `Interfrange.cer` and
    `install-windows.ps1` into one folder.
 2. Right-click `install-windows.ps1` > **Run with PowerShell**. It asks for administrator rights once, to trust
-   `Frange.cer`, then installs the package.
-3. Open **Frange** from the Start menu. On first launch it starts its own bridge, finds Hermes and connects.
+   `Interfrange.cer`, then installs the package.
+3. Open **Interfrange** from the Start menu. On first launch it starts its own bridge, finds Hermes and connects.
 
 The package is signed with a development certificate (that is why step 2 trusts it first). Uninstall any time from
 *Settings > Apps*. More: [`apps/windows/README.md`](apps/windows/README.md).
@@ -46,22 +48,22 @@ The package is signed with a development certificate (that is why step 2 trusts 
 
 The SwiftUI app in [`apps/apple`](apps/apple/README.md) requires iOS 17+ or macOS 14+. To build it, open
 `apps/apple/Frange.xcodeproj` in Xcode 26.5 and run **Frange iOS** or **Frange macOS**. On iPhone, enable Live Activities
-to see the Frange mark, live title, run phase and elapsed time on the Lock Screen and, on supported devices, in Dynamic Island;
+to see the Interfrange mark, live title, run phase and elapsed time on the Lock Screen and, on supported devices, in Dynamic Island;
 approvals alert, and Done/Error stays for four minutes.
 
 The **Apple app** GitHub Actions workflow compiles the FrangeKit tests, the macOS app and the iPhone app on every change and
-publishes `Frange-unsigned-ipa`. It is unsigned: sign both the app and its embedded **FrangeWidgets** extension before
+publishes `Interfrange-unsigned-ipa`. It is unsigned: sign both the app and its embedded **FrangeWidgets** extension before
 sideloading; see the [Apple build and signing guide](apps/apple/README.md#unsigned-ipa-and-sideloading). To create the same
 artifact locally on a Mac, run `apps/apple/scripts/build-unsigned-ipa.sh`.
 
-Run the bridge on the Hermes host (from Frange for Windows or with `pnpm start`). On your iPhone, scan the bridge's
+Run the bridge on the Hermes host (from Interfrange for Windows or with `pnpm start`). On your iPhone, scan the bridge's
 pairing QR, or on either Apple platform paste its pairing link or enter `<host>:8787` and the token. Use the same
 network or [Tailscale](https://tailscale.com) and allow local network access when prompted.
 
 ### Android / web
 
 - **Android:** the native Kotlin app in [`apps/android`](apps/android/README.md) needs Android 9+. Download the
-  `Frange-debug-apk` artifact from the **Android app** GitHub Actions workflow run (debug-signed; Android asks to allow
+  `Interfrange-debug-apk` artifact from the **Android app** GitHub Actions workflow run (debug-signed; Android asks to allow
   installs from that source), or build with `apps/android/gradlew :app:assembleDebug` and `adb install`. It has been
   tested on Android 15 phones over Tailscale.
 - **Web:** run the bridge and open the `Desktop` link it prints; use the browser's *Install app*. The Expo client in
@@ -78,13 +80,13 @@ network or [Tailscale](https://tailscale.com) and allow local network access whe
 | **Code** | Syntax highlighting in a muted palette, a language header, **Copy**, and a fold after 30 lines. |
 | **Generated UI** | Hermes and the coding agents can answer with a `ui-spec` block: it renders as a live card (calculator, chart, comparison) in a sandbox, the same way on every app. A placeholder appears while the card is being written, text after it stays below it, a card can send a prompt or open a link when you tap something, and a card whose script fails says so. Nothing to install: the format travels with the first message of a chat. |
 | **Attach** | Paste, drop or pick files of any type, and photos. Images shrink to 2048 px and upload as soon as they are attached; HEIC and other formats Hermes' vision path refuses arrive as files. Up to 25 MB each. Drag and drop works on every app. |
-| **Files from Hermes** | When Hermes sends a file with a `MEDIA:` path (as it does on Telegram), you get the file itself: images inline with a viewer, audio you can play, anything else with Open and Save. Paths are checked with Hermes' own delivery rules plus Frange's, so credentials and system folders are never served. |
+| **Files from Hermes** | When Hermes sends a file with a `MEDIA:` path (as it does on Telegram), you get the file itself: images inline with a viewer, audio you can play, anything else with Open and Save. Paths are checked with Hermes' own delivery rules plus Interfrange's, so credentials and system folders are never served. |
 | **Files from coding agents** | Files an agent makes or sends render in the chat the same way: image, audio and resource content blocks arrive inline, and markdown links to local files (`![chart](out/chart.png)`, absolute paths, `file://` — relative ones resolve against the project) become real files when they pass the same checks. Web links and missing files stay plain text. |
 | **Models** | Searchable, grouped by provider, per conversation, including coding agents' own model lists. Pick before the first message or mid-chat. |
 | **History** | Every session from desktop, TUI, CLI, Telegram…, grouped by real last activity, searchable, paged. Delete a conversation after confirming, or select several and delete them together (bot chats cannot be deleted; not while a reply runs). Titled by Hermes: your first words at once, a short summary a moment later. |
 | **Slash commands** | Type `/` for the gateway's own completions (`/help`, `/status`, skills…); the output appears as a note. `/new`, `/clear`, `/model` are handled in the app. |
 | **Approvals** | Questions and approvals appear inline and can be answered from any device. |
-| **Notifications** | Windows shows a notification for approvals and for Done/Error when a reply finishes while Frange is not in front; clicking it opens that conversation. iPhone uses a Live Activity / Dynamic Island. Android shows an ongoing notification with a timer and Stop, keeps the reply streaming in the background, heads-up for approvals, and Done/Error when it finishes away from the app. |
+| **Notifications** | Windows shows a notification for approvals and for Done/Error when a reply finishes while Interfrange is not in front; clicking it opens that conversation. iPhone uses a Live Activity / Dynamic Island. Android shows an ongoing notification with a timer and Stop, keeps the reply streaming in the background, heads-up for approvals, and Done/Error when it finishes away from the app. |
 | **Sound** | Thirteen short, quiet sounds (made with [earshot](https://github.com/Leonxlnx/earshot), under 0.6 s each): send, first words, done, error, new chat, model, steer, stop, copy, bot, connected, lost, attention. Quieter while you watch. Off in Settings. Built for Windows, Android and Apple. |
 | **Coding agents** | Talk to the coding-agent CLIs installed on your PC from the same app: OpenCode, Devin, Cursor, Codex, Claude Code, Antigravity (agy), GitHub Copilot, Goose and any other [ACP](https://agentclientprotocol.com) agent (Freebuff runs in a terminal, below). Streaming text, thinking, tool calls with their arguments and results, plans, permission questions that appear as the same approval card, and model switching. Stop ends a turn. Threads reopen with their history. They work in a scratch folder or a project you list yourself (see below). |
 | **Terminal agents** | An agent that is a terminal program rather than an ACP server (Freebuff) opens in a real interactive terminal inside the chat: your keystrokes go to the program on your PC, with an Esc/Tab/arrows/Ctrl+C key row on the phone. The terminal survives leaving the thread and reconnecting; deleting the thread ends it. |
@@ -99,7 +101,7 @@ Windows extras: a custom header in the app's colour, `Ctrl+N` new chat, `Ctrl+K`
 ## How it works
 
 ```
-Frange (Windows) ─┐
+Interfrange (Windows) ─┐
 iPhone / Mac ─────┤
 Android ──────────┼──HTTP + SSE (bearer token)──▶ bridge (Node) ──hermes-gateway-v1 (WebSocket)──▶ Hermes gateway
 web app ──────────┘                                    │
@@ -114,7 +116,7 @@ web app ──────────┘                                    │
 - **Coding agents** (`apps/bridge/src/acp*.ts`, `agents.ts`): the bridge also speaks ACP, the Agent Client Protocol, which is
   JSON-RPC over an agent process's stdin/stdout. It starts each agent on demand (one process per agent), opens sessions,
   sends prompts and turns the agent's streamed updates into the same events a Hermes turn produces, so every app renders
-  them unchanged. The agent runs in its own process with its own login, tools and sandbox; Frange offers it no filesystem or
+  them unchanged. The agent runs in its own process with its own login, tools and sandbox; Interfrange offers it no filesystem or
   terminal. Built-in launch lines (pinned) cover OpenCode, Devin, Cursor, Codex, Claude Code, Antigravity (agy), GitHub Copilot and
   Goose; whatever is installed shows up. The client is about 200 lines with no new dependency.
 - **Terminal agents** (`terminal.ts`, `terminal-page.ts`): an agent marked `transport: "terminal"` (Freebuff is built in) is run
@@ -187,10 +189,10 @@ Fusion routing is separate from Hermes plugin guidance: installing the plugin al
 
 ### Known limits
 
-- **A note trails your first message.** Hermes believes it is inside its Desktop app and writes HTML files. Frange
+- **A note trails your first message.** Hermes believes it is inside its Desktop app and writes HTML files. Interfrange
   appends a private `[Companion app]…` note to a chat's first message so it answers inline instead, and so it knows the
   format of a generated card. The gateway refuses a hidden seed message on this build, so the note is visible to Hermes
-  (and could be repeated if asked point-blank). Frange strips it from what you see. A coding agent gets a similar note
+  (and could be repeated if asked point-blank). Interfrange strips it from what you see. A coding agent gets a similar note
   with the first message of a new thread; it is sent to the agent but never stored in the thread.
 - **The Windows bridge is HTTP, bound to all interfaces.** Fine on your LAN or Tailscale; do not expose it. See [Security](#security).
 - **Long chats are capped to the last 200 items** when opened (the list is not virtualised yet); a bot's permanent chat
@@ -243,7 +245,7 @@ pnpm start              # the bridge: prints a QR code, pairing links and the to
 
 - **Windows app:** `cd apps/windows && winapp run . --detach` (needs the [WinApp CLI](https://github.com/microsoft/WinAppCli),
   .NET 10 SDK and Developer Mode). Release: `winapp run . -c Release --detach`.
-- **Android app:** `apps/android/gradlew :app:assembleDebug` then `adb install` (or grab `Frange-debug-apk` from CI).
+- **Android app:** `apps/android/gradlew :app:assembleDebug` then `adb install` (or grab `Interfrange-debug-apk` from CI).
 - **Web / desktop window:** open the `Desktop` link the bridge prints, or `pnpm desktop`.
 - **iPhone / Mac:** see the [native SwiftUI setup guide](apps/apple/README.md).
 - **Expo client:** `cd apps/mobile && npx expo start` for the web app; its Android path is superseded.
@@ -301,7 +303,7 @@ Notes that will save you an afternoon (details in [`AGENTS.md`](AGENTS.md) and [
 | A bot lists only a few models (e.g. 2 NVIDIA models) | That profile has no key for the provider, so Hermes shows an offline fallback. Run `share-default-capabilities.py --apply --copy-keys`, then refresh the model list. |
 | Everything feels a couple of seconds slow on Windows | An older build using `localhost`. Update (it uses `127.0.0.1` now). |
 | Shortcuts stop working after hiding the sidebar | Fixed in current builds; update. |
-| The installer says the publisher is unknown | It is signed with a development certificate. Run `install-windows.ps1`, which trusts `Frange.cer` first. |
+| The installer says the publisher is unknown | It is signed with a development certificate. Run `install-windows.ps1`, which trusts `Interfrange.cer` first. |
 | The iPhone cannot reach the bridge | Same Wi-Fi or Tailscale; the PC's firewall must allow port 8787; iOS asks for local-network permission the first time: allow it. |
 | The token is rejected | Delete `~/.hermes-companion/bridge.json` and restart the bridge to mint a new one, then pair again. |
 | Preview shows a blank frame | The page may need the network (scripts from a CDN) or be a fragment that draws nothing; open the code and check it stands alone. |

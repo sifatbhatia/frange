@@ -23,7 +23,7 @@ class BridgeFailureTest {
     fun connectionRefusedSaysBridgeIsDown() {
         val refused = ConnectException("Failed to connect to $host: Connection refused")
         assertEquals(
-            "$host answered, but the bridge isn’t running there. Start Frange on the PC or run pnpm start.",
+            "$host answered, but the bridge isn’t running there. Start Interfrange on the PC or run pnpm start.",
             BridgeFailure.friendly(refused, host),
         )
         val errno = ConnectException("connect ECONNREFUSED 100.75.214.66:8787")

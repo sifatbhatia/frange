@@ -7,7 +7,7 @@ public class Fg {
   [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, int flags, int extra);
 }
 '@
-$p = Get-Process Hermes | Where-Object { $_.MainWindowTitle -eq 'Frange' } | Select-Object -First 1
+$p = Get-Process Hermes | Where-Object { $_.MainWindowTitle -eq 'Interfrange' } | Select-Object -First 1
 [Fg]::ShowWindow($p.MainWindowHandle, 9) | Out-Null
 [Fg]::keybd_event(0x12, 0, 0, 0)
 [Fg]::keybd_event(0x12, 0, 2, 0)

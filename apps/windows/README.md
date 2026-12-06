@@ -1,6 +1,6 @@
-# Frange for Windows
+# Interfrange for Windows
 
-Native WinUI 3 client for Hermes. It talks to the Frange bridge (`apps/bridge`) over HTTP and
+Native WinUI 3 client for Hermes. It talks to the Interfrange bridge (`apps/bridge`) over HTTP and
 Server-Sent Events; the bridge is the only thing that speaks the Hermes gateway protocol.
 
 ## Run
@@ -46,7 +46,7 @@ node ../../scripts/win-smoke.mjs                       # drives the running app 
 ## Package
 
 ```powershell
-winapp package .\Hermes.csproj -c Release --arch x64 --generate-cert --publisher "CN=Frange" --output ..\..\artifacts\Frange-1.0.0-x64.msix
+winapp package .\Hermes.csproj -c Release --arch x64 --generate-cert --publisher "CN=Frange" --output ..\..\artifacts\Interfrange-1.0.0-x64.msix
 ```
 
 This writes the signed MSIX and a development certificate into `artifacts/` (git-ignored). To install it on

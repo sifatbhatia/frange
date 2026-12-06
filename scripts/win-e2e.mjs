@@ -19,7 +19,7 @@ const ps = script => { try { return sh('powershell', ['-NoProfile', '-Command', 
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 
 let APP = ''
-const pid = () => ps(`(Get-Process Hermes | Where-Object { $_.MainWindowTitle -eq 'Frange' } | Select-Object -First 1).Id`).trim()
+const pid = () => ps(`(Get-Process Hermes | Where-Object { $_.MainWindowTitle -eq 'Interfrange' } | Select-Object -First 1).Id`).trim()
 const ui = (...args) => sh('winapp', ['ui', ...args, '-a', APP])
 const find = text => { try { return !ui('search', text).includes('Found 0') } catch { return false } }
 // `prefix` picks the kind of control (btn-, itm-): a plain text match like "copy" also hits the Copywriter row.
@@ -38,7 +38,7 @@ const keys = k => { foreground(); return ui('send-keys', k, '--via', 'send-input
 const enter = () => keys('enter')
 const bridgeUp = () => { try { return ps(`(Invoke-WebRequest -UseBasicParsing -TimeoutSec 4 http://127.0.0.1:8787/health).Content`).includes('"gateway":true') } catch { return false } }
 const killBridge = () => ps(`Get-Process frange-bridge -ErrorAction SilentlyContinue | Stop-Process -Force; Get-NetTCPConnection -LocalPort 8787 -State Listen -ErrorAction SilentlyContinue | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force }`)
-const killApp = () => ps(`Get-Process Hermes -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -eq 'Frange' } | Stop-Process -Force`)
+const killApp = () => ps(`Get-Process Hermes -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -eq 'Interfrange' } | Stop-Process -Force`)
 const launch = () => sh('winapp', ['run', '.', '-c', 'Release', '--detach', '--json'], 240_000)
 const newChat = async () => { keys('ctrl+n'); await sleep(1500) }
 const shot = name => { try { ui('screenshot', '-o', `C:\\Users\\sifat\\hermes-e2e\\e2e-${name}.png`) } catch {} }
@@ -273,10 +273,10 @@ await test('Settings opens (connection, sounds, notifications, jobs, skills) and
 
 await test('narrow window collapses the sidebar', async () => {
   // Physical pixels: the display is 200%-scaled, so 900 DIP is 1800 px.
-  ps(`Add-Type -TypeDefinition 'using System;using System.Runtime.InteropServices;public class W{[DllImport("user32.dll")]public static extern bool MoveWindow(IntPtr h,int x,int y,int w,int ht,bool r);}'; $p=Get-Process Hermes | Where-Object { $_.MainWindowTitle -eq 'Frange' } | Select-Object -First 1; [W]::MoveWindow($p.MainWindowHandle,50,50,700,800,$true)`)
+  ps(`Add-Type -TypeDefinition 'using System;using System.Runtime.InteropServices;public class W{[DllImport("user32.dll")]public static extern bool MoveWindow(IntPtr h,int x,int y,int w,int ht,bool r);}'; $p=Get-Process Hermes | Where-Object { $_.MainWindowTitle -eq 'Interfrange' } | Select-Object -First 1; [W]::MoveWindow($p.MainWindowHandle,50,50,700,800,$true)`)
   await sleep(2500)
   const narrow = !find('Search conversations')
-  ps(`Add-Type -TypeDefinition 'using System;using System.Runtime.InteropServices;public class W2{[DllImport("user32.dll")]public static extern bool MoveWindow(IntPtr h,int x,int y,int w,int ht,bool r);}'; $p=Get-Process Hermes | Where-Object { $_.MainWindowTitle -eq 'Frange' } | Select-Object -First 1; [W2]::MoveWindow($p.MainWindowHandle,50,50,2000,1200,$true)`)
+  ps(`Add-Type -TypeDefinition 'using System;using System.Runtime.InteropServices;public class W2{[DllImport("user32.dll")]public static extern bool MoveWindow(IntPtr h,int x,int y,int w,int ht,bool r);}'; $p=Get-Process Hermes | Where-Object { $_.MainWindowTitle -eq 'Interfrange' } | Select-Object -First 1; [W2]::MoveWindow($p.MainWindowHandle,50,50,2000,1200,$true)`)
   await sleep(2500)
   return narrow && find('Search conversations')
 })

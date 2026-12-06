@@ -10,7 +10,7 @@ enum BridgeFailure: LocalizedError {
         case .invalidResponse: return "The bridge returned an invalid response."
         case let .badStatus(status, message): return message ?? "The bridge returned HTTP \(status)."
         case let .missing(field): return "The bridge did not return \(field)."
-        case .largeFile: return "Frange can send files up to 25 MB."
+        case .largeFile: return "Interfrange can send files up to 25 MB."
         case .emptyFile: return "This file is empty."
         case let .failed(message): return message
         }
@@ -23,7 +23,7 @@ enum BridgeFailure: LocalizedError {
             case .cannotFindHost, .dnsLookupFailed:
                 return "Couldn’t find \(at). If it’s a Tailscale name, check Tailscale is on, or use the PC’s 100.x address."
             case .cannotConnectToHost:
-                return "\(at) answered, but the bridge isn’t running there. Start Frange on the PC or run pnpm start."
+                return "\(at) answered, but the bridge isn’t running there. Start Interfrange on the PC or run pnpm start."
             case .notConnectedToInternet, .networkConnectionLost, .timedOut:
                 return "Couldn’t reach the bridge. Check that it’s running and that this device is on the same network or connected to Tailscale."
             default: break

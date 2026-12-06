@@ -22,7 +22,7 @@ struct WorkspaceView: View {
     var body: some View {
         NavigationSplitView(preferredCompactColumn: $compactColumn) {
             SidebarView(model: sidebar, chat: chat, open: open, newChat: newChat)
-                .navigationTitle("Frange")
+                .navigationTitle("Interfrange")
                 .navigationSplitViewColumnWidth(min: 220, ideal: 260, max: 330)
                 #if os(iOS)
                 .toolbar(.hidden, for: .bottomBar)

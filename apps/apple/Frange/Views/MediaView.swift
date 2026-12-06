@@ -136,10 +136,10 @@ private struct MediaImageViewer: View {
                 }
                 #if os(macOS)
                 Button("Save") { saveFile() }
-                    .font(mediaLabel).buttonStyle(FrangeAction(tint: Theme.textDim))
+                    .font(mediaLabel).buttonStyle(InterfrangeAction(tint: Theme.textDim))
                 #endif
                 Button("Close") { dismiss() }
-                    .font(mediaLabel).buttonStyle(FrangeAction(tint: Theme.textDim))
+                    .font(mediaLabel).buttonStyle(InterfrangeAction(tint: Theme.textDim))
                     .keyboardShortcut(.cancelAction)
             }
             .padding(.horizontal, 14)
@@ -274,11 +274,11 @@ private struct MediaChipView: View {
                 mediaError(ref.name)
             } else {
                 Button("Open") { open() }
-                    .font(mediaLabel).buttonStyle(FrangeAction(tint: Theme.accent))
+                    .font(mediaLabel).buttonStyle(InterfrangeAction(tint: Theme.accent))
                     .disabled(fileURL == nil)
                     .accessibilityLabel("Open \(ref.name)")
                 Button("Save") { save() }
-                    .font(mediaLabel).buttonStyle(FrangeAction(tint: Theme.textDim))
+                    .font(mediaLabel).buttonStyle(InterfrangeAction(tint: Theme.textDim))
                     .accessibilityLabel("Save \(ref.name)")
             }
         }

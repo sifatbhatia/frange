@@ -1,4 +1,4 @@
-# Frange on iPhone, from a Windows PC
+# Interfrange on iPhone, from a Windows PC
 
 Xcode only runs on a Mac, so the iOS app is built in Expo's cloud (EAS). Nothing here needs a Mac.
 

@@ -2,7 +2,7 @@
 set -euo pipefail
 project_dir="$(cd "$(dirname "$0")/.." && pwd)"
 build_dir="${TMPDIR:-/tmp}/frange-iphone-build"
-output="${1:-$project_dir/Frange-unsigned.ipa}"
+output="${1:-$project_dir/Interfrange-unsigned.ipa}"
 mkdir -p "$(dirname "$output")"
 output="$(cd "$(dirname "$output")" && pwd)/$(basename "$output")"
 # A scheme build (not -target) so the local FrangeKit package is resolved and built.

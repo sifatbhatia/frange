@@ -19,8 +19,8 @@
   <mp:PhoneIdentity PhoneProductId="544EDF8E-19C3-4ADC-8606-D2630E01DD41" PhonePublisherId="00000000-0000-0000-0000-000000000000"/>
 
   <Properties>
-    <DisplayName>Frange</DisplayName>
-    <PublisherDisplayName>Frange</PublisherDisplayName>
+    <DisplayName>Interfrange</DisplayName>
+    <PublisherDisplayName>Interfrange</PublisherDisplayName>
     <Logo>Assets\StoreLogo.png</Logo>
     <uap10:PackageIntegrity>
       <uap10:Content Enforcement="on"/>
@@ -41,7 +41,7 @@
       Executable="$targetnametoken$.exe"
       EntryPoint="$targetentrypoint$">
       <uap:VisualElements
-        DisplayName="Frange"
+        DisplayName="Interfrange"
         Description="Hermes"
         BackgroundColor="transparent"
         Square150x150Logo="Assets\Square150x150Logo.png"
@@ -56,8 +56,8 @@
         </desktop:Extension>
         <com:Extension Category="windows.comServer">
           <com:ComServer>
-            <com:ExeServer Executable="Hermes.exe" Arguments="----AppNotificationActivated:" DisplayName="Frange notifications">
-              <com:Class Id="4fd40a83-5338-4002-942e-102b0d502ded" DisplayName="Frange notifications" />
+            <com:ExeServer Executable="Hermes.exe" Arguments="----AppNotificationActivated:" DisplayName="Interfrange notifications">
+              <com:Class Id="4fd40a83-5338-4002-942e-102b0d502ded" DisplayName="Interfrange notifications" />
             </com:ExeServer>
           </com:ComServer>
         </com:Extension>

@@ -66,9 +66,9 @@ fun PairingView(model: PairingModel) {
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Emblem()
-                Text("Frange", style = Theme.body.copy(fontFamily = Theme.mono, fontSize = 22.sp, color = Theme.textBright))
+                Text("Interfrange", style = Theme.body.copy(fontFamily = Theme.mono, fontSize = 22.sp, color = Theme.textBright))
             }
-            Text("Connect to the Frange bridge running on your PC.", style = Theme.body.copy(color = Theme.textDim))
+            Text("Connect to the Interfrange bridge running on your PC.", style = Theme.body.copy(color = Theme.textDim))
             Hairline()
 
             Text("Bridge address", style = Theme.monoLabel)
@@ -83,7 +83,7 @@ fun PairingView(model: PairingModel) {
             )
 
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                FrangeAction(onClick = { model.connect() }, enabled = !model.busy) {
+                InterfrangeAction(onClick = { model.connect() }, enabled = !model.busy) {
                     Text("Connect", style = Theme.body.copy(color = Theme.accent))
                 }
                 if (model.busy) LoadingLabel("Connecting…")
@@ -101,11 +101,11 @@ fun PairingView(model: PairingModel) {
                 onDone = { model.applyLink(model.link) },
             )
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                FrangeAction(onClick = { model.applyLink(model.link) }, enabled = model.link.isNotEmpty() && !model.busy) {
+                InterfrangeAction(onClick = { model.applyLink(model.link) }, enabled = model.link.isNotEmpty() && !model.busy) {
                     Text("Use pairing link", style = Theme.body)
                 }
                 Box(Modifier.weight(1f))
-                FrangeAction(onClick = { cameraPermission.launch(Manifest.permission.CAMERA) }, enabled = !model.busy) {
+                InterfrangeAction(onClick = { cameraPermission.launch(Manifest.permission.CAMERA) }, enabled = !model.busy) {
                     Text("Scan QR", style = Theme.body)
                 }
             }
@@ -121,7 +121,7 @@ fun PairingView(model: PairingModel) {
                 Row(Modifier.padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("Scan pairing code", style = Theme.body.copy(color = Theme.textBright))
                     Box(Modifier.weight(1f))
-                    FrangeAction(onClick = { scanning = false }) { Text("Cancel", style = Theme.monoLabel) }
+                    InterfrangeAction(onClick = { scanning = false }) { Text("Cancel", style = Theme.monoLabel) }
                 }
                 QRScanner { code ->
                     scanning = false

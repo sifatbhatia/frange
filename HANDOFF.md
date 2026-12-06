@@ -1,7 +1,7 @@
-# Handoff: moving Frange to macOS and a native iPhone app
+# Handoff: moving Interfrange to macOS and a native iPhone app
 
-> **STATUS 2026-12-04 — reconnect resilience, running dots, terminal hardening.** Frange is now positioned as one
-> native app for Hermes AND coding agents (README/AGENTS rewritten; pairing copy says "Connect to the Frange bridge
+> **STATUS 2026-12-04 — reconnect resilience, running dots, terminal hardening.** Interfrange is now positioned as one
+> native app for Hermes AND coding agents (README/AGENTS rewritten; pairing copy says "Connect to the Interfrange bridge
 > running on your PC."). This round changed: the bridge answers `running` on agent-thread open/list and never cancels
 > an ACP turn when the SSE client drops (new `acp-resume.test.ts`); terminal children no longer inherit bridge
 > secrets (`terminalEnv` denylist) and are reaped on shutdown; the faint text tier is `#8A8780` on every client
@@ -44,7 +44,7 @@ What to build: `apps/ios/`, a SwiftUI app talking to the same bridge.
 ## 2. The system in one picture
 
 ```
-Frange (Windows, WinUI 3) ─┐
+Interfrange (Windows, WinUI 3) ─┐
 web app (Expo) ────────────┼── HTTP + SSE, Bearer token ──▶ bridge (Node, port 8787) ──▶ Hermes gateway (WebSocket)
 native iPhone app (to do) ─┘                                      │
                                                                   └──▶ coding-agent CLIs over ACP (OpenCode, Devin...)
@@ -201,7 +201,7 @@ Not built yet: files/images to agents, per-thread approval modes, a project pick
 
 Calm, text-first, warm ink on charcoal, hairlines instead of boxes, one soft sky-blue accent for things you can press.
 **Not a chat-app clone:** no bubbles (your lines start with a blue `›` and are plain text), no filled selection pills, no
-round send button, no big greeting on the empty screen (just the date and the name "Frange").
+round send button, no big greeting on the empty screen (just the date and the name "Interfrange").
 
 | Token | Hex | Token | Hex |
 |---|---|---|---|
@@ -214,7 +214,7 @@ round send button, no big greeting on the empty screen (just the date and the na
 
 - Body text is the system sans at ~15-16pt. Labels, dates, key hints, the model name and the prompt marker are monospace
   (Cascadia Mono on Windows; on iOS use SF Mono or Menlo).
-- Header in the sidebar colour; the Windows window header (emblem + "Frange" left, controls right) is the model for a
+- Header in the sidebar colour; the Windows window header (emblem + "Interfrange" left, controls right) is the model for a
   quiet top bar. Selected sidebar row: a hairline and brighter text, not a filled pill.
 - **Loader:** the "Blocks" spinner (loading.dev, MIT): a 3x3 grid of rounded squares, each scaling 1 -> 0.3 -> 1 over
   760 ms, started in a diagonal sweep 130 ms apart (row+col), repeating every 1400 ms; tinted with the accent. Used beside
@@ -227,7 +227,7 @@ round send button, no big greeting on the empty screen (just the date and the na
   Settings. They are plain wav files: reuse them directly.
 - Brand: `brand/emblem.svg`, `app-icon.svg`, `emblem-mono-*.svg`, `wordmark.svg`, `lockup-horizontal.svg`. The emblem is
   three rounded horizontal bars of decreasing length and opacity. Palette of the emblem: `#8DB8E8`, `#76A0CC`, `#5F87B0` on `#1A1918`.
-  `scripts/make-icons.cjs` shows every size generated. Name: **Frange**.
+  `scripts/make-icons.cjs` shows every size generated. Name: **Interfrange**.
 
 ## 8. iOS specifics you will need
 
@@ -237,7 +237,7 @@ round send button, no big greeting on the empty screen (just the date and the na
 - **App Transport Security:** the bridge is plain HTTP on a private network. The Expo app uses `NSAllowsLocalNetworking`
   plus an exception for `*.ts.net` (`NSExceptionDomains`, `NSIncludesSubdomains`, `NSExceptionAllowsInsecureHTTPLoads`).
   IP-address hosts are exempt from ATS. Do not use `NSAllowsArbitraryLoads`.
-- `NSLocalNetworkUsageDescription` ("Frange connects to the bridge running next to Hermes on your PC.") for LAN addresses.
+- `NSLocalNetworkUsageDescription` ("Interfrange connects to the bridge running next to Hermes on your PC.") for LAN addresses.
 - `NSCameraUsageDescription` for the pairing QR and photos (`AVCaptureMetadataOutput` for QR; `PhotosPicker`,
   `UIDocumentPicker` for files).
 - **Tailscale:** the phone must have the Tailscale app switched **on** (VPN badge in the status bar). Learned the hard way:
@@ -271,7 +271,7 @@ round send button, no big greeting on the empty screen (just the date and the na
 
 ## 10. Suggested native architecture (SwiftUI)
 
-- **Targets:** one app target, `Frange`. Optional later: share extension, Live Activity for a running turn.
+- **Targets:** one app target, `Interfrange`. Optional later: share extension, Live Activity for a running turn.
 - **Layers:** `Bridge` (URLSession, Codable models, an `AsyncThrowingStream<RunEvent>` for the SSE run), `Store`
   (`@Observable` view models: `ChatModel`, `SidebarModel`, `PairingModel`), `Views`, `Design` (tokens above as `Color`/`Font`).
 - **SSE:** `URLSession.bytes(for:)`, accumulate lines, split frames on blank lines, decode each `data:` JSON with a tolerant
@@ -291,7 +291,7 @@ round send button, no big greeting on the empty screen (just the date and the na
 
 ### Build order (each step is demoable)
 
-1. Pairing + keychain + `GET /health`, with the Connect screen in the Frange style.
+1. Pairing + keychain + `GET /health`, with the Connect screen in the Interfrange style.
 2. Sessions list + open a conversation + render history (`HistoryBuilder` port) + plain markdown.
 3. Send a message and stream the reply (SSE) with the loader, copy, folds ("Worked for N seconds").
 4. Stop / steer / redirect, slash commands (`complete.slash`, `slash.exec`), model picker.
@@ -342,7 +342,7 @@ file dialogs in the Windows attach button; the web app's slash/model/attachments
 **Release hygiene**
 - Real code-signing certificate for Windows (the current package uses a development certificate trusted by `install-windows.ps1`).
 - Install the MSIX on a clean machine. Remote access over HTTPS (Tailscale Serve or a tunnel) so the token never travels in clear text.
-- Choose a licence (none yet). Trademark check for "Frange". Rotate any credential that was ever printed during development
+- Choose a licence (none yet). Trademark check for "Interfrange". Rotate any credential that was ever printed during development
   (a Penpot token appeared in a tool output). Decide whether to squash early history (it contains a committed build folder, since removed).
 - CI: a workflow for `dotnet test`, typecheck/lint, and tagged releases that attach the installer and the IPA.
 

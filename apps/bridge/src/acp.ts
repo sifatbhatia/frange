@@ -4,7 +4,7 @@
  *
  * The agent does the work in its own process with its own login, tools and sandbox. This side starts it, opens
  * sessions, sends prompts, relays its streamed updates, answers its permission questions and cancels turns.
- * Frange declares no filesystem or terminal capability, so every agent uses its own.
+ * Interfrange declares no filesystem or terminal capability, so every agent uses its own.
  */
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { existsSync, statSync } from 'node:fs'
@@ -95,7 +95,7 @@ export class AcpConnection {
     const init = await conn.request<Json>('initialize', {
       protocolVersion: 1,
       clientCapabilities: { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
-      clientInfo: { name: 'frange', title: 'Frange', version: '1.0.0' },
+      clientInfo: { name: 'frange', title: 'Interfrange', version: '1.0.0' },
     }, timeoutMs).catch(e => { conn.close(); throw e })
     conn.protocolVersion = Number(init.protocolVersion ?? 1)
     conn.agentInfo = (init.agentInfo as Json | undefined) ?? null

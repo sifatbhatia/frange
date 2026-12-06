@@ -14,5 +14,5 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "Frange"
+rootProject.name = "Interfrange"
 include(":app")

@@ -199,15 +199,15 @@ private fun MediaViewer(ref: MediaRef, bitmap: android.graphics.Bitmap, onClose:
                     Text(notice!!, style = Theme.monoLabel.copy(color = Theme.textFaint))
                     Box(Modifier.width(10.dp))
                 }
-                FrangeAction(onClick = { save(ref) }) { Text("Save", style = Theme.monoLabel) }
+                InterfrangeAction(onClick = { save(ref) }) { Text("Save", style = Theme.monoLabel) }
                 Box(Modifier.width(14.dp))
-                FrangeAction(onClick = {
+                InterfrangeAction(onClick = {
                     scope.launch {
                         downloadToCache(context, ref)?.let { shareFile(context, it, ref.mime, ref.name) }
                     }
                 }) { Text("Share", style = Theme.monoLabel) }
                 Box(Modifier.width(14.dp))
-                FrangeAction(onClick = onClose) { Text("Close", style = Theme.monoLabel) }
+                InterfrangeAction(onClick = onClose) { Text("Close", style = Theme.monoLabel) }
             }
             Box(
                 Modifier
@@ -284,7 +284,7 @@ private fun MediaAudioRow(ref: MediaRef) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        FrangeAction(
+        InterfrangeAction(
             tint = Theme.accent,
             onClick = {
                 if (playing) {
@@ -359,7 +359,7 @@ private fun MediaFileRow(ref: MediaRef) {
                 Text(notice!!, style = Theme.monoLabel.copy(color = Theme.textFaint))
                 Box(Modifier.width(10.dp))
             }
-            FrangeAction(
+            InterfrangeAction(
                 enabled = !busy,
                 onClick = {
                     busy = true
@@ -375,7 +375,7 @@ private fun MediaFileRow(ref: MediaRef) {
                 },
             ) { Text("Open", style = Theme.monoLabel.copy(color = Theme.accent)) }
             Box(Modifier.width(14.dp))
-            FrangeAction(onClick = { save(ref) }) {
+            InterfrangeAction(onClick = { save(ref) }) {
                 Text("Save", style = Theme.monoLabel.copy(color = Theme.accent))
             }
         }

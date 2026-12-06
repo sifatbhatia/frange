@@ -149,7 +149,7 @@ private struct CodeBlock: View {
                     Button("Copy") { copy(text) }.accessibilityLabel("Copy code block")
                 }
                 .font(monoLabel)
-                .buttonStyle(FrangeAction(tint: Theme.textDim))
+                .buttonStyle(InterfrangeAction(tint: Theme.textDim))
                 .padding(.top, 8)
                 if showSource {
                     CodeBlockContainer(language: language, text: text, copy: copy).padding(.top, 8)
@@ -177,7 +177,7 @@ private struct CodeBlockContainer: View {
                     .font(monoLabel).foregroundStyle(Theme.textFaint)
                 Spacer()
                 Button(copied ? "Copied" : "Copy") { copy(text); copied = true }
-                    .font(monoLabel).buttonStyle(FrangeAction(tint: Theme.textDim))
+                    .font(monoLabel).buttonStyle(InterfrangeAction(tint: Theme.textDim))
                     .accessibilityLabel("Copy code block")
             }
             .padding(.horizontal, 10).padding(.vertical, 8)
@@ -192,11 +192,11 @@ private struct CodeBlockContainer: View {
             }
             if !expanded && lines.count > 30 {
                 Button("Show all \(lines.count) lines") { expanded = true }
-                    .font(monoLabel).buttonStyle(FrangeAction(tint: Theme.accent))
+                    .font(monoLabel).buttonStyle(InterfrangeAction(tint: Theme.accent))
                     .frame(maxWidth: .infinity).padding(8)
             } else if expanded && lines.count > 30 {
                 Button("Show less") { expanded = false }
-                    .font(monoLabel).buttonStyle(FrangeAction(tint: Theme.accent))
+                    .font(monoLabel).buttonStyle(InterfrangeAction(tint: Theme.accent))
                     .frame(maxWidth: .infinity).padding(8)
             }
         }

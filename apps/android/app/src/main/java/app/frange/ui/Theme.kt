@@ -79,9 +79,9 @@ fun Hairline(modifier: Modifier = Modifier) {
     Box(modifier.fillMaxWidth().height(thickness).background(Theme.border))
 }
 
-/** Plain-text action styled like Swift's FrangeAction button style. */
+/** Plain-text action styled like Swift's InterfrangeAction button style. */
 @Composable
-fun FrangeAction(
+fun InterfrangeAction(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     tint: Color = Theme.accent,

@@ -25,7 +25,7 @@ sealed class BridgeFailure(message: String) : Exception(message) {
     class BadStatus(val status: Int, message: String?) :
         BridgeFailure(message ?: "The bridge returned HTTP $status.")
     class Missing(field: String) : BridgeFailure("The bridge did not return $field.")
-    class LargeFile : BridgeFailure("Frange can send files up to 25 MB.")
+    class LargeFile : BridgeFailure("Interfrange can send files up to 25 MB.")
     class EmptyFile : BridgeFailure("This file is empty.")
     class Failed(message: String) : BridgeFailure(message)
 
@@ -37,7 +37,7 @@ sealed class BridgeFailure(message: String) : Exception(message) {
             if (error is BridgeFailure) return error.message ?: "Something went wrong."
             val at = host?.takeIf { it.isNotBlank() } ?: "the bridge"
             val refused =
-                "$at answered, but the bridge isn’t running there. Start Frange on the PC or run pnpm start."
+                "$at answered, but the bridge isn’t running there. Start Interfrange on the PC or run pnpm start."
             fun isRefused(text: String) = "refused" in text || "econnrefused" in text
             return when (error) {
                 is UnknownHostException ->

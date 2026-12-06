@@ -160,7 +160,7 @@ struct ChatView: View {
                     Label("Steered · Redirect", systemImage: "arrow.uturn.backward")
                 }
                 .font(.system(.footnote, design: .monospaced))
-                .buttonStyle(FrangeAction())
+                .buttonStyle(InterfrangeAction())
                 .accessibilityHint("Interrupts the current reply and resends \(steer.text) as a fresh message")
             }
             if !model.suggestions.isEmpty {
@@ -171,7 +171,7 @@ struct ChatView: View {
                                 Text(item.display ?? item.text ?? "").font(.system(.footnote, design: .monospaced))
                                 if let meta = item.meta { Text(meta).font(.footnote).foregroundStyle(Theme.textDim) }
                             }
-                        }.buttonStyle(FrangeAction())
+                        }.buttonStyle(InterfrangeAction())
                     }
                 }
             }
@@ -184,21 +184,21 @@ struct ChatView: View {
                                 HStack(spacing: 6) {
                                     Blocks().accessibilityHidden(true)
                                     Button { model.remove(file) } label: { Label(file.name, systemImage: "xmark.circle") }
-                                        .buttonStyle(FrangeAction())
+                                        .buttonStyle(InterfrangeAction())
                                         .accessibilityLabel("Remove \(file.name)")
                                 }
                             case let .failed(message):
                                 HStack(spacing: 6) {
                                     Button { model.retryUpload(file) } label: { Label("\(file.name) — retry", systemImage: "exclamationmark.triangle") }
-                                        .buttonStyle(FrangeAction(tint: Theme.error))
+                                        .buttonStyle(InterfrangeAction(tint: Theme.error))
                                         .accessibilityLabel("Upload failed: \(message). Retry \(file.name)")
                                     Button { model.remove(file) } label: { Image(systemName: "xmark.circle") }
-                                        .buttonStyle(FrangeAction())
+                                        .buttonStyle(InterfrangeAction())
                                         .accessibilityLabel("Remove \(file.name)")
                                 }
                             case .ready:
                                 Button { model.remove(file) } label: { Label(file.name, systemImage: "xmark.circle") }
-                                    .buttonStyle(FrangeAction())
+                                    .buttonStyle(InterfrangeAction())
                                     .accessibilityLabel("Remove \(file.name)")
                             }
                         }
@@ -317,7 +317,7 @@ private struct TranscriptRow: View {
                     } else {
                         Button { copy(text) } label: { Label("Copy reply", systemImage: "document.on.document") }
                             .font(.system(.footnote, design: .monospaced))
-                            .buttonStyle(FrangeAction(tint: Theme.textDim))
+                            .buttonStyle(InterfrangeAction(tint: Theme.textDim))
                     }
                 }
             }
@@ -356,7 +356,7 @@ private struct WorkFold: View {
                     }
                     .font(.system(.footnote, design: .monospaced))
                 }
-                .buttonStyle(FrangeAction(tint: Theme.textDim))
+                .buttonStyle(InterfrangeAction(tint: Theme.textDim))
                 .accessibilityHint(expanded ? "Collapses reasoning and tool details" : "Expands reasoning and tool details")
                 if expanded {
                     ForEach(work.entries) { entry in
@@ -394,7 +394,7 @@ private struct ToolWorkEntry: View {
             Button { expanded.toggle() } label: {
                 Label(name.hasPrefix("hermes_") ? String(name.dropFirst(7)) : name, systemImage: expanded ? "chevron.down" : "chevron.right")
             }
-            .buttonStyle(FrangeAction(tint: Theme.textBright))
+            .buttonStyle(InterfrangeAction(tint: Theme.textBright))
             .accessibilityHint(expanded ? "Hide tool details" : "Show tool details")
             if expanded {
                 if !entry.text.isEmpty {
@@ -405,7 +405,7 @@ private struct ToolWorkEntry: View {
                 }
                 if longDetails {
                     Button(showAll ? "Show less" : "Show full details") { showAll.toggle() }
-                        .buttonStyle(FrangeAction(tint: Theme.accent))
+                        .buttonStyle(InterfrangeAction(tint: Theme.accent))
                 }
             }
         }
@@ -434,13 +434,13 @@ private struct PromptCard: View {
                 VStack(alignment: .leading, spacing: 9) {
                     ForEach(prompt.choices) { choice in
                         Button(choice.label) { Task { await model.respond(prompt, value: choice.value) } }
-                            .buttonStyle(FrangeAction())
+                            .buttonStyle(InterfrangeAction())
                     }
                     if prompt.kind == .clarify {
                         TextField("Your answer", text: $response)
                             .textFieldStyle(.roundedBorder)
                         Button("Answer") { Task { await model.respond(prompt, value: response) } }
-                            .buttonStyle(FrangeAction()).disabled(response.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                            .buttonStyle(InterfrangeAction()).disabled(response.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }
                 }
                 .disabled(model.responding.contains(prompt.promptId))

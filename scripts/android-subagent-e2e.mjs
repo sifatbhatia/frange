@@ -1,4 +1,4 @@
-// Real-device, real-provider check. Start with Frange paired to the local bridge
+// Real-device, real-provider check. Start with Interfrange paired to the local bridge
 // and open to its workspace. The script explicitly creates a fresh chat before
 // sending anything. A disposable request asks one child to wait on a
 // loopback ping, so its visible working state can be inspected before it ends.
@@ -45,7 +45,7 @@ try {
   tap(node(initial, a => a.text === '+ New conversation'))
   await wait(1200)
   initial = ui()
-  check('fresh conversation is empty', !!node(initial, a => a.text === 'Frange') && !initial.includes('Copy reply'))
+  check('fresh conversation is empty', !!node(initial, a => a.text === 'Interfrange') && !initial.includes('Copy reply'))
   check('no working indicator before delegation', !initial.includes('Subagent working'))
   const input = node(initial, a => a.class === 'android.widget.EditText')
   check('chat composer is visible', !!input)

@@ -1,7 +1,7 @@
 name: iOS unsigned IPA
 
 # Builds the iPhone app on a GitHub macOS machine, with code signing switched off, and publishes
-# Frange-unsigned.ipa as a build artifact. Sign it on your own device (Sideloadly, AltStore, ESign...).
+# Interfrange-unsigned.ipa as a build artifact. Sign it on your own device (Sideloadly, AltStore, ESign...).
 # No Apple account is needed here. Run it from the Actions tab (Run workflow).
 on:
   workflow_dispatch:
@@ -47,7 +47,7 @@ jobs:
           SCHEME=$(basename "$WORKSPACE" .xcworkspace)
           echo "workspace=$WORKSPACE scheme=$SCHEME"
           set +e
-          xcodebuild archive             -workspace "$WORKSPACE"             -scheme "$SCHEME"             -configuration Release             -sdk iphoneos             -destination 'generic/platform=iOS'             -archivePath "$PWD/build/Frange.xcarchive"             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""             > build/xcodebuild.log 2>&1
+          xcodebuild archive             -workspace "$WORKSPACE"             -scheme "$SCHEME"             -configuration Release             -sdk iphoneos             -destination 'generic/platform=iOS'             -archivePath "$PWD/build/Interfrange.xcarchive"             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""             > build/xcodebuild.log 2>&1
           status=$?
           set -e
           if [ $status -ne 0 ]; then
@@ -60,12 +60,12 @@ jobs:
 
       - name: Package the .ipa
         run: |
-          APP=$(ls -d build/Frange.xcarchive/Products/Applications/*.app | head -1)
+          APP=$(ls -d build/Interfrange.xcarchive/Products/Applications/*.app | head -1)
           rm -rf Payload && mkdir Payload
           cp -R "$APP" Payload/
-          zip -qry Frange-unsigned.ipa Payload
-          ls -lh Frange-unsigned.ipa
-          unzip -l Frange-unsigned.ipa | head -5
+          zip -qry Interfrange-unsigned.ipa Payload
+          ls -lh Interfrange-unsigned.ipa
+          unzip -l Interfrange-unsigned.ipa | head -5
 
       - uses: actions/upload-artifact@v4
         if: always()
@@ -77,7 +77,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: Frange-unsigned-ipa
-          path: apps/mobile/Frange-unsigned.ipa
+          name: Interfrange-unsigned-ipa
+          path: apps/mobile/Interfrange-unsigned.ipa
           retention-days: 30
           if-no-files-found: error

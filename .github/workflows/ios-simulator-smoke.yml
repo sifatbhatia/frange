@@ -70,8 +70,8 @@ jobs:
             if xcrun simctl spawn "$UDID" launchctl list | grep -q "$BUNDLE"; then echo "t+$((i*5))s: running"; else echo "t+$((i*5))s: NOT running"; fi
           done | tee out/alive.txt
           xcrun simctl io "$UDID" screenshot out/screen.png || true
-          xcrun simctl spawn "$UDID" log show --last 3m --style compact --predicate 'process == "Frange" OR eventMessage CONTAINS "Frange"' > out/app.log 2>&1 || true
-          cp ~/Library/Logs/DiagnosticReports/Frange* out/ 2>/dev/null || true
+          xcrun simctl spawn "$UDID" log show --last 3m --style compact --predicate 'process == "Interfrange" OR eventMessage CONTAINS "Interfrange"' > out/app.log 2>&1 || true
+          cp ~/Library/Logs/DiagnosticReports/Interfrange* out/ 2>/dev/null || true
           ls -la out
           echo "---- crash reports"; ls out | grep -iE "\.ips|\.crash" || echo "none"
 

@@ -168,7 +168,7 @@ private fun TopBar(title: String, showMenu: Boolean, onMenu: () -> Unit, onSetti
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (showMenu) {
-                FrangeAction(onClick = onMenu, tint = Theme.textDim) {
+                InterfrangeAction(onClick = onMenu, tint = Theme.textDim) {
                     Text("☰", style = Theme.monoLabel.copy(fontSize = 16.sp))
                 }
             }
@@ -179,7 +179,7 @@ private fun TopBar(title: String, showMenu: Boolean, onMenu: () -> Unit, onSetti
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
             )
-            FrangeAction(onClick = onSettings, tint = Theme.textDim) {
+            InterfrangeAction(onClick = onSettings, tint = Theme.textDim) {
                 Text("Settings", style = Theme.monoLabel)
             }
         }
@@ -223,10 +223,10 @@ private fun SidebarContent(
     val keyboard = LocalSoftwareKeyboardController.current
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            FrangeAction(onClick = newChat, enabled = chat.canChangeThread && !selecting) {
+            InterfrangeAction(onClick = newChat, enabled = chat.canChangeThread && !selecting) {
                 Text("+ New conversation", style = Theme.body.copy(fontSize = 15.sp))
             }
-            FrangeField(
+            InterfrangeField(
                 value = model.search,
                 onValueChange = { model.search = it },
                 placeholder = "Search conversations",
@@ -235,14 +235,14 @@ private fun SidebarContent(
             )
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 if (selecting) {
-                    FrangeAction(onClick = { selecting = false; selected = emptySet() }, enabled = !deleting) {
+                    InterfrangeAction(onClick = { selecting = false; selected = emptySet() }, enabled = !deleting) {
                         Text("Cancel", style = Theme.monoLabel)
                     }
-                    FrangeAction(onClick = { confirmBulkDelete = true }, enabled = selected.isNotEmpty() && !deleting && chat.canChangeThread, tint = Theme.error) {
+                    InterfrangeAction(onClick = { confirmBulkDelete = true }, enabled = selected.isNotEmpty() && !deleting && chat.canChangeThread, tint = Theme.error) {
                         Text("Delete (${selected.size})", style = Theme.monoLabel)
                     }
                 } else {
-                    FrangeAction(onClick = { focus.clearFocus(); keyboard?.hide(); selecting = true }, enabled = chat.canChangeThread) {
+                    InterfrangeAction(onClick = { focus.clearFocus(); keyboard?.hide(); selecting = true }, enabled = chat.canChangeThread) {
                         Text("Select conversations", style = Theme.monoLabel)
                     }
                 }
@@ -310,7 +310,7 @@ private fun SidebarContent(
                 val scope = rememberCoroutineScope()
                 when {
                     model.loading -> LoadingLabel("Loading conversations…", Modifier.padding(16.dp))
-                    model.cursor != null -> FrangeAction(
+                    model.cursor != null -> InterfrangeAction(
                         onClick = { scope.launch { model.loadMore() } },
                         tint = Theme.accent,
                         modifier = Modifier.padding(16.dp),
@@ -337,7 +337,7 @@ private fun SidebarContent(
                 title = { Text("Delete this conversation?", style = Theme.body.copy(fontWeight = FontWeight.SemiBold)) },
                 text = { Text("It is removed from Hermes for good.", style = Theme.body) },
                 confirmButton = {
-                    FrangeAction(
+                    InterfrangeAction(
                         onClick = {
                             deleteTarget = null
                             scope.launch {
@@ -348,7 +348,7 @@ private fun SidebarContent(
                     ) { Text("Delete", style = Theme.body) }
                 },
                 dismissButton = {
-                    FrangeAction(onClick = { deleteTarget = null }) { Text("Cancel", style = Theme.body) }
+                    InterfrangeAction(onClick = { deleteTarget = null }) { Text("Cancel", style = Theme.body) }
                 },
             )
         }
@@ -361,7 +361,7 @@ private fun SidebarContent(
                 title = { Text("Delete ${selected.size} conversations?", style = Theme.body.copy(fontWeight = FontWeight.SemiBold)) },
                 text = { Text("These conversations are removed from Hermes for good.", style = Theme.body) },
                 confirmButton = {
-                    FrangeAction(onClick = {
+                    InterfrangeAction(onClick = {
                         confirmBulkDelete = false
                         val targets = selected
                         if (targets.isNotEmpty() && chat.canChangeThread) {
@@ -382,7 +382,7 @@ private fun SidebarContent(
                         }
                     }, tint = Theme.error) { Text("Delete", style = Theme.body) }
                 },
-                dismissButton = { FrangeAction(onClick = { confirmBulkDelete = false }) { Text("Cancel", style = Theme.body) } },
+                dismissButton = { InterfrangeAction(onClick = { confirmBulkDelete = false }) { Text("Cancel", style = Theme.body) } },
             )
         }
     }

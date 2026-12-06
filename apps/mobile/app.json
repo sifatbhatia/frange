@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Frange",
+    "name": "Interfrange",
     "slug": "hermes-companion",
     "version": "1.0.0",
     "orientation": "default",
@@ -11,7 +11,7 @@
       "bundleIdentifier": "app.frange.mobile",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
-        "NSLocalNetworkUsageDescription": "Frange connects to the bridge running next to Hermes on your PC.",
+        "NSLocalNetworkUsageDescription": "Interfrange connects to the bridge running next to Hermes on your PC.",
         "NSAppTransportSecurity": {
           "NSAllowsLocalNetworking": true,
           "NSExceptionDomains": {
@@ -36,7 +36,7 @@
       "favicon": "./assets/favicon.png",
       "bundler": "metro",
       "output": "single",
-      "name": "Frange",
+      "name": "Interfrange",
       "shortName": "Hermes",
       "themeColor": "#100F0F",
       "backgroundColor": "#1a1918"

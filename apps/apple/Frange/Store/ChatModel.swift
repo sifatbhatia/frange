@@ -57,7 +57,7 @@ final class ChatModel {
     private(set) var transcript = Transcript()
     private(set) var threadID = UUID().uuidString
     private(set) var selection: String?
-    private(set) var title = "Frange"
+    private(set) var title = "Interfrange"
     private(set) var modelName: String?
     private(set) var fusionActive = false
     private(set) var fusionRoutingActive = false
@@ -105,12 +105,12 @@ final class ChatModel {
     var bridgeHost: String { client.host }
     private let settings: SettingsModel
 
-    enum FrangeConnection: Sendable {
+    enum InterfrangeConnection: Sendable {
         case connected, offline, reconnecting
     }
 
     /// Reachability of the PC, for the banner: quiet while connected.
-    private(set) var connection: FrangeConnection = .connected
+    private(set) var connection: InterfrangeConnection = .connected
     private var reachable: Bool?
     private var reconnecting = false
     @ObservationIgnored private var monitorTask: Task<Void, Never>?
@@ -178,7 +178,7 @@ final class ChatModel {
 
     private func reset() {
         threadID = UUID().uuidString
-        title = "Frange"
+        title = "Interfrange"
         selection = nil
         modelName = nil
         fusionActive = false
@@ -454,7 +454,7 @@ final class ChatModel {
     private func startRun(_ text: String, files: [Attachment]) {
         error = nil
         fusionRouteStatus = nil
-        if title == "Frange", !text.isEmpty { title = String(text.prefix(55)) }
+        if title == "Interfrange", !text.isEmpty { title = String(text.prefix(55)) }
         transcript.appendUser(text, files: files.map(\.name))
         transcript.beginRun(at: .now)
         settings.play(.send)
@@ -551,7 +551,7 @@ final class ChatModel {
                 updateLiveActivity(
                     phase: approval ? .approval : .question,
                     alert: AlertConfiguration(
-                        title: "Frange",
+                        title: "Interfrange",
                         body: "\(liveState?.title ?? title) \(approval ? "needs your approval" : "has a question")",
                         sound: .default
                     )

@@ -72,7 +72,7 @@ class ChatModel(
         private set
     var selection by mutableStateOf<String?>(null)
         private set
-    var title by mutableStateOf("Frange")
+    var title by mutableStateOf("Interfrange")
         private set
     var modelName by mutableStateOf<String?>(null)
         private set
@@ -201,7 +201,7 @@ class ChatModel(
 
     private fun reset() {
         threadID = UUID.randomUUID().toString()
-        title = "Frange"
+        title = "Interfrange"
         selection = null
         modelName = null
         fusionActive = false
@@ -502,7 +502,7 @@ class ChatModel(
     private fun startRun(text: String, files: List<Attachment>) {
         error = null
         fusionRouteStatus = null
-        if (title == "Frange" && text.isNotEmpty()) title = text.take(55)
+        if (title == "Interfrange" && text.isNotEmpty()) title = text.take(55)
         transcript.appendUser(text, files.map { it.name })
         transcript.beginRun(now())
         beginRunNotification()

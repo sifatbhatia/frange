@@ -73,7 +73,7 @@ const bridge = spawn(process.execPath, ['--import', 'tsx', path.join(root, 'scri
 })
 let switched = false
 try {
-  check('exactly one Android device and one Frange app', adb('devices').split(/\r?\n/).filter(x => /\tdevice$/.test(x)).length === 1 && adb('shell', 'pm', 'list', 'packages', 'app.frange').trim() === 'package:app.frange.mobile')
+  check('exactly one Android device and one Interfrange app', adb('devices').split(/\r?\n/).filter(x => /\tdevice$/.test(x)).length === 1 && adb('shell', 'pm', 'list', 'packages', 'app.frange').trim() === 'package:app.frange.mobile')
   let ready = false
   for (let i = 0; i < 50 && !ready; i++) { try { const r = await fetch(base + '/health'); ready = r.ok && (await r.json()).gateway } catch {} if (!ready) await wait(1000) }
   check('isolated bridge connects to Hermes', ready)
@@ -81,7 +81,7 @@ try {
   check('real OpenRouter key and Hermes pair are available', status.available === true && status.defaults?.lead?.model === 'gpt-6.2-sol' && status.defaults?.sidekick?.model === 'deepseek-v4.1-flash-1017' && status.defaults?.sidekick?.provider === 'alibaba-token-plan')
   await disconnect(); switched = true
   let screen = await pair(`${phoneHost}:${port}`, token)
-  check('test bridge opens a fresh chat', !!node(screen, a => a.text === 'Frange') && !screen.includes('Copy reply'))
+  check('test bridge opens a fresh chat', !!node(screen, a => a.text === 'Interfrange') && !screen.includes('Copy reply'))
   const picker = node(screen, a => a.text.startsWith('⇅ ')); check('model picker is visible', !!picker); tap(picker)
   screen = await eventually(() => { const x = ui(); return x.includes('Use Hermes pair') ? x : null }, 60000)
   check('Fusion setup offers the existing Hermes pair', !!screen)

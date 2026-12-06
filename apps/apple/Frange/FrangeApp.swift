@@ -1,7 +1,7 @@
 import SwiftUI
 
 @main @MainActor
-struct FrangeApp: App {
+struct InterfrangeApp: App {
     @State private var pairing = PairingModel()
     @State private var settings = SettingsModel()
 

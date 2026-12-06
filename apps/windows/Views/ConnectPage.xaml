@@ -10,12 +10,12 @@
         HorizontalAlignment="Center"
         VerticalAlignment="Center"
         Spacing="14">
-        <TextBlock FontSize="30" FontWeight="SemiBold" Foreground="{StaticResource HermesTextBright}" Text="Frange" />
+        <TextBlock FontSize="30" FontWeight="SemiBold" Foreground="{StaticResource HermesTextBright}" Text="Interfrange" />
         <TextBlock
             Margin="0,0,0,12"
             FontSize="16"
             Foreground="{StaticResource HermesTextDim}"
-            Text="Connect to the Frange bridge running on your PC."
+            Text="Connect to the Interfrange bridge running on your PC."
             TextWrapping="Wrap" />
 
         <TextBlock FontSize="13" Foreground="{StaticResource HermesTextFaint}" Text="Address" />
