@@ -652,7 +652,7 @@ private fun Composer(
             Box(Modifier.weight(1f)) {
                 if (model.draft.isEmpty()) {
                     Text(
-                        if (model.isRunning) "Add a note…" else "Message ${model.agentName ?: "Hermes"}",
+                        if (model.isRunning) (if (model.agentName != null) "Send to stop ${model.agentName} and ask this instead…" else "Add a note…") else "Message ${model.agentName ?: "Hermes"}",
                         style = Theme.body.copy(color = Theme.textFaint),
                     )
                 }
@@ -676,12 +676,17 @@ private fun Composer(
                 ?.let { "$it · ${ModelNames.pretty(model.modelName)}" }
             InterfrangeAction(
                 onClick = { model.showModels = true },
+                modifier = Modifier.weight(1f),
                 enabled = !model.isRunning,
                 tint = Theme.textDim,
             ) {
-                Text("⇅ ${if (model.fusionActive && model.agentName == null) "Fusion" else agentLabel ?: ModelNames.pretty(model.modelName ?: model.agentName)}", style = Theme.monoLabel)
+                Text(
+                    "⇅ ${if (model.fusionActive && model.agentName == null) "Fusion" else agentLabel ?: ModelNames.pretty(model.modelName ?: model.agentName)}",
+                    style = Theme.monoLabel,
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                )
             }
-            Box(Modifier.weight(1f))
             if (addingAttachment) Blocks()
             if (copying) Text("Copied", style = Theme.monoLabel)
             InterfrangeAction(onClick = onFile, enabled = !addingAttachment && !model.isRunning, tint = Theme.textDim) {

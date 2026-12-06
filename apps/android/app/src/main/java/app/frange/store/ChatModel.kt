@@ -405,6 +405,10 @@ class ChatModel(
                 error = "Files can be sent once the reply has finished."
                 return
             }
+            if (text.isNotEmpty() && agentName != null) {
+                scope.launch { interruptWith(text) }
+                return
+            }
             if (text.isNotEmpty()) scope.launch { steer(text) }
             return
         }
@@ -702,6 +706,13 @@ class ChatModel(
         val replacement = draft.trim()
         draft = ""
         startRun(if (replacement.isEmpty()) note.text else replacement, emptyList())
+    }
+
+    /** A coding agent has no way to read a note mid-turn: stop it, then send the message as the next turn. */
+    private suspend fun interruptWith(text: String) {
+        draft = ""
+        stopRun()
+        startRun(text, emptyList())
     }
 
     fun stop() {
