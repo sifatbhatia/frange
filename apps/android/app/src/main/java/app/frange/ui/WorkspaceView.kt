@@ -56,7 +56,9 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.frange.bridge.RoomsApi
 import app.frange.kit.ModelNames
+import app.frange.kit.RoomSummary
 import app.frange.kit.SessionSummary
 import app.frange.mobile.R
 import app.frange.store.ChatModel
@@ -76,18 +78,36 @@ fun WorkspaceView(vm: WorkspaceViewModel, settings: SettingsModel, disconnect: (
     val sidebar = vm.sidebar
     val focus = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
+    val roomsApi = remember(vm.client) {
+        RoomsApi.fromConfiguredBridge { disconnect() }
+    }
+    var activeRoom by remember { mutableStateOf<RoomSummary?>(null) }
 
     val open: (ChatModel.Destination) -> Unit = { destination ->
         focus.clearFocus()
         keyboard?.hide()
+        activeRoom = null
         chat.open(destination)
         scope.launch { drawerState.close() }
     }
     val newChat: () -> Unit = {
         focus.clearFocus()
         keyboard?.hide()
+        activeRoom = null
         chat.newChat()
         scope.launch { drawerState.close() }
+    }
+    val openRoom: (RoomSummary) -> Unit = { room ->
+        focus.clearFocus()
+        keyboard?.hide()
+        activeRoom = room
+        scope.launch { drawerState.close() }
+    }
+
+    // A chat opened by a notification bypasses the sidebar callbacks; switching the
+    // chat underneath the room must still bring that chat back into view.
+    LaunchedEffect(chat.threadID, chat.selection) {
+        if (activeRoom != null) activeRoom = null
     }
 
     val lifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
@@ -101,18 +121,31 @@ fun WorkspaceView(vm: WorkspaceViewModel, settings: SettingsModel, disconnect: (
     }
 
     val sidebarContent: @Composable () -> Unit = {
-        SidebarContent(sidebar, chat, open, newChat)
+        SidebarContent(sidebar, chat, open, newChat, roomsApi, activeRoom?.stableId, openRoom)
     }
 
     val detail: @Composable () -> Unit = {
-        Column(Modifier.fillMaxSize().background(Theme.canvas)) {
-            TopBar(
-                title = chat.title,
+        val room = activeRoom
+        val rooms = roomsApi
+        if (room != null && rooms != null) {
+            RoomViewScreen(
+                api = rooms,
+                initialRoom = room,
+                settings = settings,
                 showMenu = !wide,
                 onMenu = { scope.launch { drawerState.open() } },
                 onSettings = { showSettings = true },
             )
-            ChatView(chat, settings)
+        } else {
+            Column(Modifier.fillMaxSize().background(Theme.canvas)) {
+                TopBar(
+                    title = chat.title,
+                    showMenu = !wide,
+                    onMenu = { scope.launch { drawerState.open() } },
+                    onSettings = { showSettings = true },
+                )
+                ChatView(chat, settings)
+            }
         }
     }
 
@@ -200,6 +233,9 @@ private fun SidebarContent(
     chat: ChatModel,
     open: (ChatModel.Destination) -> Unit,
     newChat: () -> Unit,
+    roomsApi: RoomsApi?,
+    activeRoomId: String?,
+    openRoom: (RoomSummary) -> Unit,
 ) {
     // While the sidebar is visible and the app is in front, keep the running dots honest.
     val lifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
@@ -263,9 +299,15 @@ private fun SidebarContent(
                 items(model.bots.filter { it.name != null }, key = { "bot:" + it.name }) { bot ->
                     val name = bot.name!!
                     val title = bot.title ?: name
-                    SidebarRow(title, "bot:$name", bot.preview, chat) {
+                    SidebarRow(title, "bot:$name", bot.preview, chat, selectionActive = activeRoomId == null) {
                         open(ChatModel.Destination.Bot(name, title))
                     }
+                }
+            }
+
+            if (!selecting && roomsApi != null) {
+                item(key = "rooms-section") {
+                    RoomsListSection(roomsApi, activeRoomId, openRoom)
                 }
             }
 
@@ -293,7 +335,7 @@ private fun SidebarContent(
                     val title = thread.title ?: "Agent conversation"
                     val name = model.agents.firstOrNull { it.id == thread.agent }?.name ?: thread.agent
                     val key = "agentThread:$id"
-                    SidebarRow(title, key, name, chat, running = thread.running == true, onDelete = { deleteTarget = id to title }, selecting = selecting, checked = key in selected, enabled = !deleting) {
+                    SidebarRow(title, key, name, chat, running = thread.running == true, onDelete = { deleteTarget = id to title }, selecting = selecting, checked = key in selected, enabled = !deleting, selectionActive = activeRoomId == null) {
                         if (selecting) { selected = if (key in selected) selected - key else selected + key; return@SidebarRow }
                         open(ChatModel.Destination.AgentThreadDest(id, title, name))
                     }
@@ -306,7 +348,7 @@ private fun SidebarContent(
                     val id = session.id ?: return@items
                     val title = session.title?.ifBlank { null } ?: session.preview?.ifBlank { null } ?: "Untitled conversation"
                     val key = "session:$id"
-                    SidebarRow(title, key, session.preview, chat, running = session.running == true, onDelete = { deleteTarget = id to title }, selecting = selecting, checked = key in selected, enabled = !deleting) {
+                    SidebarRow(title, key, session.preview, chat, running = session.running == true, onDelete = { deleteTarget = id to title }, selecting = selecting, checked = key in selected, enabled = !deleting, selectionActive = activeRoomId == null) {
                         if (selecting) { selected = if (key in selected) selected - key else selected + key; return@SidebarRow }
                         open(ChatModel.Destination.Session(id, title))
                     }
@@ -416,9 +458,10 @@ private fun SidebarRow(
     selecting: Boolean = false,
     checked: Boolean = false,
     enabled: Boolean = true,
+    selectionActive: Boolean = true,
     action: () -> Unit,
 ) {
-    val selected = chat.selection == key
+    val selected = selectionActive && chat.selection == key
     val runningDot = running || (selected && chat.isRunning)
     var menu by remember { mutableStateOf(false) }
     Box {
