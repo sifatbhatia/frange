@@ -13,6 +13,13 @@ namespace Hermes.Views;
 public sealed partial class RoomView : UserControl
 {
     public RoomViewModel ViewModel { get; private set; } = null!;
+    public event RoutedEventHandler? SidebarToggleRequested;
+
+    public void SetShowSidebarButton(bool show) =>
+        ShowSidebarButton.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+
+    private void OnShowSidebar(object sender, RoutedEventArgs e) =>
+        SidebarToggleRequested?.Invoke(this, e);
 
     private bool _stick = true;
     private bool _programmaticScroll;

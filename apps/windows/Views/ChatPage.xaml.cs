@@ -132,8 +132,9 @@ public sealed partial class ChatPage : Page
         SidebarColumn.Width = open ? new GridLength(264) : new GridLength(0);
         SidebarPane.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
         ShowSidebarButton.Visibility = open ? Visibility.Collapsed : Visibility.Visible;
+        RoomSurface.SetShowSidebarButton(!open);
         // Hiding the pane that held focus would drop it out of the page and silence every shortcut; keep it in the composer.
-        if (!open) Input.Focus(FocusState.Programmatic);
+        if (!open && RoomSurface.Visibility != Visibility.Visible) Input.Focus(FocusState.Programmatic);
     }
 
     private int _titleRefresh;
@@ -293,7 +294,9 @@ public sealed partial class ChatPage : Page
         CloseRoomSurface();
         Sidebar.SetActive("room:" + room.StableId);
         RoomSurface.Open(room, Sidebar.Rooms);
+        ChatSurface.Visibility = Visibility.Collapsed;
         RoomSurface.Visibility = Visibility.Visible;
+        RoomSurface.SetShowSidebarButton(!_sidebarOpen);
         if (!_wide) SetSidebar(false);
     }
 
@@ -302,6 +305,7 @@ public sealed partial class ChatPage : Page
         if (RoomSurface.Visibility != Visibility.Visible) return;
         RoomSurface.Close();
         RoomSurface.Visibility = Visibility.Collapsed;
+        ChatSurface.Visibility = Visibility.Visible;
     }
 
     private async void OnSidebarHeaderAction(object sender, RoutedEventArgs e)

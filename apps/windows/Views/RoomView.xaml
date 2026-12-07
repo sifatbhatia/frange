@@ -128,7 +128,7 @@
             User="{StaticResource UserTemplate}" />
     </UserControl.Resources>
 
-    <Grid>
+    <Grid Background="{StaticResource HermesBg}">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -136,27 +136,38 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <!-- Header: room identity, continuation affordance, and the only Stop control. -->
+        <!-- Header: sidebar toggle (when collapsed), room identity, continuation affordance, and the only Stop control. -->
         <Grid Height="56" Padding="18,0,24,0" ColumnSpacing="14">
             <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <StackPanel VerticalAlignment="Center" Spacing="1">
+            <Button
+                x:Name="ShowSidebarButton"
+                Click="OnShowSidebar"
+                Padding="8"
+                Style="{StaticResource QuietButtonStyle}"
+                ToolTipService.ToolTip="Show sidebar"
+                AutomationProperties.Name="Show sidebar"
+                Visibility="Collapsed">
+                <FontIcon FontSize="18" Foreground="{StaticResource HermesTextDim}" Glyph="&#xE8A0;" />
+            </Button>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
                 <TextBlock FontSize="15" Foreground="{StaticResource HermesTextBright}" MaxLines="1" Text="{x:Bind ViewModel.Title, Mode=OneWay}" TextTrimming="CharacterEllipsis" />
                 <TextBlock FontFamily="Cascadia Mono" FontSize="11" Foreground="{StaticResource HermesTextFaint}" Text="{x:Bind ViewModel.MemberCountText, Mode=OneWay}" />
             </StackPanel>
-            <Button Grid.Column="1" VerticalAlignment="Center" Command="{x:Bind ViewModel.ContinueHeaderCommand, Mode=OneWay}" IsEnabled="{x:Bind ViewModel.HeaderContinueEnabled, Mode=OneWay}" Style="{StaticResource QuietButtonStyle}" Visibility="{x:Bind local:Ui.Show(ViewModel.ShowHeaderContinue), Mode=OneWay}">
+            <Button Grid.Column="2" VerticalAlignment="Center" Command="{x:Bind ViewModel.ContinueHeaderCommand, Mode=OneWay}" IsEnabled="{x:Bind ViewModel.HeaderContinueEnabled, Mode=OneWay}" Style="{StaticResource QuietButtonStyle}" Visibility="{x:Bind local:Ui.Show(ViewModel.ShowHeaderContinue), Mode=OneWay}">
                 <TextBlock FontFamily="Cascadia Mono" FontSize="12" Foreground="{StaticResource HermesLink}" Text="{x:Bind ViewModel.HeaderContinueLabel, Mode=OneWay}" />
             </Button>
-            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Visibility="{x:Bind local:Ui.Show(ViewModel.Running), Mode=OneWay}">
+            <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Visibility="{x:Bind local:Ui.Show(ViewModel.Running), Mode=OneWay}">
                 <views:BlocksSpinner Size="14" VerticalAlignment="Center" Visibility="{x:Bind local:Ui.Show(ViewModel.Stopping), Mode=OneWay}" />
                 <Button Command="{x:Bind ViewModel.StopCommand, Mode=OneWay}" IsEnabled="{x:Bind ViewModel.StopButtonEnabled, Mode=OneWay}" Style="{StaticResource QuietButtonStyle}">
                     <TextBlock FontSize="14" Foreground="{StaticResource HermesError}" Text="{x:Bind ViewModel.StopLabel, Mode=OneWay}" />
                 </Button>
             </StackPanel>
-            <Border VerticalAlignment="Bottom" Height="1" Background="{StaticResource HermesBorder}" Grid.ColumnSpan="3" />
+            <Border VerticalAlignment="Bottom" Height="1" Background="{StaticResource HermesBorder}" Grid.ColumnSpan="4" />
         </Grid>
 
         <!-- Presence while the room is active. -->

@@ -466,6 +466,7 @@
 
         <!-- The conversation. -->
         <Grid Grid.Column="1">
+          <Grid x:Name="ChatSurface">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
@@ -751,12 +752,12 @@
                 Source="{x:Bind ViewModel.TerminalUrl, Mode=OneWay}"
                 NavigationStarting="OnTerminalNavigationStarting"
                 Visibility="{x:Bind local:Ui.Show(ViewModel.IsTerminal), Mode=OneWay}" />
+          </Grid>
 
-            <!-- A room is a conversation surface in this shell: it covers the chat pane while its sidebar row is active. -->
+            <!-- A room is a conversation surface in this shell: it replaces the chat pane while its sidebar row is active. -->
             <views:RoomView
                 x:Name="RoomSurface"
-                Grid.Row="0"
-                Grid.RowSpan="3"
+                SidebarToggleRequested="OnToggleSidebar"
                 Visibility="Collapsed" />
         </Grid>
     </Grid>
