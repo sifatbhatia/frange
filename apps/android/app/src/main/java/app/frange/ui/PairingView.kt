@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.text.input.VisualTransformation
+import app.frange.mobile.R
 import app.frange.store.PairingModel
 
 @androidx.camera.core.ExperimentalGetImage
@@ -121,7 +122,12 @@ fun PairingView(model: PairingModel) {
                 Row(Modifier.padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("Scan pairing code", style = Theme.body.copy(color = Theme.textBright))
                     Box(Modifier.weight(1f))
-                    InterfrangeAction(onClick = { scanning = false }) { Text("Cancel", style = Theme.monoLabel) }
+                    InterfrangeIconAction(
+                        icon = R.drawable.ic_close,
+                        label = "Cancel",
+                        onClick = { scanning = false },
+                        tint = Theme.textDim,
+                    )
                 }
                 QRScanner { code ->
                     scanning = false

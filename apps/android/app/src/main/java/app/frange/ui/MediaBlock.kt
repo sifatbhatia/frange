@@ -54,6 +54,7 @@ import androidx.core.content.FileProvider
 import app.frange.kit.MarkdownBlock
 import app.frange.kit.MediaFetcher
 import app.frange.kit.MediaRef
+import app.frange.mobile.R
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.File
@@ -199,15 +200,28 @@ private fun MediaViewer(ref: MediaRef, bitmap: android.graphics.Bitmap, onClose:
                     Text(notice!!, style = Theme.monoLabel.copy(color = Theme.textFaint))
                     Box(Modifier.width(10.dp))
                 }
-                InterfrangeAction(onClick = { save(ref) }) { Text("Save", style = Theme.monoLabel) }
-                Box(Modifier.width(14.dp))
-                InterfrangeAction(onClick = {
-                    scope.launch {
-                        downloadToCache(context, ref)?.let { shareFile(context, it, ref.mime, ref.name) }
-                    }
-                }) { Text("Share", style = Theme.monoLabel) }
-                Box(Modifier.width(14.dp))
-                InterfrangeAction(onClick = onClose) { Text("Close", style = Theme.monoLabel) }
+                InterfrangeIconAction(
+                    icon = R.drawable.ic_download,
+                    label = "Save",
+                    onClick = { save(ref) },
+                    tint = Theme.textDim,
+                )
+                InterfrangeIconAction(
+                    icon = R.drawable.ic_share,
+                    label = "Share",
+                    onClick = {
+                        scope.launch {
+                            downloadToCache(context, ref)?.let { shareFile(context, it, ref.mime, ref.name) }
+                        }
+                    },
+                    tint = Theme.textDim,
+                )
+                InterfrangeIconAction(
+                    icon = R.drawable.ic_close,
+                    label = "Close",
+                    onClick = onClose,
+                    tint = Theme.textDim,
+                )
             }
             Box(
                 Modifier

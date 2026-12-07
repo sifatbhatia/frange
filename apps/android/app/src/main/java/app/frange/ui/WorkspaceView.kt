@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.frange.kit.ModelNames
 import app.frange.kit.SessionSummary
+import app.frange.mobile.R
 import app.frange.store.ChatModel
 import app.frange.store.SettingsModel
 import app.frange.store.SidebarModel
@@ -168,9 +169,12 @@ private fun TopBar(title: String, showMenu: Boolean, onMenu: () -> Unit, onSetti
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (showMenu) {
-                InterfrangeAction(onClick = onMenu, tint = Theme.textDim) {
-                    Text("☰", style = Theme.monoLabel.copy(fontSize = 16.sp))
-                }
+                InterfrangeIconAction(
+                    icon = R.drawable.ic_menu,
+                    label = "Menu",
+                    onClick = onMenu,
+                    tint = Theme.textDim,
+                )
             }
             Text(
                 title,
@@ -179,9 +183,12 @@ private fun TopBar(title: String, showMenu: Boolean, onMenu: () -> Unit, onSetti
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
             )
-            InterfrangeAction(onClick = onSettings, tint = Theme.textDim) {
-                Text("Settings", style = Theme.monoLabel)
-            }
+            InterfrangeIconAction(
+                icon = R.drawable.ic_settings,
+                label = "Settings",
+                onClick = onSettings,
+                tint = Theme.textDim,
+            )
         }
         Hairline()
     }

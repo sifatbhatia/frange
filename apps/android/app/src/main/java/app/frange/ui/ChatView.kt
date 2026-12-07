@@ -15,7 +15,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.content.ReceiveContentListener
 import androidx.compose.foundation.content.TransferableContent
 import androidx.compose.foundation.content.consume
@@ -23,8 +22,6 @@ import androidx.compose.foundation.content.contentReceiver
 import androidx.compose.foundation.draganddrop.dragAndDropTarget
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.DragInteraction
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,7 +31,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -46,13 +42,11 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -75,7 +69,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
@@ -407,7 +400,7 @@ private fun TranscriptRow(item: ChatItem, model: ChatModel, copy: (String) -> Un
             Text(content.text, style = Theme.body.copy(fontSize = 15.sp, color = if (content.isError) Theme.error else Theme.textDim))
         }
         is ChatItem.Content.PromptItem -> PromptCard(content.prompt, model)
-        is ChatItem.Content.ActivityItem -> ActivityCardView(content.content, model::sendGeneratedPrompt)
+        is ChatItem.Content.ActivityItem -> ActivityCardView(content.content, model::sendGeneratedPrompt, copy)
     }
 }
 
@@ -723,27 +716,10 @@ private fun Composer(
     }
 }
 
-/** Tinted glyph button for the composer: ~22dp icon on a 48dp target, no background. */
+/** Composer glyphs use the shared chrome target while keeping their own accent/error emphasis. */
 @Composable
 private fun ComposerIcon(icon: Int, label: String, tint: Color, enabled: Boolean, onClick: () -> Unit) {
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val color = when {
-        !enabled -> Theme.textFaint
-        pressed -> Theme.accentPressed
-        else -> tint
-    }
-    Box(
-        Modifier
-            .size(48.dp)
-            .minimumInteractiveComponentSize()
-            .clip(RoundedCornerShape(4.dp))
-            .clickable(interactionSource = interaction, indication = null, enabled = enabled, onClick = onClick)
-            .semantics { contentDescription = label },
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(painterResource(icon), contentDescription = null, tint = color, modifier = Modifier.size(22.dp))
-    }
+    InterfrangeIconAction(icon = icon, label = label, onClick = onClick, tint = tint, enabled = enabled)
 }
 
 @Composable
@@ -766,12 +742,19 @@ private fun ModelPickerSheet(model: ChatModel) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(when (fusionStep) { 1 -> "Choose the lead"; 2 -> "Choose the sidekick"; else -> "Model" }, style = Theme.body.copy(fontWeight = FontWeight.SemiBold, color = Theme.textBright))
                 Box(Modifier.weight(1f))
-                InterfrangeAction(onClick = { refreshVersion += 1 }, enabled = !model.loadingModels, tint = Theme.textDim) {
-                    Text("Refresh", style = Theme.monoLabel)
-                }
-                InterfrangeAction(onClick = { model.showModels = false }) {
-                    Text("Done", style = Theme.monoLabel)
-                }
+                InterfrangeIconAction(
+                    icon = R.drawable.ic_refresh,
+                    label = "Refresh",
+                    onClick = { refreshVersion += 1 },
+                    enabled = !model.loadingModels,
+                    tint = Theme.textDim,
+                )
+                InterfrangeIconAction(
+                    icon = R.drawable.ic_close,
+                    label = "Done",
+                    onClick = { model.showModels = false },
+                    tint = Theme.textDim,
+                )
             }
             InterfrangeField(value = search, onValueChange = { search = it }, placeholder = "Search models")
             if (model.agentName == null && fusionStep == 0) {

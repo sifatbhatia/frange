@@ -42,6 +42,7 @@ import app.frange.kit.Markdown
 import app.frange.kit.WebDocument
 import app.frange.kit.MarkdownBlock
 import app.frange.kit.MediaFetcher
+import app.frange.mobile.R
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
 
@@ -160,7 +161,7 @@ private fun CodeBlock(block: MarkdownBlock.Code, copy: (String) -> Unit) {
 }
 
 @Composable
-private fun CodeBlockContainer(language: String, text: String, copy: (String) -> Unit) {
+fun CodeBlockContainer(language: String, text: String, copy: (String) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     var copied by remember { mutableStateOf(false) }
     LaunchedEffect(copied) {
@@ -178,14 +179,17 @@ private fun CodeBlockContainer(language: String, text: String, copy: (String) ->
             .border(1.dp, Theme.border, RoundedCornerShape(10.dp)),
     ) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+            Modifier.fillMaxWidth().padding(start = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(language.lowercase().ifEmpty { "code" }, style = Theme.monoLabel.copy(color = Theme.textFaint))
             Box(Modifier.weight(1f))
-            InterfrangeAction(onClick = { copy(text); copied = true }) {
-                Text(if (copied) "Copied" else "Copy", style = Theme.monoLabel)
-            }
+            InterfrangeIconAction(
+                icon = if (copied) R.drawable.ic_check else R.drawable.ic_copy,
+                label = if (copied) "Copied" else "Copy",
+                onClick = { copy(text); copied = true },
+                tint = Theme.textDim,
+            )
         }
         Hairline()
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(12.dp)) {

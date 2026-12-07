@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -31,21 +32,43 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.rememberNestedScrollInteropConnection
 import app.frange.kit.ActivityContent
 import app.frange.kit.WebDocument
 import app.frange.kit.BridgeJson
+import app.frange.mobile.R
 import kotlinx.serialization.json.JsonPrimitive
 
 @Composable
-fun ActivityCardView(content: ActivityContent, sendPrompt: (String) -> Unit) {
+fun ActivityCardView(content: ActivityContent, sendPrompt: (String) -> Unit, copy: (String) -> Unit) {
     when {
         content.status == "error" -> Text(
             content.error ?: "The interactive answer could not be rendered.",
             color = Theme.error,
             fontSize = androidx.compose.ui.unit.TextUnit(13f, androidx.compose.ui.unit.TextUnitType.Sp),
         )
-        content.html != null || content.css != null ->
-            WebCard(WebDocument.activity(content), content.initialHeight ?: 240.0, sendPrompt)
+        content.html != null || content.css != null -> {
+            var showSource by remember { mutableStateOf(false) }
+            val source = remember(content) { activitySource(content) }
+            Column(Modifier.fillMaxWidth()) {
+                WebCard(WebDocument.activity(content), content.initialHeight ?: 240.0, sendPrompt)
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.End) {
+                    InterfrangeAction(onClick = { showSource = !showSource }) {
+                        Text(if (showSource) "Hide source" else "Source", style = Theme.monoLabel)
+                    }
+                    Box(Modifier.width(14.dp))
+                    InterfrangeAction(onClick = { copy(source) }) {
+                        Text("Copy", style = Theme.monoLabel)
+                    }
+                }
+                if (showSource) {
+                    Box(Modifier.padding(top = 8.dp)) {
+                        CodeBlockContainer(if (content.html != null) "html" else "css", source, copy)
+                    }
+                }
+            }
+        }
         else -> Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -57,6 +80,11 @@ fun ActivityCardView(content: ActivityContent, sendPrompt: (String) -> Unit) {
             )
         }
     }
+}
+
+private fun activitySource(content: ActivityContent): String {
+    val script = WebDocument.entries(content).takeIf { it.isNotBlank() }
+    return listOfNotNull(content.html, content.css, script).joinToString("\n\n")
 }
 
 /** Shared chrome for rendered web content: full width, rounded clip, hairline. */
@@ -79,8 +107,9 @@ fun WebCard(document: WebDocument, initialHeight: Double, sendPrompt: ((String) 
     // A document preview is a still thumbnail: it stops growing well under a screenful and
     // a tap opens the full viewer. Scrolling inside the chat list never reaches the page
     // itself — the fullscreen viewer is where the document scrolls and answers taps.
-    // An interactive card sizes itself to fit and works inline instead.
-    val cap = if (document.interactive) 1400.0 else 480.0
+    // An interactive card works inline; once it reaches its taller cap the page scrolls
+    // inside the frame instead of taking over the chat.
+    val cap = if (document.interactive) 2400.0 else 480.0
     val height = measuredHeight?.coerceIn(120.0, cap) ?: initialHeight.coerceIn(120.0, cap)
     CardFrame {
         Column {
@@ -88,7 +117,7 @@ fun WebCard(document: WebDocument, initialHeight: Double, sendPrompt: ((String) 
                 AndroidView(
                     factory = { context -> EmbeddedWebView.create(context, document) },
                     update = { view -> view.update(document, sendPrompt, { h -> measuredHeight = h }) { scriptError = true } },
-                    modifier = Modifier.height(height.dp),
+                    modifier = Modifier.height(height.dp).nestedScroll(rememberNestedScrollInteropConnection()),
                 )
                 if (!document.interactive) {
                     Box(Modifier.matchParentSize().clickable(
@@ -118,7 +147,12 @@ fun WebCard(document: WebDocument, initialHeight: Double, sendPrompt: ((String) 
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text("Preview", style = Theme.monoLabel, modifier = Modifier.weight(1f))
-                    InterfrangeAction(onClick = { fullscreen = false }) { Text("Close", style = Theme.monoLabel) }
+                    InterfrangeIconAction(
+                        icon = R.drawable.ic_close,
+                        label = "Close",
+                        onClick = { fullscreen = false },
+                        tint = Theme.textDim,
+                    )
                 }
                 AndroidView(
                     factory = { context -> EmbeddedWebView.create(context, document) },
@@ -167,7 +201,7 @@ class EmbeddedWebView @JvmOverloads constructor(
                 "resize" -> {
                     val height = (value["height"] as? JsonPrimitive)?.content?.toDoubleOrNull() ?: return
                     if (!height.isFinite()) return
-                    post { resize?.invoke(height.coerceIn(80.0, 1600.0)) }
+                    post { resize?.invoke(height.coerceIn(80.0, 2400.0)) }
                 }
                 "cardError" -> {
                     // The page-supplied message never reaches the UI — the flag alone is shown.
@@ -212,6 +246,15 @@ class EmbeddedWebView @JvmOverloads constructor(
                 }
 
             override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
+                view.evaluateJavascript(PAGE_HELPERS + MESSAGE_HELPERS, null)
+            }
+
+            override fun onPageFinished(view: WebView, url: String) {
+                // The data: documents cards load parse faster than the onPageStarted injection
+                // lands, so DOMContentLoaded can fire before the listeners exist and no height
+                // is ever reported (the card then sits at its spec initialHeight forever).
+                // Re-running here is guarded inside the script, so listeners install once and
+                // the measurement always fires at least this once.
                 view.evaluateJavascript(PAGE_HELPERS + MESSAGE_HELPERS, null)
             }
         }
@@ -269,16 +312,26 @@ class EmbeddedWebView @JvmOverloads constructor(
         document.addEventListener('frange-card-error', event => {
             window.InterfrangeBridge.post('cardError', JSON.stringify({message: String(event.detail || '').slice(0, 200)}))
         })
-        document.addEventListener('DOMContentLoaded', () => {
-            const resize = () => window.InterfrangeBridge.post('resize', JSON.stringify({height: Math.max(document.body.scrollHeight, document.body.offsetHeight)}))
-            new ResizeObserver(resize).observe(document.body)
-            resize()
-        })
-        window.addEventListener('load', () => {
-            const resize = () => window.InterfrangeBridge.post('resize', JSON.stringify({height: Math.max(document.body.scrollHeight, document.body.offsetHeight)}))
-            setTimeout(resize, 60)
-            setTimeout(resize, 400)
-        })
-        """
+        if (!window.__frangeResizeWatch) {
+            window.__frangeResizeWatch = true
+            const frangeMeasure = () => {
+                if (!document.body) return
+                const height = Math.max(document.body.scrollHeight, document.body.offsetHeight, document.documentElement.scrollHeight)
+                window.InterfrangeBridge.post('resize', JSON.stringify({height}))
+            }
+            document.addEventListener('DOMContentLoaded', () => {
+                new ResizeObserver(frangeMeasure).observe(document.body)
+                frangeMeasure()
+            })
+            window.addEventListener('load', () => {
+                setTimeout(frangeMeasure, 60)
+                setTimeout(frangeMeasure, 400)
+            })
+            if (document.body) {
+                new ResizeObserver(frangeMeasure).observe(document.body)
+                frangeMeasure()
+            }
+        }
+"""
     }
 }
