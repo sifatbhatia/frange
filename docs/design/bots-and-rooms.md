@@ -270,3 +270,17 @@ Probe `groups.capabilities` at attach; cache `seatable_profiles`.
 4. `groups.changed` emission — still to verify on first real room.
 5. Cache warmth of member turns — still open; read `hosted_room_work_*`
    before promising cost behavior. Not a blocker.
+
+## Parked: live browser surface (needs fork work first)
+
+Verified 2026-12-07: the contract's `browser.manage` is CDP connect
+management only (action/url/session_id/profile → connected/url/messages)
+and `browser.progress` is a text progress event. **No RPC exposes per-bot
+browser state, tabs, URLs, or screenshots.** A viewer surface therefore
+requires gateway work in the fork first: e.g. `browser.state` /
+`browser.screenshot` per profile over the existing per-bot browser
+sessions (camoufox, persistent profiles). Until that exists there is
+nothing for the bridge to proxy or the apps to render — the lane is
+parked as fork backlog, not app work. Note: with `headed: true` the
+bots' browsers are visible windows on the PC itself; the app surface
+matters for remote visibility from phone/away.
