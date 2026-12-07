@@ -29,6 +29,16 @@ public sealed partial class ChatPage : Page
     public ChatViewModel ViewModel { get; private set; } = null!;
     public SidebarViewModel Sidebar { get; private set; } = null!;
 
+    private static string? _pendingBotProfile;
+    private static string? _pendingBotTitle;
+
+    /// <summary>Bot details asks the cached chat page to open the existing bot flow when Back lands here.</summary>
+    public static void QueueBotOpen(string profile, string title)
+    {
+        _pendingBotProfile = profile;
+        _pendingBotTitle = title;
+    }
+
     // Follow the newest line while the user is at the bottom; stop following once they scroll up.
     private bool _stick = true;
     private bool _sidebarOpen = true;
@@ -47,8 +57,12 @@ public sealed partial class ChatPage : Page
     protected override async void OnNavigatedTo(NavigationEventArgs e)
     {
         base.OnNavigatedTo(e);
-        // Coming back from Settings: nothing to rebuild unless the bridge changed.
-        if (ViewModel is not null && ViewModel.Bridge == App.Bridge) return;
+        // Coming back from Settings or a bot detail page: nothing to rebuild unless the bridge changed.
+        if (ViewModel is not null && ViewModel.Bridge == App.Bridge)
+        {
+            await OpenQueuedBotAsync();
+            return;
+        }
 
         ViewModel = new ChatViewModel(App.Bridge!);
         Sidebar = new SidebarViewModel(App.Bridge!);
@@ -140,6 +154,18 @@ public sealed partial class ChatPage : Page
             await Sidebar.LoadAsync();
             ViewModel.ThreadTitle = Sidebar.FindRow(ViewModel.SessionId ?? ViewModel.ThreadId)?.Title ?? ViewModel.ThreadTitle;
         }
+    }
+
+    /// <summary>The only path that opens a bot DM: BotDetailPage navigates back, this page uses the existing flow.</summary>
+    private async Task OpenQueuedBotAsync()
+    {
+        if (_pendingBotProfile is not { } profile) return;
+        var title = _pendingBotTitle;
+        _pendingBotProfile = null;
+        _pendingBotTitle = null;
+        ViewModel.ThreadTitle = title ?? ViewModel.ThreadTitle;
+        await ViewModel.OpenAsync("bot:" + profile, profile);
+        Input.Focus(FocusState.Programmatic);
     }
 
     /// <summary>A clicked toast activates the window (done by Notifications) and opens that conversation.</summary>
@@ -255,9 +281,13 @@ public sealed partial class ChatPage : Page
     private async void OnSessionClick(object sender, ItemClickEventArgs e)
     {
         if (e.ClickedItem is not SidebarRow row) return;
+        if (row.BotProfile is not null)
+        {
+            Frame.Navigate(typeof(BotDetailPage), new BotDetailNavigation(row.BotProfile, row.Title, row.BotCanonicalId, row));
+            return;
+        }
         ViewModel.ThreadTitle = row.Title;
         if (row.AgentId is { } agent) await ViewModel.StartAgentAsync(agent, row.Title);
-        else if (row.BotProfile is { } bot) await ViewModel.OpenAsync(row.Id, bot);
         else await ViewModel.OpenAsync(row.Id);
         if (!_wide) SetSidebar(false);
         Input.Focus(FocusState.Programmatic);

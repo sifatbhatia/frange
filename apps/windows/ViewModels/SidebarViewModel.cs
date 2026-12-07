@@ -14,6 +14,7 @@ public sealed partial class SidebarViewModel(BridgeClient bridge) : ObservableOb
     private readonly List<SidebarRow> _bots = [];
     private readonly List<SidebarRow> _agents = [];
     private readonly List<SidebarRow> _agentThreads = [];
+    private readonly BotPresenceService _presence = new(bridge);
     private string? _cursor;
     private bool _loading;
     private int _generation;
@@ -94,6 +95,9 @@ public sealed partial class SidebarViewModel(BridgeClient bridge) : ObservableOb
             await LoadBotsAsync(generation);
             await LoadAgentsAsync(generation);
             Rebuild();
+            // Presence rides the sidebar's existing 15-second refresh instead of owning a timer. It updates
+            // the retained row objects in place, so the list does not blank or redraw while the probe runs.
+            _ = RefreshBotPresenceAsync(generation);
         }
         catch (Exception e)
         {
@@ -143,10 +147,17 @@ public sealed partial class SidebarViewModel(BridgeClient bridge) : ObservableOb
                 if (bot is null) continue;
                 var name = bot["name"]!.GetValue<string>();
                 var title = bot["title"]?.GetValue<string>() ?? name;
+                var canonicalId = bot["canonicalId"]?.GetValue<string>();
                 var id = "bot:" + name;
-                fresh.Add(existing.TryGetValue(id, out var old) && old.Title == title
+                fresh.Add(existing.TryGetValue(id, out var old) && old.Title == title && old.BotCanonicalId == canonicalId
                     ? old
-                    : new SidebarRow(id, title, null, 0) { BotProfile = name, Active = id == _activeId });
+                    : new SidebarRow(id, title, null, 0)
+                    {
+                        BotProfile = name,
+                        BotCanonicalId = canonicalId,
+                        Presence = BotPresenceState.Unknown,
+                        Active = id == _activeId,
+                    });
             }
             _bots.Clear();
             _bots.AddRange(fresh);
@@ -154,6 +165,26 @@ public sealed partial class SidebarViewModel(BridgeClient bridge) : ObservableOb
         catch
         {
             // Keep the conversations; the roster is a bonus.
+        }
+    }
+
+    /// <summary>Probe the bots that already exist. Unknown stays unknown; a failure is never reinterpreted as idle.</summary>
+    private async Task RefreshBotPresenceAsync(int generation)
+    {
+        if (_bots.Count == 0 || Query.Trim().Length > 0) return;
+        try
+        {
+            var targets = _bots.Select(row => new BotPresenceTarget(row.BotProfile!, row.BotCanonicalId)).ToArray();
+            var states = await _presence.ReadManyAsync(targets);
+            if (generation != _generation) return;
+            foreach (var row in _bots)
+            {
+                if (row.BotProfile is { } profile && states.TryGetValue(profile, out var state)) row.Presence = state;
+            }
+        }
+        catch
+        {
+            // Presence is optional; the roster remains useful without it.
         }
     }
 

@@ -1,0 +1,36 @@
+{
+  "success": true,
+  "count": 1,
+  "jobs": [
+    {
+      "job_id": "b16005d960a5",
+      "name": "journal-neon-pulse",
+      "skill": "lumiere-journal-editorial",
+      "skills": [
+        "lumiere-journal-editorial"
+      ],
+      "prompt_preview": "You are Lumière, running as Sifat's Hermes agent for the scheduled job `journal-neon-pulse`. This is...",
+      "model": null,
+      "provider": null,
+      "pinned": false,
+      "base_url": null,
+      "schedule": "0 6 * * *",
+      "repeat": "forever",
+      "deliver": "local",
+      "next_run_at": "2026-12-04T06:00:00-08:00",
+      "last_run_at": "2026-12-03T12:52:34.193794-08:00",
+      "last_status": "ok",
+      "last_delivery_error": null,
+      "last_delivery_unverified": null,
+      "last_fire_error": null,
+      "last_error": null,
+      "enabled": false,
+      "state": "paused",
+      "paused_at": "2026-12-03T12:41:14.247579-08:00",
+      "paused_reason": null,
+      "workdir": "C:\\Users\\sifat\\OneDrive\\Documents\\hermes-agent\\sifat-tech-rebuild",
+      "continuity": true
+    }
+  ],
+  "gateway_running": true
+}

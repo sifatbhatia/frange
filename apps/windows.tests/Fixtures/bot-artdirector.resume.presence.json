@@ -1,0 +1,19 @@
+{
+  "session_id": "local-3e8568ac20be8182b46a0094267f770ecc737a11c5d7d9424fa59334e4a6ed09",
+  "stored_session_id": "local-3e8568ac20be8182b46a0094267f770ecc737a11c5d7d9424fa59334e4a6ed09",
+  "running": false,
+  "pending": [],
+  "prompts": [],
+  "open_requests": [],
+  "pending_connection": null,
+  "messages_omitted": true,
+  "info": {
+    "model": "deepseek-v4.1-flash-1017",
+    "provider": "alibaba-token-plan",
+    "title": "Bot Chat",
+    "running": false,
+    "profile_name": "artdirector",
+    "source": "cli",
+    "pending_submissions": []
+  }
+}

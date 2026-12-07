@@ -19,6 +19,16 @@ public static class Ui
 
     public static Microsoft.UI.Xaml.Media.Brush RowRule(bool active) => active ? Brush("HermesLink") : Clear;
     public static Microsoft.UI.Xaml.Media.Brush RowText(bool active) => Brush(active ? "HermesTextBright" : "HermesTextDim");
+
+    /// <summary>Green when working, amber when the human must answer, dim when idle, almost invisible when unknown.</summary>
+    public static Microsoft.UI.Xaml.Media.Brush PresenceBrush(BotPresenceState state) => state switch
+    {
+        BotPresenceState.Working => Brush("HermesWorking"),
+        BotPresenceState.NeedsAnswer => Brush("HermesNeedsAnswer"),
+        BotPresenceState.Idle => Brush("HermesIdle"),
+        BotPresenceState.Unknown => Brush("HermesUnknown"),
+        _ => Brush("HermesLink"),
+    };
     public static string Today() => DateTime.Now.ToString("dddd d MMMM");
     public static string ModelLabel(string name) => name + " ▾";
 

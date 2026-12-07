@@ -1,0 +1,94 @@
+{
+  "bots": [
+    {
+      "name": "default",
+      "title": "Lumière",
+      "description": "lumière lives somewhere between “who the fuck built this” and “give me a minute.” sifat’s agent for building websites, fixing code, untangling tools, writing emails that sound like him, and finding the thing buried in six old chats. notices the crooked spacing, finds what broke, gets annoyingly invested. brings receipts. capitalizes for emails under protest.",
+      "model": "gpt-6.2-sol",
+      "isDefault": true,
+      "canonicalId": "20260928_221238_2004da",
+      "preview": "@builder’s motion pass is in on [localhost:3001](http://localhost:3001/): a stag..."
+    },
+    {
+      "name": "artdirector",
+      "title": "Art Director",
+      "description": "Thorns & Theory art director. Sets visual direction: references, typography, color, layout systems, motion intent. Critiques work against the direction and names the detail that decided it.",
+      "model": null,
+      "isDefault": false,
+      "canonicalId": null,
+      "preview": null
+    },
+    {
+      "name": "builder",
+      "title": "Design Engineer",
+      "description": "Thorns & Theory design engineer. Builds the real thing in Next.js or Astro with TypeScript and Tailwind: components, interaction, motion, responsive behavior, accessibility, deploys to Cloudflare.",
+      "model": null,
+      "isDefault": false,
+      "canonicalId": null,
+      "preview": null
+    },
+    {
+      "name": "coach",
+      "title": "coach",
+      "description": "Sifat's life coach and therapy-informed support: focus, decisions, energy, emotions, relationships, sleep. Evidence-based skills (CBT, ACT, DBT, MI), honest over agreeable, clear crisis protocol. Private, separate from the studio team.",
+      "model": null,
+      "isDefault": false,
+      "canonicalId": null,
+      "preview": null
+    },
+    {
+      "name": "copywriter",
+      "title": "Copywriter",
+      "description": "Thorns & Theory copywriter. Writes and edits site copy, headlines, case studies and bios in the client voice, evidence-led, free of marketing filler and AI tropes.",
+      "model": null,
+      "isDefault": false,
+      "canonicalId": null,
+      "preview": null
+    },
+    {
+      "name": "lumiere2",
+      "title": "Lumière · Thorns & Theory",
+      "description": "Lumière, the single point of contact and delivery lead for Thorns & Theory. Owns creative direction, briefs the specialists, and brings one result back to Sifat.",
+      "model": null,
+      "isDefault": false,
+      "canonicalId": null,
+      "preview": null
+    },
+    {
+      "name": "manty",
+      "title": "bot for maintainance",
+      "description": "bot for maintenance — you are going to help improving and fixing all things hermes",
+      "model": null,
+      "isDefault": false,
+      "canonicalId": null,
+      "preview": null
+    },
+    {
+      "name": "producer",
+      "title": "Producer",
+      "description": "Thorns & Theory producer. Runs intake, turns a client request into a scoped brief, sequences the work across the team, tracks decisions and open questions, and keeps scope honest.",
+      "model": null,
+      "isDefault": false,
+      "canonicalId": null,
+      "preview": null
+    },
+    {
+      "name": "proofer",
+      "title": "Proof & QA",
+      "description": "Thorns & Theory proof and QA lead. Tests what shipped on the real path: responsive checks, accessibility, performance, SEO, copy accuracy. Reports defects with evidence and refuses unverified claims.",
+      "model": null,
+      "isDefault": false,
+      "canonicalId": null,
+      "preview": null
+    },
+    {
+      "name": "strategist",
+      "title": "Brand Strategist",
+      "description": "Thorns & Theory brand strategist. Researches the client, audience and competitors from primary sources, then writes positioning, narrative and site architecture that the rest of the team builds from.",
+      "model": null,
+      "isDefault": false,
+      "canonicalId": null,
+      "preview": null
+    }
+  ]
+}

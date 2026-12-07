@@ -273,12 +273,12 @@
                         Visibility="{x:Bind local:Ui.Show(HasSource)}" />
                     <Ellipse
                         Grid.Column="2"
-                        Width="6"
-                        Height="6"
+                        Width="7"
+                        Height="7"
                         VerticalAlignment="Center"
-                        AutomationProperties.Name="Running"
-                        Fill="{StaticResource HermesLink}"
-                        Visibility="{x:Bind local:Ui.Show(Running), Mode=OneWay}" />
+                        AutomationProperties.Name="Bot state"
+                        Fill="{x:Bind local:Ui.PresenceBrush(EffectivePresence), Mode=OneWay}"
+                        Visibility="{x:Bind local:Ui.Show(ShowStateDot), Mode=OneWay}" />
                 </Grid>
             </Border>
         </DataTemplate>
