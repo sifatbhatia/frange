@@ -463,8 +463,8 @@ export function projectRoomEvents(events: RoomEvent[], room?: Room, options: Pro
     const discussionId = textOf(event.payload?.discussion_event_id)
     const round = numOf(event.payload?.round_index, -1)
     if (!threadId || round < 0) return
-    const discussionKey = `${threadId} ${discussionId}`
-    const key = `${discussionKey} ${round}`
+    const discussionKey = `${threadId}\u0000${discussionId}`
+    const key = `${discussionKey}\u0000${round}`
     const prior = lastRoundByDiscussion.get(discussionKey)
     const memberIndex = numOf(event.payload?.member_index, -1)
     const plannerAnchor = round > 0 && memberIndex === 0
