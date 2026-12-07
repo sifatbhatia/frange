@@ -134,11 +134,11 @@ Windows bot detail: cron rows + pause/resume (careful scoping). Android settings
 4. **Leftovers**: Spotify warnings, cua-driver UAC.
 5. **Android APK install**: APK is built and ready — run `adb devices`, if S21 visible: `adb install -r apps/android/app/build/outputs/apk/debug/app-debug.apk`. If no device, tell the user; it's their pairing cable/wireless, not software.
 
-## 7. User decisions pending (ASK, don't guess)
+## 7. User decisions — RESOLVED 2026-12-07 (do not re-ask)
 
-1. **Checkpoint disk**: 667MB of live rollback history. `hermes checkpoints clear` frees it but kills undo safety for every project. Keep or clear?
-2. **Cursor integration**: user said another thread worked on it; no trace found on disk. Where is it?
-3. **🐴 horse emoji**: something in the user's real browser profile prefixes every page title with 🐴; copies into bot browsers via `use_real_profile`. Extension they know, or worth investigating?
+1. **Checkpoint 667MB — parked, no action.** User: no change needed. Do not clear; stop raising it.
+2. **Cursor integration — exists and works.** It is the  Hermes plugin in the fork's  (not Interfrange-side work). User calls it "cursor direct client". Nothing missing, nothing to rebuild.
+3. **Horse emoji — intentional Hermes feature.** Hermes itself prefixes browser page titles with the horse to mark agent-driven sessions. NOT a rogue extension. Do not investigate, do not strip it.
 
 ## 8. Things not to break
 
