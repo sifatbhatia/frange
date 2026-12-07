@@ -238,12 +238,34 @@
 
         <!-- Sidebar: day headings and conversation rows. -->
         <DataTemplate x:Key="SidebarHeaderTemplate" x:DataType="models:SidebarHeader">
+            <Grid Margin="14,22,14,6" ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock
+                    VerticalAlignment="Center"
+                    FontFamily="Cascadia Mono"
+                    FontSize="11"
+                    Foreground="{StaticResource HermesTextFaint}"
+                    Text="{x:Bind Label}" />
+                <Button
+                    Grid.Column="1"
+                    Padding="0"
+                    Click="OnSidebarHeaderAction"
+                    IsEnabled="{x:Bind ActionEnabled}"
+                    Style="{StaticResource QuietButtonStyle}"
+                    Visibility="{x:Bind local:Ui.Show(HasAction)}">
+                    <TextBlock FontFamily="Cascadia Mono" FontSize="11" Foreground="{StaticResource HermesLink}" Text="{x:Bind ActionLabel}" />
+                </Button>
+            </Grid>
+        </DataTemplate>
+        <DataTemplate x:Key="SidebarNoteTemplate" x:DataType="models:SidebarNote">
             <TextBlock
-                Margin="14,22,14,6"
-                FontFamily="Cascadia Mono"
-                FontSize="11"
+                Margin="14,0,14,8"
+                FontSize="13"
                 Foreground="{StaticResource HermesTextFaint}"
-                Text="{x:Bind Label}" />
+                Text="{x:Bind Text}" />
         </DataTemplate>
         <DataTemplate x:Key="SidebarRowTemplate" x:DataType="models:SidebarRow">
             <Border
@@ -255,36 +277,58 @@
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-                    <TextBlock
-                        FontSize="15"
-                        Foreground="{x:Bind local:Ui.RowText(Active), Mode=OneWay}"
-                        MaxLines="1"
-                        Text="{x:Bind Title}"
-                        TextTrimming="CharacterEllipsis" />
-                    <TextBlock
-                        Grid.Column="1"
-                        VerticalAlignment="Center"
-                        FontFamily="Cascadia Mono"
-                        FontSize="11"
-                        Foreground="{StaticResource HermesTextFaint}"
-                        Text="{x:Bind Source}"
-                        Visibility="{x:Bind local:Ui.Show(HasSource)}" />
-                    <Ellipse
-                        Grid.Column="2"
-                        Width="7"
-                        Height="7"
-                        VerticalAlignment="Center"
-                        AutomationProperties.Name="Bot state"
-                        Fill="{x:Bind local:Ui.PresenceBrush(EffectivePresence), Mode=OneWay}"
-                        Visibility="{x:Bind local:Ui.Show(ShowStateDot), Mode=OneWay}" />
+                    <StackPanel VerticalAlignment="Center" Spacing="2">
+                        <TextBlock
+                            FontSize="15"
+                            Foreground="{x:Bind local:Ui.RowText(Active), Mode=OneWay}"
+                            MaxLines="1"
+                            Text="{x:Bind DisplayTitle}"
+                            TextTrimming="CharacterEllipsis" />
+                        <TextBlock
+                            FontFamily="Cascadia Mono"
+                            FontSize="11"
+                            Foreground="{StaticResource HermesTextFaint}"
+                            MaxLines="1"
+                            Text="{x:Bind RoomSubtitle, Mode=OneWay}"
+                            TextTrimming="CharacterEllipsis"
+                            Visibility="{x:Bind local:Ui.Show(HasRoomSubtitle), Mode=OneWay}" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                        <ItemsControl ItemsSource="{x:Bind RoomMemberDots, Mode=OneWay}" Visibility="{x:Bind local:Ui.Show(HasRoomMemberDots), Mode=OneWay}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <StackPanel Orientation="Horizontal" Spacing="3" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="models:SidebarRoomMemberDot">
+                                    <Ellipse Width="5" Height="5" Fill="{x:Bind local:Ui.RoomBrush(ColorIndex)}" />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <TextBlock
+                            VerticalAlignment="Center"
+                            FontFamily="Cascadia Mono"
+                            FontSize="11"
+                            Foreground="{StaticResource HermesTextFaint}"
+                            Text="{x:Bind Source}"
+                            Visibility="{x:Bind local:Ui.Show(HasSource)}" />
+                        <Ellipse
+                            Width="7"
+                            Height="7"
+                            VerticalAlignment="Center"
+                            AutomationProperties.Name="Row state"
+                            Fill="{x:Bind local:Ui.SidebarDotBrush(DotState), Mode=OneWay}"
+                            Visibility="{x:Bind local:Ui.Show(ShowStateDot), Mode=OneWay}" />
+                    </StackPanel>
                 </Grid>
             </Border>
         </DataTemplate>
         <local:SidebarTemplateSelector
             x:Key="SidebarTemplates"
             Header="{StaticResource SidebarHeaderTemplate}"
+            Note="{StaticResource SidebarNoteTemplate}"
             Row="{StaticResource SidebarRowTemplate}" />
 
         <!-- An attached file, shown as a chip inside the composer. -->
@@ -707,6 +751,13 @@
                 Source="{x:Bind ViewModel.TerminalUrl, Mode=OneWay}"
                 NavigationStarting="OnTerminalNavigationStarting"
                 Visibility="{x:Bind local:Ui.Show(ViewModel.IsTerminal), Mode=OneWay}" />
+
+            <!-- A room is a conversation surface in this shell: it covers the chat pane while its sidebar row is active. -->
+            <views:RoomView
+                x:Name="RoomSurface"
+                Grid.Row="0"
+                Grid.RowSpan="3"
+                Visibility="Collapsed" />
         </Grid>
     </Grid>
 </Page>

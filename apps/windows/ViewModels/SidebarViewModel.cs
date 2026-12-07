@@ -12,6 +12,7 @@ public sealed partial class SidebarViewModel(BridgeClient bridge) : ObservableOb
 {
     private readonly List<SidebarRow> _rows = [];
     private readonly List<SidebarRow> _bots = [];
+    private readonly List<SidebarRow> _rooms = [];
     private readonly List<SidebarRow> _agents = [];
     private readonly List<SidebarRow> _agentThreads = [];
     private readonly BotPresenceService _presence = new(bridge);
@@ -21,6 +22,12 @@ public sealed partial class SidebarViewModel(BridgeClient bridge) : ObservableOb
     private string? _activeId;
     private CancellationTokenSource? _debounce;
     private bool _selecting;
+
+    /// <summary>The allow-listed room API. It shares BridgeClient's auth/error/reachability path.</summary>
+    public RoomsService Rooms { get; } = new(bridge);
+
+    /// <summary>Live profiles the current gateway says can sit in rooms; the create dialog reads this exact list.</summary>
+    public IReadOnlyList<string> SeatableProfiles { get; private set; } = [];
 
     public ObservableCollection<SidebarEntry> Entries { get; } = [];
 
@@ -32,6 +39,9 @@ public sealed partial class SidebarViewModel(BridgeClient bridge) : ObservableOb
 
     /// <summary>The loaded row for a conversation id, or null (used to name toasts).</summary>
     public SidebarRow? FindRow(string id) => _rows.FirstOrDefault(r => r.Id == id) ?? _agentThreads.FirstOrDefault(r => r.Id == id);
+
+    /// <summary>The loaded room row by its bare room id or sidebar row id.</summary>
+    public SidebarRow? FindRoom(string roomId) => _rooms.FirstOrDefault(r => r.RoomId == roomId || r.Id == roomId || r.Id == "room:" + roomId);
 
     public bool HasError => !string.IsNullOrEmpty(Error);
     public bool IsEmpty => Entries.Count == 0 && !HasError;
@@ -93,6 +103,7 @@ public sealed partial class SidebarViewModel(BridgeClient bridge) : ObservableOb
             _cursor = page["next_cursor"]?.GetValue<string>();
             Error = null;
             await LoadBotsAsync(generation);
+            await LoadRoomsAsync(generation);
             await LoadAgentsAsync(generation);
             Rebuild();
             // Presence rides the sidebar's existing 15-second refresh instead of owning a timer. It updates
@@ -165,6 +176,75 @@ public sealed partial class SidebarViewModel(BridgeClient bridge) : ObservableOb
         catch
         {
             // Keep the conversations; the roster is a bonus.
+        }
+    }
+
+    private static string RoomActivityLabel(double? timestamp)
+    {
+        if (timestamp is null or <= 0) return "no activity yet";
+        var elapsed = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() / 1000.0 - timestamp.Value;
+        if (elapsed < 45) return "just now";
+        if (elapsed < 90) return "1 min ago";
+        if (elapsed < 60 * 60) return $"{(int)(elapsed / 60)} min ago";
+        if (elapsed < 2 * 60 * 60) return "1 hr ago";
+        if (elapsed < 24 * 60 * 60) return $"{(int)(elapsed / 3600)} hr ago";
+        if (elapsed < 7 * 24 * 60 * 60) return $"{(int)(elapsed / 86400)} d ago";
+        return DateTimeOffset.FromUnixTimeSeconds((long)timestamp.Value).LocalDateTime.ToString("MMM d");
+    }
+
+    /// <summary>
+    /// Hosted rooms beside the bot roster. This deliberately runs inside LoadAsync — the sidebar's existing
+    /// 15-second refresh — rather than owning a second global poller.
+    /// </summary>
+    private async Task LoadRoomsAsync(int generation)
+    {
+        if (Query.Trim().Length > 0)
+        {
+            _rooms.Clear();
+            SeatableProfiles = [];
+            return;
+        }
+        try
+        {
+            var response = await Rooms.ListAsync(limit: 100);
+            if (generation != _generation) return;
+            SeatableProfiles = response.SeatableProfiles ?? [];
+            if (response.Available == false || response.Driver == false)
+            {
+                _rooms.Clear();
+                return;
+            }
+
+            var existing = _rooms.ToDictionary(row => row.Id);
+            var fresh = new List<SidebarRow>();
+            foreach (var room in response.Rooms ?? [])
+            {
+                if (room.StableId.Length == 0 || room.DisbandedAt is not null) continue;
+                var id = "room:" + room.StableId;
+                var title = string.IsNullOrWhiteSpace(room.Name) ? "Untitled room" : room.Name!;
+                var at = room.UpdatedAt ?? room.CreatedAt ?? 0;
+                if (!existing.TryGetValue(id, out var row) || row.Title != title)
+                {
+                    row = new SidebarRow(id, title, null, at)
+                    {
+                        RoomId = room.StableId,
+                        Active = id == _activeId,
+                    };
+                }
+                row.Room = room;
+                row.RoomState = room.State ?? "unknown";
+                var count = room.Members?.Count ?? room.MemberCount;
+                row.RoomSubtitle = $"{count} member{(count == 1 ? "" : "s")} · {RoomActivityLabel(room.UpdatedAt)}";
+                row.RoomMemberDots = (room.Members ?? []).Take(6).Select(member => new SidebarRoomMemberDot(member.ColorIndex ?? 0)).ToArray();
+                row.Active = id == _activeId;
+                fresh.Add(row);
+            }
+            _rooms.Clear();
+            _rooms.AddRange(fresh);
+        }
+        catch
+        {
+            // Rooms are optional like the bot roster: keep conversations useful when the gateway predates them.
         }
     }
 
@@ -273,7 +353,7 @@ public sealed partial class SidebarViewModel(BridgeClient bridge) : ObservableOb
     public void SetLocalRunning(IEnumerable<string> ids, bool running)
     {
         var match = ids.ToHashSet();
-        foreach (var row in _rows.Concat(_agentThreads).Concat(_bots)) row.LocalRunning = running && match.Contains(row.Id);
+        foreach (var row in _rows.Concat(_agentThreads).Concat(_bots).Concat(_rooms)) row.LocalRunning = running && match.Contains(row.Id);
     }
 
     public void SetActive(string? id)
@@ -282,6 +362,7 @@ public sealed partial class SidebarViewModel(BridgeClient bridge) : ObservableOb
         foreach (var row in _agentThreads) row.Active = row.Id == id;
         foreach (var agent in _agents) agent.Active = agent.Id == id;
         foreach (var bot in _bots) bot.Active = bot.Id == id;
+        foreach (var room in _rooms) room.Active = room.Id == id;
         foreach (var row in _rows) row.Active = row.Id == id;
     }
 
@@ -297,7 +378,8 @@ public sealed partial class SidebarViewModel(BridgeClient bridge) : ObservableOb
 
     private static bool Same(SidebarEntry a, SidebarEntry b) => a switch
     {
-        SidebarHeader ha => b is SidebarHeader hb && ha.Label == hb.Label,
+        SidebarHeader ha => b is SidebarHeader hb && ha.Label == hb.Label && ha.ActionLabel == hb.ActionLabel && ha.ActionEnabled == hb.ActionEnabled,
+        SidebarNote na => b is SidebarNote nb && na.Text == nb.Text,
         _ => ReferenceEquals(a, b),
     };
 
@@ -312,6 +394,14 @@ public sealed partial class SidebarViewModel(BridgeClient bridge) : ObservableOb
         {
             desired.Add(new SidebarHeader("Bots"));
             desired.AddRange(_bots);
+        }
+        // Rooms are a first-class conversation collection beside Bots. The header carries creation;
+        // when the gateway predates rooms LoadRoomsAsync leaves both collections empty and the section hides.
+        if (!_selecting && (_rooms.Count > 0 || SeatableProfiles.Count > 0))
+        {
+            desired.Add(new SidebarHeader("Rooms", "+ New room", SeatableProfiles.Count >= 2));
+            if (_rooms.Count == 0) desired.Add(new SidebarNote("No rooms yet"));
+            else desired.AddRange(_rooms);
         }
         if (!_selecting && _agents.Count > 0)
         {

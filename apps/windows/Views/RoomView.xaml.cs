@@ -1,0 +1,139 @@
+using Hermes.Models;
+using Hermes.Services;
+using Hermes.ViewModels;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Windows.System;
+using Windows.UI.Core;
+
+namespace Hermes.Views;
+
+/// <summary>The full multi-party room surface, hosted inside the chat shell so its sidebar row stays selected.</summary>
+public sealed partial class RoomView : UserControl
+{
+    public RoomViewModel ViewModel { get; private set; } = null!;
+
+    private bool _stick = true;
+    private bool _programmaticScroll;
+    private bool _initialAnchorPending = true;
+    private double? _prependExtent;
+    private double _prependOffset;
+
+    public RoomView()
+    {
+        InitializeComponent();
+        Unloaded += (_, _) => Close();
+    }
+
+    public void Open(RoomSummary room, RoomsService rooms)
+    {
+        if (ViewModel is not null && ViewModel.RoomId == room.StableId)
+        {
+            Input.Focus(FocusState.Programmatic);
+            return;
+        }
+        Close();
+        ViewModel = new RoomViewModel(rooms, room);
+        ViewModel.Updated += OnModelUpdated;
+        ViewModel.DraftReplaced += OnDraftReplaced;
+        _stick = true;
+        _initialAnchorPending = true;
+        _prependExtent = null;
+        Bindings.Update();
+        ViewModel.Start();
+        DispatcherQueue.TryEnqueue(() => Input.Focus(FocusState.Programmatic));
+    }
+
+    public void Close()
+    {
+        if (ViewModel is null) return;
+        ViewModel.Updated -= OnModelUpdated;
+        ViewModel.DraftReplaced -= OnDraftReplaced;
+        ViewModel.Close();
+        ViewModel = null!;
+    }
+
+    private void OnScrollerSizeChanged(object sender, SizeChangedEventArgs e) =>
+        TranscriptColumn.Width = Math.Min(828, e.NewSize.Width);
+
+    private void OnModelUpdated()
+    {
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        {
+            if (_prependExtent is { } oldExtent)
+            {
+                var delta = Scroller.ExtentHeight - oldExtent;
+                if (delta > 0) Scroller.ChangeView(null, _prependOffset + delta, null, true);
+                _prependExtent = null;
+                return;
+            }
+            if (_stick) ScrollToBottom();
+        });
+    }
+
+    private void ScrollToBottom()
+    {
+        _programmaticScroll = true;
+        Scroller.ChangeView(null, Scroller.ScrollableHeight, null, true);
+        _initialAnchorPending = false;
+    }
+
+    private void OnScrollerLayoutUpdated(object? sender, object e)
+    {
+        // ItemsControl layout can finish after the row publication that asked for bottom anchoring.
+        // While the user is pinned, keep the tail attached as markdown measure settles.
+        if (_stick && Scroller.ScrollableHeight > 0) ScrollToBottom();
+    }
+
+    private void OnViewChanged(object? sender, ScrollViewerViewChangedEventArgs e)
+    {
+        if (_initialAnchorPending && Scroller.VerticalOffset == 0) return;
+        if (_programmaticScroll)
+        {
+            if (!e.IsIntermediate) _programmaticScroll = false;
+        }
+        else _stick = Scroller.ScrollableHeight - Scroller.VerticalOffset < 120;
+        if (ViewModel is null || !ViewModel.CanLoadOlder || Scroller.VerticalOffset >= 40 || Scroller.ScrollableHeight <= 0) return;
+        _prependExtent = Scroller.ExtentHeight;
+        _prependOffset = Scroller.VerticalOffset;
+        ViewModel.LoadOlder();
+    }
+
+    private void OnInputTextChanged(object sender, TextChangedEventArgs e)
+    {
+        ViewModel?.UpdateMentionSuggestions(Input.SelectionStart, Input.SelectionLength);
+    }
+
+    private void OnInputSelectionChanged(object sender, RoutedEventArgs e)
+    {
+        ViewModel?.UpdateMentionSuggestions(Input.SelectionStart, Input.SelectionLength);
+    }
+
+    private void OnDraftReplaced(int caret)
+    {
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            Input.Focus(FocusState.Programmatic);
+            Input.SelectionStart = Math.Min(caret, Input.Text.Length);
+            Input.SelectionLength = 0;
+        });
+    }
+
+    /// <summary>Enter sends; Shift+Enter adds a line. Tab accepts the first mention completion.</summary>
+    private void OnInputKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (ViewModel is null) return;
+        if (e.Key == VirtualKey.Tab && ViewModel.MentionSuggestions.Count > 0)
+        {
+            e.Handled = true;
+            ViewModel.ApplyMention(ViewModel.MentionSuggestions[0]);
+            return;
+        }
+        if (e.Key != VirtualKey.Enter) return;
+        var shift = Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Shift).HasFlag(CoreVirtualKeyStates.Down);
+        if (shift) return;
+        e.Handled = true;
+        if (ViewModel.SendCommand.CanExecute(null)) ViewModel.SendCommand.Execute(null);
+    }
+}

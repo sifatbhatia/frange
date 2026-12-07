@@ -5,9 +5,12 @@ using System.Text.Json.Nodes;
 
 namespace Hermes.Services;
 
-public sealed class BridgeException(string message, int status) : Exception(message)
+public sealed class BridgeException(string message, int status, JsonObject? body = null) : Exception(message)
 {
     public int Status { get; } = status;
+
+    /// <summary>The bridge's structured error body when it sent one (room sends use admitted:false).</summary>
+    public JsonObject? Body { get; } = body;
 }
 
 /// <summary>The bridge's HTTP surface: control calls, plus the AG-UI event stream for a chat run.</summary>
@@ -41,7 +44,8 @@ public sealed class BridgeClient
         ReachabilityNoted?.Invoke(ok);
     }
 
-    private async Task<JsonNode> SendAsync(HttpMethod method, string path, JsonNode? body, CancellationToken ct)
+    /// <summary>Shared inside the app assembly so small control-surface clients keep the same auth/error behaviour.</summary>
+    internal async Task<JsonNode> SendAsync(HttpMethod method, string path, JsonNode? body, CancellationToken ct)
     {
         try
         {
@@ -67,9 +71,40 @@ public sealed class BridgeClient
         if (!response.IsSuccessStatusCode)
         {
             if ((int)response.StatusCode == 401) Unauthorized?.Invoke();
-            throw new BridgeException(json?["error"]?.GetValue<string>() ?? $"HTTP {(int)response.StatusCode}", (int)response.StatusCode);
+            throw new BridgeException(json?["error"]?.GetValue<string>() ?? $"HTTP {(int)response.StatusCode}", (int)response.StatusCode, json as JsonObject);
         }
         return json ?? new JsonObject();
+    }
+
+    /// <summary>
+    /// Open a streaming response with the same pairing/auth and error translation as the control calls.
+    /// The caller owns the returned response and must dispose it.
+    /// </summary>
+    internal async Task<HttpResponseMessage> SendStreamAsync(HttpMethod method, string path, CancellationToken ct)
+    {
+        try
+        {
+            using var request = new HttpRequestMessage(method, path);
+            var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+            if (response.IsSuccessStatusCode)
+            {
+                NoteReachable(true);
+                return response;
+            }
+
+            var text = await response.Content.ReadAsStringAsync(ct);
+            JsonNode? json = null;
+            try { json = string.IsNullOrWhiteSpace(text) ? null : JsonNode.Parse(text); } catch { /* not json */ }
+            var status = (int)response.StatusCode;
+            response.Dispose();
+            if (status == 401) Unauthorized?.Invoke();
+            throw new BridgeException(json?["error"]?.GetValue<string>() ?? $"HTTP {status}", status, json as JsonObject);
+        }
+        catch (HttpRequestException)
+        {
+            NoteReachable(false);
+            throw;
+        }
     }
 
     public Task<JsonNode> HealthAsync(CancellationToken ct = default) => SendAsync(HttpMethod.Get, "/health", null, ct);

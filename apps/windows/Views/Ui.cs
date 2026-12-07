@@ -20,6 +20,43 @@ public static class Ui
     public static Microsoft.UI.Xaml.Media.Brush RowRule(bool active) => active ? Brush("HermesLink") : Clear;
     public static Microsoft.UI.Xaml.Media.Brush RowText(bool active) => Brush(active ? "HermesTextBright" : "HermesTextDim");
 
+    private static readonly Microsoft.UI.Xaml.Media.Brush[] RoomPalette =
+    [
+        new Microsoft.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(255, 0x8D, 0xB8, 0xE8)), // blue — the app accent
+        new Microsoft.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(255, 0xB5, 0xC9, 0x9A)), // green
+        new Microsoft.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(255, 0xD9, 0xA8, 0x6C)), // ochre
+        new Microsoft.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(255, 0xC3, 0xA6, 0xD8)), // violet
+        new Microsoft.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(255, 0x94, 0xBF, 0xB8)), // teal
+        new Microsoft.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(255, 0xE0, 0xC9, 0x8A)), // yellow
+        new Microsoft.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(255, 0xD9, 0x8C, 0xA6)), // rose
+        new Microsoft.UI.Xaml.Media.SolidColorBrush(Windows.UI.Color.FromArgb(255, 0xA9, 0xB7, 0xC6)), // slate
+    ];
+
+    /// <summary>The exact eight-colour room palette, indexed modulo eight like Android's RoomColors.</summary>
+    public static Microsoft.UI.Xaml.Media.Brush RoomBrush(int colorIndex) => RoomPalette[Math.Abs(colorIndex) % RoomPalette.Length];
+
+    public static Microsoft.UI.Xaml.Media.Brush RoomToneBrush(string? tone) => tone switch
+    {
+        "error" => Brush("HermesError"),
+        "routing" => Brush("HermesLink"),
+        _ => Brush("HermesTextDim"),
+    };
+
+    public static Microsoft.UI.Xaml.Media.Brush SidebarDotBrush(SidebarDotState state) => state switch
+    {
+        SidebarDotState.ThreadRunning => Brush("HermesLink"),
+        SidebarDotState.BotWorking => Brush("HermesWorking"),
+        SidebarDotState.BotNeedsAnswer => Brush("HermesNeedsAnswer"),
+        SidebarDotState.BotIdle => Brush("HermesIdle"),
+        SidebarDotState.BotUnknown => Brush("HermesUnknown"),
+        SidebarDotState.RoomRunning => Brush("HermesLink"),
+        SidebarDotState.RoomBlocked => Brush("HermesError"),
+        SidebarDotState.RoomDisbanded => Brush("HermesBorderStrong"),
+        SidebarDotState.RoomIdle => Brush("HermesTextFaint"),
+        SidebarDotState.RoomUnknown => Brush("HermesTextFaint"),
+        _ => Clear,
+    };
+
     /// <summary>Green when working, amber when the human must answer, dim when idle, almost invisible when unknown.</summary>
     public static Microsoft.UI.Xaml.Media.Brush PresenceBrush(BotPresenceState state) => state switch
     {
@@ -69,8 +106,38 @@ public sealed class SidebarTemplateSelector : DataTemplateSelector
 {
     public DataTemplate? Header { get; set; }
     public DataTemplate? Row { get; set; }
+    public DataTemplate? Note { get; set; }
 
-    protected override DataTemplate? SelectTemplateCore(object item) => item is SidebarHeader ? Header : Row;
+    protected override DataTemplate? SelectTemplateCore(object item) => item switch
+    {
+        SidebarHeader => Header,
+        SidebarNote => Note,
+        _ => Row,
+    };
+
+    protected override DataTemplate? SelectTemplateCore(object item, DependencyObject container) => SelectTemplateCore(item);
+}
+
+/// <summary>Picks the template for each kind of room transcript row.</summary>
+public sealed class RoomTemplateSelector : DataTemplateSelector
+{
+    public DataTemplate? User { get; set; }
+    public DataTemplate? Member { get; set; }
+    public DataTemplate? System { get; set; }
+    public DataTemplate? Round { get; set; }
+    public DataTemplate? Approval { get; set; }
+    public DataTemplate? UnreadableApproval { get; set; }
+
+    protected override DataTemplate? SelectTemplateCore(object item) => item switch
+    {
+        RoomUserRowItem => User,
+        RoomMemberRowItem => Member,
+        RoomApprovalRowItem => Approval,
+        RoomUnreadableApprovalRowItem => UnreadableApproval,
+        RoomRoundRowItem => Round,
+        RoomSystemRowItem => System,
+        _ => null,
+    };
 
     protected override DataTemplate? SelectTemplateCore(object item, DependencyObject container) => SelectTemplateCore(item);
 }

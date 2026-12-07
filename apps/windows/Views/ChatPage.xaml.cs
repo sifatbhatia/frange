@@ -85,6 +85,8 @@ public sealed partial class ChatPage : Page
         ViewModel.ModelPickerRequested += () => DispatcherQueue.TryEnqueue(() => OnModelClick(this, new RoutedEventArgs()));
         ViewModel.SessionChanged += id =>
         {
+            // A Hermes/agent conversation and a room are mutually exclusive occupants of the main pane.
+            CloseRoomSurface();
             Sidebar.SetActive(id);
             _stick = true;
         };
@@ -226,6 +228,13 @@ public sealed partial class ChatPage : Page
             OnCancelSelection(sender, new RoutedEventArgs());
             return;
         }
+        if (RoomSurface.Visibility == Visibility.Visible)
+        {
+            if (RoomSurface.ViewModel?.Running != true) return;
+            args.Handled = true;
+            RoomSurface.ViewModel.StopCommand.Execute(null);
+            return;
+        }
         if (!ViewModel.IsRunning) return;
         args.Handled = true;
         ViewModel.StopCommand.Execute(null);
@@ -278,14 +287,46 @@ public sealed partial class ChatPage : Page
         return null;
     }
 
+    private void OpenRoomSurface(RoomSummary room)
+    {
+        if (room.StableId.Length == 0) return;
+        CloseRoomSurface();
+        Sidebar.SetActive("room:" + room.StableId);
+        RoomSurface.Open(room, Sidebar.Rooms);
+        RoomSurface.Visibility = Visibility.Visible;
+        if (!_wide) SetSidebar(false);
+    }
+
+    private void CloseRoomSurface()
+    {
+        if (RoomSurface.Visibility != Visibility.Visible) return;
+        RoomSurface.Close();
+        RoomSurface.Visibility = Visibility.Collapsed;
+    }
+
+    private async void OnSidebarHeaderAction(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { DataContext: SidebarHeader header } || header.ActionLabel != "+ New room") return;
+        var created = await Views.CreateRoomDialog.CreateAsync(XamlRoot, Sidebar.Rooms, Sidebar.SeatableProfiles);
+        if (created is null) return;
+        await Sidebar.LoadAsync();
+        OpenRoomSurface(Sidebar.FindRoom(created.StableId)?.Room ?? created);
+    }
+
     private async void OnSessionClick(object sender, ItemClickEventArgs e)
     {
         if (e.ClickedItem is not SidebarRow row) return;
+        if (row.RoomId is not null)
+        {
+            if (row.Room is not null) OpenRoomSurface(row.Room);
+            return;
+        }
         if (row.BotProfile is not null)
         {
             Frame.Navigate(typeof(BotDetailPage), new BotDetailNavigation(row.BotProfile, row.Title, row.BotCanonicalId, row));
             return;
         }
+        CloseRoomSurface();
         ViewModel.ThreadTitle = row.Title;
         if (row.AgentId is { } agent) await ViewModel.StartAgentAsync(agent, row.Title);
         else await ViewModel.OpenAsync(row.Id);

@@ -11,6 +11,7 @@
   <ItemGroup>
     <Compile Include="..\windows\Models\BotModels.cs" Link="Linked\BotModels.cs" />
     <Compile Include="..\windows\Models\ChatItems.cs" Link="Linked\ChatItems.cs" />
+    <Compile Include="..\windows\Models\RoomModels.cs" Link="Linked\RoomModels.cs" />
     <Compile Include="..\windows\Services\CardDocument.cs" Link="Linked\CardDocument.cs" />
     <Compile Include="..\windows\Services\Highlight.cs" Link="Linked\Highlight.cs" />
     <Compile Include="..\windows\Services\MediaRef.cs" Link="Linked\MediaRef.cs" />
