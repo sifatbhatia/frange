@@ -145,6 +145,8 @@ public sealed partial class SettingsPage : Page
         _pairLinks = null;
     }
 
+    private void OnProviders(object sender, RoutedEventArgs e) => Frame.Navigate(typeof(ProvidersPage));
+
     private void OnDisconnect(object sender, RoutedEventArgs e)
     {
         Pairing.Clear();

@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<Page
+    x:Class="Hermes.ProvidersPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Background="{StaticResource HermesBg}">
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel MaxWidth="680" Padding="24,12,24,48" Spacing="8">
+            <Button
+                Margin="-8,0,0,12"
+                Click="OnBack"
+                Padding="8,6"
+                Style="{StaticResource QuietButtonStyle}">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <FontIcon FontSize="14" Foreground="{StaticResource HermesTextDim}" Glyph="&#xE72B;" />
+                    <TextBlock FontSize="15" Foreground="{StaticResource HermesTextDim}" Text="Back" />
+                </StackPanel>
+            </Button>
+
+            <TextBlock FontSize="22" FontWeight="SemiBold" Foreground="{StaticResource HermesTextBright}" Text="Providers &amp; Models" />
+            <TextBlock
+                FontSize="13"
+                Foreground="{StaticResource HermesTextFaint}"
+                Text="Provider keys go straight to Hermes on this PC. Custom endpoints and the fallback chain are written to your Hermes config."
+                TextWrapping="Wrap" />
+            <TextBlock x:Name="StatusText" FontSize="13" Foreground="{StaticResource HermesTextDim}" Text="Loading…" TextWrapping="Wrap" />
+
+            <TextBlock Margin="0,28,0,4" FontSize="12" Foreground="{StaticResource HermesTextFaint}" Text="PROVIDERS" />
+            <StackPanel x:Name="ProvidersPanel" Spacing="14" />
+            <Button
+                Margin="0,6,0,0"
+                Click="OnAddProvider"
+                Padding="0,4"
+                Style="{StaticResource QuietButtonStyle}">
+                <TextBlock FontSize="14" Foreground="{StaticResource HermesLink}" Text="Add provider" />
+            </Button>
+
+            <TextBlock Margin="0,28,0,4" FontSize="12" Foreground="{StaticResource HermesTextFaint}" Text="DEFAULT MODEL" />
+            <TextBlock x:Name="DefaultText" FontSize="15" Foreground="{StaticResource HermesText}" Text="—" />
+            <Button
+                Margin="0,6,0,0"
+                Click="OnChooseDefault"
+                Padding="0,4"
+                Style="{StaticResource QuietButtonStyle}">
+                <TextBlock FontSize="14" Foreground="{StaticResource HermesLink}" Text="Choose default model" />
+            </Button>
+
+            <TextBlock Margin="0,28,0,4" FontSize="12" Foreground="{StaticResource HermesTextFaint}" Text="CUSTOM ENDPOINTS" />
+            <StackPanel x:Name="CustomPanel" Spacing="10" />
+            <Button
+                Margin="0,6,0,0"
+                Click="OnAddCustom"
+                Padding="0,4"
+                Style="{StaticResource QuietButtonStyle}">
+                <TextBlock FontSize="14" Foreground="{StaticResource HermesLink}" Text="Add custom endpoint" />
+            </Button>
+
+            <TextBlock Margin="0,28,0,4" FontSize="12" Foreground="{StaticResource HermesTextFaint}" Text="FALLBACK CHAIN" />
+            <TextBlock
+                FontSize="13"
+                Foreground="{StaticResource HermesTextFaint}"
+                Text="Tried in order when the main model fails. An entry needs both a provider and a model."
+                TextWrapping="Wrap" />
+            <StackPanel x:Name="FallbackPanel" Spacing="10" />
+            <StackPanel Orientation="Horizontal" Spacing="18">
+                <Button
+                    Click="OnAddFallback"
+                    Padding="0,4"
+                    Style="{StaticResource QuietButtonStyle}">
+                    <TextBlock FontSize="14" Foreground="{StaticResource HermesLink}" Text="Add fallback" />
+                </Button>
+                <Button
+                    Click="OnSaveFallback"
+                    Padding="0,4"
+                    Style="{StaticResource QuietButtonStyle}">
+                    <TextBlock x:Name="SaveFallbackText" FontSize="14" Foreground="{StaticResource HermesLink}" Text="Save order" />
+                </Button>
+            </StackPanel>
+
+            <TextBlock
+                Margin="0,28,0,0"
+                FontSize="13"
+                Foreground="{StaticResource HermesTextFaint}"
+                Text="If Hermes is already running, open a chat and use Refresh runtime to load new tools and prompts."
+                TextWrapping="Wrap" />
+        </StackPanel>
+    </ScrollViewer>
+</Page>

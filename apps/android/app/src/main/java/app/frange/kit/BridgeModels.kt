@@ -126,6 +126,54 @@ data class ModelProvider(
     val names: Map<String, String>? = null,
     @SerialName("is_current") val isCurrent: Boolean? = null,
     val warning: String? = null,
+    val authenticated: Boolean? = null,
+    @SerialName("modelCount") val modelCount: Int? = null,
+    @SerialName("isDefault") val isDefault: Boolean? = null,
+    @SerialName("isUserDefined") val isUserDefined: Boolean? = null,
+    @SerialName("authType") val authType: String? = null,
+    @SerialName("keyEnv") val keyEnv: String? = null,
+    val source: String? = null,
+    @SerialName("apiUrl") val apiUrl: String? = null,
+)
+
+@Serializable
+data class ProvidersResponse(
+    val providers: List<ModelProvider>? = null,
+    val model: String? = null,
+    val provider: String? = null,
+)
+
+@Serializable
+data class ProviderResponse(val provider: ModelProvider? = null)
+
+@Serializable
+data class CustomProvider(
+    val name: String,
+    @SerialName("base_url") val baseUrl: String,
+    @SerialName("key_env") val keyEnv: String? = null,
+)
+
+@Serializable
+data class CustomProvidersResponse(val providers: List<CustomProvider>? = null)
+
+@Serializable
+data class FallbackProvider(
+    val provider: String,
+    val model: String,
+    @SerialName("key_env") val keyEnv: String? = null,
+)
+
+@Serializable
+data class FallbackProvidersResponse(val providers: List<FallbackProvider>? = null)
+
+@Serializable
+data class RefreshRuntimeResponse(
+    val mode: String? = null,
+    val ok: Boolean? = null,
+    val consentRequired: Boolean? = null,
+    val warnings: List<String>? = null,
+    val summary: String? = null,
+    val cost: String? = null,
 )
 
 @Serializable

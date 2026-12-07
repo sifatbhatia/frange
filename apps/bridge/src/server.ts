@@ -22,6 +22,12 @@ import { expandStoredRows } from './ui-spec.js'
 import { configureMedia, presentMediaImages, serveMedia } from './media.js'
 import { fusionDefaults, resolveFusionKey } from './fusion-router.js'
 import { statusError } from './threads.js'
+import {
+  disconnectProvider, inventory, providerRow, readCustomProviders, readFallbackProviders,
+  removeCustomProvider, saveProviderKey, setDefaultModel, upsertCustomProvider,
+  writeCustomProviders, writeFallbackProviders,
+} from './providers.js'
+import { normalizeMode, refreshRuntime } from './runtime-refresh.js'
 import { terminalHtml, terminalJs } from './terminal-page.js'
 import { runtimeRequire } from './runtime-require.js'
 
@@ -47,10 +53,10 @@ function json(res: ServerResponse, status: number, body: unknown) {
   res.end(text)
 }
 
-export function startServer(config: BridgeConfig) {
+export function startServer(config: BridgeConfig, injected?: { core?: BridgeCore; startGateway?: boolean }) {
   configureMedia(config.token, config.dataDir)
-  const core = new BridgeCore(config.dataDir)
-  core.start()
+  const core = injected?.core ?? new BridgeCore(config.dataDir)
+  if (injected?.startGateway !== false) core.start()
 
   const runtime = new CopilotRuntime({
     agents: { hermes: new HermesAgent(core) as never },
@@ -612,6 +618,129 @@ export function startServer(config: BridgeConfig) {
         json(res, ok ? 200 : 404, { ok })
       } catch (e) {
         json(res, 400, { error: (e as Error).message })
+      }
+      return
+    }
+
+    // ── Providers & models ─────────────────────────────────────────────────────
+    // Inventory (name, auth state, models, default marker), key save/disconnect,
+    // custom endpoints and the fallback chain. All of it is the gateway's own
+    // config/state; the bridge only shapes the rows for the apps.
+    if (path === '/api/providers' && req.method === 'GET') {
+      try {
+        const refresh = url.searchParams.get('refresh') === '1'
+        const includeUnconfigured = url.searchParams.get('include_unconfigured') !== '0'
+        json(res, 200, await inventory(core.gateway, { refresh, includeUnconfigured }))
+      } catch (e) {
+        json(res, 502, { error: (e as Error).message })
+      }
+      return
+    }
+
+    if (path === '/api/providers/default' && req.method === 'POST') {
+      try {
+        const body = JSON.parse(await readBody(req))
+        json(res, 200, await setDefaultModel(core.gateway, {
+          model: String(body.model ?? ''), provider: String(body.provider ?? ''), profile: body.profile ? String(body.profile) : undefined,
+        }))
+      } catch (e) {
+        json(res, (e as { status?: number }).status ?? 502, { error: (e as Error).message })
+      }
+      return
+    }
+
+    if (path === '/api/providers/save-key' && req.method === 'POST') {
+      try {
+        const body = JSON.parse(await readBody(req))
+        json(res, 200, { provider: await saveProviderKey(core.gateway, String(body.slug ?? ''), String(body.apiKey ?? ''), body.sessionId ? String(body.sessionId) : undefined) })
+      } catch (e) {
+        json(res, (e as { status?: number }).status ?? 502, { error: (e as Error).message })
+      }
+      return
+    }
+
+    if (path === '/api/providers/disconnect' && req.method === 'POST') {
+      try {
+        const body = JSON.parse(await readBody(req))
+        json(res, 200, await disconnectProvider(core.gateway, String(body.slug ?? ''), body.sessionId ? String(body.sessionId) : undefined))
+      } catch (e) {
+        json(res, (e as { status?: number }).status ?? 502, { error: (e as Error).message })
+      }
+      return
+    }
+
+    if (path === '/api/providers/custom' && req.method === 'GET') {
+      try {
+        json(res, 200, { providers: await readCustomProviders(core.gateway, url.searchParams.get('profile') ?? undefined) })
+      } catch (e) {
+        json(res, 502, { error: (e as Error).message })
+      }
+      return
+    }
+
+    if (path === '/api/providers/custom' && req.method === 'POST') {
+      try {
+        const body = JSON.parse(await readBody(req))
+        const providers = body.remove
+          ? await removeCustomProvider(core.gateway, String(body.name ?? ''), body.profile ? String(body.profile) : undefined)
+          : body.providers !== undefined
+            ? await writeCustomProviders(core.gateway, Array.isArray(body.providers) ? body.providers : [], body.profile ? String(body.profile) : undefined)
+            : await upsertCustomProvider(core.gateway, body, body.originalName ? String(body.originalName) : undefined, body.profile ? String(body.profile) : undefined)
+        json(res, 200, { providers })
+      } catch (e) {
+        json(res, (e as { status?: number }).status ?? 502, { error: (e as Error).message })
+      }
+      return
+    }
+
+    if (path === '/api/providers/fallback' && req.method === 'GET') {
+      try {
+        json(res, 200, { providers: await readFallbackProviders(core.gateway, url.searchParams.get('profile') ?? undefined) })
+      } catch (e) {
+        json(res, 502, { error: (e as Error).message })
+      }
+      return
+    }
+
+    if (path === '/api/providers/fallback' && req.method === 'POST') {
+      try {
+        const body = JSON.parse(await readBody(req))
+        json(res, 200, { providers: await writeFallbackProviders(core.gateway, body.providers, body.profile ? String(body.profile) : undefined) })
+      } catch (e) {
+        json(res, (e as { status?: number }).status ?? 502, { error: (e as Error).message })
+      }
+      return
+    }
+
+    // Refresh a chat's runtime after MCP/prompt changes. `mcp` is the gateway's
+    // consent-gated reload; `prompt` shells `hermes sessions refresh-prompts`
+    // for this thread's durable session. Both cost one cache-breaking turn.
+    const refreshMatch = /^\/api\/threads\/([^/]+)\/refresh-runtime$/.exec(path)
+    if (refreshMatch && req.method === 'POST') {
+      try {
+        const body = JSON.parse(await readBody(req))
+        const mode = normalizeMode(body.mode)
+        const threadId = decodeURIComponent(refreshMatch[1])
+        const record = await core.threads.ensure(threadId)
+        if (record.agent) throw statusError(400, 'Refresh runtime is for Hermes conversations.')
+        const gateway = core.threads.gatewayOf(record.sessionId)
+        const storedSessionId = mode === 'mcp' ? record.sessionId : await core.threads.storedSessionId(record.sessionId)
+        const result = await refreshRuntime(
+          (method, params, timeoutMs) => gateway.rpc(method, params, timeoutMs),
+          record.sessionId,
+          {
+            mode,
+            profile: record.profile,
+            // The CLI's `--session` resolves durable ids, so hand it the stored
+            // row the runtime session reports rather than a compressible id.
+            storedSessionId,
+            confirm: body.confirm === true,
+            always: body.always === true,
+          },
+        )
+        json(res, 200, result)
+      } catch (e) {
+        json(res, (e as { status?: number }).status ?? 502, { error: (e as Error).message })
       }
       return
     }

@@ -851,6 +851,11 @@ class ChatModel(
         }
     }
 
+    /** Refresh this chat's runtime: MCP tools, the system prompt, or both. The
+     *  first call may come back consent-required; the caller confirms and repeats. */
+    suspend fun refreshRuntime(mode: String, confirm: Boolean): app.frange.kit.RefreshRuntimeResponse =
+        client.refreshRuntime(threadID, mode, confirm)
+
     fun selectModel(model: String, provider: String?) {
         if (isRunning || completing) return
         completing = true

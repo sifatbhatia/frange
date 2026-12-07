@@ -30,7 +30,7 @@ export interface PendingServerRequest {
 type RequestListener = (req: PendingServerRequest) => void
 
 export class BridgeCore {
-  readonly gateway = new HermesGateway()
+  readonly gateway: HermesGateway
   readonly registry: SessionRegistry
   readonly threads: ThreadService
   readonly uploads = new UploadStore()
@@ -45,7 +45,8 @@ export class BridgeCore {
   private listeners = new Set<RequestListener>()
   private seq = 0
 
-  constructor(dataDir: string) {
+  constructor(dataDir: string, gateway?: HermesGateway) {
+    this.gateway = gateway ?? new HermesGateway()
     this.registry = new SessionRegistry(dataDir)
     this.toolResults = new ToolResults(join(dataDir, 'tool-results'))
     this.agents = new AgentCatalog(dataDir)

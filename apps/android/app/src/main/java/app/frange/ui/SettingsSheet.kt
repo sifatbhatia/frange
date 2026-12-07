@@ -60,6 +60,7 @@ fun SettingsSheet(
     var skills by remember { mutableStateOf<List<Pair<String, List<String>>>?>(null) }
     var skillsNote by remember { mutableStateOf("") }
     var reloadTick by remember { mutableStateOf(0) }
+    var showProviders by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(Unit) {
@@ -142,6 +143,11 @@ fun SettingsSheet(
                 style = Theme.body.copy(fontSize = 14.sp, color = if (connection == "Connected") Theme.textDim else Theme.error),
             )
 
+            SectionLabel("PROVIDERS & MODELS")
+            InterfrangeAction(onClick = { showProviders = true }) {
+                Text("Providers, API keys, custom endpoints and fallback", style = Theme.body.copy(fontSize = 15.sp))
+            }
+
             SectionLabel("SOUNDS")
             SettingSwitch("Play sounds", settings.sounds) { settings.sounds = it }
 
@@ -217,6 +223,9 @@ fun SettingsSheet(
                 Text("Disconnect bridge", style = Theme.body)
             }
         }
+    }
+    if (showProviders) {
+        ProvidersSheet(client = client, onDismiss = { showProviders = false })
     }
 }
 

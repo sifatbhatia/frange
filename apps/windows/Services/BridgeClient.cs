@@ -138,6 +138,31 @@ public sealed class BridgeClient
     public Task<JsonNode> SetModelAsync(string threadId, string model, string? provider, CancellationToken ct = default) =>
         SendAsync(HttpMethod.Post, "/api/threads/model", new JsonObject { ["threadId"] = threadId, ["model"] = model, ["provider"] = provider }, ct);
 
+    public Task<JsonNode> ProvidersAsync(bool refresh = false, CancellationToken ct = default) =>
+        SendAsync(HttpMethod.Get, refresh ? "/api/providers?refresh=1" : "/api/providers", null, ct);
+
+    public Task<JsonNode> CustomProvidersAsync(CancellationToken ct = default) => SendAsync(HttpMethod.Get, "/api/providers/custom", null, ct);
+
+    public Task<JsonNode> SaveCustomProviderAsync(JsonObject provider, CancellationToken ct = default) =>
+        SendAsync(HttpMethod.Post, "/api/providers/custom", provider, ct);
+
+    public Task<JsonNode> FallbackProvidersAsync(CancellationToken ct = default) => SendAsync(HttpMethod.Get, "/api/providers/fallback", null, ct);
+
+    public Task<JsonNode> SaveFallbackProvidersAsync(JsonArray providers, CancellationToken ct = default) =>
+        SendAsync(HttpMethod.Post, "/api/providers/fallback", new JsonObject { ["providers"] = providers }, ct);
+
+    public Task<JsonNode> SaveProviderKeyAsync(string slug, string apiKey, CancellationToken ct = default) =>
+        SendAsync(HttpMethod.Post, "/api/providers/save-key", new JsonObject { ["slug"] = slug, ["apiKey"] = apiKey }, ct);
+
+    public Task<JsonNode> DisconnectProviderAsync(string slug, CancellationToken ct = default) =>
+        SendAsync(HttpMethod.Post, "/api/providers/disconnect", new JsonObject { ["slug"] = slug }, ct);
+
+    public Task<JsonNode> SetDefaultModelAsync(string model, string provider, CancellationToken ct = default) =>
+        SendAsync(HttpMethod.Post, "/api/providers/default", new JsonObject { ["model"] = model, ["provider"] = provider }, ct);
+
+    public Task<JsonNode> RefreshRuntimeAsync(string threadId, string mode, bool confirm, CancellationToken ct = default) =>
+        SendAsync(HttpMethod.Post, $"/api/threads/{Uri.EscapeDataString(threadId)}/refresh-runtime", new JsonObject { ["mode"] = mode, ["confirm"] = confirm }, ct);
+
     public Task<JsonNode> FusionStatusAsync(CancellationToken ct = default) => SendAsync(HttpMethod.Get, "/api/fusion/status", null, ct);
 
     public Task<JsonNode> EnableFusionAsync(string threadId, string leadModel, string leadProvider, string sideModel, string sideProvider, CancellationToken ct = default) =>

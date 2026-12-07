@@ -212,6 +212,48 @@ class BridgeClient(
         return decode(get("/api/threads/model", query, timeout = if (refresh) 190 else 65))
     }
 
+    suspend fun providers(refresh: Boolean = false): ProvidersResponse =
+        decode(get("/api/providers", if (refresh) listOf("refresh" to "1") else emptyList(), timeout = if (refresh) 190 else 65))
+
+    suspend fun customProviders(): CustomProvidersResponse = decode(get("/api/providers/custom"))
+
+    suspend fun saveCustomProvider(name: String, baseUrl: String, keyEnv: String?, originalName: String?, remove: Boolean = false): CustomProvidersResponse {
+        val body = mutableMapOf<String, JsonElement>("name" to jsonString(name))
+        if (remove) body["remove"] = jsonBool(true)
+        else {
+            body["base_url"] = jsonString(baseUrl)
+            body["key_env"] = jsonString(keyEnv.orEmpty())
+            body["originalName"] = jsonString(originalName.orEmpty())
+        }
+        return decode(post("/api/providers/custom", jsonObjectOf(body)))
+    }
+
+    suspend fun fallbackProviders(): FallbackProvidersResponse = decode(get("/api/providers/fallback"))
+
+    suspend fun saveFallbackProviders(providers: List<FallbackProvider>): FallbackProvidersResponse {
+        val list = providers.map { provider ->
+            val map = mutableMapOf<String, JsonElement>(
+                "provider" to jsonString(provider.provider),
+                "model" to jsonString(provider.model),
+            )
+            provider.keyEnv?.takeIf { it.isNotBlank() }?.let { map["key_env"] = jsonString(it) }
+            jsonObjectOf(map)
+        }
+        return decode(post("/api/providers/fallback", jsonObject("providers" to jsonArrayOf(list))))
+    }
+
+    suspend fun saveProviderKey(slug: String, apiKey: String): ProviderResponse =
+        decode(post("/api/providers/save-key", jsonObject("slug" to jsonString(slug), "apiKey" to jsonString(apiKey))))
+
+    suspend fun disconnectProvider(slug: String): OKResponse =
+        decode(post("/api/providers/disconnect", jsonObject("slug" to jsonString(slug))))
+
+    suspend fun setDefaultModel(model: String, provider: String): ModelChangeResponse =
+        decode(post("/api/providers/default", jsonObject("model" to jsonString(model), "provider" to jsonString(provider))))
+
+    suspend fun refreshRuntime(threadId: String, mode: String, confirm: Boolean): RefreshRuntimeResponse =
+        decode(post("/api/threads/${encode(threadId)}/refresh-runtime", jsonObject("mode" to jsonString(mode), "confirm" to jsonBool(confirm)), timeout = 150))
+
     suspend fun fusionStatus(): FusionStatus = decode(get("/api/fusion/status"))
 
     suspend fun setModel(threadId: String, model: String, provider: String?): ModelChangeResponse {

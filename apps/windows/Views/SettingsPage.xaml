@@ -86,6 +86,14 @@
                 <TextBlock FontSize="14" Foreground="{StaticResource HermesLink}" Text="Disconnect and pair again" />
             </Button>
 
+            <Button
+                Margin="0,6,0,0"
+                Click="OnProviders"
+                Padding="0,4"
+                Style="{StaticResource QuietButtonStyle}">
+                <TextBlock FontSize="14" Foreground="{StaticResource HermesLink}" Text="Providers &amp; Models" />
+            </Button>
+
             <TextBlock Margin="0,28,0,4" FontSize="12" Foreground="{StaticResource HermesTextFaint}" Text="SOUNDS" />
             <ToggleSwitch
                 x:Name="SoundsToggle"

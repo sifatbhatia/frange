@@ -181,6 +181,19 @@ export class ThreadService {
     }
   }
 
+  /**
+   * The durable session id a CLI command must target. Runtime session ids can
+   * rotate with compression; `session.resume` reports the stored row the
+   * current runtime session belongs to. Falls back to the runtime id (which is
+   * the stored id for an untouched session).
+   */
+  async storedSessionId(sessionId: string): Promise<string> {
+    const resumed = await this.gatewayOf(sessionId).rpc<Resumed>('session.resume', { session_id: sessionId, omit_messages: true }, 60_000)
+    this.attached.add(sessionId)
+    this.learnFences(sessionId, resumed)
+    return resumed.stored_session_id || sessionId
+  }
+
   /** Open a stored hermes session as a thread and return its history as AG-UI messages. */
   async open(storedSessionId: string, options: OpenOptions = {}): Promise<OpenedThread> {
     // A bot's chat lives behind that bot's own connection; the registry remembers which one.
