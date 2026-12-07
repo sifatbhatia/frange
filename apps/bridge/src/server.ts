@@ -28,6 +28,7 @@ import {
   writeCustomProviders, writeFallbackProviders,
 } from './providers.js'
 import { normalizeMode, refreshRuntime } from './runtime-refresh.js'
+import { handleAutomation } from './automation.js'
 import { handleRooms } from './rooms.js'
 import { terminalHtml, terminalJs } from './terminal-page.js'
 import { runtimeRequire } from './runtime-require.js'
@@ -162,6 +163,10 @@ export function startServer(config: BridgeConfig, injected?: { core?: BridgeCore
       } catch (e) {
         json(res, 502, { error: (e as Error).message })
       }
+      return
+    }
+
+    if (await handleAutomation(req, res, path, { core, readBody, json })) {
       return
     }
 
