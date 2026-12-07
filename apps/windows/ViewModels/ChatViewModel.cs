@@ -974,6 +974,21 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
                     item2.Answer = "handled on another device";
                 break;
 
+            case "CUSTOM" when ev["name"]?.GetValue<string>() == "hermes.system":
+            {
+                // An adopted automation turn paints its machinery notice ahead of the reply,
+                // same as the history read does.
+                var notice = ev["value"];
+                var summary = notice?["summary"]?.GetValue<string>();
+                CloseWork();
+                Items.Add(new SystemItem
+                {
+                    Summary = string.IsNullOrWhiteSpace(summary) ? "Background notice" : summary,
+                    Detail = notice?["detail"]?.GetValue<string>() ?? "",
+                });
+                break;
+            }
+
             case "CUSTOM" when ev["name"]?.GetValue<string>() == "hermes.fusion":
                 if (!IsAgentThread) FusionActive = FusionRoutingActive || ev["value"]?["active"]?.GetValue<bool>() == true;
                 break;

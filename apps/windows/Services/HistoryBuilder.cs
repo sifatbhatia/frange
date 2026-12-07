@@ -157,6 +157,19 @@ public static partial class HistoryBuilder
                     if (m["activityContent"] is JsonObject card)
                         items.Add(new ActivityItem { MessageId = m["id"]?.GetValue<string>() ?? Guid.NewGuid().ToString(), Content = card });
                     break;
+                case "system":
+                {
+                    // A machinery notice the bridge re-classified out of the user stream.
+                    CloseWork(at);
+                    var summary = m["summary"]?.GetValue<string>();
+                    items.Add(new SystemItem
+                    {
+                        MessageId = m["id"]?.GetValue<string>(),
+                        Summary = string.IsNullOrWhiteSpace(summary) ? "Background notice" : summary,
+                        Detail = m["detail"]?.GetValue<string>() ?? "",
+                    });
+                    break;
+                }
             }
         }
         CloseWork(lastAt);

@@ -8,6 +8,9 @@ public struct ChatItem: Identifiable, Equatable, Sendable {
         case note(text: String, isError: Bool)
         case prompt(Prompt)
         case activity(ActivityContent)
+        /// A gateway-injected machinery notice (process completion, cron wake…): one dim line
+        /// that expands to the raw payload. Never something the user typed.
+        case system(summary: String, detail: String)
     }
 
     public let id: String
@@ -274,6 +277,13 @@ public struct Transcript: Equatable, Sendable {
             else { items.append(item) }
         case let .custom(name, value) where name == "hermes.request.settled":
             if let id = value?["promptId"]?.string { settlePrompt(id, answer: "handled on another device") }
+        case let .custom(name, value) where name == "hermes.system":
+            // An adopted automation turn paints its machinery notice ahead of the reply,
+            // same as the history read does.
+            let rawSummary = value?["summary"]?.string ?? ""
+            let summary = rawSummary.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Background notice" : rawSummary
+            closeWork(at: now)
+            items.append(ChatItem(content: .system(summary: summary, detail: value?["detail"]?.string ?? "")))
         case let .custom(name, value) where name == "hermes.reaction":
             // History items carry their Hermes row id in the item id, so an exact match paints the
             // very message Hermes chose — even one far back. A reaction to the message that triggered

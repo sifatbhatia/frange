@@ -132,6 +132,12 @@ class SharedFixtureTests {
                     want["html"].str?.let { assertEquals("$at html", it, content.html) }
                     want["initialHeight"].num?.let { assertEquals("$at initialHeight", it, content.initialHeight) }
                 }
+                "system" -> {
+                    val system = item.content as? ChatItem.Content.SystemItem ?: error("$at: ${item.content} is not a system item")
+                    want["id"].str?.let { assertEquals("$at id", it, item.id) }
+                    want["summary"].str?.let { assertEquals("$at summary", it, system.summary) }
+                    want["detail"].str?.let { assertEquals("$at detail", it, system.detail) }
+                }
                 else -> fail("$at: unknown outline kind")
             }
         }
@@ -176,6 +182,23 @@ class SharedFixtureTests {
                         ?: error("${file.name}: no item $id for reaction expectation")
                     val actual = (item.content as? ChatItem.Content.User)?.reactions ?: emptyList()
                     assertEquals("${file.name}: reactions on $key", want, actual)
+                }
+            }
+            expect["system"].arr?.let { systems ->
+                val actual = transcript.items.mapIndexedNotNull { index, item ->
+                    (item.content as? ChatItem.Content.SystemItem)?.let { index to it }
+                }
+                assertEquals("${file.name}: system item count", systems.size, actual.size)
+                for ((i, wantElement) in systems.withIndex()) {
+                    if (i >= actual.size) break
+                    val (position, content) = actual[i]
+                    val want = wantElement.obj!!
+                    want["summary"].str?.let { assertEquals("${file.name}: system $i summary", it, content.summary) }
+                    want["detail"].str?.let { assertEquals("${file.name}: system $i detail", it, content.detail) }
+                    want["beforeAssistant"].str?.let { id ->
+                        val reply = transcript.items.indexOfFirst { it.id == id }
+                        assertTrue("${file.name}: system $i must paint ahead of $id (at $position, reply at $reply)", reply >= 0 && position < reply)
+                    }
                 }
             }
             expect["assistant"].obj?.let { assistants ->

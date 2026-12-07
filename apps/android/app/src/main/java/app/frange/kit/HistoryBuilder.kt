@@ -125,6 +125,12 @@ object HistoryBuilder {
                         items.add(ChatItem(id, ChatItem.Content.ActivityItem(it)))
                     }
                 }
+                "system" -> {
+                    // A machinery notice the bridge re-classified out of the user stream.
+                    closeWork(at)
+                    val summary = message.summary?.takeIf { it.isNotBlank() } ?: "Background notice"
+                    items.add(ChatItem(id, ChatItem.Content.SystemItem(summary, message.detail ?: "")))
+                }
             }
         }
 

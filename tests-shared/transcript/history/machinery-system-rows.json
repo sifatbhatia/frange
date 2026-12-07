@@ -1,0 +1,24 @@
+{
+  "name": "machinery-system-rows",
+  "description": "Gateway-injected machinery rows render as dim expandable system rows, never user bubbles. h-32 is what the bridge emits for a process_complete row carrying the upstream compact title (display_metadata.display_text); h-34 is what it emits for a row without one — including an old-style [IMPORTANT: Background process row too old to carry display_kind at all, whose summary is derived from the text. The ordinary user rows around them must still render as user bubbles.",
+  "messages": [
+    {"id": "h-30", "role": "user", "content": "send the report when it's ready", "ts": 100},
+    {"id": "h-31", "role": "assistant", "content": "On it — I'll run the delivery in the background.", "ts": 103},
+    {"id": "h-32", "role": "system", "tone": "machinery", "summary": "Background Process Finished: python deliver.py", "detail": "[IMPORTANT: Background process proc_abc123 completed normally (exit code 0).\nCommand: python deliver.py\nOutput:\n{\"outcome\": \"sent\", \"reply\": \"Your report is ready.\"}]", "ts": 240},
+    {"id": "h-33", "role": "assistant", "content": "Your report is ready.", "ts": 242},
+    {"id": "h-34", "role": "system", "tone": "machinery", "summary": "Background process failed", "detail": "[IMPORTANT: Background process proc_def456 exited (exit code 2).\nCommand: python sync.py\nOutput:\nTraceback (most recent call last): sync failed badly]", "ts": 300},
+    {"id": "h-35", "role": "assistant", "content": "The sync failed — the traceback points at the credentials step.", "ts": 304},
+    {"id": "h-36", "role": "user", "content": "thanks — try the sync again", "ts": 400}
+  ],
+  "expect": {
+    "items": [
+      {"kind": "user", "id": "h-30", "text": "send the report when it's ready", "files": [], "reactions": []},
+      {"kind": "assistant", "id": "h-31", "text": "On it — I'll run the delivery in the background."},
+      {"kind": "system", "id": "h-32", "summary": "Background Process Finished: python deliver.py", "detail": "[IMPORTANT: Background process proc_abc123 completed normally (exit code 0).\nCommand: python deliver.py\nOutput:\n{\"outcome\": \"sent\", \"reply\": \"Your report is ready.\"}]"},
+      {"kind": "assistant", "id": "h-33", "text": "Your report is ready."},
+      {"kind": "system", "id": "h-34", "summary": "Background process failed", "detail": "[IMPORTANT: Background process proc_def456 exited (exit code 2).\nCommand: python sync.py\nOutput:\nTraceback (most recent call last): sync failed badly]"},
+      {"kind": "assistant", "id": "h-35", "text": "The sync failed — the traceback points at the credentials step."},
+      {"kind": "user", "id": "h-36", "text": "thanks — try the sync again", "files": [], "reactions": []}
+    ]
+  }
+}

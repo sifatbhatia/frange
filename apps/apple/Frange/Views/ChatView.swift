@@ -336,6 +336,43 @@ private struct TranscriptRow: View {
             PromptCard(prompt: prompt, model: model)
         case let .activity(content):
             ActivityCardView(content: content, sendPrompt: model.sendGeneratedPrompt, copy: copy)
+        case let .system(summary, detail):
+            SystemRow(summary: summary, detail: detail)
+        }
+    }
+}
+
+/// A machinery notice: one dim mono line; the raw payload stays behind the chevron.
+private struct SystemRow: View {
+    let summary: String
+    let detail: String
+    @State private var expanded = false
+
+    private var expandable: Bool { !detail.isEmpty }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Button { expanded.toggle() } label: {
+                HStack(spacing: 8) {
+                    if expandable {
+                        Image(systemName: expanded ? "chevron.down" : "chevron.right").accessibilityHidden(true)
+                    }
+                    Text(summary)
+                    Spacer(minLength: 0)
+                }
+                .font(.system(.footnote, design: .monospaced))
+            }
+            .buttonStyle(InterfrangeAction(tint: Theme.textDim))
+            .disabled(!expandable)
+            .accessibilityLabel("System notice: \(summary)")
+            .accessibilityHint(expanded ? "Collapses the raw notice" : "Expands the raw notice")
+            if expanded && expandable {
+                Text(detail)
+                    .font(.system(.footnote, design: .monospaced))
+                    .foregroundStyle(Theme.textFaint)
+                    .textSelection(.enabled)
+                    .padding(.leading, 12)
+            }
         }
     }
 }

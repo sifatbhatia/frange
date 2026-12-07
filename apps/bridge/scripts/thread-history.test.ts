@@ -161,5 +161,86 @@ gateway.rows = [
   t('live: result and event both paint the message', reactions.length === 2 && reactions[0].rowId === 7 && reactions[0].reactions[0].emoji === '👍' && reactions[1].reactions[0].emoji === '❤️', JSON.stringify(reactions))
 }
 
+// ── Machinery rows: gateway-injected notices are system rows, never user bubbles ──
+
+const PROC_TEXT = '[IMPORTANT: Background process proc_abc123 completed normally (exit code 0).\nCommand: python deliver.py\nOutput:\n{"outcome": "sent", "reply": "Your report is ready."}]'
+const PROC_FAIL = '[IMPORTANT: Background process proc_def456 exited (exit code 2).\nCommand: python sync.py\nOutput:\nTraceback (most recent call last): sync failed badly]'
+const DELEGATION = '[ASYNC DELEGATION COMPLETE — dlg-1]\nA background subagent you dispatched earlier has finished.\nStatus: completed\n--- RESULT ---\nDone.'
+
+{
+  // The bot-DM worst case: display_kind process_complete with the upstream compact title.
+  const messages = toAguiMessages([
+    { role: 'user', text: PROC_TEXT, row_id: 60, display_kind: 'process_complete', display_metadata: { display_text: 'Background Process Finished: python deliver.py' } },
+    { role: 'assistant', text: 'Your report is ready.', row_id: 61 },
+  ] as never)
+  const system = messages.find(m => m.role === 'system')
+  t('process_complete row becomes a system row, not a user bubble', !!system && !messages.some(m => m.role === 'user'), JSON.stringify(messages.map(m => m.role)))
+  t('the upstream display text is the summary', system?.summary === 'Background Process Finished: python deliver.py', system?.summary)
+  t('the tone is machinery', system?.tone === 'machinery')
+  t('the detail keeps the full payload', system?.detail === PROC_TEXT, (system?.detail ?? '').slice(0, 80))
+  t('the reply still renders as an assistant row', messages.some(m => m.role === 'assistant' && m.content === 'Your report is ready.'))
+  t('the system row carries the row id and timestamp-free shape', system?.id === 'h-60', system?.id)
+}
+{
+  // display_kind present but no compact title: the summary is derived from the text.
+  const failed = toAguiMessages([{ role: 'user', text: PROC_FAIL, row_id: 62, display_kind: 'process_complete' }] as never)[0]
+  t('failure summary derived from the exit code', failed?.summary === 'Background process failed', failed?.summary)
+  t('failure detail keeps the diagnostic tail', failed?.detail?.includes('sync failed badly'), failed?.detail?.slice(-60))
+  const finished = toAguiMessages([{ role: 'user', text: PROC_TEXT, row_id: 63, display_kind: 'process_complete' }] as never)[0]
+  t('success summary derived from the exit code', finished?.summary === 'Background process finished', finished?.summary)
+}
+{
+  // Old transcripts have no display_kind: the synthetic opening text is the signal.
+  const old = toAguiMessages([{ role: 'user', text: PROC_TEXT, row_id: 64 }] as never)[0]
+  t('old-style [IMPORTANT: row without display_kind becomes a system row', old?.role === 'system' && old.summary === 'Background process finished', JSON.stringify(old))
+  const nudge = toAguiMessages([{ role: 'user', text: '[System: Your previous response was truncated. Please continue.]', row_id: 65 }] as never)[0]
+  t('old-style [System: nudge becomes a system row with a first-line summary', nudge?.role === 'system' && nudge.summary === 'System: Your previous response was truncated. Please continue.', JSON.stringify(nudge))
+  const todo = toAguiMessages([{ role: 'user', text: '[Your active task list was preserved across context compression]\n- task one', row_id: 66 }] as never)[0]
+  t('the task-list snapshot becomes a system row', todo?.role === 'system', JSON.stringify(todo))
+}
+{
+  const delegation = toAguiMessages([{ role: 'user', text: DELEGATION, row_id: 67, display_kind: 'async_delegation_complete' }] as never)[0]
+  t('delegation completions are system rows with a subagent summary', delegation?.role === 'system' && delegation.summary === 'Subagent task completed', JSON.stringify(delegation))
+  const failedDelegation = toAguiMessages([{ role: 'user', text: DELEGATION.replace('Status: completed', 'Status: failed'), row_id: 68, display_kind: 'async_delegation_complete' }] as never)[0]
+  t('a failed delegation says so', failedDelegation?.summary === 'Subagent task failed', failedDelegation?.summary)
+  const internal = toAguiMessages([{ role: 'user', text: '[Cron job nightly-backup fired]\nBack up the workspace.', row_id: 69, display_kind: 'internal_notification' }] as never)[0]
+  t('internal notifications are system rows', internal?.role === 'system' && internal.tone === 'machinery', JSON.stringify(internal))
+  const hidden = toAguiMessages([{ role: 'user', text: '[Background process proc_x heartbeat #3 — still running]', row_id: 70, display_kind: 'hidden' }] as never)
+  t('hidden rows render nothing at all', hidden.length === 0, JSON.stringify(hidden))
+}
+{
+  // Regression: ordinary user text must stay a user bubble, even text that merely mentions the format.
+  const normal = toAguiMessages([
+    { role: 'user', text: 'can you check the backup?', row_id: 71 },
+    { role: 'user', text: 'what does [IMPORTANT: Background process mean in the logs?', row_id: 72 },
+    { role: 'assistant', text: '[IMPORTANT: Background process proc_1 completed normally (exit code 0).] is a notice quoting example', row_id: 73 },
+  ] as never)
+  t('normal user messages still render as user bubbles', normal.filter(m => m.role === 'user').length === 2, JSON.stringify(normal.map(m => m.role)))
+  t('an assistant quoting the prefix stays an assistant row', normal.some(m => m.role === 'assistant'), JSON.stringify(normal.map(m => m.role)))
+}
+{
+  // Details are capped keeping the command head and the diagnostic tail.
+  const long = `[IMPORTANT: Background process proc_big exited (exit code 1).\nCommand: big.py\nOutput:\n${'y'.repeat(30_000)}TAIL-DIAGNOSTIC]`
+  const row = toAguiMessages([{ role: 'user', text: long, row_id: 74, display_kind: 'process_complete' }] as never)[0]
+  t('a huge detail is capped', (row?.detail?.length ?? 0) <= 21_000, String(row?.detail?.length))
+  t('the cap keeps the head and the diagnostic tail', !!row?.detail?.startsWith('[IMPORTANT: Background process proc_big') && !!row?.detail?.endsWith('TAIL-DIAGNOSTIC]'), row?.detail?.slice(-40))
+}
+{
+  // Live: an adopted automation turn's message.start paints the same system row as a custom event.
+  const events: Array<Record<string, unknown>> = []
+  const state = newTurnState(() => 'c1')
+  const send = (type: string, payload: Record<string, unknown>) => translateGatewayEvent({ type, payload } as never, state, e => events.push(e as never), { admissionId: 'a' })
+  send('message.start', { display_kind: 'async_delegation_complete', display_text: 'Subagent Task Completed: research', text: DELEGATION })
+  send('message.delta', { text: 'The research is done.' })
+  send('message.complete', {})
+  const system = events.filter(e => e.type === 'CUSTOM' && e.name === 'hermes.system').map(e => e.value as { tone: string; summary: string; detail: string })
+  t('live: a machinery message.start emits hermes.system', system.length === 1 && system[0].tone === 'machinery' && system[0].summary === 'Subagent Task Completed: research' && system[0].detail === DELEGATION, JSON.stringify(system))
+  t('live: the reply still streams as a normal text message', events.some(e => e.type === 'TEXT_MESSAGE_CONTENT' && (e as { delta?: string }).delta === 'The research is done.'))
+  const plain: Array<Record<string, unknown>> = []
+  const state2 = newTurnState(() => 'c2')
+  translateGatewayEvent({ type: 'message.start', payload: {} } as never, state2, e => plain.push(e as never), { admissionId: 'a' })
+  t('live: a human turn emits no hermes.system', !plain.some(e => e.type === 'CUSTOM' && e.name === 'hermes.system'), JSON.stringify(plain.map(e => e.type)))
+}
+
 console.log(`\n${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)

@@ -231,3 +231,22 @@ public sealed class ActivityItem : ChatItem
     public required string MessageId { get; init; }
     public required System.Text.Json.Nodes.JsonObject Content { get; init; }
 }
+
+/// <summary>A gateway-injected machinery notice (process completion, cron wake…): one dim line
+/// that expands to the raw payload. Never something the user typed.</summary>
+public sealed partial class SystemItem : ChatItem
+{
+    public required string Summary { get; init; }
+    public string Detail { get; init; } = "";
+
+    /// <summary>The history id (`h-<rowId>`) when this notice came from the stored transcript.</summary>
+    public string? MessageId { get; init; }
+
+    public bool HasDetail => Detail.Length > 0;
+
+    [ObservableProperty]
+    public partial bool IsExpanded { get; set; }
+
+    [RelayCommand]
+    private void Toggle() => IsExpanded = !IsExpanded;
+}

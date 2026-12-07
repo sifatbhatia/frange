@@ -128,6 +128,11 @@ final class SharedFixtureTests: XCTestCase {
                 if let status = want["status"] as? String { XCTAssertEqual(card.status, status, "\(at) status") }
                 if let html = want["html"] as? String { XCTAssertEqual(card.html, html, "\(at) html") }
                 if let height = want["initialHeight"] as? Double { XCTAssertEqual(card.initialHeight, height, "\(at) initialHeight") }
+            case "system":
+                guard case let .system(summary, detail) = item.content else { XCTFail("\(at): not a system item"); continue }
+                if let id = want["id"] as? String { XCTAssertEqual(item.id, id, "\(at) id") }
+                if let wantSummary = want["summary"] as? String { XCTAssertEqual(summary, wantSummary, "\(at) summary") }
+                if let wantDetail = want["detail"] as? String { XCTAssertEqual(detail, wantDetail, "\(at) detail") }
             default:
                 XCTFail("\(at): unknown outline kind")
             }
@@ -183,6 +188,22 @@ final class SharedFixtureTests: XCTestCase {
                         continue
                     }
                     XCTAssertEqual(item.reactions, want, "\(name): reactions on \(key)")
+                }
+            }
+            if let systems = merged["system"] as? [[String: Any]] {
+                let actual = transcript.items.enumerated().compactMap { index, item -> (Int, String, String)? in
+                    guard case let .system(summary, detail) = item.content else { return nil }
+                    return (index, summary, detail)
+                }
+                XCTAssertEqual(actual.count, systems.count, "\(name): system item count")
+                for (i, want) in systems.enumerated() where i < actual.count {
+                    let (position, summary, detail) = actual[i]
+                    if let wantSummary = want["summary"] as? String { XCTAssertEqual(summary, wantSummary, "\(name): system \(i) summary") }
+                    if let wantDetail = want["detail"] as? String { XCTAssertEqual(detail, wantDetail, "\(name): system \(i) detail") }
+                    if let id = want["beforeAssistant"] as? String {
+                        let reply = transcript.items.firstIndex { $0.id == id }
+                        XCTAssertTrue(reply != nil && position < reply!, "\(name): system \(i) must paint ahead of \(id)")
+                    }
                 }
             }
             if let assistants = merged["assistant"] as? [String: Any] {

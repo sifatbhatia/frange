@@ -190,12 +190,49 @@
             <views:GeneratedUiView Spec="{x:Bind Content}" />
         </DataTemplate>
 
+        <!-- A machinery notice: one dim mono line; the raw payload stays behind the chevron. -->
+        <DataTemplate x:Key="SystemTemplate" x:DataType="models:SystemItem">
+            <StackPanel Spacing="5">
+                <Button
+                    Command="{x:Bind ToggleCommand}"
+                    IsEnabled="{x:Bind HasDetail}"
+                    Style="{StaticResource QuietButtonStyle}"
+                    AutomationProperties.Name="System notice">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <FontIcon
+                            VerticalAlignment="Center"
+                            FontSize="10"
+                            Foreground="{StaticResource HermesTextDim}"
+                            Glyph="{x:Bind local:Ui.Chevron(IsExpanded), Mode=OneWay}"
+                            Visibility="{x:Bind local:Ui.Show(HasDetail)}" />
+                        <TextBlock
+                            VerticalAlignment="Center"
+                            FontFamily="Cascadia Mono"
+                            FontSize="12"
+                            Foreground="{StaticResource HermesTextDim}"
+                            Text="{x:Bind Summary}"
+                            TextWrapping="Wrap" />
+                    </StackPanel>
+                </Button>
+                <TextBlock
+                    Margin="18,0,0,0"
+                    FontFamily="Cascadia Mono"
+                    FontSize="12"
+                    Foreground="{StaticResource HermesTextFaint}"
+                    IsTextSelectionEnabled="True"
+                    Text="{x:Bind Detail}"
+                    TextWrapping="Wrap"
+                    Visibility="{x:Bind local:Ui.Show(IsExpanded), Mode=OneWay}" />
+            </StackPanel>
+        </DataTemplate>
+
         <local:ChatTemplateSelector
             x:Key="ChatTemplates"
             Activity="{StaticResource ActivityTemplate}"
             Assistant="{StaticResource AssistantTemplate}"
             Note="{StaticResource NoteTemplate}"
             Prompt="{StaticResource PromptTemplate}"
+            System="{StaticResource SystemTemplate}"
             User="{StaticResource UserTemplate}"
             Work="{StaticResource WorkTemplate}" />
 

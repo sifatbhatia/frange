@@ -53,6 +53,12 @@ type Row =
   | { id: string; kind: 'work'; items: (ThoughtRow | ToolRow)[]; seconds?: number; live: boolean; tools: number }
   | { id: string; kind: 'activity'; activityType: string; content: Record<string, any> }
   | { id: string; kind: 'note'; text: string }
+  | { id: string; kind: 'system'; summary: string; detail: string }
+
+/** A machinery notice that arrived live (a hermes.system custom event). The anchor is how many
+ * messages the agent held when it arrived — the notice paints after exactly those messages, so
+ * it sits above the reply it triggered even though the reply streams in afterwards. */
+type SystemNotice = { id: string; summary: string; detail: string; anchor: number }
 
 const partText = (c: unknown): string =>
   typeof c === 'string' ? c : Array.isArray(c) ? c.map((p: any) => (typeof p === 'string' ? p : p?.type === 'text' ? p.text ?? '' : '')).join('') : ''
@@ -67,9 +73,27 @@ const isPrompt = (name: string) => /^hermes_prompt_(approval|clarify)$/.test(nam
 /** Wall-clock for a message: its stored timestamp (history), else when this device first saw it. */
 const atOf = (m: any, seen: Record<string, number>): number | undefined => (typeof m.ts === 'number' ? m.ts * 1000 : seen[m.id])
 
-function buildRows(messages: any[], notes: { id: string; text: string }[], seen: Record<string, number>, running: boolean): Row[] {
+function buildRows(messages: any[], notes: { id: string; text: string }[], systemRows: SystemNotice[], seen: Record<string, number>, running: boolean): Row[] {
   const flat: Row[] = []
+  // A re-read history persists the notice the live event already painted: keep the stored copy.
+  const storedNotices = new Set<string>()
   for (const m of messages) {
+    if (m.role === 'system') storedNotices.add(`${m.summary ?? ''}\n${m.detail ?? ''}`)
+  }
+  const byAnchor = new Map<number, SystemNotice[]>()
+  for (const s of systemRows) {
+    if (storedNotices.has(`${s.summary}\n${s.detail}`)) continue
+    const list = byAnchor.get(s.anchor)
+    if (list) list.push(s)
+    else byAnchor.set(s.anchor, [s])
+  }
+  const flush = (anchor: number) => {
+    for (const s of byAnchor.get(anchor) ?? []) flat.push({ id: s.id, kind: 'system', summary: s.summary, detail: s.detail })
+    byAnchor.delete(anchor)
+  }
+  flush(0)
+  for (let i = 0; i < messages.length; i++) {
+    const m = messages[i]
     if (m.role === 'user') {
       const raw = partText(m.content).replace(/\n*\[Companion app\][^\n]*/g, '')
       const { body, names } = splitAttachmentRefs(raw)
@@ -95,8 +119,15 @@ function buildRows(messages: any[], notes: { id: string; text: string }[], seen:
       }
     } else if (m.role === 'activity') {
       flat.push({ id: m.id, kind: 'activity', activityType: m.activityType, content: m.content ?? m.activityContent ?? {} })
+    } else if (m.role === 'system') {
+      // A machinery notice the bridge re-classified out of the user stream.
+      const summary = typeof m.summary === 'string' && m.summary.trim() ? m.summary : 'Background notice'
+      flat.push({ id: m.id, kind: 'system', summary, detail: typeof m.detail === 'string' ? m.detail : '' })
     }
+    flush(i + 1)
   }
+  // A notice whose anchor is past the end (the transcript was re-read underneath it) still renders.
+  for (const anchor of [...byAnchor.keys()].sort((a, b) => a - b)) flush(anchor)
   for (const n of notes) flat.push({ id: n.id, kind: 'note', text: n.text })
 
   // Fold each run of thinking + tool calls into one "Worked for N seconds" line.
@@ -163,6 +194,37 @@ function WorkFold({ row }: { row: Extract<Row, { kind: 'work' }> }) {
   )
 }
 
+/** A machinery notice: one dim mono line; the raw payload stays behind the chevron. */
+function SystemNoticeRow({ row }: { row: Extract<Row, { kind: 'system' }> }) {
+  const [open, setOpen] = useState(false)
+  const expandable = row.detail.length > 0
+  return (
+    <View style={styles.fold}>
+      <Press
+        onPress={() => setOpen(o => !o)}
+        style={styles.foldLine}
+        hitSlop={6}
+        scale={0.98}
+        disabled={!expandable}
+        accessibilityLabel={`System notice: ${row.summary}`}
+      >
+        <Text style={styles.systemText}>{row.summary}</Text>
+        {expandable && (
+          <Animated.Text
+            style={[
+              styles.systemChevron,
+              { transform: [{ rotate: open ? '90deg' : '0deg' }], transitionProperty: 'transform', transitionDuration: DURATION.state, transitionTimingFunction: EASE_OUT },
+            ]}
+          >
+            ›
+          </Animated.Text>
+        )}
+      </Press>
+      {open && expandable && <Text selectable style={styles.systemDetail}>{row.detail}</Text>}
+    </View>
+  )
+}
+
 function CopyLink({ text }: { text: string }) {
   const [done, setDone] = useState(false)
   return (
@@ -195,6 +257,9 @@ export function ChatScreen({ threadId, isDraft, onActivity, onNewChat, onToggleS
   const [loadError, setLoadError] = useState<string | null>(null)
   const [runError, setRunError] = useState<string | null>(null)
   const [notes, setNotes] = useState<{ id: string; text: string }[]>([])
+  // Live machinery notices belong to the thread they arrived in, so the rows are tagged with it
+  // rather than reset in an effect (a render-phase reset would cascade).
+  const [systemRows, setSystemRows] = useState<{ thread: string; rows: SystemNotice[] }>({ thread: threadId, rows: [] })
   const [settled, setSettled] = useState<Set<string>>(new Set())
   const [link, setLink] = useState<'ok' | 'gateway' | 'bridge'>('ok')
   const [seen, setSeen] = useState<Record<string, number>>({})
@@ -282,13 +347,27 @@ export function ChatScreen({ threadId, isDraft, onActivity, onNewChat, onToggleS
         if (event?.name === 'hermes.request.settled' && event.value?.promptId) {
           setSettled(s => new Set(s).add(String(event.value.promptId)))
         }
+        if (event?.name === 'hermes.system') {
+          // An adopted automation turn paints its machinery notice ahead of the reply,
+          // same as the history read does.
+          const summary = typeof event.value?.summary === 'string' && event.value.summary.trim() ? event.value.summary : 'Background notice'
+          const detail = typeof event.value?.detail === 'string' ? event.value.detail : ''
+          const anchor = (a?.messages as any[] | undefined)?.length ?? 0
+          setSystemRows(prev => {
+            const rows = prev.thread === threadId ? prev.rows : []
+            return { thread: threadId, rows: [...rows, { id: `sys-${Date.now()}-${rows.length}`, summary, detail, anchor }] }
+          })
+        }
       },
     })
     return () => sub?.unsubscribe?.()
-  }, [a, agent])
+  }, [a, agent, threadId])
 
   const messages: any[] | undefined = a?.messages
-  const rows = useMemo(() => buildRows(messages ?? [], notes, seen, isRunning), [messages, notes, seen, isRunning])
+  const rows = useMemo(
+    () => buildRows(messages ?? [], notes, systemRows.thread === threadId ? systemRows.rows : [], seen, isRunning),
+    [messages, notes, systemRows, threadId, seen, isRunning],
+  )
   const lastKind = rows[rows.length - 1]?.kind
 
   const note = useCallback((text: string) => setNotes(n => [...n, { id: `note-${Date.now()}-${n.length}`, text }]), [])
@@ -493,6 +572,8 @@ export function ChatScreen({ threadId, isDraft, onActivity, onNewChat, onToggleS
         return <GenerativeUIActivityView activityType={item.activityType} content={item.content} />
       case 'note':
         return <View style={styles.noteBox}><Markdown>{item.text}</Markdown></View>
+      case 'system':
+        return <SystemNoticeRow row={item} />
     }
   }
 
@@ -636,6 +717,9 @@ const styles = StyleSheet.create({
   foldChevron: { ...typography.small, fontSize: 18, lineHeight: 20, color: colors.textDim },
   foldChevronOpen: { transform: [{ rotate: '90deg' }] },
   foldBody: { gap: spacing.md, marginTop: spacing.md },
+  systemText: { ...typography.mono, fontSize: 12, lineHeight: 18, color: colors.textDim },
+  systemChevron: { ...typography.mono, fontSize: 14, lineHeight: 18, color: colors.textDim },
+  systemDetail: { ...typography.mono, fontSize: 12, lineHeight: 18, color: colors.textFaint, marginTop: spacing.xs, paddingLeft: spacing.md },
   reasoning: { ...typography.small, color: colors.textDim, fontStyle: 'italic', borderLeftWidth: 1, borderLeftColor: colors.borderStrong, paddingLeft: spacing.md },
   note: { ...typography.small, color: colors.textDim },
   noteBox: { alignSelf: 'stretch', opacity: 0.85 },

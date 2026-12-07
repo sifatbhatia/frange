@@ -5,6 +5,14 @@
  * the turn ends at `message.complete` for that admission. Text streams through the
  * ui-spec parser so generative-UI blocks leave the visible text and become
  * `open-generative-ui` activity snapshots instead.
+ *
+ * Machinery notices (the user-role rows the gateway injects itself when a background
+ * process completes, a delegation finishes, or an internal wake fires) are mostly a
+ * stored-transcript concern, classified in threads.ts `toAguiMessages`: an injected row
+ * starts its OWN admission, whose events a run does not follow. The one adoption (the
+ * delegation-completion follow in agent.ts) streams the notice turn's `message.start`
+ * through here; its machinery card becomes a `hermes.system` custom event so the apps
+ * paint the same dim system row live that history will show.
  */
 import { EventType, type BaseEvent } from '@ag-ui/client'
 import type { GatewayEvent } from '@hermes-companion/gateway'
@@ -217,6 +225,23 @@ export function translateGatewayEvent(
     }
 
     case 'message.start': {
+      // An automation turn (a machinery notice the gateway injected itself, now being answered)
+      // announces its card here: display_kind/display_text plus the notice's full text. The turn
+      // only streams through this run when it was adopted (the delegation-completion follow), but
+      // whenever it does, the notice itself must paint as the same dim system row history shows —
+      // never as something the user typed. Upstream stamps both keys or neither, so the compact
+      // title is always here; the full text is the detail.
+      const displayKind = typeof payload.display_kind === 'string' ? payload.display_kind : ''
+      if (MACHINERY_DISPLAY_KINDS.has(displayKind)) {
+        const summary = typeof payload.display_text === 'string' && payload.display_text.trim() ? payload.display_text.trim() : 'Background notice'
+        const detail = typeof payload.text === 'string' ? payload.text : ''
+        emit({
+          type: EventType.CUSTOM,
+          name: 'hermes.system',
+          value: { tone: 'machinery', summary, detail },
+          timestamp: now(),
+        } as BaseEvent)
+      }
       advanceSegment(state)
       if (!state.textOpen) {
         state.textOpen = true
@@ -415,6 +440,15 @@ export function translateGatewayEvent(
 
 /** Hermes's emoji reaction tool. Its call is not shown; the emoji appears on the message it reacts to. */
 export const REACT_TOOL = 'react_to_message'
+
+/**
+ * The gateway's machinery display kinds (upstream `MACHINERY_DISPLAY_KINDS` in
+ * gateway/response_filters.py, plus `plugin_card`): the row is a notice the gateway injected
+ * itself — a background-process completion, an async-delegation result, an internal wake —
+ * never something the user typed, so it must never render as a user (or assistant) bubble.
+ * Shared by the live translation (here) and the history classification in threads.ts.
+ */
+export const MACHINERY_DISPLAY_KINDS = new Set(['process_complete', 'async_delegation_complete', 'internal_notification', 'plugin_card'])
 
 /** A message's reactions as the apps take them: who reacted and with what, empty strings dropped. */
 export function normalizeReactions(value: unknown): { emoji: string; author: string }[] {

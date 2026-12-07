@@ -12,7 +12,7 @@ import { randomUUID } from 'node:crypto'
 import type { HermesGateway } from './hermes.js'
 import type { SessionRegistry, ThreadRecord } from './sessions.js'
 import { splitStoredText } from './ui-spec.js'
-import { normalizeReactions, REACT_TOOL } from './translate.js'
+import { normalizeReactions, REACT_TOOL, MACHINERY_DISPLAY_KINDS } from './translate.js'
 import { rewriteAgentMedia } from './media.js'
 import { formatToolOutput } from './tool-output.js'
 import type { ToolResults } from './tool-results.js'
@@ -52,7 +52,7 @@ const ROW_CACHE_SESSIONS = 24
 
 export interface AguiHistoryMessage {
   id: string
-  role: 'user' | 'assistant' | 'reasoning' | 'tool' | 'activity'
+  role: 'user' | 'assistant' | 'reasoning' | 'tool' | 'activity' | 'system'
   content?: string
   toolCalls?: { id: string; type: 'function'; function: { name: string; arguments: string } }[]
   toolCallId?: string
@@ -64,6 +64,13 @@ export interface AguiHistoryMessage {
   contentPending?: boolean
   /** Emoji reactions on this message (Hermes's react_to_message, or a tapback). */
   reactions?: { emoji: string; author: string }[]
+  /** role 'system': what kind of system row this is. 'machinery' — the gateway injected it (a process
+   * completion, a delegation result, an internal notice); it is never something the user typed. */
+  tone?: 'machinery'
+  /** role 'system': the one dim line the apps paint (`detail` expands). */
+  summary?: string
+  /** role 'system': the full payload for the expandable view, capped with the diagnostic tail kept. */
+  detail?: string
 }
 
 /**
@@ -547,6 +554,66 @@ export class ThreadService {
 
 }
 
+/**
+ * Opening text of a synthetic user-role row, for transcripts too old to carry display_kind.
+ * Duplicated from `_SYNTHETIC_USER_PREFIXES` in the fork's
+ * agent/conversation_compression_scaffolding.py (read-only reference) — keep the two in step.
+ */
+const SYNTHETIC_USER_PREFIXES = [
+  '[System: Your previous response was truncated',
+  '[System: The previous response was cut off',
+  '[System: Your previous tool call',
+  '[Your active task list was preserved across context compression]',
+  '[IMPORTANT: Background process ',
+]
+
+/** Details are capped keeping both the head (the command that ran) and the tail (the diagnostic). */
+const MACHINERY_DETAIL_MAX = 20_000
+
+function capMachineryDetail(text: string): string {
+  if (text.length <= MACHINERY_DETAIL_MAX) return text
+  const head = 4_000
+  const tail = MACHINERY_DETAIL_MAX - head
+  return `${text.slice(0, head)}\n…(${text.length - MACHINERY_DETAIL_MAX} characters cut)…\n${text.slice(-tail)}`
+}
+
+/** The first line as a dim summary: brackets and whitespace collapsed, capped at 100 characters. */
+function firstLineSummary(text: string): string {
+  let line = ''
+  for (const candidate of text.split('\n')) {
+    if (candidate.trim()) { line = candidate.trim(); break }
+  }
+  if (line.startsWith('[')) line = line.slice(1)
+  if (line.endsWith(']')) line = line.slice(0, -1)
+  line = line.replace(/\s+/g, ' ').trim()
+  return line.length > 100 ? `${line.slice(0, 97)}…` : line
+}
+
+/** One dim line for a machinery row: the upstream compact title when the row carries one. */
+function machinerySummary(kind: string | null | undefined, text: string, displayText: unknown): string {
+  if (typeof displayText === 'string' && displayText.trim()) return displayText.trim()
+  const first = text.trimStart().split('\n', 1)[0] ?? ''
+  const processNotice = kind === 'process_complete' || (!kind && first.startsWith('[IMPORTANT: Background process'))
+  if (processNotice) {
+    const batch = /^\[IMPORTANT: (\d+) background processes completed/i.exec(first)
+    if (batch) return `${batch[1]} background processes finished`
+    if (/terminated by/i.test(first)) return 'Background process terminated'
+    if (/marked lost|lost because/i.test(first)) return 'Background process lost'
+    if (/matched watch pattern/i.test(first)) return 'Background process watch matched'
+    const exit = /exit code (-?\d+)/i.exec(first)
+    if (exit) return exit[1] === '0' ? 'Background process finished' : 'Background process failed'
+    if (/completed normally/i.test(first)) return 'Background process finished'
+    return 'Background process update'
+  }
+  if (kind === 'async_delegation_complete') {
+    const status = /^Status:\s*(\w+)/im.exec(text)?.[1]?.toLowerCase()
+    return !status || status === 'completed' || status === 'success' ? 'Subagent task completed' : 'Subagent task failed'
+  }
+  if (kind === 'plugin_card') return 'A plugin posted a card'
+  // internal_notification and the old scaffolding rows: their first line is the least bad summary.
+  return firstLineSummary(text) || 'Background notice'
+}
+
 /** Hermes transcript rows → AG-UI messages the app renders with its normal pipeline. */
 export function toAguiMessages(rows: TranscriptRow[]): AguiHistoryMessage[] {
   const out: AguiHistoryMessage[] = []
@@ -556,10 +623,28 @@ export function toAguiMessages(rows: TranscriptRow[]): AguiHistoryMessage[] {
     const ts = typeof row.timestamp === 'number' ? row.timestamp : undefined
     const reactions = normalizeReactions(row.display_metadata?.reactions)
     const reacted = reactions.length ? { reactions } : {}
+    // 'hidden' rows (a heartbeat wake) are for the model only; no surface paints them.
+    if (row.display_kind === 'hidden') return
+    // Machinery: a gateway-injected notice. The user never typed it, so it renders as one dim
+    // system line with the payload behind an expand — not as a chat bubble. Rows too old for
+    // display_kind are recognised by the synthetic opening text (user rows only: an assistant
+    // quoting one of these prefixes in a reply is genuine assistant output).
+    const machinery = row.display_kind != null
+      ? MACHINERY_DISPLAY_KINDS.has(row.display_kind)
+      : row.role === 'user' && SYNTHETIC_USER_PREFIXES.some(prefix => text.trimStart().startsWith(prefix))
+    if (machinery && row.role === 'user') {
+      const detail = capMachineryDetail(text.trim())
+      out.push({
+        id,
+        role: 'system',
+        tone: 'machinery',
+        summary: machinerySummary(row.display_kind, text, row.display_metadata?.display_text),
+        detail,
+        ts,
+      })
+      return
+    }
     if (row.role === 'user') {
-      // This is a gateway-produced wake-up carrying a delegated result, not
-      // something the user sent. The lead's actual reply is rendered below.
-      if (row.display_kind === 'async_delegation_complete') return
       if (text.trim()) out.push({ id, role: 'user', content: text, ts, ...reacted })
     } else if (row.role === 'assistant') {
       if (row.reasoning?.trim()) out.push({ id: `${id}-r`, role: 'reasoning', content: row.reasoning, ts })

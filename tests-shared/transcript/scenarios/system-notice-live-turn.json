@@ -1,0 +1,24 @@
+{
+  "name": "system-notice-live-turn",
+  "description": "An adopted automation turn (a delegation completion the user did not type) paints its machinery notice as a dim system row ahead of the reply it triggered — never as a user message. The hermes.system custom event is exactly what the bridge emits when the turn's message.start carries the gateway's display fields.",
+  "seed": {
+    "history": [
+      {"id": "h-10", "role": "user", "content": "look into the flaky test", "ts": 100}
+    ]
+  },
+  "events": [
+    {"type": "RUN_STARTED"},
+    {"type": "CUSTOM", "name": "hermes.system", "value": {"tone": "machinery", "summary": "Subagent task completed", "detail": "[ASYNC DELEGATION COMPLETE — dlg-1]\nStatus: completed\n--- RESULT ---\nFixed in abc123."}},
+    {"type": "TEXT_MESSAGE_START", "messageId": "m1"},
+    {"type": "TEXT_MESSAGE_CONTENT", "messageId": "m1", "delta": "The flaky test is fixed."},
+    {"type": "TEXT_MESSAGE_END", "messageId": "m1"},
+    {"type": "RUN_FINISHED"}
+  ],
+  "expect": {
+    "system": [
+      {"summary": "Subagent task completed", "detail": "[ASYNC DELEGATION COMPLETE — dlg-1]\nStatus: completed\n--- RESULT ---\nFixed in abc123.", "beforeAssistant": "m1"}
+    ],
+    "assistant": {"m1": {"text": "The flaky test is fixed.", "streaming": false}},
+    "itemCount": 3
+  }
+}

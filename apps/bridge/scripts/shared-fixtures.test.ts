@@ -24,10 +24,10 @@ const isStr = (x: unknown): x is string => typeof x === 'string'
 const isNum = (x: unknown): x is number => typeof x === 'number'
 
 /* Keys toAguiMessages can emit — a fixture using anything else is drift from what the bridge produces. */
-const MESSAGE_KEYS = new Set(['id', 'role', 'content', 'ts', 'toolCalls', 'toolCallId', 'activityType', 'activityContent', 'contentPending', 'reactions'])
-const ROLES = new Set(['user', 'assistant', 'reasoning', 'tool', 'activity'])
+const MESSAGE_KEYS = new Set(['id', 'role', 'content', 'ts', 'toolCalls', 'toolCallId', 'activityType', 'activityContent', 'contentPending', 'reactions', 'tone', 'summary', 'detail'])
+const ROLES = new Set(['user', 'assistant', 'reasoning', 'tool', 'activity', 'system'])
 const ACTIVITY_STATUSES = new Set(['building', 'ready', 'error'])
-const ITEM_KINDS = new Set(['user', 'assistant', 'work', 'activity'])
+const ITEM_KINDS = new Set(['user', 'assistant', 'work', 'activity', 'system'])
 const PLATFORMS = new Set(['windows', 'android', 'apple'])
 
 function checkMessage(m: unknown, where: string): string[] {
@@ -53,6 +53,11 @@ function checkMessage(m: unknown, where: string): string[] {
     else if (!isStr(m.activityContent.status) || !ACTIVITY_STATUSES.has(m.activityContent.status as string))
       problems.push(`${where}: activity status ${JSON.stringify(m.activityContent.status)}`)
   }
+  if (m.role === 'system') {
+    if (m.tone !== 'machinery') problems.push(`${where}: system row with tone ${JSON.stringify(m.tone)}`)
+    if (!isStr(m.summary) || m.summary.length === 0) problems.push(`${where}: system row without a summary`)
+    if ('detail' in m && !isStr(m.detail)) problems.push(`${where}: detail is not a string`)
+  } else if ('tone' in m || 'summary' in m || 'detail' in m) problems.push(`${where}: tone/summary/detail on a non-system row`)
   if ('contentPending' in m && typeof m.contentPending !== 'boolean') problems.push(`${where}: contentPending is not a boolean`)
   if ('reactions' in m) {
     const reactions = m.reactions
@@ -94,6 +99,11 @@ function checkOutline(entries: unknown, where: string): string[] {
         if (!isObj(e) || (e.kind !== 'reasoning' && e.kind !== 'tool')) problems.push(`${at}.entries[${j}]: bad entry kind`)
       }
     }
+    if (entry.kind === 'system') {
+      if ('summary' in entry && !isStr(entry.summary)) problems.push(`${at}: system summary is not a string`)
+      if ('detail' in entry && !isStr(entry.detail)) problems.push(`${at}: system detail is not a string`)
+    }
+    if (entry.kind !== 'system' && ('summary' in entry || 'detail' in entry)) problems.push(`${at}: summary/detail on a non-system item`)
     if (entry.kind !== 'work' && 'entries' in entry) problems.push(`${at}: entries on a non-work item`)
   }
   return problems
@@ -178,6 +188,17 @@ for (const { file, json } of files.filter(f => f.dir === 'scenarios')) {
     }
   }
   if ('reactions' in expect) reactionKeys(expect.reactions, `${file} expect.reactions`)
+  if ('system' in expect) {
+    const systems = expect.system
+    if (!Array.isArray(systems)) problems.push(`${file}: expect.system not an array`)
+    else for (const [i, entry] of systems.entries()) {
+      if (!isObj(entry) || !isStr(entry.summary) || entry.summary.length === 0) problems.push(`${file}: expect.system[${i}] needs a summary string`)
+      else {
+        if ('detail' in entry && !isStr(entry.detail)) problems.push(`${file}: expect.system[${i}] detail is not a string`)
+        if ('beforeAssistant' in entry && !isStr(entry.beforeAssistant)) problems.push(`${file}: expect.system[${i}] beforeAssistant is not a string`)
+      }
+    }
+  }
   if ('assistant' in expect) {
     if (!isObj(expect.assistant)) problems.push(`${file}: expect.assistant not an object`)
     else for (const [id, want] of Object.entries(expect.assistant as Obj))
@@ -190,7 +211,7 @@ for (const { file, json } of files.filter(f => f.dir === 'scenarios')) {
     else for (const [platform, override] of Object.entries(expect.platforms as Obj)) {
       if (!PLATFORMS.has(platform)) problems.push(`${file}: unknown platform ${platform}`)
       if (!isObj(override)) continue
-      for (const key of Object.keys(override)) if (!['reactions', 'assistant', 'itemCount'].includes(key)) problems.push(`${file}: platform override key ${key} is not overridable`)
+      for (const key of Object.keys(override)) if (!['reactions', 'assistant', 'itemCount', 'system'].includes(key)) problems.push(`${file}: platform override key ${key} is not overridable`)
       if ('reactions' in override) reactionKeys(override.reactions, `${file} platforms.${platform}.reactions`)
       // A divergence must be documented, not silent.
       if (!isStr(json.description) || !json.description.toLowerCase().includes('diverge')) problems.push(`${file}: platform overrides need 'diverge' documented in the description`)

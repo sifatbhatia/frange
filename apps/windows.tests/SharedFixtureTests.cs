@@ -143,6 +143,14 @@ public class SharedFixtureTests
                     if (want["initialHeight"] is JsonValue height) Assert.Equal(height.GetValue<double>(), activity.Content["initialHeight"]?.GetValue<double>());
                     break;
                 }
+                case "system":
+                {
+                    var system = Assert.IsType<SystemItem>(item);
+                    if (want["id"] is JsonValue id) Assert.Equal(id.GetValue<string>(), system.MessageId);
+                    if (want["summary"] is JsonValue summary) Assert.Equal(summary.GetValue<string>(), system.Summary);
+                    if (want["detail"] is JsonValue detail) Assert.Equal(detail.GetValue<string>(), system.Detail);
+                    break;
+                }
                 default:
                     Assert.Fail($"{at}: unknown outline kind");
                     break;

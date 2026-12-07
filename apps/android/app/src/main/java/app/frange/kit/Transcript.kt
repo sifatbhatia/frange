@@ -11,6 +11,9 @@ data class ChatItem(val id: String, var content: Content) {
         data class Note(val text: String, val isError: Boolean) : Content
         data class PromptItem(val prompt: Prompt) : Content
         data class ActivityItem(val content: ActivityContent) : Content
+        /** A gateway-injected machinery notice (process completion, cron wake…): one dim line
+         * that expands to the raw payload. Never something the user typed. */
+        data class SystemItem(val summary: String, val detail: String) : Content
     }
 
     companion object {
@@ -338,6 +341,14 @@ class Transcript(initial: List<ChatItem> = emptyList()) {
                     event.value["promptId"].str?.let { settlePrompt(it, "handled on another device") }
                 }
                 if (event.name == "hermes.reaction") applyReaction(event.value)
+                if (event.name == "hermes.system") {
+                    // An adopted automation turn paints its machinery notice ahead of the reply,
+                    // same as the history read does.
+                    val summary = event.value["summary"].str?.takeIf { it.isNotBlank() } ?: "Background notice"
+                    val detail = event.value["detail"].str ?: ""
+                    closeWork(at)
+                    _items.add(ChatItem.of(ChatItem.Content.SystemItem(summary, detail)))
+                }
             }
             RunEvent.Unknown -> Unit
         }

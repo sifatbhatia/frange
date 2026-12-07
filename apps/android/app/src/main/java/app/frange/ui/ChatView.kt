@@ -402,6 +402,39 @@ private fun TranscriptRow(item: ChatItem, model: ChatModel, copy: (String) -> Un
         }
         is ChatItem.Content.PromptItem -> PromptCard(content.prompt, model)
         is ChatItem.Content.ActivityItem -> ActivityCardView(content.content, model::sendGeneratedPrompt, copy)
+        is ChatItem.Content.SystemItem -> SystemRow(content)
+    }
+}
+
+/** A machinery notice: one dim mono line; the raw payload stays behind the expand arrow. */
+@Composable
+private fun SystemRow(content: ChatItem.Content.SystemItem) {
+    var expanded by remember { mutableStateOf(false) }
+    val expandable = content.detail.isNotEmpty()
+    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        InterfrangeAction(
+            onClick = { expanded = !expanded },
+            tint = Theme.textDim,
+            enabled = expandable,
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (expandable) Text(if (expanded) "▾" else "▸", style = Theme.monoLabel)
+                Text(
+                    content.summary,
+                    style = Theme.monoLabel,
+                    modifier = Modifier.semantics { contentDescription = "System notice: ${content.summary}" },
+                )
+            }
+        }
+        if (expanded && expandable) {
+            SelectionContainer {
+                Text(
+                    content.detail,
+                    style = Theme.monoLabel.copy(color = Theme.textFaint),
+                    modifier = Modifier.padding(start = 12.dp),
+                )
+            }
+        }
     }
 }
 

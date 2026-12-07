@@ -94,6 +94,12 @@ public struct HistoryMessage: Codable, Equatable, Sendable {
     /// A tool output the bridge holds but left out of the history; fetched when its entry opens.
     public let contentPending: Bool?
     public let reactions: [HistoryReaction]?
+    /// role "system": "machinery" — a gateway-injected notice, never something the user typed.
+    public let tone: String?
+    /// role "system": the single dim line that renders collapsed.
+    public let summary: String?
+    /// role "system": the full raw payload, shown only when the row is expanded.
+    public let detail: String?
 }
 
 public struct HistoryReaction: Codable, Equatable, Sendable {

@@ -26,11 +26,25 @@ data class SessionSummary(
     val id: String? = null,
     val title: String? = null,
     val preview: String? = null,
+    @SerialName("last_reply") val lastReply: String? = null,
     @SerialName("started_at") val startedAt: Double? = null,
     @SerialName("last_active_at") val lastActiveAt: Double? = null,
     @SerialName("message_count") val messageCount: Int? = null,
     val source: String? = null,
     val running: Boolean? = null,
+)
+
+/** One open human-in-the-loop question the bridge parked (legacy frame path), from GET /api/requests. */
+@Serializable
+data class PendingRequestsResponse(val requests: List<BridgeRequest>? = null)
+
+@Serializable
+data class BridgeRequest(
+    val id: String? = null,
+    val method: String? = null,
+    val sessionId: String? = null,
+    val params: Map<String, JsonElement>? = null,
+    val createdAt: Double? = null,
 )
 
 @Serializable
@@ -59,6 +73,12 @@ data class HistoryMessage(
     /** A tool output the bridge holds but left out of the history; fetched when its fold opens. */
     val contentPending: Boolean? = null,
     val reactions: List<HistoryReaction>? = null,
+    /** role "system": "machinery" — a gateway-injected notice, never something the user typed. */
+    val tone: String? = null,
+    /** role "system": the single dim line that renders collapsed. */
+    val summary: String? = null,
+    /** role "system": the full raw payload, shown only when the row is expanded. */
+    val detail: String? = null,
 )
 
 @Serializable
