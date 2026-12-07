@@ -299,3 +299,73 @@ public struct ThreadRecord: Codable, Equatable, Sendable {
     public let acpSessionId: String?
     public let updatedAt: Double?
 }
+
+// ── Providers & models management ────────────────────────────────────────────
+// Shapes of /api/providers* — the bridge normalises the gateway's inventory.
+
+public struct ProviderInventory: Codable, Equatable, Sendable {
+    public let providers: [ProviderInventoryRow]?
+    public let model: String?
+    public let provider: String?
+}
+
+public struct ProviderInventoryRow: Codable, Equatable, Sendable {
+    public let slug: String
+    public let name: String
+    public let authenticated: Bool?
+    public let models: [String]?
+    public let modelCount: Int?
+    public let isDefault: Bool?
+    public let isUserDefined: Bool?
+    public let authType: String?
+    public let keyEnv: String?
+    public let source: String?
+    public let warning: String?
+    public let apiUrl: String?
+}
+
+public struct ProviderRowResponse: Codable, Equatable, Sendable {
+    public let provider: ProviderInventoryRow?
+}
+
+public struct CustomEndpoint: Codable, Equatable, Sendable {
+    public let name: String
+    public let baseUrl: String?
+    public let keyEnv: String?
+    public let model: String?
+
+    public init(name: String, baseUrl: String? = nil, keyEnv: String? = nil, model: String? = nil) {
+        self.name = name
+        self.baseUrl = baseUrl
+        self.keyEnv = keyEnv
+        self.model = model
+    }
+
+    enum CodingKeys: String, CodingKey { case name, model; case baseUrl = "base_url"; case keyEnv = "key_env" }
+}
+
+public struct CustomEndpointsResponse: Codable, Equatable, Sendable {
+    public let providers: [CustomEndpoint]?
+}
+
+public struct FallbackEntry: Codable, Equatable, Sendable {
+    public let provider: String
+    public let model: String
+    public let keyEnv: String?
+
+    public init(provider: String, model: String, keyEnv: String? = nil) {
+        self.provider = provider
+        self.model = model
+        self.keyEnv = keyEnv
+    }
+
+    enum CodingKeys: String, CodingKey { case provider, model; case keyEnv = "key_env" }
+}
+
+public struct FallbackResponse: Codable, Equatable, Sendable {
+    public let providers: [FallbackEntry]?
+}
+
+public struct DefaultModelResponse: Codable, Equatable, Sendable {
+    public let ok: Bool?
+}

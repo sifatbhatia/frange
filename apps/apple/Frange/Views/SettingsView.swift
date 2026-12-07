@@ -28,6 +28,18 @@ struct SettingsView: View {
                     Text("\(client.host)  ·  \(connection)")
                         .foregroundStyle(connection == "Connected" ? Theme.textDim : Theme.error)
                 }
+                Section {
+                    NavigationLink {
+                        ProvidersView(client: client)
+                    } label: {
+                        Text("Providers & Models").foregroundStyle(Theme.accent)
+                    }
+                    NavigationLink {
+                        RefreshRuntimeView(client: client)
+                    } label: {
+                        Text("Refresh a chat's tools and prompt").foregroundStyle(Theme.accent)
+                    }
+                }
                 Section("Sounds") {
                     Toggle("Play sounds", isOn: $settings.sounds)
                 }

@@ -136,7 +136,7 @@ struct ChatView: View {
     }
 
     private var composer: some View {
-        VStack(alignment: .leading, spacing: 9) {
+        VStack(alignment: .leading, spacing: 6) {
             if model.connection != .connected {
                 Text(model.connection == .reconnecting ? "Reconnecting…" : "Can't reach your PC - retrying")
                     .foregroundStyle(Theme.textDim).font(.footnote)
@@ -258,7 +258,8 @@ struct ChatView: View {
             .font(.body)
             .buttonStyle(.borderless)
         }
-        .padding(12)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 7)
         .frame(maxWidth: 720)
         .frame(maxWidth: .infinity)
     }
@@ -334,7 +335,7 @@ private struct TranscriptRow: View {
         case let .prompt(prompt):
             PromptCard(prompt: prompt, model: model)
         case let .activity(content):
-            ActivityCardView(content: content, sendPrompt: model.sendGeneratedPrompt)
+            ActivityCardView(content: content, sendPrompt: model.sendGeneratedPrompt, copy: copy)
         }
     }
 }

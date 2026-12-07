@@ -2,6 +2,9 @@ import Foundation
 import FrangeKit
 import SwiftUI
 import WebKit
+#if os(iOS)
+import UIKit
+#endif
 
 /// The bridge hosts the terminal page. Only its original page may navigate; credentials
 /// live in the initial fragment and the page removes that fragment immediately.
@@ -46,6 +49,17 @@ extension TerminalWebView: NSViewRepresentable {
 struct ActivityCardView: View {
     let content: ActivityContent
     let sendPrompt: (String) -> Void
+    let copy: (String) -> Void
+    @State private var showSource = false
+
+    private var source: String {
+        var parts: [String] = []
+        if let html = content.html { parts.append(html) }
+        if let css = content.css { parts.append(css) }
+        let entries = WebDocument.entries(content)
+        if !entries.isEmpty { parts.append(entries) }
+        return parts.joined(separator: "\n\n")
+    }
 
     var body: some View {
         if content.status == "error" {
@@ -53,7 +67,24 @@ struct ActivityCardView: View {
                 .font(.caption)
                 .foregroundStyle(Theme.error)
         } else if content.html != nil || content.css != nil {
-            WebCard(document: WebDocument.activity(content), initialHeight: content.initialHeight ?? 240, sendPrompt: sendPrompt)
+            VStack(alignment: .leading, spacing: 0) {
+                WebCard(document: WebDocument.activity(content), initialHeight: content.initialHeight ?? 240, sendPrompt: sendPrompt)
+                HStack(spacing: 14) {
+                    Spacer()
+                    Button(showSource ? "Hide source" : "Source") { showSource.toggle() }
+                        .accessibilityLabel(showSource ? "Hide card source" : "Show card source")
+                    Button("Copy") { copy(source) }
+                        .accessibilityLabel("Copy card source")
+                }
+                .font(.system(.footnote, design: .monospaced))
+                .buttonStyle(InterfrangeAction(tint: Theme.textDim))
+                .padding(.top, 8)
+                if showSource {
+                    CodeBlockContainer(language: content.html != nil ? "html" : "css", text: source, copy: copy)
+                        .padding(.top, 8)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         } else {
             LoadingLabel(text: content.placeholderMessages?.first ?? "Building card…")
         }
@@ -83,8 +114,9 @@ struct WebCard: View {
         // A document preview is a still thumbnail: it stops growing well under a screenful and
         // a tap opens the full viewer. Scrolling inside the chat list never reaches the page
         // itself — the fullscreen viewer is where the document scrolls and answers taps.
-        // An interactive card sizes itself to fit and works inline instead.
-        let cap = document.interactive ? 1400.0 : 480.0
+        // An interactive card works inline; once it reaches its taller cap the page scrolls
+        // inside the frame instead of taking over the chat.
+        let cap = document.interactive ? 2400.0 : 480.0
         return VStack(spacing: 0) {
             ZStack {
                 EmbeddedWebView(document: document, sendPrompt: sendPrompt, openLink: { url in
@@ -109,6 +141,7 @@ struct WebCard: View {
                     .padding(.bottom, 10)
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .cardFrame()
         .accessibilityLabel(document.interactive ? "Interactive content" : "Document preview")
         #if os(iOS)
@@ -185,6 +218,17 @@ private struct EmbeddedWebView {
         controller.addUserScript(WKUserScript(source: Self.messageHelpers, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: Self.messageWorld))
         let view = WKWebView(frame: .zero, configuration: config)
         view.navigationDelegate = coordinator
+        #if os(iOS)
+        // A card is already inside the app's safe-area-aware chrome. UIKit's automatic
+        // scroll-view adjustment can otherwise shrink the web viewport by the device-safe
+        // insets, which reads as extra left/right padding that Android does not have.
+        view.isOpaque = false
+        view.backgroundColor = .clear
+        view.scrollView.backgroundColor = .clear
+        view.scrollView.contentInsetAdjustmentBehavior = .never
+        view.scrollView.contentInset = .zero
+        view.scrollView.scrollIndicatorInsets = .zero
+        #endif
         return view
     }
 
@@ -243,23 +287,30 @@ private struct EmbeddedWebView {
         if ((!navigator.userActivation || navigator.userActivation.isActive) && typeof event.detail === 'string')
             window.webkit.messageHandlers.openLink.postMessage({url: event.detail})
     })
-    document.addEventListener('DOMContentLoaded', () => {
-        const resize = () => window.webkit.messageHandlers.resize.postMessage({height: Math.max(document.body.scrollHeight, document.body.offsetHeight)})
-        new ResizeObserver(resize).observe(document.body)
-        resize()
-    })
-    document.addEventListener('frange-report-height', () => {
-        if (document.body)
-            window.webkit.messageHandlers.resize.postMessage({height: Math.max(document.body.scrollHeight, document.body.offsetHeight)})
-    })
     document.addEventListener('frange-card-error', event => {
         window.webkit.messageHandlers.cardError.postMessage({message: String(event.detail || '').slice(0, 200)})
     })
-    window.addEventListener('load', () => {
-        const resize = () => window.webkit.messageHandlers.resize.postMessage({height: Math.max(document.body.scrollHeight, document.body.offsetHeight)})
-        setTimeout(resize, 60)
-        setTimeout(resize, 400)
-    })
+    if (!window.__frangeResizeWatch) {
+        window.__frangeResizeWatch = true
+        const frangeMeasure = () => {
+            if (!document.body) return
+            const height = Math.max(document.body.scrollHeight, document.body.offsetHeight, document.documentElement.scrollHeight)
+            window.webkit.messageHandlers.resize.postMessage({height})
+        }
+        document.addEventListener('frange-report-height', frangeMeasure)
+        document.addEventListener('DOMContentLoaded', () => {
+            new ResizeObserver(frangeMeasure).observe(document.body)
+            frangeMeasure()
+        })
+        window.addEventListener('load', () => {
+            setTimeout(frangeMeasure, 60)
+            setTimeout(frangeMeasure, 400)
+        })
+        if (document.body) {
+            new ResizeObserver(frangeMeasure).observe(document.body)
+            frangeMeasure()
+        }
+    }
     """
 
     @MainActor
@@ -296,7 +347,7 @@ private struct EmbeddedWebView {
                 openLink?(url)
             case .resize:
                 guard let height = value["height"] as? Double, height.isFinite else { return }
-                resize?(min(1600, max(80, height)))
+                resize?(min(2400, max(80, height)))
             case .cardError:
                 // The page-supplied message never reaches the UI — the flag alone is shown.
                 cardError?()

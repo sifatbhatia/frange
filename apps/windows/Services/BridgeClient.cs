@@ -125,6 +125,10 @@ public sealed class BridgeClient
         return null;
     }
 
+    /// <summary>Every conversation the bridge knows, newest first — the settings refresh picker reads this.</summary>
+    public Task<JsonNode> ThreadsAsync(CancellationToken ct = default) =>
+        SendAsync(HttpMethod.Get, "/api/threads", null, ct);
+
     /// <summary>Permanently delete a hermes session or a coding-agent thread (the id the sidebar shows).</summary>
     public Task<JsonNode> DeleteSessionAsync(string sessionId, CancellationToken ct = default) =>
         SendAsync(HttpMethod.Post, "/api/sessions/delete", new JsonObject { ["sessionId"] = sessionId }, ct);

@@ -425,9 +425,6 @@
                         TextTrimming="CharacterEllipsis" />
                 </StackPanel>
                 <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="14" VerticalAlignment="Center">
-                    <Button Click="OnRefreshRuntime" Style="{StaticResource QuietButtonStyle}" ToolTipService.ToolTip="Reload MCP tools and/or the system prompt for this chat">
-                        <TextBlock FontSize="14" Foreground="{StaticResource HermesTextDim}" Text="Refresh runtime" />
-                    </Button>
                     <Button Click="OnSettings" Style="{StaticResource QuietButtonStyle}">
                         <TextBlock FontSize="14" Foreground="{StaticResource HermesTextDim}" Text="Settings" />
                     </Button>
@@ -507,7 +504,7 @@
                     <Border Height="1" Background="{StaticResource HermesBorder}" />
                     <StackPanel
                         MaxWidth="780"
-                        Padding="24,14,24,18"
+                        Padding="24,8,24,10"
                         HorizontalAlignment="Stretch">
                 <ItemsControl
                     Margin="0,0,0,8"

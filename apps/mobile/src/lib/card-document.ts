@@ -22,7 +22,7 @@ export const HOST_SCRIPT = `(function(){
   function active(){ return !navigator.userActivation || navigator.userActivation.isActive }
   window.sendPrompt = function(v){ var t = typeof v === 'string' ? v : v && v.text; if (typeof t === 'string' && active()) post({type:'sendPrompt', text:t}) }
   window.openLink = function(v){ var u = typeof v === 'string' ? v : v && v.url; if (typeof u === 'string' && /^https:\\/\\//.test(u) && active()) post({type:'openLink', url:u}) }
-  window.reportHeight = function(){ if (document.body) post({type:'resize', height: Math.max(document.body.scrollHeight, document.body.offsetHeight)}) }
+  window.reportHeight = function(){ if (document.body) post({type:'resize', height: Math.max(document.body.scrollHeight, document.body.offsetHeight, document.documentElement.scrollHeight)}) }
   window.__frangeCardError = function(e){ post({type:'cardError', message: String((e && e.message) || e || 'script error').slice(0, 200)}) }
   window.addEventListener('error', function(e){ var m = String(e.message || ''); if (!/^ResizeObserver loop/.test(m)) window.__frangeCardError(m) })
   window.addEventListener('unhandledrejection', function(e){ window.__frangeCardError(e.reason) })
@@ -53,7 +53,7 @@ export function buildDocument(content: Record<string, any>): string {
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="${CSP}">
 <script type="importmap">${JSON.stringify(IMPORTMAP)}</script>
-<style>:root{color-scheme:dark;--frange-bg:#1A1918;--frange-raised:#232220;--frange-border:#302E2B;--frange-text:#D6D3C8;--frange-bright:#EFEBDF;--frange-dim:#9A978D;--frange-accent:#8DB8E8;--frange-radius:12px}html,body{margin:0;padding:0;background:var(--frange-bg);color:var(--frange-text);font-family:ui-sans-serif,system-ui,sans-serif}*{box-sizing:border-box}${css}</style>
+<style>:root{color-scheme:dark;--frange-bg:#1A1918;--frange-raised:#232220;--frange-border:#302E2B;--frange-text:#D6D3C8;--frange-bright:#EFEBDF;--frange-dim:#9A978D;--frange-accent:#8DB8E8;--frange-radius:12px}html,body{margin:0;background:var(--frange-bg);color:var(--frange-text);font-family:ui-sans-serif,system-ui,sans-serif}body{padding:0 10px}*{box-sizing:border-box}${css}</style>
 <script>${HOST_SCRIPT}</script>
 </head><body>${html}<script>${fns}${fns && exprs ? '\n' : ''}${exprs}</script></body></html>`
 }

@@ -147,6 +147,69 @@ public sealed partial class SettingsPage : Page
 
     private void OnProviders(object sender, RoutedEventArgs e) => Frame.Navigate(typeof(ProvidersPage));
 
+    private async void OnRefreshRuntime(object sender, RoutedEventArgs e)
+    {
+        var bridge = App.Bridge;
+        if (bridge is null) return;
+        System.Collections.Generic.List<(string Id, string Title)> threads;
+        try
+        {
+            var result = await bridge.ThreadsAsync();
+            threads = [];
+            foreach (var record in result["threads"]?.AsArray() ?? new System.Text.Json.Nodes.JsonArray())
+            {
+                if (record?["agent"]?.GetValue<string>() is { Length: > 0 }) continue;  // refresh is hermes-only
+                if (record?["threadId"]?.GetValue<string>() is not { } id) continue;
+                threads.Add((id, record["title"]?.GetValue<string>() is { Length: > 0 } t ? t : id));
+            }
+        }
+        catch (Exception ex)
+        {
+            await NoteAsync($"Couldn’t load chats — {Errors.Friendly(ex, bridge)}");
+            return;
+        }
+        if (threads.Count == 0) { await NoteAsync("No Hermes chats yet."); return; }
+
+        var list = new ListView { SelectionMode = ListViewSelectionMode.Single, MaxHeight = 320 };
+        foreach (var (id, title) in threads) list.Items.Add(new TextBlock { Text = title, Tag = id, FontSize = 14 });
+        var pickDialog = new ContentDialog
+        {
+            XamlRoot = XamlRoot,
+            Title = "Pick a chat to refresh",
+            Content = new ScrollViewer { Content = list },
+            PrimaryButtonText = "Refresh",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Primary,
+        };
+        if (await pickDialog.ShowAsync() != ContentDialogResult.Primary) return;
+        if ((list.SelectedItem as TextBlock)?.Tag is not string threadId) return;
+
+        var choice = await Views.RefreshRuntimeDialog.ShowAsync(XamlRoot);
+        if (choice is null) return;
+        try
+        {
+            var refreshed = await bridge.RefreshRuntimeAsync(threadId, choice, confirm: false);
+            if (refreshed["consentRequired"]?.GetValue<bool>() == true)
+            {
+                var confirmed = await Views.RefreshRuntimeDialog.ConfirmAsync(XamlRoot,
+                    refreshed["warnings"]?.AsArray().FirstOrDefault()?.GetValue<string>());
+                if (!confirmed) return;
+                refreshed = await bridge.RefreshRuntimeAsync(threadId, choice, confirm: true);
+            }
+            await NoteAsync(refreshed["summary"]?.GetValue<string>() ?? "Runtime refreshed.");
+        }
+        catch (Exception ex)
+        {
+            await NoteAsync($"Couldn’t refresh the runtime — {Errors.Friendly(ex, bridge)}");
+        }
+    }
+
+    private async Task NoteAsync(string message)
+    {
+        var dialog = new ContentDialog { XamlRoot = XamlRoot, Content = new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap, FontSize = 14 }, CloseButtonText = "OK" };
+        await dialog.ShowAsync();
+    }
+
     private void OnDisconnect(object sender, RoutedEventArgs e)
     {
         Pairing.Clear();

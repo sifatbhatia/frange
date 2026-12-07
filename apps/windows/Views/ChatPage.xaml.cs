@@ -415,29 +415,6 @@ public sealed partial class ChatPage : Page
 
     private void OnSettings(object sender, RoutedEventArgs e) => Frame.Navigate(typeof(SettingsPage));
 
-    private async void OnRefreshRuntime(object sender, RoutedEventArgs e)
-    {
-        var choice = await Views.RefreshRuntimeDialog.ShowAsync(XamlRoot);
-        if (choice is null) return;
-        try
-        {
-            ViewModel.Error = null;
-            var result = await ViewModel.Bridge.RefreshRuntimeAsync(ViewModel.ThreadId, choice, confirm: false);
-            if (result["consentRequired"]?.GetValue<bool>() == true)
-            {
-                var confirmed = await Views.RefreshRuntimeDialog.ConfirmAsync(XamlRoot,
-                    result["warnings"]?.AsArray().FirstOrDefault()?.GetValue<string>());
-                if (!confirmed) return;
-                result = await ViewModel.Bridge.RefreshRuntimeAsync(ViewModel.ThreadId, choice, confirm: true);
-            }
-            ViewModel.Error = result["summary"]?.GetValue<string>();
-        }
-        catch (Exception ex)
-        {
-            ViewModel.Error = $"Couldn’t refresh the runtime — {Errors.Friendly(ex, ViewModel.Bridge)}";
-        }
-    }
-
     // ----- Model -----
 
     private async void OnModelClick(object sender, RoutedEventArgs e)

@@ -36,6 +36,10 @@
 		1106C6B1E6922009CBD65B87 /* WorkspaceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 73DB543AA6D588B2F9BA49BF /* WorkspaceView.swift */; };
 		F7A000000000000000000021 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F7A000000000000000000020 /* SettingsView.swift */; };
 		F7A000000000000000000022 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F7A000000000000000000020 /* SettingsView.swift */; };
+		F7A000000000000000000024 /* ProvidersView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F7A000000000000000000023 /* ProvidersView.swift */; };
+		F7A000000000000000000027 /* RefreshRuntimeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F7A000000000000000000026 /* RefreshRuntimeView.swift */; };
+		F7A000000000000000000028 /* RefreshRuntimeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F7A000000000000000000026 /* RefreshRuntimeView.swift */; };
+		F7A000000000000000000025 /* ProvidersView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F7A000000000000000000023 /* ProvidersView.swift */; };
 		1B3A9240EB925AB7116213D0 /* WorkspaceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 73DB543AA6D588B2F9BA49BF /* WorkspaceView.swift */; };
 		F209C71E0F3498FF3957150E /* attention.wav in Resources */ = {isa = PBXBuildFile; fileRef = 5FA09677E065FA1544F40EB8 /* attention.wav */; };
 		EAE0F0A2F22309561AB8BD67 /* attention.wav in Resources */ = {isa = PBXBuildFile; fileRef = 5FA09677E065FA1544F40EB8 /* attention.wav */; };
@@ -117,6 +121,8 @@
 		BCE3EA505436FC15308D42C4 /* QRScanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QRScanner.swift; sourceTree = "<group>"; };
 		73DB543AA6D588B2F9BA49BF /* WorkspaceView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkspaceView.swift; sourceTree = "<group>"; };
 		F7A000000000000000000020 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
+		F7A000000000000000000023 /* ProvidersView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProvidersView.swift; sourceTree = "<group>"; };
+		F7A000000000000000000026 /* RefreshRuntimeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RefreshRuntimeView.swift; sourceTree = "<group>"; };
 		5FA09677E065FA1544F40EB8 /* attention.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = attention.wav; sourceTree = "<group>"; };
 		809E1F0797FBED9360507DB5 /* bot.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = bot.wav; sourceTree = "<group>"; };
 		4B2E018E216104B01FDE476F /* connected.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = connected.wav; sourceTree = "<group>"; };
@@ -211,6 +217,8 @@
 				BCE3EA505436FC15308D42C4 /* QRScanner.swift */,
 				73DB543AA6D588B2F9BA49BF /* WorkspaceView.swift */,
 				F7A000000000000000000020 /* SettingsView.swift */,
+				F7A000000000000000000023 /* ProvidersView.swift */,
+				F7A000000000000000000026 /* RefreshRuntimeView.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -469,6 +477,8 @@
 				28871E960914C9BA78668B48 /* QRScanner.swift in Sources */,
 				1B3A9240EB925AB7116213D0 /* WorkspaceView.swift in Sources */,
 				F7A000000000000000000022 /* SettingsView.swift in Sources */,
+				F7A000000000000000000024 /* ProvidersView.swift in Sources */,
+				F7A000000000000000000027 /* RefreshRuntimeView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -493,6 +503,8 @@
 				C610C652F901FBFF7DAAA15F /* QRScanner.swift in Sources */,
 				1106C6B1E6922009CBD65B87 /* WorkspaceView.swift in Sources */,
 				F7A000000000000000000021 /* SettingsView.swift in Sources */,
+				F7A000000000000000000025 /* ProvidersView.swift in Sources */,
+				F7A000000000000000000028 /* RefreshRuntimeView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

@@ -159,7 +159,7 @@ private struct CodeBlock: View {
     }
 }
 
-private struct CodeBlockContainer: View {
+struct CodeBlockContainer: View {
     let language: String
     let text: String
     let copy: (String) -> Void

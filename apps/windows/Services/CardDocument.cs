@@ -24,7 +24,7 @@ public static class CardDocument
           function active(){ return !navigator.userActivation || navigator.userActivation.isActive }
           window.sendPrompt = function(v){ var t = typeof v === 'string' ? v : v && v.text; if (typeof t === 'string' && active()) post({type:'sendPrompt', text:t}) }
           window.openLink = function(v){ var u = typeof v === 'string' ? v : v && v.url; if (typeof u === 'string' && /^https:\/\//.test(u) && active()) post({type:'openLink', url:u}) }
-          window.reportHeight = function(){ if (document.body) post({type:'resize', height: Math.max(document.body.scrollHeight, document.body.offsetHeight)}) }
+          window.reportHeight = function(){ if (document.body) post({type:'resize', height: Math.max(document.body.scrollHeight, document.body.offsetHeight, document.documentElement.scrollHeight)}) }
           window.__frangeCardError = function(e){ post({type:'cardError', message: String((e && e.message) || e || 'script error').slice(0, 200)}) }
           window.addEventListener('error', function(e){ var m = String(e.message || ''); if (!/^ResizeObserver loop/.test(m)) window.__frangeCardError(m) })
           window.addEventListener('unhandledrejection', function(e){ window.__frangeCardError(e.reason) })

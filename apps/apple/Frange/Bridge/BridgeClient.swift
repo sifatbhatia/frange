@@ -197,6 +197,71 @@ struct BridgeClient: Sendable {
         return response.result
     }
 
+
+    // ── Providers & models management ────────────────────────────────────────
+
+    /// Inventory for the providers screen. First refresh can probe every
+    /// provider live on the gateway — slow once, cached after.
+    func providers(refresh: Bool = false) async throws -> ProviderInventory {
+        var query: [URLQueryItem] = []
+        if refresh { query.append(.init(name: "refresh", value: "1")) }
+        return try await get("/api/providers", query: query, timeout: refresh ? 200 : 65)
+    }
+
+    func saveProviderKey(slug: String, apiKey: String) async throws -> ProviderInventoryRow? {
+        let response: ProviderRowResponse = try await post("/api/providers/save-key", ["slug": .string(slug), "apiKey": .string(apiKey)], timeout: 120)
+        return response.provider
+    }
+
+    func disconnectProvider(slug: String) async throws {
+        let _: JSONValue = try await post("/api/providers/disconnect", ["slug": .string(slug)])
+    }
+
+    func setDefaultModel(model: String, provider: String) async throws {
+        let _: JSONValue = try await post("/api/providers/default", ["model": .string(model), "provider": .string(provider)])
+    }
+
+    func customEndpoints() async throws -> [CustomEndpoint] {
+        let response: CustomEndpointsResponse = try await get("/api/providers/custom")
+        return response.providers ?? []
+    }
+
+    func saveCustomEndpoint(_ endpoint: CustomEndpoint, originalName: String? = nil) async throws -> [CustomEndpoint] {
+        var body: [String: JSONValue] = ["name": .string(endpoint.name)]
+        if let baseUrl = endpoint.baseUrl { body["base_url"] = .string(baseUrl) }
+        if let keyEnv = endpoint.keyEnv { body["key_env"] = .string(keyEnv) }
+        if let model = endpoint.model { body["model"] = .string(model) }
+        if let originalName { body["originalName"] = .string(originalName) }
+        let response: CustomEndpointsResponse = try await post("/api/providers/custom", body)
+        return response.providers ?? []
+    }
+
+    func removeCustomEndpoint(name: String) async throws -> [CustomEndpoint] {
+        let response: CustomEndpointsResponse = try await post("/api/providers/custom", ["remove": .bool(true), "name": .string(name)])
+        return response.providers ?? []
+    }
+
+    func fallbackChain() async throws -> [FallbackEntry] {
+        let response: FallbackResponse = try await get("/api/providers/fallback")
+        return response.providers ?? []
+    }
+
+    func writeFallbackChain(_ entries: [FallbackEntry]) async throws -> [FallbackEntry] {
+        let rows: [JSONValue] = entries.map { entry in
+            var row: [String: JSONValue] = ["provider": .string(entry.provider), "model": .string(entry.model)]
+            if let keyEnv = entry.keyEnv { row["key_env"] = .string(keyEnv) }
+            return .object(row)
+        }
+        let response: FallbackResponse = try await post("/api/providers/fallback", ["providers": .array(rows)])
+        return response.providers ?? []
+    }
+
+    /// Refresh a chat's runtime after MCP/prompt changes; costs one cache-breaking turn.
+    /// The gateway may answer consentRequired — re-run with confirm: true once the user agrees.
+    func refreshRuntime(threadId: String, mode: String, confirm: Bool = false) async throws -> JSONValue? {
+        try await post("/api/threads/\(threadId)/refresh-runtime", ["mode": .string(mode), "confirm": .bool(confirm)], timeout: 120)
+    }
+
     func threads() async throws -> ThreadsResponse { try await get("/api/threads") }
 
     func deleteThread(_ id: String) async throws {

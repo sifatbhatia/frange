@@ -61,6 +61,7 @@ fun SettingsSheet(
     var skillsNote by remember { mutableStateOf("") }
     var reloadTick by remember { mutableStateOf(0) }
     var showProviders by remember { mutableStateOf(false) }
+    var showRefreshRuntime by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(Unit) {
@@ -147,6 +148,9 @@ fun SettingsSheet(
             InterfrangeAction(onClick = { showProviders = true }) {
                 Text("Providers, API keys, custom endpoints and fallback", style = Theme.body.copy(fontSize = 15.sp))
             }
+            InterfrangeAction(onClick = { showRefreshRuntime = true }) {
+                Text("Refresh a chat's tools and prompt", style = Theme.body.copy(fontSize = 15.sp))
+            }
 
             SectionLabel("SOUNDS")
             SettingSwitch("Play sounds", settings.sounds) { settings.sounds = it }
@@ -226,6 +230,9 @@ fun SettingsSheet(
     }
     if (showProviders) {
         ProvidersSheet(client = client, onDismiss = { showProviders = false })
+    }
+    if (showRefreshRuntime) {
+        RefreshRuntimeSheet(client = client, onDismiss = { showRefreshRuntime = false })
     }
 }
 

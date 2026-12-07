@@ -303,7 +303,7 @@ public sealed class MarkdownView : UserControl
         return t.StartsWith("<!doctype html") || t.StartsWith("<html") || t.StartsWith("<svg");
     }
 
-    private Button QuietAction(string label, bool accent = false)
+    internal static Button QuietAction(string label, bool accent = false)
     {
         var button = new Button
         {
@@ -315,7 +315,7 @@ public sealed class MarkdownView : UserControl
         return button;
     }
 
-    private Button CopyButton(string code)
+    internal static Button CopyButton(string code)
     {
         var copy = QuietAction("Copy");
         copy.Click += async (_, _) =>
@@ -376,6 +376,7 @@ public sealed class MarkdownView : UserControl
             WebMinHeight = 120,
             WebMaxHeight = 480,
             TapToFullscreen = true,
+            ShowSourceActions = false,
             Spec = new System.Text.Json.Nodes.JsonObject
             {
                 ["status"] = "ready",
@@ -416,7 +417,7 @@ public sealed class MarkdownView : UserControl
     }
 
     /// Framed code container: header (language + copy), hairline, highlighted mono body, 30-line fold.
-    private UIElement CodeContainer(string language, string code)
+    internal static UIElement CodeContainer(string language, string code)
     {
         var stack = new StackPanel();
 

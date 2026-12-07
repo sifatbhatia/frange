@@ -7,6 +7,7 @@ using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.Web.WebView2.Core;
+using Windows.ApplicationModel.DataTransfer;
 using Windows.Foundation;
 using Windows.System;
 
@@ -36,8 +37,8 @@ public sealed class GeneratedUiView : UserControl
     private static Brush Res(string key) => (Brush)Application.Current.Resources[key];
 
     /// <summary>Height clamp for the measured web view; previews use a tighter range.</summary>
-    public double WebMinHeight { get; set; } = 60;
-    public double WebMaxHeight { get; set; } = 1600;
+    public double WebMinHeight { get; set; } = 120;
+    public double WebMaxHeight { get; set; } = 2400;
 
     /// <summary>
     /// Document previews are thumbnails: inline taps are intercepted and open the full-window viewer.
@@ -45,9 +46,21 @@ public sealed class GeneratedUiView : UserControl
     /// </summary>
     public bool TapToFullscreen { get; set; }
 
+    /// <summary>Activity cards own their Source/Copy row; HTML previews already draw one in MarkdownView.</summary>
+    public bool ShowSourceActions { get; set; } = true;
+
+    private readonly StackPanel _root;
+    private readonly ContentControl _state;
+    private readonly Grid _chrome;
     private readonly Border _frame;
     private readonly StackPanel _placeholder;
     private readonly TextBlock _placeholderText;
+    private readonly StackPanel _actions;
+    private readonly Button _sourceAction;
+    private readonly Button _copyAction;
+    private UIElement? _sourceView;
+    private string _sourceText = "";
+    private string _sourceLanguage = "html";
     private CardWeb? _web;
     private StackPanel? _webPanel;
     private TextBlock? _scriptErrorLine;
@@ -55,6 +68,8 @@ public sealed class GeneratedUiView : UserControl
 
     public GeneratedUiView()
     {
+        HorizontalAlignment = HorizontalAlignment.Stretch;
+
         _placeholderText = new TextBlock
         {
             FontSize = 12,
@@ -66,19 +81,69 @@ public sealed class GeneratedUiView : UserControl
         _placeholder = new StackPanel
         {
             Orientation = Orientation.Horizontal,
-            Spacing = 10,
-            Margin = new Thickness(16, 14, 16, 14),
+            Spacing = 8,
             Children = { new BlocksSpinner { Size = 14 }, _placeholderText },
+        };
+        _state = new ContentControl
+        {
+            Content = _placeholder,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
         };
         _frame = new Border
         {
             CornerRadius = new CornerRadius(12),
+            Background = Res("HermesBg"),
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+        };
+        // Android draws the hairline over the web view's edge; it does not spend layout
+        // space on it. A XAML BorderThickness would inset the web view by one pixel and
+        // add that pixel to the document's own 10px horizontal padding, so the outline
+        // is a non-hit-testing sibling instead and the page stays flush with the frame.
+        var outline = new Border
+        {
+            CornerRadius = new CornerRadius(12),
             BorderThickness = new Thickness(1),
             BorderBrush = Res("HermesBorder"),
-            Background = Res("HermesBg"),
-            Child = _placeholder,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            VerticalAlignment = VerticalAlignment.Stretch,
+            IsHitTestVisible = false,
         };
-        Content = _frame;
+        _chrome = new Grid
+        {
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            Visibility = Visibility.Collapsed,
+            Children = { _frame, outline },
+        };
+
+        _sourceAction = MarkdownView.QuietAction("Source");
+        _copyAction = MarkdownView.QuietAction("Copy");
+        _actions = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 14,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            Margin = new Thickness(0, 8, 0, 0),
+            Visibility = Visibility.Collapsed,
+            Children = { _sourceAction, _copyAction },
+        };
+        _sourceAction.Click += (_, _) => ToggleSource();
+        _copyAction.Click += async (_, _) =>
+        {
+            var package = new DataPackage();
+            package.SetText(_sourceText);
+            Clipboard.SetContent(package);
+            Sounds.Play("copy");
+            _copyAction.Content = "Copied";
+            await Task.Delay(1000);
+            _copyAction.Content = "Copy";
+        };
+
+        _root = new StackPanel
+        {
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            Children = { _state, _chrome, _actions },
+        };
+        Content = _root;
         Unloaded += (_, _) =>
         {
             _web?.Close();
@@ -91,32 +156,93 @@ public sealed class GeneratedUiView : UserControl
 
     private static bool HasText(JsonNode? node) => node is JsonValue v && v.TryGetValue<string>(out var s) && s.Length > 0;
 
+    private void HideSourceActions()
+    {
+        if (_sourceView is not null)
+        {
+            _root.Children.Remove(_sourceView);
+            _sourceView = null;
+        }
+        _sourceAction.Content = "Source";
+        _actions.Visibility = Visibility.Collapsed;
+    }
+
+    private void PrepareSourceActions(JsonObject spec)
+    {
+        HideSourceActions();
+        if (!ShowSourceActions) return;
+        _sourceText = ActivitySource(spec);
+        _sourceLanguage = HasText(spec["html"]) ? "html" : "css";
+        if (_sourceText.Length > 0) _actions.Visibility = Visibility.Visible;
+    }
+
+    private static string ActivitySource(JsonObject spec)
+    {
+        var parts = new List<string>();
+        if (spec["html"]?.GetValue<string>() is { } html) parts.Add(html);
+        if (spec["css"]?.GetValue<string>() is { } css) parts.Add(css);
+        var entries = CardDocument.Entries(spec);
+        if (entries.Length > 0) parts.Add(entries);
+        return string.Join("\n\n", parts);
+    }
+
+    private void ToggleSource()
+    {
+        if (_sourceView is null)
+        {
+            _sourceView = MarkdownView.CodeContainer(_sourceLanguage, _sourceText);
+            if (_sourceView is FrameworkElement element) element.Margin = new Thickness(0, 8, 0, 0);
+            _root.Children.Add(_sourceView);
+            _sourceAction.Content = "Hide source";
+        }
+        else
+        {
+            _root.Children.Remove(_sourceView);
+            _sourceView = null;
+            _sourceAction.Content = "Source";
+        }
+    }
+
+    private void ShowState(UIElement content)
+    {
+        HideSourceActions();
+        _chrome.Visibility = Visibility.Collapsed;
+        _state.Content = content;
+        _state.Visibility = Visibility.Visible;
+    }
+
+    private void ShowChrome()
+    {
+        _state.Visibility = Visibility.Collapsed;
+        _chrome.Visibility = Visibility.Visible;
+    }
+
     private void Render()
     {
         var spec = Spec;
         if (spec is null) return;
         if (spec["status"]?.GetValue<string>() == "error")
         {
-            _frame.Child = new TextBlock
+            ShowState(new TextBlock
             {
                 Text = spec["error"]?.GetValue<string>() ?? "The interactive answer could not be rendered.",
                 Foreground = Res("HermesError"),
                 FontSize = 13,
                 TextWrapping = TextWrapping.Wrap,
-                Margin = new Thickness(16, 12, 16, 12),
-            };
+            });
             return;
         }
         var ready = spec["status"]?.GetValue<string>() == "ready" && (HasText(spec["html"]) || HasText(spec["css"]));
         if (!ready)
         {
-            if (_frame.Child != _placeholder) _frame.Child = _placeholder;
             _placeholderText.Text = (spec["placeholderMessages"] as JsonArray)?.FirstOrDefault()?.GetValue<string>() ?? "Building card…";
+            ShowState(_placeholder);
             return;
         }
         var document = CardDocument.Build(spec);
         if (document == _loadedDocument) return;
         _loadedDocument = document;
+        PrepareSourceActions(spec);
         _ = LoadAsync(spec, document);
     }
 
@@ -146,7 +272,7 @@ public sealed class GeneratedUiView : UserControl
                     Visibility = Visibility.Collapsed,
                 };
 
-                var surface = new Grid();
+                var surface = new Grid { HorizontalAlignment = HorizontalAlignment.Stretch };
                 surface.Children.Add(_web.View);
                 if (TapToFullscreen)
                 {
@@ -163,24 +289,24 @@ public sealed class GeneratedUiView : UserControl
                     };
                     surface.Children.Add(overlay);
                 }
-                _webPanel = new StackPanel { Children = { surface, _scriptErrorLine } };
+                _webPanel = new StackPanel { HorizontalAlignment = HorizontalAlignment.Stretch, Children = { surface, _scriptErrorLine } };
             }
-            // The control is reused across spec states: whatever the frame showed before
-            // (placeholder, error text), a ready document always means the web panel.
+            // The control is reused across spec states: whatever the frame showed before,
+            // a ready document always means the web panel inside the card chrome.
             if (_webPanel is not null && _frame.Child != _webPanel) _frame.Child = _webPanel;
             if (_scriptErrorLine is not null) _scriptErrorLine.Visibility = Visibility.Collapsed;
+            ShowChrome();
             await _web.NavigateAsync(document);
         }
         catch (Exception ex)
         {
-            _frame.Child = new TextBlock
+            ShowState(new TextBlock
             {
                 Text = $"Couldn’t show this card — {ex.Message}",
                 Foreground = Res("HermesError"),
                 FontSize = 13,
                 TextWrapping = TextWrapping.Wrap,
-                Margin = new Thickness(16, 12, 16, 12),
-            };
+            });
         }
     }
 
@@ -315,7 +441,11 @@ public sealed class GeneratedUiView : UserControl
             _resize = resize;
             _cardError = cardError;
             _escape = escape;
-            View = new WebView2 { DefaultBackgroundColor = Colors.Transparent };
+            View = new WebView2
+            {
+                DefaultBackgroundColor = Colors.Transparent,
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+            };
             _ready = InitializeAsync();
         }
 

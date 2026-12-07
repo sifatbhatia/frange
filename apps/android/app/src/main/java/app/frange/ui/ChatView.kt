@@ -129,8 +129,6 @@ fun ChatView(model: ChatModel, settings: SettingsModel) {
     val scope = rememberCoroutineScope()
     var copying by remember { mutableStateOf(false) }
     var addingAttachment by remember { mutableStateOf(false) }
-    var showRefreshRuntime by remember { mutableStateOf(false) }
-    var refreshNotice by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
 
     fun copy(text: String) {
@@ -277,30 +275,9 @@ fun ChatView(model: ChatModel, settings: SettingsModel) {
                 model = model,
                 copying = copying,
                 addingAttachment = addingAttachment,
-                notice = refreshNotice,
                 onPhoto = { photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                 onFile = { filePicker.launch(arrayOf("*/*")) },
-                onRefreshRuntime = { showRefreshRuntime = true },
                 onContent = contentReceiver,
-                )
-            }
-            if (showRefreshRuntime) {
-                RefreshRuntimeDialog(
-                    onDismiss = { showRefreshRuntime = false },
-                    run = { mode, onResult ->
-                        scope.launch {
-                            onResult(refreshStep(model, mode, confirm = false))
-                        }
-                    },
-                    confirm = { mode, onResult ->
-                        scope.launch {
-                            onResult(refreshStep(model, mode, confirm = true))
-                        }
-                    },
-                    onDone = { summary ->
-                        showRefreshRuntime = false
-                        refreshNotice = summary
-                    },
                 )
             }
             if (model.connection == Connection.Reconnecting) {
@@ -566,27 +543,13 @@ fun InterfrangeField(
     )
 }
 
-private suspend fun refreshStep(model: ChatModel, mode: String, confirm: Boolean): RefreshRuntimeStep =
-    try {
-        val result = model.refreshRuntime(mode, confirm)
-        when {
-            result.consentRequired == true -> RefreshRuntimeStep.Consent(result.warnings?.firstOrNull())
-            result.ok == true -> RefreshRuntimeStep.Done(result.summary ?: "Runtime refreshed — $REFRESH_COST_COPY")
-            else -> RefreshRuntimeStep.Failed(result.summary ?: "The bridge did not refresh the runtime.")
-        }
-    } catch (e: Exception) {
-        RefreshRuntimeStep.Failed(app.frange.bridge.BridgeFailure.friendly(e, model.bridgeHost))
-    }
-
 @Composable
 private fun Composer(
     model: ChatModel,
     copying: Boolean,
     addingAttachment: Boolean,
-    notice: String?,
     onPhoto: () -> Unit,
     onFile: () -> Unit,
-    onRefreshRuntime: () -> Unit,
     onContent: ReceiveContentListener,
 ) {
     val context = LocalContext.current
@@ -610,8 +573,8 @@ private fun Composer(
     Column(
         Modifier
             .fillMaxWidth()
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(9.dp),
+            .padding(horizontal = 12.dp, vertical = 7.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         if (model.connection != Connection.Connected) {
             Text(
@@ -704,20 +667,6 @@ private fun Composer(
         }
         model.fusionRouteStatus?.let {
             Text(it, style = Theme.monoLabel.copy(color = Theme.textDim), modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-        }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            InterfrangeAction(onClick = onRefreshRuntime, enabled = !model.isRunning, tint = Theme.textDim) {
-                Text("⟳ Refresh runtime", style = Theme.monoLabel, maxLines = 1)
-            }
-            notice?.let {
-                Text(
-                    it,
-                    style = Theme.monoLabel.copy(color = Theme.textFaint),
-                    maxLines = 2,
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-            }
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             val agentLabel = model.agentName?.takeIf { model.modelName != null && model.modelName != it }
