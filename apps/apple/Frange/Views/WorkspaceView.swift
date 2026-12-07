@@ -7,13 +7,16 @@ struct WorkspaceView: View {
     @State private var chat: ChatModel
     @State private var compactColumn: NavigationSplitViewColumn = .detail
     @State private var showSettings = false
+    @State private var activeRoom: RoomSummary?
     let settings: SettingsModel
     let client: BridgeClient
+    let roomsClient: RoomsClient
     let disconnect: () -> Void
 
     init(client: BridgeClient, settings: SettingsModel, disconnect: @escaping () -> Void) {
         self.settings = settings
         self.client = client
+        self.roomsClient = RoomsClient(pairing: client.pairing, unauthorized: client.unauthorized)
         self.disconnect = disconnect
         _sidebar = State(initialValue: SidebarModel(client: client))
         _chat = State(initialValue: ChatModel(client: client, settings: settings))
@@ -21,15 +24,30 @@ struct WorkspaceView: View {
 
     var body: some View {
         NavigationSplitView(preferredCompactColumn: $compactColumn) {
-            SidebarView(model: sidebar, chat: chat, open: open, newChat: newChat)
+            SidebarView(
+                model: sidebar,
+                chat: chat,
+                roomsClient: roomsClient,
+                activeRoomId: activeRoom?.stableId,
+                open: open,
+                newChat: newChat,
+                openRoom: openRoom
+            )
                 .navigationTitle("Interfrange")
                 .navigationSplitViewColumnWidth(min: 220, ideal: 260, max: 330)
                 #if os(iOS)
                 .toolbar(.hidden, for: .bottomBar)
                 #endif
         } detail: {
-            ChatView(model: chat, settings: settings)
-                .navigationTitle(chat.title)
+            Group {
+                if let room = activeRoom {
+                    RoomViewScreen(client: roomsClient, initialRoom: room, settings: settings)
+                        .id(room.stableId)
+                } else {
+                    ChatView(model: chat, settings: settings)
+                }
+            }
+                .navigationTitle(activeRoom?.name ?? chat.title)
                 #if os(iOS)
                 .navigationBarTitleDisplayMode(.inline)
                 #endif
@@ -69,6 +87,10 @@ struct WorkspaceView: View {
         }
         .onDisappear { chat.dispose() }
         .onChange(of: scenePhase) { _, phase in chat.setForeground(phase == .active) }
+        // A chat opened outside the sidebar callbacks (for example by a notification) must
+        // bring that chat back into view even while a room is showing.
+        .onChange(of: chat.threadID) { _, _ in activeRoom = nil }
+        .onChange(of: chat.selection) { _, _ in activeRoom = nil }
         // While the app is in front, keep the running dots honest.
         .task(id: scenePhase) {
             while !Task.isCancelled {
@@ -87,6 +109,7 @@ struct WorkspaceView: View {
     }
 
     private func open(_ destination: ChatModel.Destination) {
+        activeRoom = nil
         Task {
             await chat.open(destination)
             if chat.error == nil { compactColumn = .detail }
@@ -94,7 +117,13 @@ struct WorkspaceView: View {
     }
 
     private func newChat() {
+        activeRoom = nil
         chat.newChat()
+        compactColumn = .detail
+    }
+
+    private func openRoom(_ room: RoomSummary) {
+        activeRoom = room
         compactColumn = .detail
     }
 }
@@ -102,8 +131,11 @@ struct WorkspaceView: View {
 private struct SidebarView: View {
     @Bindable var model: SidebarModel
     let chat: ChatModel
+    let roomsClient: RoomsClient
+    let activeRoomId: String?
     let open: (ChatModel.Destination) -> Void
     let newChat: () -> Void
+    let openRoom: (RoomSummary) -> Void
     @State private var deleteTarget: String?
     @State private var selecting = false
     @State private var selected: Set<String> = []
@@ -143,10 +175,14 @@ private struct SidebarView: View {
                     ForEach(model.bots.filter { $0.name != nil }, id: \.name) { bot in
                         if let name = bot.name {
                             let title = bot.title ?? name
-                            row(title, key: "bot:" + name, subtitle: bot.preview) { open(.bot(profile: name, title: title)) }
+                            row(title, key: "bot:" + name, subtitle: bot.preview, selectionActive: activeRoomId == nil) { open(.bot(profile: name, title: title)) }
                         }
                     }
                 }
+            }
+
+            if !selecting {
+                RoomsListSection(client: roomsClient, activeRoomId: activeRoomId, onOpen: openRoom)
             }
 
             if !selecting && !model.agents.isEmpty {
@@ -168,7 +204,7 @@ private struct SidebarView: View {
                                 .disabled(!chat.canChangeThread)
                                 .accessibilityLabel("Start \(name)")
                             } else {
-                                row(name, key: "agent:" + id, subtitle: agent.note, available: agent.available == true) {
+                                row(name, key: "agent:" + id, subtitle: agent.note, available: agent.available == true, selectionActive: activeRoomId == nil) {
                                     open(.newAgent(id: id, name: name, project: nil))
                                 }
                             }
@@ -183,7 +219,7 @@ private struct SidebarView: View {
                         if let id = thread.threadId {
                             let title = thread.title ?? "Agent conversation"
                             let name = model.agents.first { $0.id == thread.agent }?.name ?? thread.agent
-                            row(title, key: "agentThread:" + id, subtitle: name, running: thread.running == true, onDelete: { deleteTarget = "agentThread:" + id }) { open(.agentThread(id: id, title: title, name: name)) }
+                            row(title, key: "agentThread:" + id, subtitle: name, running: thread.running == true, selectionActive: activeRoomId == nil, onDelete: { deleteTarget = "agentThread:" + id }) { open(.agentThread(id: id, title: title, name: name)) }
                         }
                     }
                 }
@@ -194,7 +230,7 @@ private struct SidebarView: View {
                     ForEach(group.rows, id: \.id) { session in
                         if let id = session.id {
                             let title = [session.title, session.preview].compactMap { $0?.trimmingCharacters(in: .whitespaces) }.first { !$0.isEmpty } ?? "Untitled conversation"
-                            row(title, key: "session:" + id, subtitle: session.preview, running: session.running == true, onDelete: { deleteTarget = "session:" + id }) { open(.session(id: id, title: title)) }
+                            row(title, key: "session:" + id, subtitle: session.preview, running: session.running == true, selectionActive: activeRoomId == nil, onDelete: { deleteTarget = "session:" + id }) { open(.session(id: id, title: title)) }
                         }
                     }
                 }
@@ -291,8 +327,8 @@ private struct SidebarView: View {
         .background { Theme.sidebar.ignoresSafeArea() }
     }
 
-    private func row(_ title: String, key: String, subtitle: String?, available: Bool = true, running: Bool = false, onDelete: (() -> Void)? = nil, action: @escaping () -> Void) -> some View {
-        let current = chat.selection == key
+    private func row(_ title: String, key: String, subtitle: String?, available: Bool = true, running: Bool = false, selectionActive: Bool = true, onDelete: (() -> Void)? = nil, action: @escaping () -> Void) -> some View {
+        let current = selectionActive && chat.selection == key
         let runningDot = running || (current && chat.isRunning)
         return Button {
             #if os(iOS)

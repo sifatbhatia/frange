@@ -23,6 +23,18 @@
 		2B67AC91C1EAD50AC198B0A9 /* SettingsModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 89E3E63FA900BA8633E81EB3 /* SettingsModel.swift */; };
 		B9B90404FFB94927BA4E15FD /* SidebarModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 81009E0E6869B7FD1C643C80 /* SidebarModel.swift */; };
 		47E6FF5BA3F2A0B8F4D262C5 /* SidebarModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 81009E0E6869B7FD1C643C80 /* SidebarModel.swift */; };
+		7a58d7e16db337b4d6e6da1d /* RoomsListModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = f3bb915fc209f27a40485ad4 /* RoomsListModel.swift */; };
+		9fb1a5408359303ade359e5e /* RoomsListModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = f3bb915fc209f27a40485ad4 /* RoomsListModel.swift */; };
+		e722deba250de85430177c69 /* RoomScreenModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5902af5ee0968d095d50acf6 /* RoomScreenModel.swift */; };
+		c8ce8743505a9b6f4cdb5c21 /* RoomScreenModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5902af5ee0968d095d50acf6 /* RoomScreenModel.swift */; };
+		f20c6834ae7b4bfecd630ed8 /* RoomsListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20ef2f1626bf5cff7e057e4f /* RoomsListView.swift */; };
+		27eb356750926bcb648b4a86 /* RoomsListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20ef2f1626bf5cff7e057e4f /* RoomsListView.swift */; };
+		ab5792a43a3c48a4a1b3736a /* RoomView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 71a3f0531f8aeef3234c56c0 /* RoomView.swift */; };
+		60868b32ab2cd47fade0c5b7 /* RoomView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 71a3f0531f8aeef3234c56c0 /* RoomView.swift */; };
+		50dc7017cc2f9d64d7a19dc7 /* CursorTextEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8c2d6022aa6a433e496dc540 /* CursorTextEditor.swift */; };
+		13829b4530199477be54f1a9 /* CursorTextEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8c2d6022aa6a433e496dc540 /* CursorTextEditor.swift */; };
+		21960f0e14d186da49ae5c4d /* RoomColors.swift in Sources */ = {isa = PBXBuildFile; fileRef = f6b6d669440797c45aa82403 /* RoomColors.swift */; };
+		e31a31c03e94763f41e29046 /* RoomColors.swift in Sources */ = {isa = PBXBuildFile; fileRef = f6b6d669440797c45aa82403 /* RoomColors.swift */; };
 		36B07506D1CE1F6302E82CB8 /* ChatView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 386FB45CFBCD2E552CAB642F /* ChatView.swift */; };
 		60BE6B36C2184DD2E6F1FA84 /* ChatView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 386FB45CFBCD2E552CAB642F /* ChatView.swift */; };
 		B77FBDD36BECE1139DE49A6D /* EmbeddedWebView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C6D6F31C30D6300572F13741 /* EmbeddedWebView.swift */; };
@@ -112,6 +124,12 @@
 		8B4F7AD31B4415483A7037F0 /* PairingModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairingModel.swift; sourceTree = "<group>"; };
 		89E3E63FA900BA8633E81EB3 /* SettingsModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsModel.swift; sourceTree = "<group>"; };
 		81009E0E6869B7FD1C643C80 /* SidebarModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SidebarModel.swift; sourceTree = "<group>"; };
+		f3bb915fc209f27a40485ad4 /* RoomsListModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoomsListModel.swift; sourceTree = "<group>"; };
+		5902af5ee0968d095d50acf6 /* RoomScreenModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoomScreenModel.swift; sourceTree = "<group>"; };
+		20ef2f1626bf5cff7e057e4f /* RoomsListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoomsListView.swift; sourceTree = "<group>"; };
+		71a3f0531f8aeef3234c56c0 /* RoomView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoomView.swift; sourceTree = "<group>"; };
+		8c2d6022aa6a433e496dc540 /* CursorTextEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CursorTextEditor.swift; sourceTree = "<group>"; };
+		f6b6d669440797c45aa82403 /* RoomColors.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoomColors.swift; sourceTree = "<group>"; };
 		386FB45CFBCD2E552CAB642F /* ChatView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatView.swift; sourceTree = "<group>"; };
 		C6D6F31C30D6300572F13741 /* EmbeddedWebView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EmbeddedWebView.swift; sourceTree = "<group>"; };
 		AE7ABB18556232E41DA22657 /* MarkdownView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkdownView.swift; sourceTree = "<group>"; };
@@ -202,6 +220,8 @@
 				8B4F7AD31B4415483A7037F0 /* PairingModel.swift */,
 				89E3E63FA900BA8633E81EB3 /* SettingsModel.swift */,
 				81009E0E6869B7FD1C643C80 /* SidebarModel.swift */,
+				f3bb915fc209f27a40485ad4 /* RoomsListModel.swift */,
+				5902af5ee0968d095d50acf6 /* RoomScreenModel.swift */,
 			);
 			path = Store;
 			sourceTree = "<group>";
@@ -219,6 +239,10 @@
 				F7A000000000000000000020 /* SettingsView.swift */,
 				F7A000000000000000000023 /* ProvidersView.swift */,
 				F7A000000000000000000026 /* RefreshRuntimeView.swift */,
+				20ef2f1626bf5cff7e057e4f /* RoomsListView.swift */,
+				71a3f0531f8aeef3234c56c0 /* RoomView.swift */,
+				8c2d6022aa6a433e496dc540 /* CursorTextEditor.swift */,
+				f6b6d669440797c45aa82403 /* RoomColors.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -468,6 +492,12 @@
 				571DEA1FB21A348F496D97D3 /* PairingModel.swift in Sources */,
 				2B67AC91C1EAD50AC198B0A9 /* SettingsModel.swift in Sources */,
 				47E6FF5BA3F2A0B8F4D262C5 /* SidebarModel.swift in Sources */,
+				9fb1a5408359303ade359e5e /* RoomsListModel.swift in Sources */,
+				c8ce8743505a9b6f4cdb5c21 /* RoomScreenModel.swift in Sources */,
+				27eb356750926bcb648b4a86 /* RoomsListView.swift in Sources */,
+				60868b32ab2cd47fade0c5b7 /* RoomView.swift in Sources */,
+				13829b4530199477be54f1a9 /* CursorTextEditor.swift in Sources */,
+				e31a31c03e94763f41e29046 /* RoomColors.swift in Sources */,
 				60BE6B36C2184DD2E6F1FA84 /* ChatView.swift in Sources */,
 				98E2BB486DC1A355EBC61B94 /* EmbeddedWebView.swift in Sources */,
 				368A008AB6BE4CD6583A77C7 /* MarkdownView.swift in Sources */,
@@ -494,6 +524,12 @@
 				9999BDEAADF5108B89EEBBB5 /* PairingModel.swift in Sources */,
 				D8AB562FA35C6DF7E5A2FF39 /* SettingsModel.swift in Sources */,
 				B9B90404FFB94927BA4E15FD /* SidebarModel.swift in Sources */,
+				7a58d7e16db337b4d6e6da1d /* RoomsListModel.swift in Sources */,
+				e722deba250de85430177c69 /* RoomScreenModel.swift in Sources */,
+				f20c6834ae7b4bfecd630ed8 /* RoomsListView.swift in Sources */,
+				ab5792a43a3c48a4a1b3736a /* RoomView.swift in Sources */,
+				50dc7017cc2f9d64d7a19dc7 /* CursorTextEditor.swift in Sources */,
+				21960f0e14d186da49ae5c4d /* RoomColors.swift in Sources */,
 				36B07506D1CE1F6302E82CB8 /* ChatView.swift in Sources */,
 				B77FBDD36BECE1139DE49A6D /* EmbeddedWebView.swift in Sources */,
 				FA7362E031F117A03D8188BC /* MarkdownView.swift in Sources */,
