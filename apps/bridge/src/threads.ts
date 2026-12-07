@@ -150,7 +150,7 @@ export class ThreadService {
   async ensure(threadId: string): Promise<ThreadRecord> {
     let record = this.registry.get(threadId)
     if (!record) {
-      const created = await this.gateway.rpc<Record<string, unknown> & { session_id: string }>('session.create', {})
+      const created = await this.gateway.rpc<Record<string, unknown> & { session_id: string }>('session.create', { follow_profile_config: true })
       record = { threadId, sessionId: created.session_id, createdAt: Date.now() }
       this.registry.put(record)
       this.attached.add(record.sessionId)
@@ -333,7 +333,7 @@ export class ThreadService {
       resumed = await gateway.rpc<Resumed>('session.resume', { title: 'Bot Chat', omit_messages: true, ...scope }, 60_000)
     } catch (e) {
       if (!/not.?found/i.test(String((e as Error).message))) throw e
-      const created = await gateway.rpc<{ session_id: string }>('session.create', { title: 'Bot Chat', hidden: true, ...scope })
+      const created = await gateway.rpc<{ session_id: string }>('session.create', { title: 'Bot Chat', hidden: true, follow_profile_config: true, ...scope })
       resumed = await gateway.rpc<Resumed>('session.resume', { session_id: created.session_id, omit_messages: true, ...scope }, 60_000)
     }
     resumed.messages = options.statusOnly ? [] : await this.rows(gateway, resumed.session_id, scope)
