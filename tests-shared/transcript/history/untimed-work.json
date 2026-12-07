@@ -1,0 +1,31 @@
+{
+  "name": "untimed-work",
+  "description": "Rows without timestamps must not claim a duration: a tool fold labels itself 'Used 1 tool', a reasoning-only fold 'Thought'. Two exchanges back to back so both close.",
+  "messages": [
+    {"id": "h-30", "role": "user", "content": "first"},
+    {"id": "h-31-r", "role": "reasoning", "content": "thinking"},
+    {"id": "h-32", "role": "assistant", "toolCalls": [
+      {"id": "tc9", "type": "function", "function": {"name": "hermes_web_search", "arguments": "{\"q\":\"news\"}"}}
+    ]},
+    {"id": "h-32-res", "role": "tool", "toolCallId": "tc9", "content": "results"},
+    {"id": "h-33", "role": "assistant", "content": "answer one"},
+    {"id": "h-34", "role": "user", "content": "second"},
+    {"id": "h-35-r", "role": "reasoning", "content": "only a thought"},
+    {"id": "h-36", "role": "assistant", "content": "answer two"}
+  ],
+  "expect": {
+    "items": [
+      {"kind": "user", "id": "h-30", "text": "first", "files": [], "reactions": []},
+      {"kind": "work", "label": "Used 1 tool", "live": false, "entries": [
+        {"kind": "reasoning", "text": "thinking"},
+        {"kind": "tool", "name": "web_search", "text": "{\"q\":\"news\"}", "result": "results", "done": true, "pending": false}
+      ]},
+      {"kind": "assistant", "id": "h-33", "text": "answer one"},
+      {"kind": "user", "id": "h-34", "text": "second", "files": [], "reactions": []},
+      {"kind": "work", "label": "Thought", "live": false, "entries": [
+        {"kind": "reasoning", "text": "only a thought"}
+      ]},
+      {"kind": "assistant", "id": "h-36", "text": "answer two"}
+    ]
+  }
+}

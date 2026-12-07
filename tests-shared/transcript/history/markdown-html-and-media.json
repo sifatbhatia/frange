@@ -1,0 +1,14 @@
+{
+  "name": "markdown-html-and-media",
+  "description": "An assistant reply carrying a fenced HTML document, a frange-media embed and a plain markdown link passes through verbatim — the renderers own highlighting, previews and media chips, history keeps the text as stored.",
+  "messages": [
+    {"id": "h-70", "role": "user", "content": "make me a page and a chart", "ts": 600},
+    {"id": "h-71", "role": "assistant", "content": "Here is the page:\n\n```html\n<!doctype html>\n<html>\n  <body><h1>Readings</h1></body>\n</html>\n```\n\nAnd the chart:\n\n![chart.png](frange-media:abcDEF123?n=chart.png&t=image%2Fpng&s=2056)\n\nThe raw data is in [readings.csv](frange-media:csv999?n=readings.csv&t=text%2Fcsv&s=410).", "ts": 608}
+  ],
+  "expect": {
+    "items": [
+      {"kind": "user", "id": "h-70", "text": "make me a page and a chart", "files": [], "reactions": []},
+      {"kind": "assistant", "id": "h-71", "text": "Here is the page:\n\n```html\n<!doctype html>\n<html>\n  <body><h1>Readings</h1></body>\n</html>\n```\n\nAnd the chart:\n\n![chart.png](frange-media:abcDEF123?n=chart.png&t=image%2Fpng&s=2056)\n\nThe raw data is in [readings.csv](frange-media:csv999?n=readings.csv&t=text%2Fcsv&s=410)."}
+    ]
+  }
+}

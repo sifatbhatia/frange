@@ -6,10 +6,12 @@ on:
   push:
     paths:
       - 'apps/android/**'
+      - 'tests-shared/**'
       - '.github/workflows/android.yml'
   pull_request:
     paths:
       - 'apps/android/**'
+      - 'tests-shared/**'
       - '.github/workflows/android.yml'
   workflow_dispatch:
 

@@ -1,0 +1,26 @@
+{
+  "name": "reaction-assistant-exact-row",
+  "description": "A reaction to an assistant message's exact row id. PLATFORMS DIVERGE HERE BY DESIGN OF THEIR MODELS TODAY: Apple paints reactions on any item, so h-102 shows the emoji; Android and Windows only represent reactions on user messages, so nothing paints. The override documents the divergence exactly — if a platform aligns its behavior, update this file instead of writing a parallel test.",
+  "seed": {
+    "history": [
+      {"id": "h-100", "role": "user", "content": "did it work?", "ts": 1000},
+      {"id": "h-102", "role": "assistant", "content": "it did", "ts": 1002}
+    ]
+  },
+  "events": [
+    {"type": "CUSTOM", "name": "hermes.reaction", "value": {"rowId": 102, "role": "assistant", "reactions": [{"emoji": "👍", "author": "user"}]}}
+  ],
+  "expect": {
+    "reactions": {
+      "h-100": []
+    },
+    "platforms": {
+      "apple": {
+        "reactions": {
+          "h-100": [],
+          "h-102": ["👍"]
+        }
+      }
+    }
+  }
+}

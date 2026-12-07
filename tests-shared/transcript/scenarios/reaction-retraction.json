@@ -1,0 +1,17 @@
+{
+  "name": "reaction-retraction",
+  "description": "A reaction event with an empty reactions array retracts what the message showed: the stored 👍 clears.",
+  "seed": {
+    "history": [
+      {"id": "h-100", "role": "user", "content": "visible", "ts": 1000, "reactions": [{"emoji": "👍", "author": "agent"}]}
+    ]
+  },
+  "events": [
+    {"type": "CUSTOM", "name": "hermes.reaction", "value": {"rowId": 100, "role": "user", "reactions": []}}
+  ],
+  "expect": {
+    "reactions": {
+      "h-100": []
+    }
+  }
+}

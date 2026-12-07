@@ -1,0 +1,28 @@
+{
+  "name": "reactions-on-history",
+  "description": "Stored reactions ride on their message. Blank emoji are filtered everywhere. Reactions stored on an assistant message exist in the data but do not render on any platform today (only user messages carry visible reactions); Apple harnesses can assert the empty set, others skip it structurally.",
+  "messages": [
+    {"id": "h-50", "role": "user", "content": "that worked!", "ts": 400, "reactions": [
+      {"emoji": "🎉", "author": "agent"},
+      {"emoji": " ", "author": "user"}
+    ]},
+    {"id": "h-51", "role": "assistant", "content": "glad it did", "ts": 402, "reactions": [
+      {"emoji": "👍", "author": "user"}
+    ]},
+    {"id": "h-52", "role": "user", "content": "now the next thing", "ts": 410},
+    {"id": "h-53", "role": "assistant", "content": "on it", "ts": 411},
+    {"id": "h-54", "role": "user", "content": "perfect", "ts": 420, "reactions": [
+      {"emoji": "👍", "author": "user"},
+      {"emoji": "❤️", "author": "agent"}
+    ]}
+  ],
+  "expect": {
+    "items": [
+      {"kind": "user", "id": "h-50", "text": "that worked!", "files": [], "reactions": ["🎉"]},
+      {"kind": "assistant", "id": "h-51", "text": "glad it did", "reactions": []},
+      {"kind": "user", "id": "h-52", "text": "now the next thing", "files": [], "reactions": []},
+      {"kind": "assistant", "id": "h-53", "text": "on it"},
+      {"kind": "user", "id": "h-54", "text": "perfect", "files": [], "reactions": ["👍", "❤️"]}
+    ]
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "name": "reaction-live-turn-fallback",
+  "description": "A reaction to the message that triggered the live turn belongs to a row newer than anything history loaded: row 130 is past the newest loaded row, so it falls back to the latest user message — the live one, not the stored one.",
+  "seed": {
+    "history": [
+      {"id": "h-100", "role": "user", "content": "earlier", "ts": 1000},
+      {"id": "h-101", "role": "assistant", "content": "earlier answer", "ts": 1002}
+    ],
+    "liveUser": ["just sent"]
+  },
+  "events": [
+    {"type": "CUSTOM", "name": "hermes.reaction", "value": {"rowId": 130, "role": "user", "reactions": [{"emoji": "👍", "author": "agent"}]}}
+  ],
+  "expect": {
+    "reactions": {
+      "h-100": [],
+      "live:0": ["👍"]
+    }
+  }
+}

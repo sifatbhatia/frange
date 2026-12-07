@@ -1,0 +1,15 @@
+{
+  "name": "reaction-no-row-id",
+  "description": "A reaction without a row id falls back to the latest visible message of its role, as before row targeting existed.",
+  "seed": {
+    "liveUser": ["hello"]
+  },
+  "events": [
+    {"type": "CUSTOM", "name": "hermes.reaction", "value": {"rowId": null, "role": "user", "reactions": [{"emoji": "👍", "author": "agent"}]}}
+  ],
+  "expect": {
+    "reactions": {
+      "live:0": ["👍"]
+    }
+  }
+}

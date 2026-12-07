@@ -1,0 +1,21 @@
+{
+  "name": "lazy-tool-output",
+  "description": "A history opened with lazyTools leaves cached tool outputs out: the tool row is empty and marked contentPending. The entry must be marked pending, not filled.",
+  "messages": [
+    {"id": "h-40", "role": "user", "content": "list files", "ts": 300},
+    {"id": "h-41", "role": "assistant", "ts": 301, "toolCalls": [
+      {"id": "c9", "type": "function", "function": {"name": "hermes_terminal", "arguments": "{\"command\":\"ls\"}"}}
+    ]},
+    {"id": "h-41-res", "role": "tool", "toolCallId": "c9", "content": "", "contentPending": true, "ts": 302},
+    {"id": "h-43", "role": "assistant", "content": "two files", "ts": 304}
+  ],
+  "expect": {
+    "items": [
+      {"kind": "user", "id": "h-40", "text": "list files", "files": [], "reactions": []},
+      {"kind": "work", "label": "Worked for 3 seconds", "live": false, "entries": [
+        {"kind": "tool", "name": "terminal", "text": "{\"command\":\"ls\"}", "done": true, "pending": true}
+      ]},
+      {"kind": "assistant", "id": "h-43", "text": "two files"}
+    ]
+  }
+}

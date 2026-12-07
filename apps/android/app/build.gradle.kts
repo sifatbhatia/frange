@@ -69,3 +69,8 @@ dependencies {
   testImplementation(libs.junit)
   testImplementation(libs.kotlinx.coroutines.test)
 }
+
+// The shared transcript fixtures (tests-shared/) live outside the module: editing them must re-run the tests.
+tasks.withType<Test> {
+    inputs.dir(File(rootProject.projectDir, "../../tests-shared"))
+}

@@ -8,11 +8,13 @@ on:
   push:
     paths:
       - 'apps/apple/**'
+      - 'tests-shared/**'
       - 'apps/windows/Assets/Sounds/**'
       - '.github/workflows/apple.yml'
   pull_request:
     paths:
       - 'apps/apple/**'
+      - 'tests-shared/**'
       - 'apps/windows/Assets/Sounds/**'
       - '.github/workflows/apple.yml'
   workflow_dispatch:

@@ -19,6 +19,36 @@ public static partial class HistoryBuilder
         return digits.Length > 0 && long.TryParse(digits, out var row) ? row : null;
     }
 
+    /// <summary>
+    /// Which user message a hermes.reaction event paints. An exact row-id match paints the very message
+    /// Hermes chose — even one far back. A reaction to the message that triggered the live turn belongs
+    /// to a row newer than anything history loaded: those fall back to the latest user message. A row id
+    /// inside the loaded range but not in view means the target scrolled out of the window — painting a
+    /// stranger is worse than painting nothing. Pure so the shared transcript fixtures can drive it.
+    /// </summary>
+    public static UserItem? ReactionTarget(IEnumerable<ChatItem> items, long? rowId, string role)
+    {
+        var list = items as IReadOnlyList<ChatItem> ?? items.ToList();
+        UserItem? target = null;
+        if (rowId is { } wanted)
+            target = list.OfType<UserItem>().FirstOrDefault(item => RowIdOf(item.MessageId) == wanted);
+        if (target is null)
+        {
+            var maxRow = list.Select(item => RowIdOf(item switch
+            {
+                UserItem user => user.MessageId,
+                AssistantItem assistant => assistant.MessageId,
+                ActivityItem activity => activity.MessageId,
+                _ => null,
+            })).Where(r => r is not null).Max();
+            var liveTarget = rowId is null || maxRow is null || rowId > maxRow;
+            if (!liveTarget) return null;
+            if (role != "assistant")
+                target = list.OfType<UserItem>().LastOrDefault();
+        }
+        return target;
+    }
+
     [GeneratedRegex(@"\n*\[Companion app\][^\n]*")]
     private static partial Regex CompanionNote();
 

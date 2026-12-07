@@ -958,33 +958,14 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
 
             case "CUSTOM" when ev["name"]?.GetValue<string>() == "hermes.reaction":
             {
-                // History items carry their Hermes row id in MessageId, so an exact match paints the
-                // very message Hermes chose — even one far back. A reaction to the message that
-                // triggered the live turn belongs to a row newer than anything history loaded: those
-                // fall back to the latest visible message of that role. A row id inside the loaded
-                // range but not in view means the target scrolled out of the window — painting a
-                // stranger is worse than painting nothing.
+                // The targeting itself is pure in HistoryBuilder.ReactionTarget so the shared
+                // transcript fixtures can drive it: exact row match first, live-turn fallback next,
+                // a row that scrolled out of the window paints nothing.
                 var value = ev["value"];
                 long? rowId = value?["rowId"] is JsonValue rowValue && rowValue.TryGetValue<long>(out var row) ? row : null;
                 var role = value?["role"]?.GetValue<string>() ?? "user";
                 var reactions = HistoryBuilder.ReactionsOf(value?["reactions"]);
-                UserItem? target = null;
-                if (rowId is { } wanted)
-                    target = Items.OfType<UserItem>().FirstOrDefault(item => HistoryBuilder.RowIdOf(item.MessageId) == wanted);
-                if (target is null)
-                {
-                    var maxRow = Items.Select(item => HistoryBuilder.RowIdOf(item switch
-                    {
-                        UserItem user => user.MessageId,
-                        AssistantItem assistant => assistant.MessageId,
-                        ActivityItem activity => activity.MessageId,
-                        _ => null,
-                    })).Where(r => r is not null).Max();
-                    var liveTarget = rowId is null || maxRow is null || rowId > maxRow;
-                    if (!liveTarget) break;
-                    if (role != "assistant")
-                        target = Items.OfType<UserItem>().LastOrDefault();
-                }
+                var target = HistoryBuilder.ReactionTarget(Items, rowId, role);
                 if (target is not null) target.Reactions = reactions;
                 break;
             }

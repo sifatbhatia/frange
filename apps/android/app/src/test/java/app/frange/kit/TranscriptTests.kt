@@ -3,7 +3,6 @@ package app.frange.kit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
-import org.junit.Assert.fail
 import org.junit.Test
 
 class TranscriptTests {
@@ -148,74 +147,5 @@ class TranscriptTests {
     }
 }
 
-class ReactionTests {
-    private fun reactionEvent(rowId: Long?, role: String = "user", emojis: List<String> = listOf("👍")): RunEvent.Custom {
-        val fields = mutableListOf(
-            "role" to jsonString(role),
-            "reactions" to jsonArrayOf(emojis.map { jsonObject("emoji" to jsonString(it), "author" to jsonString("agent")) })
-        )
-        if (rowId != null) fields.add("rowId" to jsonNumber(rowId))
-        return RunEvent.Custom("hermes.reaction", jsonObject(*fields.toTypedArray()))
-    }
-
-    private fun userReactions(transcript: Transcript, id: String): List<String> =
-        ((transcript.items.firstOrNull { it.id == id }?.content) as? ChatItem.Content.User)?.reactions
-            ?: error("No user message $id")
-
-    @Test
-    fun exactRowIdPaintsTheMatchingHistoryMessage() {
-        val older = ChatItem(id = "h-100", content = ChatItem.Content.User("old question", emptyList()))
-        val newer = ChatItem(id = "h-105", content = ChatItem.Content.User("new question", emptyList()))
-        val transcript = Transcript(listOf(older, newer))
-        transcript.apply(reactionEvent(rowId = 100), 100.0)
-        assertEquals(listOf("👍"), userReactions(transcript, "h-100"))
-        assertEquals(emptyList<String>(), userReactions(transcript, "h-105"))
-    }
-
-    @Test
-    fun liveTurnTargetFallsBackToLatestUserMessage() {
-        // The reply to the message you just sent is a row newer than anything history loaded.
-        val history = ChatItem(id = "h-100", content = ChatItem.Content.User("earlier", emptyList()))
-        val transcript = Transcript(listOf(history))
-        val liveId = transcript.appendUser("just sent")
-        transcript.apply(reactionEvent(rowId = 130), 100.0)
-        assertEquals(listOf("👍"), userReactions(transcript, liveId))
-        assertEquals(emptyList<String>(), userReactions(transcript, "h-100"))
-    }
-
-    @Test
-    fun missingRowIdFallsBackLikeBefore() {
-        val transcript = Transcript()
-        val liveId = transcript.appendUser("hello")
-        transcript.apply(reactionEvent(rowId = null), 100.0)
-        assertEquals(listOf("👍"), userReactions(transcript, liveId))
-    }
-
-    @Test
-    fun storedRowOutsideTheWindowPaintsNothing() {
-        // Row 90 is inside the loaded range (max is 100) but not in view: the target scrolled
-        // out of the window. Painting the latest message instead would decorate a stranger.
-        val newer = ChatItem(id = "h-100", content = ChatItem.Content.User("visible", emptyList()))
-        val transcript = Transcript(listOf(newer))
-        transcript.apply(reactionEvent(rowId = 90), 100.0)
-        assertEquals(emptyList<String>(), userReactions(transcript, "h-100"))
-    }
-
-    @Test
-    fun emptyReactionsRetract() {
-        val target = ChatItem(id = "h-100", content = ChatItem.Content.User("visible", emptyList(), reactions = listOf("👍")))
-        val transcript = Transcript(listOf(target))
-        transcript.apply(reactionEvent(rowId = 100, emojis = emptyList()), 100.0)
-        assertEquals(emptyList<String>(), userReactions(transcript, "h-100"))
-    }
-
-    @Test
-    fun assistantRoleFallbackDoesNotTouchUserMessages() {
-        val user = ChatItem(id = "h-100", content = ChatItem.Content.User("visible", emptyList()))
-        val transcript = Transcript(listOf(user))
-        transcript.appendUser("just sent")
-        transcript.apply(reactionEvent(rowId = null, role = "assistant"), 100.0)
-        // No assistant item exists, so nothing paints — least of all the user message.
-        assertTrue(transcript.items.none { (it.content as? ChatItem.Content.User)?.reactions?.isNotEmpty() == true })
-    }
-}
+// The hermes.reaction row-targeting cases now run from the shared canonical fixtures in
+// tests-shared/transcript/scenarios — see SharedFixtureTests. Add reaction cases there, not here.

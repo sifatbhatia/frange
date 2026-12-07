@@ -1,0 +1,26 @@
+{
+  "name": "ui-spec-activity-card",
+  "description": "A ui-spec block in a stored reply splits it into text / activity / text pieces: the first keeps the row id, the card is <id>-ui1, the tail <id>-p1. The card is one activity item with its spec content.",
+  "messages": [
+    {"id": "h-60", "role": "user", "content": "chart the readings", "ts": 500},
+    {"id": "h-61", "role": "assistant", "content": "Here is the chart.", "ts": 505},
+    {"id": "h-61-ui1", "role": "activity", "activityType": "open-generative-ui", "ts": 505, "activityContent": {
+      "status": "ready",
+      "html": "<div id=\"chart\"></div>",
+      "css": "#chart{color:red}",
+      "jsFunctions": {"draw": "function draw(){ return 1; }"},
+      "jsExpressions": {"boot": "draw()"},
+      "initialHeight": 320,
+      "placeholderMessages": ["Drawing chart…"]
+    }},
+    {"id": "h-61-p1", "role": "assistant", "content": "The spike at noon is the backup job.", "ts": 505}
+  ],
+  "expect": {
+    "items": [
+      {"kind": "user", "id": "h-60", "text": "chart the readings", "files": [], "reactions": []},
+      {"kind": "assistant", "id": "h-61", "text": "Here is the chart."},
+      {"kind": "activity", "id": "h-61-ui1", "status": "ready", "html": "<div id=\"chart\"></div>", "initialHeight": 320},
+      {"kind": "assistant", "id": "h-61-p1", "text": "The spike at noon is the backup job."}
+    ]
+  }
+}

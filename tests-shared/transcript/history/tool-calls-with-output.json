@@ -1,0 +1,23 @@
+{
+  "name": "tool-calls-with-output",
+  "description": "A timed reasoning + tool exchange folded into one work item before the reply. The tool name carries the hermes_ prefix the display strips. Duration is exactly 5 seconds (ts 201 to 206) so rounding never diverges.",
+  "messages": [
+    {"id": "h-20", "role": "user", "content": "ping it", "ts": 200},
+    {"id": "h-21-r", "role": "reasoning", "content": "I should run ping", "ts": 201},
+    {"id": "h-22", "role": "assistant", "ts": 202, "toolCalls": [
+      {"id": "tc1", "type": "function", "function": {"name": "hermes_terminal", "arguments": "{\"command\":\"ping -n 4 host\"}"}}
+    ]},
+    {"id": "h-22-res", "role": "tool", "toolCallId": "tc1", "content": "4 packets received", "ts": 204},
+    {"id": "h-24", "role": "assistant", "content": "Average is 0 ms", "ts": 206}
+  ],
+  "expect": {
+    "items": [
+      {"kind": "user", "id": "h-20", "text": "ping it", "files": [], "reactions": []},
+      {"kind": "work", "label": "Worked for 5 seconds", "live": false, "entries": [
+        {"kind": "reasoning", "text": "I should run ping"},
+        {"kind": "tool", "name": "terminal", "text": "{\"command\":\"ping -n 4 host\"}", "result": "4 packets received", "done": true, "pending": false}
+      ]},
+      {"kind": "assistant", "id": "h-24", "text": "Average is 0 ms"}
+    ]
+  }
+}

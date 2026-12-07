@@ -1,0 +1,18 @@
+{
+  "name": "plain-exchange",
+  "description": "Two plain user/assistant pairs with timestamps. No work items: plain text never folds.",
+  "messages": [
+    {"id": "h-10", "role": "user", "content": "Hi there", "ts": 100},
+    {"id": "h-11", "role": "assistant", "content": "Hello! What are we working on?", "ts": 102},
+    {"id": "h-14", "role": "user", "content": "A parser for my notes", "ts": 130},
+    {"id": "h-15", "role": "assistant", "content": "Good plan. What format are the notes in?", "ts": 133}
+  ],
+  "expect": {
+    "items": [
+      {"kind": "user", "id": "h-10", "text": "Hi there", "files": [], "reactions": []},
+      {"kind": "assistant", "id": "h-11", "text": "Hello! What are we working on?"},
+      {"kind": "user", "id": "h-14", "text": "A parser for my notes", "files": [], "reactions": []},
+      {"kind": "assistant", "id": "h-15", "text": "Good plan. What format are the notes in?"}
+    ]
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "name": "reaction-exact-row-id",
+  "description": "A reaction carrying the exact row id of a history message paints that message — even one far back — and nothing else.",
+  "seed": {
+    "history": [
+      {"id": "h-100", "role": "user", "content": "old question", "ts": 1000},
+      {"id": "h-101", "role": "assistant", "content": "old answer", "ts": 1002},
+      {"id": "h-105", "role": "user", "content": "new question", "ts": 1010}
+    ]
+  },
+  "events": [
+    {"type": "CUSTOM", "name": "hermes.reaction", "value": {"rowId": 100, "role": "user", "reactions": [{"emoji": "👍", "author": "agent"}]}}
+  ],
+  "expect": {
+    "reactions": {
+      "h-100": ["👍"],
+      "h-105": []
+    }
+  }
+}

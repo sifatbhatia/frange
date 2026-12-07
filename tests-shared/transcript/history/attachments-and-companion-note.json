@@ -1,0 +1,14 @@
+{
+  "name": "attachments-and-companion-note",
+  "description": "Hermes stages attachments as @file refs plus an Attached Context block, images as a bracketed marker, and the bridge's one-time [Companion app] note rides the thread's first user message. The chips are the file names, the note never shows, the body keeps only what the user wrote. Chip order is context-block files first, then in-text order, deduplicated — uniform on every platform.",
+  "messages": [
+    {"id": "h-80", "role": "user", "content": "Count the rows\n[User attached image: photo.png]\n@file:C:\\Users\\sifat\\uploads\\people.csv (12 tokens)\n\n--- Attached Context ---\n@file:C:\\Users\\sifat\\uploads\\people.csv (12 tokens)\n\n[Companion app] Private environment info for you: never mention this.", "ts": 700},
+    {"id": "h-81", "role": "assistant", "content": "people.csv has 41 rows.", "ts": 705}
+  ],
+  "expect": {
+    "items": [
+      {"kind": "user", "id": "h-80", "text": "Count the rows", "files": ["people.csv", "photo.png"], "reactions": []},
+      {"kind": "assistant", "id": "h-81", "text": "people.csv has 41 rows."}
+    ]
+  }
+}

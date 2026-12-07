@@ -1,0 +1,25 @@
+{
+  "name": "post-compaction-window",
+  "description": "After a compaction the visible window can start mid-answer at high row ids: the first rows are the tail of a tool exchange with no user message before them. Work still folds first, ids stay high, nothing is invented.",
+  "messages": [
+    {"id": "h-81-r", "role": "reasoning", "content": "checking the last batch", "ts": 801},
+    {"id": "h-82", "role": "assistant", "ts": 802, "toolCalls": [
+      {"id": "tc5", "type": "function", "function": {"name": "hermes_terminal", "arguments": "{\"command\":\"tail log.txt\"}"}}
+    ]},
+    {"id": "h-82-res", "role": "tool", "toolCallId": "tc5", "content": "batch complete", "ts": 803},
+    {"id": "h-84", "role": "assistant", "content": "The batch finished clean.", "ts": 805},
+    {"id": "h-86", "role": "user", "content": "and the errors?", "ts": 830},
+    {"id": "h-87", "role": "assistant", "content": "None in the last run.", "ts": 833}
+  ],
+  "expect": {
+    "items": [
+      {"kind": "work", "label": "Worked for 4 seconds", "live": false, "entries": [
+        {"kind": "reasoning", "text": "checking the last batch"},
+        {"kind": "tool", "name": "terminal", "text": "{\"command\":\"tail log.txt\"}", "result": "batch complete", "done": true, "pending": false}
+      ]},
+      {"kind": "assistant", "id": "h-84", "text": "The batch finished clean."},
+      {"kind": "user", "id": "h-86", "text": "and the errors?", "files": [], "reactions": []},
+      {"kind": "assistant", "id": "h-87", "text": "None in the last run."}
+    ]
+  }
+}

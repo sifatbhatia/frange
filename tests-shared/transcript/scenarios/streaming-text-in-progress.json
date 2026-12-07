@@ -1,0 +1,17 @@
+{
+  "name": "streaming-text-in-progress",
+  "description": "A reply mid-stream: the run started, one assistant message is still streaming its deltas. The empty work item drops when the text starts; the message shows its text so far and stays marked streaming. Android and Apple drive the live transcript; Windows validates the file but cannot drive its WinUI-bound transcript in unit tests.",
+  "seed": {},
+  "events": [
+    {"type": "RUN_STARTED"},
+    {"type": "TEXT_MESSAGE_START", "messageId": "m1"},
+    {"type": "TEXT_MESSAGE_CONTENT", "messageId": "m1", "delta": "Hel"},
+    {"type": "TEXT_MESSAGE_CONTENT", "messageId": "m1", "delta": "lo"}
+  ],
+  "expect": {
+    "itemCount": 1,
+    "assistant": {
+      "m1": {"text": "Hello", "streaming": true}
+    }
+  }
+}

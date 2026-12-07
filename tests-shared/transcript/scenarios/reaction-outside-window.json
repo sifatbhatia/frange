@@ -1,0 +1,17 @@
+{
+  "name": "reaction-outside-window",
+  "description": "Row 90 is inside the loaded range (the window tops out at 100) but the target row is not in view: it scrolled out of the window. Painting the latest message instead would decorate a stranger, so nothing paints.",
+  "seed": {
+    "history": [
+      {"id": "h-100", "role": "user", "content": "visible", "ts": 1000}
+    ]
+  },
+  "events": [
+    {"type": "CUSTOM", "name": "hermes.reaction", "value": {"rowId": 90, "role": "user", "reactions": [{"emoji": "👍", "author": "agent"}]}}
+  ],
+  "expect": {
+    "reactions": {
+      "h-100": []
+    }
+  }
+}

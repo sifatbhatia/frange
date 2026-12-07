@@ -1,0 +1,19 @@
+{
+  "name": "reaction-assistant-role-no-target",
+  "description": "An assistant-role fallback looks for the latest assistant message; there is none in this transcript, so nothing paints — least of all a user message.",
+  "seed": {
+    "history": [
+      {"id": "h-100", "role": "user", "content": "visible", "ts": 1000}
+    ],
+    "liveUser": ["just sent"]
+  },
+  "events": [
+    {"type": "CUSTOM", "name": "hermes.reaction", "value": {"rowId": null, "role": "assistant", "reactions": [{"emoji": "👍", "author": "user"}]}}
+  ],
+  "expect": {
+    "reactions": {
+      "h-100": [],
+      "live:0": []
+    }
+  }
+}
