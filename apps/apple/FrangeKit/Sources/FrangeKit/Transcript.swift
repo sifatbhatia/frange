@@ -282,13 +282,13 @@ public struct Transcript: Equatable, Sendable {
             // view means the target scrolled out of the window — painting a stranger is worse than
             // painting nothing.
             let emoji = (value?["reactions"]?.array ?? []).compactMap { $0["emoji"]?.string?.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-            let rowId = value?["rowId"]?.number.map { Int($0) }
+            let targetRowId = value?["rowId"]?.number.map { Int($0) }
             let role = value?["role"]?.string ?? "user"
-            var index = rowId.flatMap { target in items.firstIndex { rowId(of: $0.id) == target } }
+            var index = targetRowId.flatMap { target in items.firstIndex { rowId(of: $0.id) == target } }
             if index == nil {
                 let liveTarget: Bool
-                if let rowId, let maxRowInView = items.compactMap({ rowId(of: $0.id) }).max() {
-                    liveTarget = rowId > maxRowInView
+                if let targetRowId, let maxRowInView = items.compactMap({ rowId(of: $0.id) }).max() {
+                    liveTarget = targetRowId > maxRowInView
                 } else {
                     // No row id on the wire, or a chat with no history rows yet: the live-turn case.
                     liveTarget = true
