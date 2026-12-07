@@ -77,17 +77,29 @@ struct WebCard: View {
     @Environment(\.openURL) private var openURL
     @State private var measuredHeight: Double?
     @State private var scriptError = false
+    @State private var fullscreen = false
 
     var body: some View {
-        // A document preview is a viewport: it stops growing well under a screenful and its
-        // content scrolls inside the frame. An interactive card sizes itself to fit instead.
+        // A document preview is a still thumbnail: it stops growing well under a screenful and
+        // a tap opens the full viewer. Scrolling inside the chat list never reaches the page
+        // itself — the fullscreen viewer is where the document scrolls and answers taps.
+        // An interactive card sizes itself to fit and works inline instead.
         let cap = document.interactive ? 1400.0 : 480.0
         return VStack(spacing: 0) {
-            EmbeddedWebView(document: document, sendPrompt: sendPrompt, openLink: { url in
-                openURL(url)
-            }, resize: { height in measuredHeight = height }, cardError: { scriptError = true })
-            .frame(maxWidth: .infinity)
-            .frame(height: min(cap, max(120, measuredHeight ?? initialHeight)))
+            ZStack {
+                EmbeddedWebView(document: document, sendPrompt: sendPrompt, openLink: { url in
+                    openURL(url)
+                }, resize: { height in measuredHeight = height }, cardError: { scriptError = true })
+                .frame(maxWidth: .infinity)
+                .frame(height: min(cap, max(120, measuredHeight ?? initialHeight)))
+                if !document.interactive {
+                    Color.clear
+                        .contentShape(Rectangle())
+                        .onTapGesture { fullscreen = true }
+                        .accessibilityLabel("Open full preview")
+                        .accessibilityAddTraits(.isButton)
+                }
+            }
             if scriptError {
                 Text("This card ran into a script error, so it may be incomplete.")
                     .font(.caption)
@@ -98,7 +110,54 @@ struct WebCard: View {
             }
         }
         .cardFrame()
-        .accessibilityLabel("Interactive content")
+        .accessibilityLabel(document.interactive ? "Interactive content" : "Document preview")
+        #if os(iOS)
+        .fullScreenCover(isPresented: $fullscreen) {
+            DocumentPreviewViewer(document: document, sendPrompt: sendPrompt)
+        }
+        #elseif os(macOS)
+        .sheet(isPresented: $fullscreen) {
+            DocumentPreviewViewer(document: document, sendPrompt: sendPrompt)
+                .frame(minWidth: 560, minHeight: 420)
+        }
+        #endif
+    }
+}
+
+/// Full-size viewer for a document preview: the same locked-down document, now scrollable
+/// and tappable, with a quiet top bar and Close. iOS presents it full-screen; macOS uses a sheet.
+private struct DocumentPreviewViewer: View {
+    let document: WebDocument
+    var sendPrompt: ((String) -> Void)?
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 14) {
+                Text("Preview")
+                    .font(.system(.footnote, design: .monospaced))
+                    .foregroundStyle(Theme.textDim)
+                Spacer()
+                Button("Close") { dismiss() }
+                    .font(.system(.footnote, design: .monospaced))
+                    .buttonStyle(InterfrangeAction(tint: Theme.textDim))
+                    .keyboardShortcut(.cancelAction)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            EmbeddedWebView(
+                document: document,
+                sendPrompt: sendPrompt,
+                openLink: { url in openURL(url) },
+                resize: { _ in },
+                cardError: nil)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .background { Theme.bg.ignoresSafeArea() }
+        #if os(iOS)
+        .persistentSystemOverlays(.hidden)
+        #endif
     }
 }
 

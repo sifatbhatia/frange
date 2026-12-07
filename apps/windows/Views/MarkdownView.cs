@@ -375,6 +375,7 @@ public sealed class MarkdownView : UserControl
         {
             WebMinHeight = 120,
             WebMaxHeight = 480,
+            TapToFullscreen = true,
             Spec = new System.Text.Json.Nodes.JsonObject
             {
                 ["status"] = "ready",
