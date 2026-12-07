@@ -158,6 +158,9 @@ class BridgeClient(
 
     suspend fun health(): HealthResponse = decode(get("/health", timeout = 12))
 
+    /** Open human-in-the-loop questions the bridge parked (legacy frame path), for the watch poll. */
+    suspend fun pendingRequests(): PendingRequestsResponse = decode(get("/api/requests", timeout = 20))
+
     suspend fun sessions(query: String, cursor: String? = null): SessionsResponse {
         val items = mutableListOf("limit" to "50")
         if (query.isNotEmpty()) items.add("query" to query)

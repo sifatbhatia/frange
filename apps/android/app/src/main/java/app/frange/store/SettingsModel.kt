@@ -8,6 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
+import app.frange.RunService
 import app.frange.mobile.R
 
 class SettingsModel(app: Application) : AndroidViewModel(app) {
@@ -36,6 +37,19 @@ class SettingsModel(app: Application) : AndroidViewModel(app) {
         set(value) {
             notificationsState.value = value
             prefs.edit().putBoolean("frangeNotifications", value).apply()
+        }
+
+    private val attentionNotificationsState = mutableStateOf(
+        prefs.getBoolean(RunService.PREF_ATTENTION_NOTIFICATIONS, false)
+    )
+
+    /** The opt-in background poll. Off by default because it keeps a foreground service alive. */
+    var attentionNotifications: Boolean
+        get() = attentionNotificationsState.value
+        set(value) {
+            attentionNotificationsState.value = value
+            prefs.edit().putBoolean(RunService.PREF_ATTENTION_NOTIFICATIONS, value).apply()
+            RunService.sync(appContext)
         }
 
     /** Set by the UI to trigger haptics (send, prompts). */

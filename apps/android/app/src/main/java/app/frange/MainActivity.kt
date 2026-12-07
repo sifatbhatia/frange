@@ -45,6 +45,7 @@ class MainActivity : ComponentActivity() {
             }
 
             LaunchedEffect(pairing.connection) {
+                RunService.sync(applicationContext)
                 if (pairing.connection != null) settings.play(SettingsModel.Sound.Connected)
                 else if (pairing.error != null) settings.play(SettingsModel.Sound.Lost)
             }

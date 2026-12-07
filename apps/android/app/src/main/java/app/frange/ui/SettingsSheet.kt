@@ -2,6 +2,11 @@
 
 package app.frange.ui
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -22,9 +27,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import app.frange.bridge.BridgeClient
 import app.frange.kit.jsonString
 import app.frange.store.SettingsModel
@@ -63,6 +70,12 @@ fun SettingsSheet(
     var showProviders by remember { mutableStateOf(false) }
     var showRefreshRuntime by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val attentionPermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) settings.attentionNotifications = true
+    }
 
     LaunchedEffect(Unit) {
         connection = withContext(Dispatchers.IO) {
@@ -156,7 +169,20 @@ fun SettingsSheet(
             SettingSwitch("Play sounds", settings.sounds) { settings.sounds = it }
 
             SectionLabel("NOTIFICATIONS")
-            SettingSwitch("Notifications", settings.notifications) { settings.notifications = it }
+            SettingSwitch("Run notifications", settings.notifications) { settings.notifications = it }
+            SettingSwitch(
+                "Attention notifications",
+                settings.attentionNotifications,
+                subtitle = "While the app process lives — no boot restart in v1.",
+            ) { enabled ->
+                val needsPermission = Build.VERSION.SDK_INT >= 33 &&
+                    ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                if (enabled && needsPermission) {
+                    attentionPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                } else {
+                    settings.attentionNotifications = enabled
+                }
+            }
 
             val jobCount = jobs?.size
             SectionLabel(if (jobCount != null) "SCHEDULED JOBS  ·  $jobCount" else "SCHEDULED JOBS")
@@ -242,9 +268,14 @@ private fun SectionLabel(text: String) {
 }
 
 @Composable
-private fun SettingSwitch(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+private fun SettingSwitch(label: String, checked: Boolean, subtitle: String? = null, onChange: (Boolean) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-        Text(label, style = Theme.body, modifier = Modifier.weight(1f))
+        Column(Modifier.weight(1f)) {
+            Text(label, style = Theme.body)
+            if (subtitle != null) {
+                Text(subtitle, style = Theme.body.copy(fontSize = 13.sp, color = Theme.textFaint), maxLines = 1)
+            }
+        }
         Switch(
             checked = checked,
             onCheckedChange = onChange,
