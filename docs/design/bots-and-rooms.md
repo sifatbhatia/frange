@@ -284,3 +284,20 @@ nothing for the bridge to proxy or the apps to render — the lane is
 parked as fork backlog, not app work. Note: with `headed: true` the
 bots' browsers are visible windows on the PC itself; the app surface
 matters for remote visibility from phone/away.
+
+## Bridge/gateway gaps found by the bot-detail lane (2026-12-07)
+
+- **Per-profile cron is unreachable through the bridge**: `cron.manage`
+  with `profile: artdirector` fails `profile_mismatch`; only the launch
+  profile's store is readable. Apps label cron rows unattributed unless
+  the response carries `scoped`. Fix lives in the fork/bridge: host-scoped
+  or multiplexed cron access.
+- **Amber needs-answer is rarely provable**: canonical waiting/open-request
+  state is not exposed per profile in a cheap way. `session.active_list`
+  upstream classifies waiting/working/starting/idle but is not usable
+  through the current bridge constraints; `session.list` `running` means
+  "loaded", not "executing", and thread-targeted calls reject the bridge's
+  session_id injection. Presence therefore uses metadata-only
+  `session.resume` probes (each a real gateway op, fan-out capped).
+  Fork opportunity: a cheap per-profile presence RPC.
+- `profiles.describe` takes `name`, not `profile` (`profile` mismatches).
