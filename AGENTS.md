@@ -38,7 +38,8 @@ Desktop = the Expo web build wrapped in a native shell (Tauri), last milestone.
 - Events: `message.delta` / `message.complete`, `reasoning.delta`, `tool.start` /
   `tool.generating` / `tool.complete` / `tool.progress`, `status.update`, `session.usage`.
 - The full typed contract is vendored in `packages/hermes-gateway/src/gateway-contract.generated.ts`
-  (265 methods, every event payload, every server-request shape).
+  (267 legacy RPCs + 59 canonical, every event payload, every server-request shape — re-vendored from the
+  frange-live fork 2026-12; the generator is `scripts/gen_gateway_contracts.py` in the fork).
 
 ### Generative UI (OpenIntelligentUI integration)
 

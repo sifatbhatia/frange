@@ -27,5 +27,6 @@ export type {
 } from './gateway-types.js'
 export * from './json-rpc-channel.js'
 export * from './gateway-canonical.js'
+export { isDefinitiveSessionMutationRejection, randomUuid } from './session-http-mutations.js'
 export { CircularBuffer } from './circular-buffer.js'
 export { reconnectBackoffDelayMs } from './reconnect-backoff.js'
