@@ -325,14 +325,14 @@ private struct CreateRoomSheet: View {
                     return
                 } catch {
                     createdButUnconfigured = room
-                    error = "The room was created, but its routing could not be saved: \(BridgeFailure.friendly(error, host: client.host))"
+                    self.error = "The room was created, but its routing could not be saved: \(BridgeFailure.friendly(error, host: client.host))"
                     return
                 }
             }
             onCreated(room)
         } catch is CancellationError {
         } catch {
-            self.error = BridgeFailure.friendly(error, host: client.host)
+            self.self.error = BridgeFailure.friendly(error, host: client.host)
         }
     }
 }

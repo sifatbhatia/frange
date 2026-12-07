@@ -95,7 +95,7 @@ private struct RoomHeader: View {
     }
 }
 
-private func visibleContinueTarget(_ model: RoomScreenModel) -> RoomContinueDiscussion? {
+@MainActor private func visibleContinueTarget(_ model: RoomScreenModel) -> RoomContinueDiscussion? {
     guard let row = model.rows.last(where: { $0.continueDiscussion?.discussionEventId?.isEmpty == false }),
           let target = row.continueDiscussion,
           let id = target.discussionEventId,

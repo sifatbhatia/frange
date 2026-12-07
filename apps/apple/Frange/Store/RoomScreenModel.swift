@@ -103,7 +103,7 @@ final class RoomScreenModel {
             error = nil
         } catch is CancellationError {
         } catch {
-            error = BridgeFailure.friendly(error, host: api.host)
+            self.error = BridgeFailure.friendly(error, host: api.host)
         }
     }
 
@@ -264,7 +264,7 @@ final class RoomScreenModel {
                 refreshing = false
                 return
             } catch {
-                error = BridgeFailure.friendly(error, host: api.host)
+                self.error = BridgeFailure.friendly(error, host: api.host)
             }
             if refreshQueued {
                 force = queuedForceRows
@@ -299,7 +299,7 @@ final class RoomScreenModel {
             error = nil
         } catch is CancellationError {
         } catch {
-            error = BridgeFailure.friendly(error, host: api.host)
+            self.error = BridgeFailure.friendly(error, host: api.host)
         }
     }
 
@@ -319,12 +319,12 @@ final class RoomScreenModel {
             // admitted:false is the only safe failure to hand back: nothing entered the log.
             let returned = refusal.text ?? text
             draft = draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? returned : returned + "\n" + draft
-            error = refusal.message
+            self.error = refusal.message
         } catch is CancellationError {
         } catch {
             // After commit a failed preparation still means the user message is in the room.
             // Only admitted:false above may restore the text.
-            error = BridgeFailure.friendly(error, host: api.host)
+            self.error = BridgeFailure.friendly(error, host: api.host)
         }
     }
 
@@ -338,7 +338,7 @@ final class RoomScreenModel {
             await refreshNow(forceRows: true)
         } catch is CancellationError {
         } catch {
-            error = BridgeFailure.friendly(error, host: api.host)
+            self.error = BridgeFailure.friendly(error, host: api.host)
         }
     }
 
@@ -351,7 +351,7 @@ final class RoomScreenModel {
             await refreshNow(forceRows: true)
         } catch is CancellationError {
         } catch {
-            error = BridgeFailure.friendly(error, host: api.host)
+            self.error = BridgeFailure.friendly(error, host: api.host)
         }
     }
 
@@ -365,7 +365,7 @@ final class RoomScreenModel {
             await refreshNow(forceRows: true)
         } catch is CancellationError {
         } catch {
-            error = BridgeFailure.friendly(error, host: api.host)
+            self.error = BridgeFailure.friendly(error, host: api.host)
         }
     }
 

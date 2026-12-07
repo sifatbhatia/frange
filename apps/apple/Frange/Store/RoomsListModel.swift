@@ -34,7 +34,7 @@ final class RoomsListModel {
         } catch is CancellationError {
         } catch {
             if !Task.isCancelled {
-                error = BridgeFailure.friendly(error, host: client.host)
+                self.error = BridgeFailure.friendly(error, host: client.host)
                 loaded = true
             }
         }
