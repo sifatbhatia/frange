@@ -82,8 +82,10 @@ Card facts (all covered by `apps/bridge/scripts/ui-spec.test.ts`, 35 checks):
 `packages/hermes-gateway` is vendored from `NousResearch/hermes-agent` `apps/shared` (MIT —
 keep LICENSE-upstream). It is private upstream (`@hermes/shared`, not on npm), so we track
 it by copying; update by re-copying the same file set and re-running typecheck.
-One local patch to carry over when re-copying: `gateway-canonical.ts` forwards `omit_messages` on
+Local patches to carry over when re-copying: `gateway-canonical.ts` forwards `omit_messages` on
 `session.resume` (upstream deletes it, so every resume read the whole history). Thread history depends on it.
+`node/gateway-client.ts` treats a connect-time websocket `error` as transport exit (undici never fires
+`close` for a refused dial, so the reconnect ladder stopped after one failed retry; the bridge's 502 outage).
 
 ## Commands
 

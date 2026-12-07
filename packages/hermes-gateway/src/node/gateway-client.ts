@@ -742,6 +742,36 @@ export class GatewayClient extends EventEmitter {
 
         this.pushLog(line)
         this.publish({ type: 'gateway.stderr', payload: { line } })
+
+        // A connect-time error is the end of this transport whether or not a
+        // 'close' event follows — and with undici (Node's global WebSocket) it
+        // does NOT: a refused dial (the ordinary state of a restarting
+        // gateway's port) fires 'error' and then leaves the socket in
+        // CONNECTING forever, no close event, ever. The close listener above
+        // is the only other path into handleTransportExit, so without this the
+        // reconnect ladder simply stops after the first refused dial — and
+        // because the zombie socket is neither null nor CLOSED,
+        // ensureAttachedWebSocket never restarts the transport either: every
+        // RPC fails against the rejected connect promise until the process is
+        // restarted by hand. Nulling the reference before close() is the same
+        // discard discipline as closeGatewaySocket(): a late 'close' (runtimes
+        // that do fire both) is then classified as belonging to a discarded
+        // socket and ignored. An error after 'open' is left to the close that
+        // follows it, so mid-session deaths keep their close code.
+        if (this.ws !== ws || ws.readyState !== WS_CONNECTING) {
+          return
+        }
+
+        this.ws = null
+        this.wsConnectPromise = null
+
+        try {
+          ws.close()
+        } catch {
+          // best effort
+        }
+
+        this.handleTransportExit(null, this.text('libText.gateway.websocketConnectionFailed'))
       })
     } catch (err) {
       this.pushLog(`[startup] failed to connect websocket gateway ${safeAttachUrl} (constructor error)`)

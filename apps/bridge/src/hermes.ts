@@ -33,6 +33,11 @@ export class HermesGateway {
         try { h(ev) } catch (e) { console.error('[event handler error]', e) }
       }
     })
+    // A dropped transport means the next RPC cannot reach the gateway: /health must
+    // stop reporting gateway:true until the reconnect ladder earns a fresh ready.
+    this.client.on('exit', () => {
+      this.ready = false
+    })
     this.client.on('request', (req: any) => {
       for (const h of this.requestHandlers) {
         try { h(req) } catch (e) { console.error('[request handler error]', e) }
