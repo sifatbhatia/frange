@@ -115,6 +115,41 @@ public sealed partial class RoomViewModel : ObservableObject
     public string StopLabel => Stopping ? "Stopping…" : "Stop";
     public bool StopButtonEnabled => !Stopping;
 
+    public string RoutingLabel
+    {
+        get
+        {
+            if (string.Equals(Context?.Routing, "lead", StringComparison.OrdinalIgnoreCase))
+            {
+                var lead = Room.Members?.FirstOrDefault(m => m.MemberId == Context?.LeadMemberId);
+                var handle = lead?.Handle ?? lead?.Profile ?? Context?.LeadMemberId;
+                if (!string.IsNullOrWhiteSpace(handle)) return $"Lead: @{handle}";
+            }
+            return "Everyone";
+        }
+    }
+
+    public string AddressingHint =>
+        RoomCadenceQueue.AddressingLabel(Draft, Room.Members, Context?.Routing, Context?.LeadMemberId);
+
+    public async Task SetRoutingAsync(string routing, string? leadMemberId = null)
+    {
+        try
+        {
+            await _rooms.UpdateContextAsync(
+                RoomId,
+                Context?.Purpose ?? "",
+                Context?.Notes ?? "",
+                routing,
+                leadMemberId);
+            await RefreshNowAsync(forceRows: true);
+        }
+        catch (Exception ex)
+        {
+            Error = Errors.Friendly(ex, _rooms.Bridge);
+        }
+    }
+
     public RoomContinueDiscussion? VisibleContinueTarget
     {
         get
@@ -164,7 +199,14 @@ public sealed partial class RoomViewModel : ObservableObject
     partial void OnDraftChanged(string value)
     {
         OnPropertyChanged(nameof(CanSend));
+        OnPropertyChanged(nameof(AddressingHint));
         UpdateMentionSuggestions(_mentionCaret);
+    }
+
+    partial void OnContextChanged(RoomContext? value)
+    {
+        OnPropertyChanged(nameof(RoutingLabel));
+        OnPropertyChanged(nameof(AddressingHint));
     }
 
     private void NotifyActivityState()
@@ -684,7 +726,9 @@ public sealed partial class RoomViewModel : ObservableObject
         _mention = RoomMentions.ActiveMention(Draft, caret, selectionLength);
         MentionSuggestions.Clear();
         if (_mention is null) return;
-        foreach (var target in _mentionTargets.Where(target => target.Handle.StartsWith(_mention.Query, StringComparison.OrdinalIgnoreCase)).Take(8))
+        foreach (var target in _mentionTargets.Where(target =>
+            target.Handle.Contains(_mention.Query, StringComparison.OrdinalIgnoreCase) ||
+            target.Detail.Contains(_mention.Query, StringComparison.OrdinalIgnoreCase)).Take(8))
             MentionSuggestions.Add(target);
     }
 

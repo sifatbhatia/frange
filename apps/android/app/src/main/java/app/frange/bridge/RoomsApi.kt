@@ -167,6 +167,23 @@ class RoomsApi(
         )
     }
 
+    suspend fun updateContext(
+        roomId: String,
+        purpose: String,
+        notes: String,
+        routing: String,
+        leadMemberId: String? = null,
+    ) {
+        val body = mutableMapOf<String, JsonElement>(
+            "roomId" to jsonString(roomId),
+            "purpose" to jsonString(purpose),
+            "notes" to jsonString(notes),
+            "routing" to jsonString(routing),
+        )
+        leadMemberId?.takeIf { it.isNotBlank() }?.let { body["leadMemberId"] = jsonString(it) }
+        post("/api/rooms/context", jsonObjectOf(body), timeout = 65)
+    }
+
     suspend fun open(
         roomId: String,
         sinceSeq: Long? = null,

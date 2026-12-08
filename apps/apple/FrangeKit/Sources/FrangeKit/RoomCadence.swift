@@ -142,4 +142,42 @@ public struct RoomCadenceQueue: Sendable {
         row.id?.hasPrefix("approval-") == true ||
             row.toolCalls?.contains { $0.function?.name == "hermes_prompt_approval" } == true
     }
+
+    /// Mirrors gateway `resolve_mentions` so the composer tells the user who Round 0 will address.
+    public static func addressingLabel(
+        draft: String,
+        members: [RoomMember],
+        routing: String?,
+        leadMemberId: String?
+    ) -> String {
+        var byHandle: [String: String] = [:]
+        for m in members {
+            if let h = (m.handle?.isEmpty == false ? m.handle : nil) ?? (m.profile?.isEmpty == false ? m.profile : nil) {
+                byHandle[h.lowercased()] = h
+            }
+        }
+        var everyone = false
+        var mentioned: [String] = []
+        var seen: Set<String> = []
+        if let regex = try? NSRegularExpression(pattern: "@([A-Za-z0-9][A-Za-z0-9._:-]*)") {
+            let ns = draft as NSString
+            for match in regex.matches(in: draft, range: NSRange(location: 0, length: ns.length)) {
+                let raw = ns.substring(with: match.range(at: 1))
+                let lower = raw.lowercased()
+                if lower == "all" || lower == "everyone" {
+                    everyone = true
+                } else if let canonical = byHandle[lower], seen.insert(lower).inserted {
+                    mentioned.append(canonical)
+                }
+            }
+        }
+        if everyone { return "→ everyone (\(members.count))" }
+        if !mentioned.isEmpty { return "→ " + mentioned.map { "@\($0)" }.joined(separator: ", ") }
+        if routing == "lead" {
+            let lead = members.first { $0.memberId == leadMemberId }
+            let leadHandle = lead?.handle ?? lead?.profile ?? leadMemberId
+            if let leadHandle, !leadHandle.isEmpty { return "→ lead (@\(leadHandle))" }
+        }
+        return "→ everyone (\(members.count))"
+    }
 }

@@ -378,6 +378,25 @@ class RoomScreenModel(
         }
     }
 
+    fun setRouting(routing: String, leadMemberId: String? = null) {
+        scope.launch {
+            try {
+                api.updateContext(
+                    roomId = roomId,
+                    purpose = context?.purpose.orEmpty(),
+                    notes = context?.notes.orEmpty(),
+                    routing = routing,
+                    leadMemberId = leadMemberId,
+                )
+                refreshNow(forceRows = true)
+            } catch (exception: CancellationException) {
+                throw exception
+            } catch (exception: Exception) {
+                error = BridgeFailure.friendly(exception, api.host)
+            }
+        }
+    }
+
     fun stop() {
         if (stopping) return
         stopping = true

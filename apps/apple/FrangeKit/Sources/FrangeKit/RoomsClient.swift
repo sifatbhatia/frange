@@ -154,6 +154,25 @@ public struct RoomsClient: Sendable {
         ], timeout: 90)
     }
 
+    public func updateContext(
+        roomId: String,
+        purpose: String,
+        notes: String,
+        routing: String,
+        leadMemberId: String? = nil
+    ) async throws {
+        var body: [String: JSONValue] = [
+            "roomId": .string(roomId),
+            "purpose": .string(purpose),
+            "notes": .string(notes),
+            "routing": .string(routing),
+        ]
+        if let leadMemberId, !leadMemberId.isEmpty {
+            body["leadMemberId"] = .string(leadMemberId)
+        }
+        let _: JSONValue = try await post("/api/rooms/context", body, timeout: 65)
+    }
+
     private func control(roomId: String, fields: [String: JSONValue], timeout: TimeInterval = 90) async throws -> RoomControlResponse {
         var body = fields
         body["roomId"] = .string(roomId)

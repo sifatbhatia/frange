@@ -21,6 +21,25 @@ public sealed partial class RoomView : UserControl
     private void OnShowSidebar(object sender, RoutedEventArgs e) =>
         SidebarToggleRequested?.Invoke(this, e);
 
+    private void OnRoutingClick(object sender, RoutedEventArgs e)
+    {
+        if (ViewModel is null || sender is not FrameworkElement anchor) return;
+        var flyout = new MenuFlyout();
+        var everyone = new MenuFlyoutItem { Text = "Everyone (all reply)" };
+        everyone.Click += async (_, _) => await ViewModel.SetRoutingAsync("everyone", null);
+        flyout.Items.Add(everyone);
+        foreach (var member in ViewModel.Room.Members ?? [])
+        {
+            if (string.IsNullOrWhiteSpace(member.MemberId)) continue;
+            var handle = member.Handle ?? member.Profile ?? member.MemberId;
+            var mid = member.MemberId;
+            var item = new MenuFlyoutItem { Text = $"Lead: @{handle}" };
+            item.Click += async (_, _) => await ViewModel.SetRoutingAsync("lead", mid);
+            flyout.Items.Add(item);
+        }
+        flyout.ShowAt(anchor);
+    }
+
     private bool _stick = true;
     private bool _programmaticScroll;
     private bool _initialAnchorPending = true;

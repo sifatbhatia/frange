@@ -143,6 +143,7 @@
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <Button
                 x:Name="ShowSidebarButton"
@@ -158,16 +159,19 @@
                 <TextBlock FontSize="15" Foreground="{StaticResource HermesTextBright}" MaxLines="1" Text="{x:Bind ViewModel.Title, Mode=OneWay}" TextTrimming="CharacterEllipsis" />
                 <TextBlock FontFamily="Cascadia Mono" FontSize="11" Foreground="{StaticResource HermesTextFaint}" Text="{x:Bind ViewModel.MemberCountText, Mode=OneWay}" />
             </StackPanel>
-            <Button Grid.Column="2" VerticalAlignment="Center" Command="{x:Bind ViewModel.ContinueHeaderCommand, Mode=OneWay}" IsEnabled="{x:Bind ViewModel.HeaderContinueEnabled, Mode=OneWay}" Style="{StaticResource QuietButtonStyle}" Visibility="{x:Bind local:Ui.Show(ViewModel.ShowHeaderContinue), Mode=OneWay}">
+            <Button Grid.Column="2" VerticalAlignment="Center" Click="OnRoutingClick" Style="{StaticResource QuietButtonStyle}" ToolTipService.ToolTip="Choose who replies to unmentioned messages">
+                <TextBlock FontFamily="Cascadia Mono" FontSize="12" Foreground="{StaticResource HermesTextDim}" Text="{x:Bind ViewModel.RoutingLabel, Mode=OneWay}" />
+            </Button>
+            <Button Grid.Column="3" VerticalAlignment="Center" Command="{x:Bind ViewModel.ContinueHeaderCommand, Mode=OneWay}" IsEnabled="{x:Bind ViewModel.HeaderContinueEnabled, Mode=OneWay}" Style="{StaticResource QuietButtonStyle}" Visibility="{x:Bind local:Ui.Show(ViewModel.ShowHeaderContinue), Mode=OneWay}">
                 <TextBlock FontFamily="Cascadia Mono" FontSize="12" Foreground="{StaticResource HermesLink}" Text="{x:Bind ViewModel.HeaderContinueLabel, Mode=OneWay}" />
             </Button>
-            <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Visibility="{x:Bind local:Ui.Show(ViewModel.Running), Mode=OneWay}">
+            <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Visibility="{x:Bind local:Ui.Show(ViewModel.Running), Mode=OneWay}">
                 <views:BlocksSpinner Size="14" VerticalAlignment="Center" Visibility="{x:Bind local:Ui.Show(ViewModel.Stopping), Mode=OneWay}" />
                 <Button Command="{x:Bind ViewModel.StopCommand, Mode=OneWay}" IsEnabled="{x:Bind ViewModel.StopButtonEnabled, Mode=OneWay}" Style="{StaticResource QuietButtonStyle}">
                     <TextBlock FontSize="14" Foreground="{StaticResource HermesError}" Text="{x:Bind ViewModel.StopLabel, Mode=OneWay}" />
                 </Button>
             </StackPanel>
-            <Border VerticalAlignment="Bottom" Height="1" Background="{StaticResource HermesBorder}" Grid.ColumnSpan="4" />
+            <Border VerticalAlignment="Bottom" Height="1" Background="{StaticResource HermesBorder}" Grid.ColumnSpan="5" />
         </Grid>
 
         <!-- Presence while the room is active. -->
@@ -254,6 +258,7 @@
                 <Border Height="1" Background="{StaticResource HermesBorder}" />
                 <StackPanel MaxWidth="780" Padding="24,8,24,10" HorizontalAlignment="Stretch">
                     <TextBlock Margin="0,0,0,6" FontSize="13" Foreground="{StaticResource HermesError}" Text="{x:Bind ViewModel.Error, Mode=OneWay}" TextWrapping="Wrap" Visibility="{x:Bind local:Ui.Show(ViewModel.HasError), Mode=OneWay}" AutomationProperties.LiveSetting="Polite" />
+                    <TextBlock Margin="0,0,0,4" FontFamily="Cascadia Mono" FontSize="11" Foreground="{StaticResource HermesTextFaint}" Text="{x:Bind ViewModel.AddressingHint, Mode=OneWay}" MaxLines="1" TextTrimming="CharacterEllipsis" />
                     <ItemsControl Margin="0,0,0,8" ItemsSource="{x:Bind ViewModel.MentionSuggestions, Mode=OneWay}" Visibility="{x:Bind local:Ui.Show(ViewModel.HasMentionSuggestions), Mode=OneWay}">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate x:DataType="viewmodels:RoomMentionSuggestion">

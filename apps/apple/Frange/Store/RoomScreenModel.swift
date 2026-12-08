@@ -367,6 +367,21 @@ final class RoomScreenModel {
         }
     }
 
+    func setRouting(_ routing: String, leadMemberId: String? = nil) async {
+        do {
+            try await api.updateContext(
+                roomId: roomID,
+                purpose: context?.purpose ?? "",
+                notes: context?.notes ?? "",
+                routing: routing,
+                leadMemberId: leadMemberId
+            )
+            await refreshNow(forceRows: true)
+        } catch let err {
+            self.error = BridgeFailure.friendly(err, host: api.host)
+        }
+    }
+
     func stop() async {
         guard !stopping else { return }
         stopping = true

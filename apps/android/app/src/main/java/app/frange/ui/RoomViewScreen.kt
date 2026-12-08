@@ -164,6 +164,38 @@ private fun RoomHeader(
                     maxLines = 1,
                 )
             }
+            val routing = model.context?.routing
+            val leadId = model.context?.leadMemberId
+            val members = model.room.members.orEmpty()
+            val leadHandle = members.firstOrNull { it.memberId == leadId }?.let { it.handle ?: it.profile }
+            var routingMenu by remember { mutableStateOf(false) }
+            Box {
+                InterfrangeAction(onClick = { routingMenu = true }, tint = Theme.textDim) {
+                    Text(
+                        if (routing == "lead" && !leadHandle.isNullOrBlank()) "Lead: @$leadHandle" else "Everyone",
+                        style = Theme.monoLabel.copy(color = Theme.textDim),
+                        maxLines = 1,
+                    )
+                }
+                androidx.compose.material3.DropdownMenu(
+                    expanded = routingMenu,
+                    onDismissRequest = { routingMenu = false },
+                    containerColor = Theme.raised,
+                ) {
+                    androidx.compose.material3.DropdownMenuItem(
+                        text = { Text("Everyone (all reply)", color = Theme.text) },
+                        onClick = { routingMenu = false; model.setRouting("everyone", null) },
+                    )
+                    for (m in members) {
+                        val mid = m.memberId ?: continue
+                        val h = m.handle ?: m.profile ?: mid
+                        androidx.compose.material3.DropdownMenuItem(
+                            text = { Text("Lead: @$h", color = Theme.text) },
+                            onClick = { routingMenu = false; model.setRouting("lead", mid) },
+                        )
+                    }
+                }
+            }
             val continueTarget = visibleContinueTarget(model)
             if (continueTarget != null && !model.running) {
                 val id = continueTarget.discussionEventId.orEmpty()
@@ -590,7 +622,10 @@ private fun RoomComposer(model: RoomScreenModel, copying: Boolean) {
     val targets = memberTargets + pseudoTargets
     val mention = activeMention(field)
     val suggestions = mention?.let { context ->
-        targets.filter { it.handle.startsWith(context.query, ignoreCase = true) }.take(8)
+        targets.filter {
+            it.handle.contains(context.query, ignoreCase = true) ||
+                it.detail.contains(context.query, ignoreCase = true)
+        }.take(8)
     }.orEmpty()
 
     Column(
@@ -604,6 +639,23 @@ private fun RoomComposer(model: RoomScreenModel, copying: Boolean) {
                 it,
                 style = Theme.body.copy(fontSize = 13.sp, color = Theme.error),
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            )
+        }
+        Row(
+            Modifier.fillMaxWidth().padding(bottom = 4.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                app.frange.kit.RoomCadenceQueue.addressingLabel(
+                    draft = model.draft,
+                    members = model.room.members.orEmpty(),
+                    routing = model.context?.routing,
+                    leadMemberId = model.context?.leadMemberId,
+                ),
+                style = Theme.monoLabel.copy(color = Theme.textFaint),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
         if (suggestions.isNotEmpty() && mention != null) {

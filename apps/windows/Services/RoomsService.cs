@@ -97,6 +97,19 @@ public sealed class RoomsService(BridgeClient bridge)
             ["text"] = text,
         }, ct);
 
+    public Task<JsonNode> UpdateContextAsync(string roomId, string purpose, string notes, string routing, string? leadMemberId = null, CancellationToken ct = default)
+    {
+        var body = new JsonObject
+        {
+            ["roomId"] = roomId,
+            ["purpose"] = purpose,
+            ["notes"] = notes,
+            ["routing"] = routing,
+        };
+        if (!string.IsNullOrWhiteSpace(leadMemberId)) body["leadMemberId"] = leadMemberId;
+        return bridge.SendAsync(HttpMethod.Post, "/api/rooms/context", body, ct);
+    }
+
     private Task<RoomControlResponse> ControlAsync(string roomId, JsonObject fields, CancellationToken ct)
     {
         fields["roomId"] = roomId;

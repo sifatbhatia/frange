@@ -137,5 +137,38 @@ class RoomCadenceQueue(private val reducedMotion: Boolean = false) {
         const val MIN_DELAY_MS = 350L
         const val MAX_DELAY_MS = 1800L
         const val MS_PER_CHAR = 3L
+
+        private val MENTION_RE = Regex("@([A-Za-z0-9][A-Za-z0-9._:-]*)")
+
+        /** Mirrors gateway `resolve_mentions` so the composer tells the user who Round 0 will address. */
+        fun addressingLabel(
+            draft: String,
+            members: List<RoomMember>,
+            routing: String?,
+            leadMemberId: String?,
+        ): String {
+            val byHandle = members.mapNotNull { m ->
+                val h = m.handle?.takeIf { it.isNotBlank() } ?: m.profile?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                h.lowercase() to h
+            }.toMap()
+            var everyone = false
+            val mentioned = linkedSetOf<String>()
+            for (match in MENTION_RE.findAll(draft)) {
+                val h = match.groupValues[1].lowercase()
+                if (h == "all" || h == "everyone") {
+                    everyone = true
+                } else {
+                    byHandle[h]?.let { mentioned.add(it) }
+                }
+            }
+            if (everyone) return "→ everyone (${members.size})"
+            if (mentioned.isNotEmpty()) return "→ " + mentioned.joinToString(", ") { "@$it" }
+            if (routing == "lead") {
+                val lead = members.firstOrNull { it.memberId == leadMemberId }
+                val leadHandle = lead?.handle ?: lead?.profile ?: leadMemberId
+                if (!leadHandle.isNullOrBlank()) return "→ lead (@$leadHandle)"
+            }
+            return "→ everyone (${members.size})"
+        }
     }
 }

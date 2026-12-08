@@ -65,6 +65,27 @@ private struct RoomHeader: View {
                         .lineLimit(1)
                 }
                 Spacer(minLength: 4)
+                let routing = model.context?.routing
+                let leadId = model.context?.leadMemberId
+                let members = model.room.members ?? []
+                let leadHandle = members.first { $0.memberId == leadId }.flatMap { $0.handle ?? $0.profile }
+                Menu {
+                    Button("Everyone (all reply)") {
+                        Task { await model.setRouting("everyone", leadMemberId: nil) }
+                    }
+                    ForEach(members.compactMap { m -> (id: String, handle: String)? in
+                        guard let mid = m.memberId else { return nil }
+                        return (mid, m.handle ?? m.profile ?? mid)
+                    }, id: \.id) { item in
+                        Button("Lead: @\(item.handle)") {
+                            Task { await model.setRouting("lead", leadMemberId: item.id) }
+                        }
+                    }
+                } label: {
+                    Text(routing == "lead" && leadHandle != nil ? "Lead: @\(leadHandle!)" : "Everyone")
+                        .font(.system(.footnote, design: .monospaced))
+                        .foregroundStyle(Theme.textDim)
+                }
                 if let target = visibleContinueTarget(model), !model.running {
                     let id = target.discussionEventId ?? ""
                     Button { Task { await model.continueDiscussion(target) } } label: {
@@ -609,8 +630,10 @@ private struct RoomComposer: View {
 
     private var suggestions: [MentionTarget] {
         guard let mention else { return [] }
+        if mention.query.isEmpty { return Array(mentionTargets.prefix(8)) }
         return mentionTargets.filter { target in
-            target.handle.range(of: mention.query, options: [.anchored, .caseInsensitive]) != nil
+            target.handle.localizedCaseInsensitiveContains(mention.query) ||
+                target.detail.localizedCaseInsensitiveContains(mention.query)
         }.prefix(8).map { $0 }
     }
 
@@ -625,6 +648,15 @@ private struct RoomComposer: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
+            Text(RoomCadenceQueue.addressingLabel(
+                draft: text,
+                members: model.room.members ?? [],
+                routing: model.context?.routing,
+                leadMemberId: model.context?.leadMemberId
+            ))
+            .font(.system(.caption, design: .monospaced))
+            .foregroundStyle(Theme.textFaint)
+            .lineLimit(1)
             if let error = model.error {
                 Text(error)
                     .foregroundStyle(Theme.error)

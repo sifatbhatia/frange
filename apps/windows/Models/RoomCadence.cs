@@ -139,4 +139,43 @@ public sealed class RoomCadenceQueue(bool reducedMotion = false)
         }
         return outList;
     }
+
+    private static readonly System.Text.RegularExpressions.Regex MentionRegex =
+        new(@"@([A-Za-z0-9][A-Za-z0-9._:-]*)", System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    /// <summary>Mirrors gateway `resolve_mentions` so the composer shows who Round 0 will address.</summary>
+    public static string AddressingLabel(string draft, IReadOnlyList<RoomMember>? members, string? routing, string? leadMemberId)
+    {
+        var list = members ?? [];
+        var byHandle = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var m in list)
+        {
+            var h = !string.IsNullOrWhiteSpace(m.Handle) ? m.Handle : m.Profile;
+            if (!string.IsNullOrWhiteSpace(h)) byHandle[h] = h;
+        }
+        var everyone = false;
+        var mentioned = new List<string>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (System.Text.RegularExpressions.Match match in MentionRegex.Matches(draft ?? ""))
+        {
+            var h = match.Groups[1].Value;
+            if (h.Equals("all", StringComparison.OrdinalIgnoreCase) || h.Equals("everyone", StringComparison.OrdinalIgnoreCase))
+            {
+                everyone = true;
+            }
+            else if (byHandle.TryGetValue(h, out var canonical) && seen.Add(canonical))
+            {
+                mentioned.Add(canonical);
+            }
+        }
+        if (everyone) return $"→ everyone ({list.Count})";
+        if (mentioned.Count > 0) return "→ " + string.Join(", ", mentioned.Select(h => "@" + h));
+        if (string.Equals(routing, "lead", StringComparison.OrdinalIgnoreCase))
+        {
+            var lead = list.FirstOrDefault(m => m.MemberId == leadMemberId);
+            var leadHandle = lead?.Handle ?? lead?.Profile ?? leadMemberId;
+            if (!string.IsNullOrWhiteSpace(leadHandle)) return $"→ lead (@{leadHandle})";
+        }
+        return $"→ everyone ({list.Count})";
+    }
 }
