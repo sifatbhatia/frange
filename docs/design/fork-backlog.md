@@ -67,3 +67,18 @@ without a canonical state + screenshot grab method.
 **Proposed addition:**
 - `browser.state` — active page URL, title, profile, attached status.
 - `browser.screenshot` — read-only JPEG/PNG grab (mirroring `display.thumbnail`).
+
+---
+
+## 5. True Room Member Streaming (`groups` turn-delta / live-text)
+
+**Why:** `groups.*` has no member-delta/partial-text event; member replies enter
+the room log only as committed `message.member` events. v1 implements honest
+client-side presentation cadence + live typing indicators from `groups.state`
+(`docs/design/rooms-cadence-audit.md`), but true token streaming requires
+gateway wire support.
+
+**Proposed addition:**
+- `groups` member-turn delta event or per-member live-text surface.
+- Populate richer presence progress text (`progress` field shape in contract types)
+  so typing indicators can reflect live phase without polling hacks.

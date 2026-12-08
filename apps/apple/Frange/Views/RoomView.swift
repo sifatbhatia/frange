@@ -4,6 +4,7 @@ import SwiftUI
 /// Full multi-party room surface. Navigation chrome stays in WorkspaceView; Stop is a header control,
 /// never a composer control, matching the Android room.
 struct RoomViewScreen: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var model: RoomScreenModel
     @State private var copying = false
     let settings: SettingsModel
@@ -28,7 +29,11 @@ struct RoomViewScreen: View {
                 }
         }
         .background { Theme.canvas.ignoresSafeArea() }
-        .task { model.start() }
+        .task {
+            model.setReducedMotion(reduceMotion)
+            model.start()
+        }
+        .onChange(of: reduceMotion) { _, value in model.setReducedMotion(value) }
         .onDisappear { model.close() }
     }
 
@@ -206,6 +211,17 @@ private struct RoomTranscript: View {
                             RoomTranscriptRowView(row: envelope.row, model: model, copy: copy)
                         }
                     }
+                    ForEach(model.typingIndicators) { indicator in
+                        HStack(spacing: 8) {
+                            Circle()
+                                .fill(RoomColors.member(indicator.colorIndex))
+                                .frame(width: 7, height: 7)
+                            Text(indicator.label)
+                                .font(.system(.caption, design: .monospaced))
+                                .foregroundStyle(Theme.textFaint)
+                                .lineLimit(1)
+                        }
+                    }
                     Color.clear.frame(height: 1).id("room-end").accessibilityHidden(true)
                 }
                 .frame(maxWidth: 720, alignment: .leading)
@@ -231,7 +247,12 @@ private struct RoomTranscript: View {
                 }
             }
             .onChange(of: lastRowKey) { _, _ in
-                if model.running && positionedAtEnd && !model.rows.isEmpty {
+                if (model.running || !model.typingIndicators.isEmpty) && positionedAtEnd && !model.rows.isEmpty {
+                    proxy.scrollTo("room-end", anchor: .bottom)
+                }
+            }
+            .onChange(of: model.typingIndicators.count) { _, _ in
+                if positionedAtEnd && !model.typingIndicators.isEmpty {
                     proxy.scrollTo("room-end", anchor: .bottom)
                 }
             }

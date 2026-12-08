@@ -15,6 +15,7 @@ final class RoomScreenModel {
     private(set) var driver: RoomDriverStatus?
     private(set) var rows: [RoomTranscriptRow] = []
     private(set) var presence: [RoomPresenceEntry] = []
+    private(set) var typingIndicators: [RoomTypingIndicator] = []
     private(set) var pendingActions: [[String: JSONValue]] = []
     private(set) var paging: RoomPaging?
     private(set) var opening = false
@@ -53,6 +54,8 @@ final class RoomScreenModel {
     private var logOrder: [String] = []
     private var approvalRows: [RoomTranscriptRow] = []
     private var jobs: [Task<Void, Never>] = []
+    private var revealTask: Task<Void, Never>?
+    private var cadence = RoomCadenceQueue()
     private var refreshing = false
     private var refreshQueued = false
     private var queuedForceRows = false
@@ -81,7 +84,13 @@ final class RoomScreenModel {
         })
     }
 
+    func setReducedMotion(_ reduced: Bool) {
+        cadence.reducedMotion = reduced
+    }
+
     func close() {
+        revealTask?.cancel()
+        revealTask = nil
         jobs.forEach { $0.cancel() }
         jobs.removeAll()
     }
@@ -167,6 +176,7 @@ final class RoomScreenModel {
         if let value = response.paging { paging = value }
         if let value = response.presence { presence = value }
         if let value = response.pendingActions { pendingActions = value }
+        typingIndicators = cadence.typingIndicators(presence: presence)
     }
 
     private func approval(_ row: RoomTranscriptRow) -> Bool {
@@ -179,41 +189,70 @@ final class RoomScreenModel {
     }
 
     private func publishRows() {
-        rows = logOrder.compactMap { logRows[$0] } + approvalRows
+        rows = logOrder.compactMap { key in
+            cadence.isHidden(key) ? nil : logRows[key]
+        } + approvalRows
+        typingIndicators = cadence.typingIndicators(presence: presence)
+    }
+
+    private func scheduleRevealIfNeeded() {
+        guard cadence.hasPending, revealTask == nil else { return }
+        revealTask = Task { [weak self] in
+            defer { self?.revealTask = nil }
+            while let self, self.cadence.hasPending, !Task.isCancelled {
+                let wait = self.cadence.nextDelayMs()
+                if wait > 0 {
+                    do { try await Task.sleep(for: .milliseconds(wait)) } catch { return }
+                }
+                if Task.isCancelled { return }
+                self.cadence.revealNext()
+                self.publishRows()
+            }
+        }
     }
 
     private func replaceRows(_ incoming: [RoomTranscriptRow]) {
         var next: [String: RoomTranscriptRow] = [:]
         var order: [String] = []
+        var pairs: [(String, RoomTranscriptRow)] = []
         for (index, row) in incoming.enumerated() where !approval(row) {
             let key = rowKey(row, index: index)
             if next[key] == nil { order.append(key) }
             next[key] = row
+            pairs.append((key, row))
         }
         logRows = next
         logOrder = order
         approvalRows = incoming.filter { approval($0) }
+        cadence.markInitialOpen(pairs)
         publishRows()
     }
 
     private func mergeRows(_ incoming: [RoomTranscriptRow]) {
+        var added: [(String, RoomTranscriptRow)] = []
         for (index, row) in incoming.enumerated() where !approval(row) {
             let key = rowKey(row, index: index)
             if logRows[key] == nil { logOrder.append(key) }
             logRows[key] = row
+            added.append((key, row))
         }
         approvalRows = incoming.filter { approval($0) }
+        cadence.ingestLive(added)
         publishRows()
+        scheduleRevealIfNeeded()
     }
 
     private func prependRows(_ incoming: [RoomTranscriptRow]) {
         var older: [String: RoomTranscriptRow] = [:]
         var order: [String] = []
+        var pairs: [(String, RoomTranscriptRow)] = []
         for (index, row) in incoming.enumerated() where !approval(row) {
             let key = rowKey(row, index: index)
             if older[key] == nil { order.append(key) }
             older[key] = row
+            pairs.append((key, row))
         }
+        cadence.ingestHistory(pairs)
         for key in logOrder where older[key] == nil {
             if let row = logRows[key] {
                 order.append(key)
