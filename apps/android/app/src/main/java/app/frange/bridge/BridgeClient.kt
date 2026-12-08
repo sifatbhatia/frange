@@ -332,6 +332,23 @@ class BridgeClient(
         post("/api/sessions/delete", jsonObject("sessionId" to jsonString(sessionId)))
     }
 
+    suspend fun automationList(includeArchived: Boolean = false): AutomationSnapshot {
+        val query = if (includeArchived) listOf("includeArchived" to "1") else emptyList()
+        val el = BridgeJson.parseToJsonElement(String(get("/api/automation", query), Charsets.UTF_8))
+        return AutomationParser.parseSnapshot(el)
+    }
+
+    suspend fun automationKanbanTaskDetail(boardSlug: String, taskId: String): KanbanTaskDetail? {
+        val el = BridgeJson.parseToJsonElement(
+            String(get("/api/automation/kanban/tasks/${encode(boardSlug)}/${encode(taskId)}"), Charsets.UTF_8),
+        )
+        return AutomationParser.parseKanbanTaskDetail(el)
+    }
+
+    suspend fun automationCron(params: Map<String, JsonElement>) {
+        post("/api/automation/cron", jsonObjectOf(params))
+    }
+
     suspend fun run(threadId: String, content: JsonElement, onEvent: suspend (RunEvent) -> Unit) =
         withContext(Dispatchers.IO) {
             val input = jsonObject(

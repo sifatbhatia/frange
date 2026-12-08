@@ -87,6 +87,7 @@ fun WorkspaceView(vm: WorkspaceViewModel, settings: SettingsModel, disconnect: (
     }
     var activeRoom by remember { mutableStateOf<RoomSummary?>(null) }
     var activeBot by remember { mutableStateOf<BotSummary?>(null) }
+    var showAutomation by remember { mutableStateOf(false) }
 
     val open: (ChatModel.Destination) -> Unit = { destination ->
         focus.clearFocus()
@@ -144,7 +145,10 @@ fun WorkspaceView(vm: WorkspaceViewModel, settings: SettingsModel, disconnect: (
         val room = activeRoom
         val rooms = roomsApi
         val bot = activeBot
-        if (bot != null && bot.name != null) {
+        if (showAutomation) {
+            BackHandler { showAutomation = false }
+            AutomationScreen(client = vm.client, onBack = { showAutomation = false })
+        } else if (bot != null && bot.name != null) {
             val profile = bot.name
             val title = bot.title ?: profile
             val detailModel = remember(vm.client, profile, bot.canonicalId) {
@@ -178,6 +182,7 @@ fun WorkspaceView(vm: WorkspaceViewModel, settings: SettingsModel, disconnect: (
                     title = chat.title,
                     showMenu = !wide,
                     onMenu = { scope.launch { drawerState.open() } },
+                    onAutomation = { showAutomation = true },
                     onSettings = { showSettings = true },
                 )
                 ChatView(chat, settings)
@@ -226,7 +231,7 @@ fun WorkspaceView(vm: WorkspaceViewModel, settings: SettingsModel, disconnect: (
 }
 
 @Composable
-private fun TopBar(title: String, showMenu: Boolean, onMenu: () -> Unit, onSettings: () -> Unit) {
+private fun TopBar(title: String, showMenu: Boolean, onMenu: () -> Unit, onAutomation: () -> Unit, onSettings: () -> Unit) {
     Column {
         Row(
             Modifier
@@ -252,6 +257,9 @@ private fun TopBar(title: String, showMenu: Boolean, onMenu: () -> Unit, onSetti
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
             )
+            InterfrangeAction(onClick = onAutomation, tint = Theme.textDim) {
+                Text("Automation", style = Theme.body.copy(fontSize = 13.sp, color = Theme.textDim))
+            }
             InterfrangeIconAction(
                 icon = R.drawable.ic_settings,
                 label = "Settings",
