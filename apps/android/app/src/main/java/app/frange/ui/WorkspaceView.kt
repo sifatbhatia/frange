@@ -295,9 +295,13 @@ private fun SidebarContent(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     LaunchedEffect(foreground) {
+        if (foreground && model.bots.isEmpty()) {
+            model.refreshCatalogue()
+        }
         while (foreground) {
             kotlinx.coroutines.delay(15_000)
             if (!foreground) break
+            model.refreshCatalogue()
             model.searchSessions(debounce = false)
             model.refreshAgentThreads()
             model.refreshBotPresence()

@@ -115,11 +115,15 @@ struct WorkspaceView: View {
             activeRoom = nil
             activeBot = nil
         }
-        // While the app is in front, keep the running dots honest.
+        // While the app is in front, keep the bot catalogue and running dots honest.
         .task(id: scenePhase) {
+            if scenePhase == .active && sidebar.bots.isEmpty {
+                await sidebar.refreshCatalogue()
+            }
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(15))
                 if Task.isCancelled || scenePhase != .active { break }
+                await sidebar.refreshCatalogue()
                 await sidebar.searchSessions(debounce: false)
                 await sidebar.refreshAgentThreads()
                 await sidebar.refreshBotPresence()
@@ -293,6 +297,10 @@ private struct SidebarView: View {
             if let error = model.error { Text(error).font(.footnote).foregroundStyle(Theme.error) }
         }
         .listStyle(.sidebar)
+        .refreshable {
+            await model.refreshCatalogue()
+            await model.searchSessions(debounce: false)
+        }
         .confirmationDialog(
             "Delete this conversation?",
             isPresented: Binding(get: { deleteTarget != nil }, set: { if !$0 { deleteTarget = nil } }),
