@@ -22,6 +22,8 @@ public sealed class RoomMentionSuggestion(string handle, string detail, Action<R
 /// Screen state for one hosted room. Event-log rows merge by stable projection id; approvals are
 /// current-driver projections and are replaced wholesale, exactly like the Android room model.
 /// </summary>
+public sealed record PendingRoomAttachment(string Name, string Mime, string DataBase64, string SizeLabel);
+
 public sealed partial class RoomViewModel : ObservableObject
 {
     private readonly RoomsService _rooms;
@@ -104,7 +106,34 @@ public sealed partial class RoomViewModel : ObservableObject
     public bool IsEmpty => Rows.Count == 0;
     public bool ShowEmpty => IsEmpty && !Opening;
     public bool HasError => !string.IsNullOrEmpty(Error);
-    public bool CanSend => !Sending && !Opening && !string.IsNullOrWhiteSpace(Draft) && Room.State != "disbanded";
+    public ObservableCollection<PendingRoomAttachment> PendingAttachments { get; } = [];
+    public bool HasPendingAttachments => PendingAttachments.Count > 0;
+    public bool CanSend => !Sending && !Opening && (!string.IsNullOrWhiteSpace(Draft) || PendingAttachments.Count > 0) && Room.State != "disbanded";
+
+    public void AddAttachment(string name, string mime, byte[] bytes)
+    {
+        if (bytes.Length == 0) return;
+        if (bytes.Length > 15 * 1024 * 1024)
+        {
+            Error = $"{name} is over 15 MB.";
+            return;
+        }
+        var label = bytes.Length < 1024 ? $"{bytes.Length} B"
+            : bytes.Length < 1024 * 1024 ? $"{bytes.Length / 1024.0:F0} KB"
+            : $"{bytes.Length / (1024.0 * 1024.0):F1} MB";
+        PendingAttachments.Add(new PendingRoomAttachment(name, mime, Convert.ToBase64String(bytes), label));
+        OnPropertyChanged(nameof(HasPendingAttachments));
+        OnPropertyChanged(nameof(CanSend));
+    }
+
+    public void RemoveAttachment(PendingRoomAttachment item)
+    {
+        if (PendingAttachments.Remove(item))
+        {
+            OnPropertyChanged(nameof(HasPendingAttachments));
+            OnPropertyChanged(nameof(CanSend));
+        }
+    }
     public bool CanLoadOlder => HasOlder && !LoadingOlder && !Opening;
     public bool HasMentionSuggestions => MentionSuggestions.Count > 0;
     public string Placeholder => $"Message {Title}";
@@ -581,14 +610,26 @@ public sealed partial class RoomViewModel : ObservableObject
     private async Task SendAsync()
     {
         var text = Draft.Trim();
-        if (Sending || Opening || text.Length == 0 || Room.State == "disbanded") return;
+        var pending = PendingAttachments.ToList();
+        if (Sending || Opening || (text.Length == 0 && pending.Count == 0) || Room.State == "disbanded") return;
         Sending = true;
         Error = null;
         Draft = "";
+        PendingAttachments.Clear();
+        OnPropertyChanged(nameof(HasPendingAttachments));
+        OnPropertyChanged(nameof(CanSend));
         Sounds.Play("send");
         try
         {
-            await _rooms.SendAsync(RoomId, text, Guid.NewGuid().ToString());
+            var payloadAttachments = pending.Count > 0
+                ? pending.Select(a => new System.Text.Json.Nodes.JsonObject
+                {
+                    ["name"] = a.Name,
+                    ["mime"] = a.Mime,
+                    ["dataBase64"] = a.DataBase64,
+                }).ToList()
+                : null;
+            await _rooms.SendAsync(RoomId, text, Guid.NewGuid().ToString(), payloadAttachments);
             await RefreshNowAsync(forceRows: true);
         }
         catch (RoomNotAdmittedException refusal)
@@ -596,6 +637,9 @@ public sealed partial class RoomViewModel : ObservableObject
             // admitted:false is the only safe failure to hand back: nothing entered the room log.
             var returned = refusal.Text ?? text;
             Draft = string.IsNullOrWhiteSpace(Draft) ? returned : returned + "\n" + Draft;
+            foreach (var a in pending) PendingAttachments.Add(a);
+            OnPropertyChanged(nameof(HasPendingAttachments));
+            OnPropertyChanged(nameof(CanSend));
             Error = refusal.Message;
         }
         catch (Exception error)

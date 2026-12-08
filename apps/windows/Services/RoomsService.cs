@@ -89,13 +89,22 @@ public sealed class RoomsService(BridgeClient bridge)
         return PostAsync<RoomOpenResponse>("/api/rooms/open", body, ct);
     }
 
-    public Task<RoomSendResponse> SendAsync(string roomId, string text, string? eventId = null, CancellationToken ct = default) =>
-        PostAsync<RoomSendResponse>("/api/rooms/send", new JsonObject
+    public Task<RoomSendResponse> SendAsync(string roomId, string text, string? eventId = null, IReadOnlyList<JsonObject>? attachments = null, CancellationToken ct = default)
+    {
+        var body = new JsonObject
         {
             ["roomId"] = roomId,
             ["eventId"] = eventId ?? Guid.NewGuid().ToString(),
             ["text"] = text,
-        }, ct);
+        };
+        if (attachments is { Count: > 0 })
+        {
+            var arr = new JsonArray();
+            foreach (var a in attachments) arr.Add(a.DeepClone());
+            body["attachments"] = arr;
+        }
+        return PostAsync<RoomSendResponse>("/api/rooms/send", body, ct);
+    }
 
     public Task<JsonNode> UpdateContextAsync(string roomId, string purpose, string notes, string routing, string? leadMemberId = null, CancellationToken ct = default)
     {

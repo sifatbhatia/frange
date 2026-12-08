@@ -146,12 +146,21 @@ public struct RoomsClient: Sendable {
         return try await post("/api/rooms/open", body, timeout: 90)
     }
 
-    public func send(roomId: String, text: String, eventId: String = UUID().uuidString) async throws -> RoomSendResponse {
-        return try await post("/api/rooms/send", [
+    public func send(
+        roomId: String,
+        text: String,
+        eventId: String = UUID().uuidString,
+        attachments: [[String: JSONValue]] = []
+    ) async throws -> RoomSendResponse {
+        var body: [String: JSONValue] = [
             "roomId": .string(roomId),
             "eventId": .string(eventId),
             "text": .string(text),
-        ], timeout: 90)
+        ]
+        if !attachments.isEmpty {
+            body["attachments"] = .array(attachments.map { .object($0) })
+        }
+        return try await post("/api/rooms/send", body, timeout: 90)
     }
 
     public func updateContext(

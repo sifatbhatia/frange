@@ -2,6 +2,14 @@ import Foundation
 import FrangeKit
 import Observation
 
+struct PendingRoomAttachment: Identifiable, Equatable {
+    let id = UUID().uuidString
+    let name: String
+    let mime: String
+    let dataBase64: String
+    let sizeLabel: String
+}
+
 /**
  * Screen state for one room. Rows from the immutable event log are merged by their stable
  * projection id; approval rows are a projection of current driver state and are replaced wholesale.
@@ -31,7 +39,35 @@ final class RoomScreenModel {
     private(set) var approvalErrors: [String: String] = [:]
     private(set) var changeEvents = false
     var draft = ""
+    private(set) var pendingAttachments: [PendingRoomAttachment] = []
     private(set) var error: String?
+
+    func addAttachment(name: String, mime: String, data: Data) {
+        guard !data.isEmpty else { return }
+        if data.count > 15 * 1024 * 1024 {
+            error = "\(name) is over 15 MB."
+            return
+        }
+        let label: String
+        if data.count < 1024 {
+            label = "\(data.count) B"
+        } else if data.count < 1024 * 1024 {
+            label = "\(data.count / 1024) KB"
+        } else {
+            label = String(format: "%.1f MB", Double(data.count) / (1024.0 * 1024.0))
+        }
+        let cleanMime = mime.trimmingCharacters(in: .whitespacesAndNewlines)
+        pendingAttachments.append(PendingRoomAttachment(
+            name: name,
+            mime: cleanMime.isEmpty ? "application/octet-stream" : cleanMime,
+            dataBase64: data.base64EncodedString(),
+            sizeLabel: label
+        ))
+    }
+
+    func removeAttachment(_ id: String) {
+        pendingAttachments.removeAll { $0.id == id }
+    }
 
     var running: Bool {
         room.state == "running" || room.state == "blocked" || !presence.isEmpty
@@ -344,20 +380,32 @@ final class RoomScreenModel {
 
     func send() async {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !sending, !opening, !text.isEmpty, room.state != "disbanded" else { return }
+        let pending = pendingAttachments
+        guard !sending, !opening, (!text.isEmpty || !pending.isEmpty), room.state != "disbanded" else { return }
         sending = true
         error = nil
         draft = ""
+        pendingAttachments = []
         settings.play(.send)
         SettingsModel.haptic()
         defer { sending = false }
         do {
-            _ = try await api.send(roomId: roomID, text: text, eventId: UUID().uuidString)
+            let payloadAttachments: [[String: JSONValue]] = pending.map { item in
+                [
+                    "name": .string(item.name),
+                    "mime": .string(item.mime),
+                    "dataBase64": .string(item.dataBase64),
+                ]
+            }
+            _ = try await api.send(roomId: roomID, text: text, eventId: UUID().uuidString, attachments: payloadAttachments)
             await refreshNow(forceRows: true)
         } catch let refusal as RoomNotAdmitted {
             // admitted:false is the only safe failure to hand back: nothing entered the log.
             let returned = refusal.text ?? text
             draft = draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? returned : returned + "\n" + draft
+            if pendingAttachments.isEmpty && !pending.isEmpty {
+                pendingAttachments = pending
+            }
             self.error = refusal.message
         } catch is CancellationError {
         } catch {

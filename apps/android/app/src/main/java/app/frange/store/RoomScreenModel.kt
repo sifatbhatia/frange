@@ -67,6 +67,14 @@ data class RoomApproval(
  * Screen state for one room. Rows from the immutable event log are merged by their stable
  * projection id; approval rows are a projection of current driver state and are replaced wholesale.
  */
+data class PendingRoomAttachment(
+    val id: String = UUID.randomUUID().toString(),
+    val name: String,
+    val mime: String,
+    val dataBase64: String,
+    val sizeLabel: String,
+)
+
 class RoomScreenModel(
     private val api: RoomsApi,
     initialRoom: RoomSummary,
@@ -117,6 +125,32 @@ class RoomScreenModel(
     var changeEvents by mutableStateOf(false)
         private set
     var draft by mutableStateOf("")
+    var pendingAttachments by mutableStateOf<List<PendingRoomAttachment>>(emptyList())
+        private set
+
+    fun addAttachment(name: String, mime: String, bytes: ByteArray) {
+        if (bytes.isEmpty()) return
+        if (bytes.size > 15 * 1024 * 1024) {
+            error = "$name is over 15 MB."
+            return
+        }
+        val label = when {
+            bytes.size < 1024 -> "${bytes.size} B"
+            bytes.size < 1024 * 1024 -> "${bytes.size / 1024} KB"
+            else -> String.format("%.1f MB", bytes.size / (1024.0 * 1024.0))
+        }
+        val b64 = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
+        pendingAttachments = pendingAttachments + PendingRoomAttachment(
+            name = name,
+            mime = mime.ifBlank { "application/octet-stream" },
+            dataBase64 = b64,
+            sizeLabel = label,
+        )
+    }
+
+    fun removeAttachment(id: String) {
+        pendingAttachments = pendingAttachments.filterNot { it.id == id }
+    }
     var error by mutableStateOf<String?>(null)
 
     val running: Boolean
@@ -351,20 +385,30 @@ class RoomScreenModel(
 
     fun send() {
         val text = draft.trim()
-        if (sending || opening || text.isEmpty() || room.state == "disbanded") return
+        val pending = pendingAttachments
+        if (sending || opening || (text.isEmpty() && pending.isEmpty()) || room.state == "disbanded") return
         sending = true
         error = null
         draft = ""
+        pendingAttachments = emptyList()
         settings?.play(SettingsModel.Sound.Send)
         settings?.hapticFeedback()
         scope.launch {
             try {
-                api.send(roomId, text, UUID.randomUUID().toString())
+                val payloadAttachments = pending.map { item ->
+                    kotlinx.serialization.json.buildJsonObject {
+                        put("name", kotlinx.serialization.json.JsonPrimitive(item.name))
+                        put("mime", kotlinx.serialization.json.JsonPrimitive(item.mime))
+                        put("dataBase64", kotlinx.serialization.json.JsonPrimitive(item.dataBase64))
+                    }
+                }
+                api.send(roomId, text, UUID.randomUUID().toString(), payloadAttachments)
                 refreshNow(forceRows = true)
             } catch (exception: RoomsApi.NotAdmitted) {
                 // admitted:false is the only safe failure to hand back: nothing entered the log.
                 val returned = exception.text ?: text
                 draft = if (draft.isBlank()) returned else returned + "\n" + draft
+                pendingAttachments = pending + pendingAttachments
                 error = exception.message
             } catch (exception: CancellationException) {
                 throw exception

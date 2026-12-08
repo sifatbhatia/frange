@@ -2,6 +2,9 @@
 
 package app.frange.ui
 
+import android.provider.OpenableColumns
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.DragInteraction
@@ -65,8 +68,10 @@ import app.frange.mobile.R
 import app.frange.store.RoomApproval
 import app.frange.store.RoomScreenModel
 import app.frange.store.SettingsModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** Full multi-party room surface. Navigation chrome stays here so Stop is never a composer control. */
 @Composable
@@ -624,6 +629,36 @@ private fun completeMention(value: TextFieldValue, context: MentionContext, targ
 
 @Composable
 private fun RoomComposer(model: RoomScreenModel, copying: Boolean) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val ioScope = rememberCoroutineScope()
+    val attachLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isEmpty()) return@rememberLauncherForActivityResult
+        ioScope.launch {
+            for (uri in uris) {
+                val item = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val cr = context.contentResolver
+                        val mime = cr.getType(uri) ?: "application/octet-stream"
+                        var name = uri.lastPathSegment?.substringAfterLast('/') ?: "attachment"
+                        cr.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                            if (c.moveToFirst()) {
+                                val idx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                                if (idx >= 0) {
+                                    val found = c.getString(idx)
+                                    if (!found.isNullOrBlank()) name = found
+                                }
+                            }
+                        }
+                        val bytes = cr.openInputStream(uri)?.use { it.readBytes() } ?: return@runCatching null
+                        Triple(name, mime, bytes)
+                    }.getOrNull()
+                }
+                if (item != null) {
+                    model.addAttachment(item.first, item.second, item.third)
+                }
+            }
+        }
+    }
     var field by remember(model.roomId) { mutableStateOf(TextFieldValue(model.draft)) }
     LaunchedEffect(model.draft) {
         if (model.draft != field.text) {
@@ -712,6 +747,42 @@ private fun RoomComposer(model: RoomScreenModel, copying: Boolean) {
                 }
             }
         }
+        if (model.pendingAttachments.isNotEmpty()) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                for (att in model.pendingAttachments) {
+                    Row(
+                        Modifier
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(Theme.raised)
+                            .drawBehind {
+                                val stroke = 1.dp.toPx()
+                                drawRect(Theme.border, style = androidx.compose.ui.graphics.drawscope.Stroke(stroke))
+                            }
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            "${att.name} · ${att.sizeLabel}",
+                            style = Theme.monoLabel.copy(color = Theme.text),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        InterfrangeAction(
+                            onClick = { model.removeAttachment(att.id) },
+                        ) {
+                            Text("×", style = Theme.monoLabel.copy(color = Theme.textFaint))
+                        }
+                    }
+                }
+            }
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
             Text("›", style = Theme.body.copy(fontFamily = Theme.mono, color = Theme.accent))
             Box(Modifier.weight(1f)) {
@@ -734,8 +805,14 @@ private fun RoomComposer(model: RoomScreenModel, copying: Boolean) {
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            InterfrangeAction(
+                onClick = { attachLauncher.launch(arrayOf("*/*")) },
+                enabled = !model.sending && !model.opening && model.room.state != "disbanded",
+            ) {
+                Text("+ attach", style = Theme.monoLabel.copy(color = Theme.accent))
+            }
             Text(
-                "@ to mention · everyone if unmentioned",
+                "@ to mention · images & files",
                 style = Theme.monoLabel.copy(color = Theme.textFaint),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -748,7 +825,7 @@ private fun RoomComposer(model: RoomScreenModel, copying: Boolean) {
                 label = "Send to room",
                 onClick = model::send,
                 tint = Theme.accent,
-                enabled = !model.sending && !model.opening && field.text.isNotBlank() && model.room.state != "disbanded",
+                enabled = !model.sending && !model.opening && (field.text.isNotBlank() || model.pendingAttachments.isNotEmpty()) && model.room.state != "disbanded",
             )
         }
     }

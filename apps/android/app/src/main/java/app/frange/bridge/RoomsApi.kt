@@ -28,6 +28,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.job
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -199,20 +200,22 @@ class RoomsApi(
         return decode(post("/api/rooms/open", jsonObjectOf(body), timeout = 90))
     }
 
-    suspend fun send(roomId: String, text: String, eventId: String = UUID.randomUUID().toString()): RoomSendResponse =
-        decode(
-            post(
-                "/api/rooms/send",
-                jsonObjectOf(
-                    mapOf(
-                        "roomId" to jsonString(roomId),
-                        "eventId" to jsonString(eventId),
-                        "text" to jsonString(text),
-                    ),
-                ),
-                timeout = 90,
-            ),
+    suspend fun send(
+        roomId: String,
+        text: String,
+        eventId: String = UUID.randomUUID().toString(),
+        attachments: List<JsonObject> = emptyList(),
+    ): RoomSendResponse {
+        val fields = linkedMapOf<String, JsonElement>(
+            "roomId" to jsonString(roomId),
+            "eventId" to jsonString(eventId),
+            "text" to jsonString(text),
         )
+        if (attachments.isNotEmpty()) {
+            fields["attachments"] = kotlinx.serialization.json.JsonArray(attachments)
+        }
+        return decode(post("/api/rooms/send", jsonObjectOf(fields), timeout = 90))
+    }
 
     private suspend fun control(roomId: String, fields: Map<String, JsonElement>, timeout: Long = 90): RoomControlResponse =
         decode(

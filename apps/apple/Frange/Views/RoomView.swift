@@ -1,5 +1,6 @@
 import FrangeKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// Full multi-party room surface. Navigation chrome stays in WorkspaceView; Stop is a header control,
 /// never a composer control, matching the Android room.
@@ -626,6 +627,7 @@ private struct RoomComposer: View {
     @State private var text = ""
     @State private var selection = NSRange(location: 0, length: 0)
     @State private var hydrated = false
+    @State private var showFilePicker = false
 
     private var mentionTargets: [MentionTarget] {
         let members = (model.room.members ?? []).compactMap { member -> MentionTarget? in
@@ -652,7 +654,7 @@ private struct RoomComposer: View {
     }
 
     private var sendDisabled: Bool {
-        model.sending || model.opening || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || model.room.state == "disbanded"
+        model.sending || model.opening || (text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && model.pendingAttachments.isEmpty) || model.room.state == "disbanded"
     }
 
     private var editorHeight: CGFloat {
@@ -685,6 +687,34 @@ private struct RoomComposer: View {
                     model.draft = completed.text
                 }
             }
+            if !model.pendingAttachments.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(model.pendingAttachments) { att in
+                            HStack(spacing: 6) {
+                                Text("\(att.name) · \(att.sizeLabel)")
+                                    .font(.system(.caption, design: .monospaced))
+                                    .foregroundStyle(Theme.text)
+                                    .lineLimit(1)
+                                Button {
+                                    model.removeAttachment(att.id)
+                                } label: {
+                                    Text("×")
+                                        .font(.system(.caption, design: .monospaced))
+                                        .foregroundStyle(Theme.textFaint)
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel("Remove \(att.name)")
+                            }
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(Theme.raised)
+                            .overlay(Rectangle().stroke(Theme.border, lineWidth: 1))
+                            .clipShape(RoundedRectangle(cornerRadius: 4))
+                        }
+                    }
+                }
+            }
             HStack(alignment: .top, spacing: 10) {
                 Text("›")
                     .font(.system(.body, design: .monospaced))
@@ -703,7 +733,17 @@ private struct RoomComposer: View {
                 }
             }
             HStack(spacing: 14) {
-                Text("@ to mention · everyone if unmentioned")
+                Button {
+                    showFilePicker = true
+                } label: {
+                    Text("+ attach")
+                        .font(.system(.footnote, design: .monospaced))
+                        .foregroundStyle(Theme.accent)
+                }
+                .buttonStyle(.plain)
+                .disabled(model.sending || model.opening || model.room.state == "disbanded")
+                .accessibilityLabel("Attach image or file")
+                Text("@ to mention · images & files")
                     .font(.system(.footnote, design: .monospaced))
                     .foregroundStyle(Theme.textFaint)
                     .lineLimit(1)
@@ -723,6 +763,21 @@ private struct RoomComposer: View {
                 .foregroundStyle(sendDisabled ? Theme.textFaint : Theme.accent)
             }
             .font(.body)
+        }
+        .fileImporter(
+            isPresented: $showFilePicker,
+            allowedContentTypes: [.image, .pdf, .item],
+            allowsMultipleSelection: true
+        ) { result in
+            guard case .success(let urls) = result else { return }
+            for url in urls {
+                let accessed = url.startAccessingSecurityScopedResource()
+                defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+                if let data = try? Data(contentsOf: url) {
+                    let mime = UTType(filenameExtension: url.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
+                    model.addAttachment(name: url.lastPathComponent, mime: mime, data: data)
+                }
+            }
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 7)

@@ -1,9 +1,11 @@
+using System.IO;
 using Hermes.Models;
 using Hermes.Services;
 using Hermes.ViewModels;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
+using Windows.Storage.Pickers;
 using Windows.System;
 using Windows.UI.Core;
 
@@ -20,6 +22,35 @@ public sealed partial class RoomView : UserControl
 
     private void OnShowSidebar(object sender, RoutedEventArgs e) =>
         SidebarToggleRequested?.Invoke(this, e);
+
+    private async void OnAttach(object sender, RoutedEventArgs e)
+    {
+        if (ViewModel is null) return;
+        var picker = new FileOpenPicker();
+        WinRT.Interop.InitializeWithWindow.Initialize(picker, App.WindowHandle);
+        picker.FileTypeFilter.Add("*");
+        var files = await picker.PickMultipleFilesAsync();
+        if (files is null) return;
+        foreach (var file in files)
+        {
+            try
+            {
+                var bytes = await File.ReadAllBytesAsync(file.Path);
+                var mime = string.IsNullOrEmpty(file.ContentType) ? "application/octet-stream" : file.ContentType;
+                ViewModel.AddAttachment(file.Name, mime, bytes);
+            }
+            catch (Exception ex)
+            {
+                ViewModel.Error = $"Couldn’t read {file.Name} — {ex.Message}";
+            }
+        }
+    }
+
+    private void OnRemoveAttachment(object sender, RoutedEventArgs e)
+    {
+        if (ViewModel is not null && sender is FrameworkElement { DataContext: PendingRoomAttachment item })
+            ViewModel.RemoveAttachment(item);
+    }
 
     private void OnRoutingClick(object sender, RoutedEventArgs e)
     {
