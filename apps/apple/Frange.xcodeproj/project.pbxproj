@@ -11,6 +11,12 @@
 		7EDDC54B3499CD259B7693C6 /* BridgeClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = BAF34177177E2B6298FB9806 /* BridgeClient.swift */; };
 		F7A000000000000000000018 /* MediaStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = F7A000000000000000000016 /* MediaStore.swift */; };
 		F7A000000000000000000019 /* MediaStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = F7A000000000000000000016 /* MediaStore.swift */; };
+		B07000000000000000000002 /* BotPresenceService.swift in Sources */ = {isa = PBXBuildFile; fileRef = B07000000000000000000001 /* BotPresenceService.swift */; };
+		B07000000000000000000003 /* BotPresenceService.swift in Sources */ = {isa = PBXBuildFile; fileRef = B07000000000000000000001 /* BotPresenceService.swift */; };
+		B07000000000000000000005 /* BotDetailModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = B07000000000000000000004 /* BotDetailModel.swift */; };
+		B07000000000000000000006 /* BotDetailModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = B07000000000000000000004 /* BotDetailModel.swift */; };
+		B07000000000000000000008 /* BotDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B07000000000000000000007 /* BotDetailView.swift */; };
+		B07000000000000000000009 /* BotDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B07000000000000000000007 /* BotDetailView.swift */; };
 		F7A00000000000000000001A /* MediaView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F7A000000000000000000017 /* MediaView.swift */; };
 		F7A00000000000000000001B /* MediaView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F7A000000000000000000017 /* MediaView.swift */; };
 		10720E5BDE3DF84740C79B1C /* FrangeStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9D0FF9B6ABF9DF377F9A169 /* FrangeStyle.swift */; };
@@ -134,6 +140,9 @@
 		C6D6F31C30D6300572F13741 /* EmbeddedWebView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EmbeddedWebView.swift; sourceTree = "<group>"; };
 		AE7ABB18556232E41DA22657 /* MarkdownView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarkdownView.swift; sourceTree = "<group>"; };
 		F7A000000000000000000016 /* MediaStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaStore.swift; sourceTree = "<group>"; };
+		B07000000000000000000001 /* BotPresenceService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BotPresenceService.swift; sourceTree = "<group>"; };
+		B07000000000000000000004 /* BotDetailModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BotDetailModel.swift; sourceTree = "<group>"; };
+		B07000000000000000000007 /* BotDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BotDetailView.swift; sourceTree = "<group>"; };
 		F7A000000000000000000017 /* MediaView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaView.swift; sourceTree = "<group>"; };
 		11CFF1242603924CDC278665 /* PairingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairingView.swift; sourceTree = "<group>"; };
 		BCE3EA505436FC15308D42C4 /* QRScanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QRScanner.swift; sourceTree = "<group>"; };
@@ -201,6 +210,7 @@
 			children = (
 				BAF34177177E2B6298FB9806 /* BridgeClient.swift */,
 				F7A000000000000000000016 /* MediaStore.swift */,
+				B07000000000000000000001 /* BotPresenceService.swift */,
 			);
 			path = Bridge;
 			sourceTree = "<group>";
@@ -222,6 +232,7 @@
 				81009E0E6869B7FD1C643C80 /* SidebarModel.swift */,
 				f3bb915fc209f27a40485ad4 /* RoomsListModel.swift */,
 				5902af5ee0968d095d50acf6 /* RoomScreenModel.swift */,
+				B07000000000000000000004 /* BotDetailModel.swift */,
 			);
 			path = Store;
 			sourceTree = "<group>";
@@ -241,6 +252,7 @@
 				F7A000000000000000000026 /* RefreshRuntimeView.swift */,
 				20ef2f1626bf5cff7e057e4f /* RoomsListView.swift */,
 				71a3f0531f8aeef3234c56c0 /* RoomView.swift */,
+				B07000000000000000000007 /* BotDetailView.swift */,
 				8c2d6022aa6a433e496dc540 /* CursorTextEditor.swift */,
 				f6b6d669440797c45aa82403 /* RoomColors.swift */,
 			);
@@ -502,6 +514,9 @@
 				98E2BB486DC1A355EBC61B94 /* EmbeddedWebView.swift in Sources */,
 				368A008AB6BE4CD6583A77C7 /* MarkdownView.swift in Sources */,
 				F7A000000000000000000018 /* MediaStore.swift in Sources */,
+				B07000000000000000000002 /* BotPresenceService.swift in Sources */,
+				B07000000000000000000005 /* BotDetailModel.swift in Sources */,
+				B07000000000000000000008 /* BotDetailView.swift in Sources */,
 				F7A00000000000000000001A /* MediaView.swift in Sources */,
 				7932895FDD5C63D1B1B95D82 /* PairingView.swift in Sources */,
 				28871E960914C9BA78668B48 /* QRScanner.swift in Sources */,
@@ -534,6 +549,9 @@
 				B77FBDD36BECE1139DE49A6D /* EmbeddedWebView.swift in Sources */,
 				FA7362E031F117A03D8188BC /* MarkdownView.swift in Sources */,
 				F7A000000000000000000019 /* MediaStore.swift in Sources */,
+				B07000000000000000000003 /* BotPresenceService.swift in Sources */,
+				B07000000000000000000006 /* BotDetailModel.swift in Sources */,
+				B07000000000000000000009 /* BotDetailView.swift in Sources */,
 				F7A00000000000000000001B /* MediaView.swift in Sources */,
 				E5A0A12FF93CC8265B2CE615 /* PairingView.swift in Sources */,
 				C610C652F901FBFF7DAAA15F /* QRScanner.swift in Sources */,

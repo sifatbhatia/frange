@@ -7,6 +7,7 @@ final class SidebarModel {
     var search = ""
     private(set) var sessions: [SessionSummary] = []
     private(set) var bots: [BotSummary] = []
+    private(set) var botPresence: [String: BotPresenceState] = [:]
     private(set) var agents: [AgentSummary] = []
     private(set) var projects: [ProjectSummary] = []
     private(set) var agentThreads: [AgentThread] = []
@@ -73,7 +74,10 @@ final class SidebarModel {
         async let bots = try? client.bots()
         async let agents = try? client.agents()
         async let threads = try? client.agentThreads()
-        if let result = await bots { self.bots = result.bots ?? [] }
+        if let result = await bots {
+            self.bots = result.bots ?? []
+            Task { await refreshBotPresence() }
+        }
         if let result = await agents {
             self.agents = result.agents ?? []
             projects = result.projects ?? []
@@ -83,6 +87,16 @@ final class SidebarModel {
 
     func refreshAgentThreads() async {
         if let result = try? await client.agentThreads() { agentThreads = result.threads ?? [] }
+    }
+
+    func refreshBotPresence() async {
+        let targets = bots.compactMap { bot -> BotPresenceTarget? in
+            guard let name = bot.name, !name.isEmpty else { return nil }
+            return BotPresenceTarget(profile: name, canonicalId: bot.canonicalId)
+        }
+        guard !targets.isEmpty else { return }
+        let service = BotPresenceService(client: client)
+        botPresence = await service.readMany(targets)
     }
 
     /// Returns false and sets `error` when the bridge refuses.

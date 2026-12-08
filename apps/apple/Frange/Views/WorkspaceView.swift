@@ -8,6 +8,7 @@ struct WorkspaceView: View {
     @State private var compactColumn: NavigationSplitViewColumn = .detail
     @State private var showSettings = false
     @State private var activeRoom: RoomSummary?
+    @State private var activeBot: BotSummary?
     let settings: SettingsModel
     let client: BridgeClient
     let roomsClient: RoomsClient
@@ -29,9 +30,11 @@ struct WorkspaceView: View {
                 chat: chat,
                 roomsClient: roomsClient,
                 activeRoomId: activeRoom?.stableId,
+                activeBotProfile: activeBot?.name,
                 open: open,
                 newChat: newChat,
-                openRoom: openRoom
+                openRoom: openRoom,
+                openBotDetail: openBotDetail
             )
                 .navigationTitle("Interfrange")
                 .navigationSplitViewColumnWidth(min: 220, ideal: 260, max: 330)
@@ -40,14 +43,25 @@ struct WorkspaceView: View {
                 #endif
         } detail: {
             Group {
-                if let room = activeRoom {
+                if let bot = activeBot, let profile = bot.name {
+                    let title = bot.title ?? profile
+                    BotDetailView(
+                        client: client,
+                        profile: profile,
+                        title: title,
+                        canonicalId: bot.canonicalId,
+                        livePresence: sidebar.botPresence[profile],
+                        onOpenDm: { open(.bot(profile: profile, title: title)) }
+                    )
+                    .id("bot-detail:" + profile)
+                } else if let room = activeRoom {
                     RoomViewScreen(client: roomsClient, initialRoom: room, settings: settings)
                         .id(room.stableId)
                 } else {
                     ChatView(model: chat, settings: settings)
                 }
             }
-                .navigationTitle(activeRoom?.name ?? chat.title)
+                .navigationTitle(activeBot.map { $0.title ?? $0.name ?? "Bot" } ?? activeRoom?.name ?? chat.title)
                 #if os(iOS)
                 .navigationBarTitleDisplayMode(.inline)
                 #endif
@@ -89,8 +103,14 @@ struct WorkspaceView: View {
         .onChange(of: scenePhase) { _, phase in chat.setForeground(phase == .active) }
         // A chat opened outside the sidebar callbacks (for example by a notification) must
         // bring that chat back into view even while a room is showing.
-        .onChange(of: chat.threadID) { _, _ in activeRoom = nil }
-        .onChange(of: chat.selection) { _, _ in activeRoom = nil }
+        .onChange(of: chat.threadID) { _, _ in
+            activeRoom = nil
+            activeBot = nil
+        }
+        .onChange(of: chat.selection) { _, _ in
+            activeRoom = nil
+            activeBot = nil
+        }
         // While the app is in front, keep the running dots honest.
         .task(id: scenePhase) {
             while !Task.isCancelled {
@@ -98,6 +118,7 @@ struct WorkspaceView: View {
                 if Task.isCancelled || scenePhase != .active { break }
                 await sidebar.searchSessions(debounce: false)
                 await sidebar.refreshAgentThreads()
+                await sidebar.refreshBotPresence()
             }
         }
         .sheet(isPresented: $showSettings) {
@@ -110,6 +131,7 @@ struct WorkspaceView: View {
 
     private func open(_ destination: ChatModel.Destination) {
         activeRoom = nil
+        activeBot = nil
         Task {
             await chat.open(destination)
             if chat.error == nil { compactColumn = .detail }
@@ -118,12 +140,20 @@ struct WorkspaceView: View {
 
     private func newChat() {
         activeRoom = nil
+        activeBot = nil
         chat.newChat()
         compactColumn = .detail
     }
 
     private func openRoom(_ room: RoomSummary) {
+        activeBot = nil
         activeRoom = room
+        compactColumn = .detail
+    }
+
+    private func openBotDetail(_ bot: BotSummary) {
+        activeRoom = nil
+        activeBot = bot
         compactColumn = .detail
     }
 }
@@ -133,9 +163,11 @@ private struct SidebarView: View {
     let chat: ChatModel
     let roomsClient: RoomsClient
     let activeRoomId: String?
+    let activeBotProfile: String?
     let open: (ChatModel.Destination) -> Void
     let newChat: () -> Void
     let openRoom: (RoomSummary) -> Void
+    let openBotDetail: (BotSummary) -> Void
     @State private var deleteTarget: String?
     @State private var selecting = false
     @State private var selected: Set<String> = []
@@ -175,7 +207,15 @@ private struct SidebarView: View {
                     ForEach(model.bots.filter { $0.name != nil }, id: \.name) { bot in
                         if let name = bot.name {
                             let title = bot.title ?? name
-                            row(title, key: "bot:" + name, subtitle: bot.preview, selectionActive: activeRoomId == nil) { open(.bot(profile: name, title: title)) }
+                            let presence = model.botPresence[name] ?? .unknown
+                            row(
+                                title,
+                                key: "bot:" + name,
+                                subtitle: bot.preview,
+                                selectionActive: activeRoomId == nil && (activeBotProfile == nil || activeBotProfile == name),
+                                forceSelected: activeBotProfile == name,
+                                presence: presence
+                            ) { openBotDetail(bot) }
                         }
                     }
                 }
@@ -327,8 +367,8 @@ private struct SidebarView: View {
         .background { Theme.sidebar.ignoresSafeArea() }
     }
 
-    private func row(_ title: String, key: String, subtitle: String?, available: Bool = true, running: Bool = false, selectionActive: Bool = true, onDelete: (() -> Void)? = nil, action: @escaping () -> Void) -> some View {
-        let current = selectionActive && chat.selection == key
+    private func row(_ title: String, key: String, subtitle: String?, available: Bool = true, running: Bool = false, selectionActive: Bool = true, forceSelected: Bool = false, presence: BotPresenceState? = nil, onDelete: (() -> Void)? = nil, action: @escaping () -> Void) -> some View {
+        let current = forceSelected || (selectionActive && chat.selection == key)
         let runningDot = running || (current && chat.isRunning)
         return Button {
             #if os(iOS)
@@ -347,7 +387,12 @@ private struct SidebarView: View {
                         }
                     }
                     Spacer(minLength: 0)
-                    if runningDot {
+                    if let presence, presence != .none {
+                        Circle()
+                            .fill(botPresenceColor(presence))
+                            .frame(width: 7, height: 7)
+                            .accessibilityLabel(BotDetailParser.presenceLabel(presence))
+                    } else if runningDot {
                         Circle()
                             .fill(Theme.accent)
                             .frame(width: 6, height: 6)
