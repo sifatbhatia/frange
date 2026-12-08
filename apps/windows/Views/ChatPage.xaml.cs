@@ -512,13 +512,9 @@ public sealed partial class ChatPage : Page
                     throw new InvalidOperationException("The Hermes pair is unavailable.");
                 await ViewModel.EnableFusionAsync(lead, leadProvider, side, sideProvider);
             }
-            else if (choice.Model == "__fusion_custom__")
+            else if (!string.IsNullOrWhiteSpace(choice.SidekickModel) && !string.IsNullOrWhiteSpace(choice.Provider) && !string.IsNullOrWhiteSpace(choice.SidekickProvider))
             {
-                var lead = await Views.ModelPicker.PickAsync(XamlRoot, options, ViewModel.ModelName, title: "Choose the lead");
-                if (lead is not { } leadChoice || string.IsNullOrWhiteSpace(leadChoice.Provider)) return;
-                var side = await Views.ModelPicker.PickAsync(XamlRoot, options, ViewModel.ModelName, title: "Choose the sidekick");
-                if (side is not { } sideChoice || string.IsNullOrWhiteSpace(sideChoice.Provider)) return;
-                await ViewModel.EnableFusionAsync(leadChoice.Model, leadChoice.Provider, sideChoice.Model, sideChoice.Provider);
+                await ViewModel.EnableFusionAsync(choice.Model, choice.Provider, choice.SidekickModel, choice.SidekickProvider);
             }
             else await ViewModel.SelectModelAsync(choice.Model, choice.Provider);
         }

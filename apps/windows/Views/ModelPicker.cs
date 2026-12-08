@@ -9,6 +9,12 @@ namespace Hermes.Views;
 /// <summary>A searchable list of every model, grouped by provider. Returns the choice, or null if dismissed.</summary>
 public static class ModelPicker
 {
+    public sealed record PickResult(
+        string Model,
+        string? Provider,
+        string? SidekickModel = null,
+        string? SidekickProvider = null);
+
     private sealed record Choice(string Model, string? Provider);
 
     private const int PerProviderCap = 60;
@@ -16,9 +22,11 @@ public static class ModelPicker
     private static Brush Res(string key) => (Brush)Application.Current.Resources[key];
 
     /// <param name="refresh">Re-asks every provider for its live list (slow); null hides the Refresh button.</param>
-    public static async Task<(string Model, string? Provider)?> PickAsync(XamlRoot root, JsonNode options, string currentModel, string? agentName = null, bool fusionActive = false, Func<Task<JsonNode>>? refresh = null, JsonNode? fusionStatus = null, bool showFusion = false, string? title = null)
+    public static async Task<PickResult?> PickAsync(XamlRoot root, JsonNode options, string currentModel, string? agentName = null, bool fusionActive = false, Func<Task<JsonNode>>? refresh = null, JsonNode? fusionStatus = null, bool showFusion = false, string? title = null)
     {
-        Choice? picked = null;
+        PickResult? picked = null;
+        var fusionStep = 0; // 0 = normal, 1 = pick custom lead, 2 = pick custom sidekick
+        Choice? customLead = null;
         var search = new TextBox { PlaceholderText = "Search models", Margin = new Thickness(0, 0, 0, 10) };
         var list = new ListView { SelectionMode = ListViewSelectionMode.Single, MaxHeight = 420 };
         var providers = (options["providers"]?.AsArray() ?? []).Where(p => p is not null).Cast<JsonNode>().ToList();
@@ -60,7 +68,15 @@ public static class ModelPicker
         var pairLabel = pair is null ? "Hermes pair is not configured." :
             $"Hermes pair: {ModelNames.Pretty(pair["lead"]?["model"]?.GetValue<string>())} + {ModelNames.Pretty(pair["sidekick"]?["model"]?.GetValue<string>())}";
         var usePair = new Button { Content = "Use Hermes pair", IsEnabled = pair is not null && available };
-        var customPair = new Button { Content = "Choose other Fusion models" };
+        var customPair = new Button { Content = "Choose other Fusion models", IsEnabled = available };
+        var fusionStepBanner = new TextBlock
+        {
+            FontSize = 13,
+            Foreground = Res("HermesLink"),
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 0, 0, 8),
+            Visibility = Visibility.Collapsed,
+        };
         var fusionPanel = new StackPanel
         {
             Spacing = 6, Margin = new Thickness(0, 0, 0, 12),
@@ -87,12 +103,22 @@ public static class ModelPicker
                 new TextBlock { Text = "Fusion selects a model for each request. The selected model can delegate work.", FontSize = 13,
                     Foreground = Res("HermesTextDim"), TextWrapping = TextWrapping.Wrap,
                     Margin = new Thickness(0, 0, 0, 10), Visibility = fusionActive ? Visibility.Visible : Visibility.Collapsed },
-                fusionPanel, searchRow, refreshing, refreshError, list,
+                fusionStepBanner, fusionPanel, searchRow, refreshing, refreshError, list,
             } },
         };
 
-        usePair.Click += (_, _) => { picked = new Choice("__fusion_defaults__", null); dialog.Hide(); };
-        customPair.Click += (_, _) => { picked = new Choice("__fusion_custom__", null); dialog.Hide(); };
+        usePair.Click += (_, _) => { picked = new PickResult("__fusion_defaults__", null); dialog.Hide(); };
+        customPair.Click += (_, _) =>
+        {
+            fusionStep = 1;
+            customLead = null;
+            fusionPanel.Visibility = Visibility.Collapsed;
+            dialog.Title = "Choose Fusion lead (1/2)";
+            fusionStepBanner.Text = "Step 1 of 2 — select the lead model from the list below.";
+            fusionStepBanner.Visibility = Visibility.Visible;
+            search.Text = "";
+            list.SelectedIndex = -1;
+        };
 
         var running = false;
         refreshButton.Click += async (_, _) =>
@@ -168,11 +194,29 @@ public static class ModelPicker
         list.SelectionChanged += (_, _) =>
         {
             if (list.SelectedItem is not ListViewItem { Tag: Choice choice }) return;
-            picked = choice;
+            if (fusionStep == 1)
+            {
+                if (string.IsNullOrWhiteSpace(choice.Provider)) return;
+                customLead = choice;
+                fusionStep = 2;
+                dialog.Title = "Choose Fusion sidekick (2/2)";
+                fusionStepBanner.Text = $"Lead: {ModelNames.Pretty(choice.Model)} · Step 2 of 2 — select the sidekick model.";
+                search.Text = "";
+                list.SelectedIndex = -1;
+                return;
+            }
+            if (fusionStep == 2 && customLead is not null)
+            {
+                if (string.IsNullOrWhiteSpace(choice.Provider)) return;
+                picked = new PickResult(customLead.Model, customLead.Provider, choice.Model, choice.Provider);
+                dialog.Hide();
+                return;
+            }
+            picked = new PickResult(choice.Model, choice.Provider);
             dialog.Hide();
         };
         Fill();
         await dialog.ShowAsync();
-        return picked is null ? null : (picked.Model, picked.Provider);
+        return picked;
     }
 }
