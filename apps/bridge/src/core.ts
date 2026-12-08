@@ -54,7 +54,8 @@ export class BridgeCore {
     this.terminals = new TerminalHost(this.agents, this.registry)
     this.transcripts = new AcpTranscripts(join(dataDir, 'acp'))
     this.threads = new ThreadService(this.gateway, this.registry, profile => this.gatewayFor(profile), this.toolResults,
-      new FullRows(join(dataDir, 'full-rows.json')))
+      new FullRows(join(dataDir, 'full-rows.json')),
+      profile => (!profile || profile === 'default') ? this.gateway : this.profileGateways.get(profile))
     this.gateway.onServerRequest(req => this.handleServerRequest(req))
   }
 

@@ -116,6 +116,7 @@ export class ThreadService {
     private readonly gatewayForProfile: (profile?: string) => HermesGateway,
     private readonly toolResults: ToolResults,
     private readonly fullRows: FullRows,
+    private readonly peekGatewayForProfile?: (profile?: string) => HermesGateway | undefined,
   ) {}
 
   private readonly sessionProfiles = new Map<string, string | undefined>()
@@ -345,6 +346,26 @@ export class ThreadService {
    */
   async openBot(profile: string, options: OpenOptions = {}): Promise<OpenedThread> {
     const botProfile = profile === 'default' || !profile ? undefined : profile
+    // Presence probes (statusOnly: true) must NEVER cold-spawn `hermes -p <bot> gateway attach`
+    // Python subprocesses or create sessions for bots the user hasn't opened — doing that for
+    // 16 bots at once saturates the host and stalls every other thread/room.
+    if (options.statusOnly) {
+      const existing = this.peekGatewayForProfile ? this.peekGatewayForProfile(botProfile) : this.gatewayForProfile(botProfile)
+      if (!existing || !existing.ready) {
+        return { threadId: '', sessionId: '', messages: [], running: false, info: {} }
+      }
+      const scope = botProfile ? { profile: botProfile } : {}
+      try {
+        const resumed = await existing.rpc<Resumed>('session.resume', { title: 'Bot Chat', omit_messages: true, ...scope }, 15_000)
+        resumed.messages = []
+        return this.adopt_resumed(String(resumed.stored_session_id ?? resumed.session_id), resumed, botProfile, options)
+      } catch (e) {
+        if (/not.?found/i.test(String((e as Error).message))) {
+          return { threadId: '', sessionId: '', messages: [], running: false, info: {} }
+        }
+        throw e
+      }
+    }
     const gateway = this.gatewayForProfile(botProfile)
     // A bot's own connection is host-scoped: its requests must also name the profile they are for.
     const scope = botProfile ? { profile: botProfile } : {}
