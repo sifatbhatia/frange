@@ -119,6 +119,8 @@ public sealed partial class RoomViewModel : ObservableObject
     {
         get
         {
+            if (string.Equals(Context?.Routing, "auto", StringComparison.OrdinalIgnoreCase))
+                return "Auto";
             if (string.Equals(Context?.Routing, "lead", StringComparison.OrdinalIgnoreCase))
             {
                 var lead = Room.Members?.FirstOrDefault(m => m.MemberId == Context?.LeadMemberId);
@@ -446,11 +448,19 @@ public sealed partial class RoomViewModel : ObservableObject
         var desired = new List<RoomRowItem>(wire.Count);
         var nextByKey = new Dictionary<string, RoomRowItem>();
         _approvalItems.Clear();
+        var cleanMode = string.Equals(Context?.Routing, "auto", StringComparison.OrdinalIgnoreCase)
+            || (Context?.Purpose?.Contains("group chat", StringComparison.OrdinalIgnoreCase) ?? false);
         for (var i = 0; i < wire.Count; i++)
         {
-            var key = RoomTranscriptProjection.RowKey(wire[i], i);
+            var row = wire[i];
+            if (cleanMode && row.Role == "system" && row.Tone != "error" && row.ContinueDiscussion is null
+                && (row.Kind is "room.round" or "room.activity" or "room.routed" or "room.context_set" || row.Tone == "round"))
+            {
+                continue;
+            }
+            var key = RoomTranscriptProjection.RowKey(row, i);
             if (_cadence.IsHidden(key)) continue;
-            var item = Dress(wire[i], i);
+            var item = Dress(row, i);
             desired.Add(item);
             nextByKey[item.Key] = item;
         }

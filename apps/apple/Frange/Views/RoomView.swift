@@ -70,6 +70,9 @@ private struct RoomHeader: View {
                 let members = model.room.members ?? []
                 let leadHandle = members.first { $0.memberId == leadId }.flatMap { $0.handle ?? $0.profile }
                 Menu {
+                    Button("Auto (smart pick)") {
+                        Task { await model.setRouting("auto", leadMemberId: nil) }
+                    }
                     Button("Everyone (all reply)") {
                         Task { await model.setRouting("everyone", leadMemberId: nil) }
                     }
@@ -82,7 +85,7 @@ private struct RoomHeader: View {
                         }
                     }
                 } label: {
-                    Text(routing == "lead" && leadHandle != nil ? "Lead: @\(leadHandle!)" : "Everyone")
+                    Text(routing == "auto" ? "Auto" : (routing == "lead" && leadHandle != nil ? "Lead: @\(leadHandle!)" : "Everyone"))
                         .font(.system(.footnote, design: .monospaced))
                         .foregroundStyle(Theme.textDim)
                 }
@@ -228,7 +231,18 @@ private struct RoomTranscript: View {
                             .font(.callout)
                             .foregroundStyle(Theme.textFaint)
                     } else {
-                        ForEach(envelopes) { envelope in
+                        let cleanMode = model.context?.routing == "auto" ||
+                            (model.context?.purpose?.localizedCaseInsensitiveContains("group chat") == true)
+                        let visibleEnvelopes = cleanMode ? envelopes.filter { env in
+                            let r = env.row
+                            if r.role == "system" && r.tone != "error" && r.continueDiscussion == nil {
+                                if r.kind == "room.round" || r.kind == "room.activity" || r.kind == "room.routed" || r.kind == "room.context_set" || r.tone == "round" {
+                                    return false
+                                }
+                            }
+                            return true
+                        } : envelopes
+                        ForEach(visibleEnvelopes) { envelope in
                             RoomTranscriptRowView(row: envelope.row, model: model, copy: copy)
                         }
                     }

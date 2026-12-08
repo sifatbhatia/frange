@@ -25,6 +25,9 @@ public sealed partial class RoomView : UserControl
     {
         if (ViewModel is null || sender is not FrameworkElement anchor) return;
         var flyout = new MenuFlyout();
+        var auto = new MenuFlyoutItem { Text = "Auto (smart pick)" };
+        auto.Click += async (_, _) => await ViewModel.SetRoutingAsync("auto", null);
+        flyout.Items.Add(auto);
         var everyone = new MenuFlyoutItem { Text = "Everyone (all reply)" };
         everyone.Click += async (_, _) => await ViewModel.SetRoutingAsync("everyone", null);
         flyout.Items.Add(everyone);

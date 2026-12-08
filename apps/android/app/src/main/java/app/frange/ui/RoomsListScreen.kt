@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -242,7 +243,8 @@ private fun CreateRoomSheet(
     val scope = rememberCoroutineScope()
     var name by remember { mutableStateOf("") }
     var selected by remember { mutableStateOf<Set<String>>(emptySet()) }
-    var routing by remember { mutableStateOf("everyone") }
+    var style by remember { mutableStateOf("hangout") }
+    var routing by remember { mutableStateOf("auto") }
     var leadProfile by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -271,7 +273,8 @@ private fun CreateRoomSheet(
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
-                .padding(bottom = 24.dp),
+                .navigationBarsPadding()
+                .padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -308,6 +311,22 @@ private fun CreateRoomSheet(
                 "${selected.size} selected · choose 2 to 6",
                 style = Theme.body.copy(fontSize = 13.sp, color = if (selected.size in 2..6) Theme.textDim else Theme.textFaint),
             )
+
+            Text("Style", style = Theme.monoLabel.copy(color = Theme.textFaint))
+            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                for ((key, label) in listOf("hangout" to "hangout", "team" to "team")) {
+                    InterfrangeAction(
+                        onClick = {
+                            style = key
+                            routing = if (key == "hangout") "auto" else "everyone"
+                        },
+                        enabled = !busy,
+                        tint = if (style == key) Theme.accent else Theme.textDim,
+                    ) {
+                        Text((if (style == key) "● " else "○ ") + label, style = Theme.monoLabel)
+                    }
+                }
+            }
 
             Text("Routing", style = Theme.monoLabel.copy(color = Theme.textFaint))
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -361,7 +380,8 @@ private fun CreateRoomSheet(
                                 try {
                                     val response = api.create(name.trim(), selected.map { RoomMemberSpec(it) })
                                     val room = response.room ?: throw BridgeFailure.Missing("the created room")
-                                    if (routing != "everyone") {
+                                    val isHangout = style == "hangout"
+                                    if (routing != "everyone" || isHangout) {
                                         try {
                                             val lead = leadProfile
                                             val leadMemberId = if (routing == "lead" && lead != null) {
@@ -371,8 +391,8 @@ private fun CreateRoomSheet(
                                             } else null
                                             api.context(
                                                 room.stableId,
-                                                purpose = "",
-                                                notes = "",
+                                                purpose = if (isHangout) "Casual friend group chat — short human texts, lurk often, no assistant mode" else "",
+                                                notes = if (isHangout) "Reply like a real person in a group chat. Never end messages by @mentioning someone just to pass the turn. Return (pass) when you have nothing to add." else "",
                                                 routing = routing,
                                                 leadMemberId = leadMemberId,
                                             )

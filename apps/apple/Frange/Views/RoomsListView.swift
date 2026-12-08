@@ -142,7 +142,8 @@ private struct CreateRoomSheet: View {
 
     @State private var name = ""
     @State private var selected: [String] = []
-    @State private var routing = "everyone"
+    @State private var style = "hangout"
+    @State private var routing = "auto"
     @State private var leadProfile: String?
     @State private var busy = false
     @State private var error: String?
@@ -176,6 +177,7 @@ private struct CreateRoomSheet: View {
             Form {
                 nameSection
                 membersSection
+                styleSection
                 routingSection
                 actionSection
             }
@@ -230,6 +232,26 @@ private struct CreateRoomSheet: View {
             Text("\(selected.count) selected · choose 2 to 6")
                 .font(.footnote)
                 .foregroundStyle((2...6).contains(selected.count) ? Theme.textDim : Theme.textFaint)
+        }
+    }
+
+    @ViewBuilder private var styleSection: some View {
+        Section("Style") {
+            ForEach(["hangout", "team"], id: \.self) { choice in
+                Button {
+                    style = choice
+                    chooseRouting(choice == "hangout" ? "auto" : "everyone")
+                } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: style == choice ? "largecircle.fill.circle" : "circle")
+                            .foregroundStyle(style == choice ? Theme.accent : Theme.textFaint)
+                        Text(choice).foregroundStyle(Theme.text)
+                        Spacer()
+                    }
+                }
+                .buttonStyle(.plain)
+                .disabled(busy)
+            }
         }
     }
 
@@ -303,7 +325,8 @@ private struct CreateRoomSheet: View {
             let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
             let response = try await client.create(name: trimmed, members: selected.map { RoomMemberSpec(profile: $0) })
             guard let room = response.room else { throw BridgeFailure.missing("the created room") }
-            if routing != "everyone" {
+            let isHangout = style == "hangout"
+            if routing != "everyone" || isHangout {
                 do {
                     let leadMemberId: String?
                     if routing == "lead", let lead = leadProfile {
@@ -316,8 +339,8 @@ private struct CreateRoomSheet: View {
                     }
                     _ = try await client.context(
                         roomId: room.stableId,
-                        purpose: "",
-                        notes: "",
+                        purpose: isHangout ? "Casual friend group chat — short human texts, lurk often, no assistant mode" : "",
+                        notes: isHangout ? "Reply like a real person in a group chat. Never end messages by @mentioning someone just to pass the turn. Return (pass) when you have nothing to add." : "",
                         routing: routing,
                         leadMemberId: leadMemberId
                     )

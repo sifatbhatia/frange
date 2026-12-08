@@ -163,6 +163,7 @@ class RoomCadenceQueue(private val reducedMotion: Boolean = false) {
             }
             if (everyone) return "→ everyone (${members.size})"
             if (mentioned.isNotEmpty()) return "→ " + mentioned.joinToString(", ") { "@$it" }
+            if (routing == "auto") return "→ auto"
             if (routing == "lead") {
                 val lead = members.firstOrNull { it.memberId == leadMemberId }
                 val leadHandle = lead?.handle ?: lead?.profile ?: leadMemberId

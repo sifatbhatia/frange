@@ -172,7 +172,11 @@ private fun RoomHeader(
             Box {
                 InterfrangeAction(onClick = { routingMenu = true }, tint = Theme.textDim) {
                     Text(
-                        if (routing == "lead" && !leadHandle.isNullOrBlank()) "Lead: @$leadHandle" else "Everyone",
+                        when {
+                            routing == "auto" -> "Auto"
+                            routing == "lead" && !leadHandle.isNullOrBlank() -> "Lead: @$leadHandle"
+                            else -> "Everyone"
+                        },
                         style = Theme.monoLabel.copy(color = Theme.textDim),
                         maxLines = 1,
                     )
@@ -182,6 +186,10 @@ private fun RoomHeader(
                     onDismissRequest = { routingMenu = false },
                     containerColor = Theme.raised,
                 ) {
+                    androidx.compose.material3.DropdownMenuItem(
+                        text = { Text("Auto (smart pick)", color = Theme.text) },
+                        onClick = { routingMenu = false; model.setRouting("auto", null) },
+                    )
                     androidx.compose.material3.DropdownMenuItem(
                         text = { Text("Everyone (all reply)", color = Theme.text) },
                         onClick = { routingMenu = false; model.setRouting("everyone", null) },
@@ -364,7 +372,19 @@ private fun RoomTranscript(
                 )
             }
         } else {
-            items(rows, key = { it.id ?: it.eventId ?: "seq-${it.seq}" }) { row ->
+            val cleanMode = model.context?.routing == "auto" ||
+                model.context?.purpose?.contains("group chat", ignoreCase = true) == true
+            val displayRows = if (cleanMode) {
+                rows.filterNot { row ->
+                    row.role == "system" &&
+                        row.tone != "error" &&
+                        row.continueDiscussion == null &&
+                        (row.kind == "room.round" || row.kind == "room.activity" || row.kind == "room.routed" || row.kind == "room.context_set" || row.tone == "round")
+                }
+            } else {
+                rows
+            }
+            items(displayRows, key = { it.id ?: it.eventId ?: "seq-${it.seq}" }) { row ->
                 RoomTranscriptRowView(row, model, copy)
             }
         }

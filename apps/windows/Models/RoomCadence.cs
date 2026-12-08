@@ -170,6 +170,7 @@ public sealed class RoomCadenceQueue(bool reducedMotion = false)
         }
         if (everyone) return $"→ everyone ({list.Count})";
         if (mentioned.Count > 0) return "→ " + string.Join(", ", mentioned.Select(h => "@" + h));
+        if (string.Equals(routing, "auto", StringComparison.OrdinalIgnoreCase)) return "→ auto";
         if (string.Equals(routing, "lead", StringComparison.OrdinalIgnoreCase))
         {
             var lead = list.FirstOrDefault(m => m.MemberId == leadMemberId);

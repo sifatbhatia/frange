@@ -25,7 +25,8 @@ public static class CreateRoomDialog
         RoomSummary? picked = null;
         RoomSummary? createdButUnconfigured = null;
         var selected = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var routing = "everyone";
+        var style = "hangout";
+        var routing = "auto";
         string? leadProfile = null;
         var busy = false;
 
@@ -49,9 +50,13 @@ public static class CreateRoomDialog
             Visibility = Visibility.Collapsed,
         };
 
-        var everyone = new RadioButton { Content = "everyone", IsChecked = true, Foreground = Res("HermesText") };
-        var lead = new RadioButton { Content = "lead", Foreground = Res("HermesText") };
-        var auto = new RadioButton { Content = "auto", Foreground = Res("HermesText") };
+        var hangout = new RadioButton { Content = "hangout", GroupName = "Style", IsChecked = true, Foreground = Res("HermesText") };
+        var team = new RadioButton { Content = "team", GroupName = "Style", Foreground = Res("HermesText") };
+        var styles = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 16, Children = { hangout, team } };
+
+        var everyone = new RadioButton { Content = "everyone", GroupName = "Routing", Foreground = Res("HermesText") };
+        var lead = new RadioButton { Content = "lead", GroupName = "Routing", Foreground = Res("HermesText") };
+        var auto = new RadioButton { Content = "auto", GroupName = "Routing", IsChecked = true, Foreground = Res("HermesText") };
         var modes = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 16, Children = { everyone, lead, auto } };
 
         bool Ready() => name.Text.Trim().Length > 0 && selected.Count is >= 2 and <= 6 && (routing != "lead" || leadProfile is not null);
@@ -111,6 +116,8 @@ public static class CreateRoomDialog
             if (mode == "lead" && leadProfile is null) leadProfile = selected.FirstOrDefault();
             RefreshState();
         }
+        hangout.Checked += (_, _) => { style = "hangout"; auto.IsChecked = true; };
+        team.Checked += (_, _) => { style = "team"; everyone.IsChecked = true; };
         everyone.Checked += (_, _) => Mode("everyone");
         lead.Checked += (_, _) => Mode("lead");
         auto.Checked += (_, _) => Mode("auto");
@@ -125,6 +132,8 @@ public static class CreateRoomDialog
                 Header("MEMBERS"),
                 new ScrollViewer { MaxHeight = 220, Content = membersPanel },
                 count,
+                Header("STYLE"),
+                styles,
                 Header("ROUTING"),
                 modes,
                 leadSection,
@@ -169,7 +178,8 @@ public static class CreateRoomDialog
             {
                 var response = await rooms.CreateAsync(name.Text.Trim(), selected.Select(profile => new RoomMemberSpec(profile)).ToArray());
                 var room = response.Room ?? throw new InvalidOperationException("The bridge did not return the created room.");
-                if (routing != "everyone")
+                var isHangout = style == "hangout";
+                if (routing != "everyone" || isHangout)
                 {
                     try
                     {
@@ -178,7 +188,12 @@ public static class CreateRoomDialog
                                 string.Equals(member.Profile, leadProfile, StringComparison.OrdinalIgnoreCase) ||
                                 string.Equals(member.Handle, leadProfile, StringComparison.OrdinalIgnoreCase))?.MemberId ?? leadProfile
                             : null;
-                        await rooms.SetContextAsync(room.StableId, purpose: "", notes: "", routing: routing, leadMemberId: leadMemberId);
+                        await rooms.SetContextAsync(
+                            room.StableId,
+                            purpose: isHangout ? "Casual friend group chat — short human texts, lurk often, no assistant mode" : "",
+                            notes: isHangout ? "Reply like a real person in a group chat. Never end messages by @mentioning someone just to pass the turn. Return (pass) when you have nothing to add." : "",
+                            routing: routing,
+                            leadMemberId: leadMemberId);
                     }
                     catch (Exception contextError)
                     {

@@ -173,6 +173,7 @@ public struct RoomCadenceQueue: Sendable {
         }
         if everyone { return "→ everyone (\(members.count))" }
         if !mentioned.isEmpty { return "→ " + mentioned.map { "@\($0)" }.joined(separator: ", ") }
+        if routing == "auto" { return "→ auto" }
         if routing == "lead" {
             let lead = members.first { $0.memberId == leadMemberId }
             let leadHandle = lead?.handle ?? lead?.profile ?? leadMemberId
