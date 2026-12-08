@@ -114,6 +114,7 @@ public sealed partial class ChatPage : Page
             Notifications.PendingThreadId = null;
             OnToastOpenThread(pending);
         }
+        await OpenQueuedBotAsync();
     }
 
     // ----- Layout -----
@@ -166,8 +167,10 @@ public sealed partial class ChatPage : Page
         var title = _pendingBotTitle;
         _pendingBotProfile = null;
         _pendingBotTitle = null;
+        CloseRoomSurface();
         ViewModel.ThreadTitle = title ?? ViewModel.ThreadTitle;
         await ViewModel.OpenAsync("bot:" + profile, profile);
+        if (!_wide) SetSidebar(false);
         Input.Focus(FocusState.Programmatic);
     }
 
