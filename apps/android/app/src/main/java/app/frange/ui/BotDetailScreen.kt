@@ -1,0 +1,212 @@
+package app.frange.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.frange.kit.BotDetailParser
+import app.frange.kit.BotPresenceState
+import app.frange.store.BotDetailModel
+import kotlinx.coroutines.launch
+
+fun presenceColor(state: BotPresenceState): Color = when (state) {
+    BotPresenceState.Working -> Color(0xFF84C48B)
+    BotPresenceState.NeedsAnswer -> Color(0xFFE0B462)
+    BotPresenceState.Idle -> Color(0xFF7D7A72)
+    BotPresenceState.Unknown -> Color(0xFF4A4843)
+    BotPresenceState.None -> Color.Transparent
+}
+
+@Composable
+fun BotDetailScreen(
+    model: BotDetailModel,
+    livePresence: BotPresenceState?,
+    onBack: () -> Unit,
+    onOpenDm: () -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    var skillsExpanded by remember { mutableStateOf(false) }
+    var toolsetsExpanded by remember { mutableStateOf(false) }
+    var mcpExpanded by remember { mutableStateOf(false) }
+    var cronExpanded by remember { mutableStateOf(true) }
+    var soulExpanded by remember { mutableStateOf(false) }
+
+    LaunchedEffect(model.profile) {
+        model.load(refreshPresence = livePresence == null)
+    }
+    LaunchedEffect(livePresence) {
+        if (livePresence != null) model.presence = livePresence
+    }
+
+    val effectivePresence = livePresence ?: model.presence
+
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(Theme.canvas)
+            .statusBarsPadding()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        InterfrangeAction(onClick = onBack) {
+            Text("‹ back", style = Theme.body.copy(fontSize = 14.sp, color = Theme.textDim))
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box(
+                    Modifier
+                        .size(10.dp)
+                        .clip(CircleShape)
+                        .background(presenceColor(effectivePresence))
+                        .semantics { contentDescription = BotDetailParser.presenceLabel(effectivePresence) },
+                )
+                Text(
+                    model.title,
+                    style = Theme.body.copy(fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = Theme.textBright),
+                )
+            }
+            Text("profile: ${model.profile}", style = Theme.monoLabel.copy(color = Theme.textFaint))
+            Text(BotDetailParser.presenceLabel(effectivePresence), style = Theme.monoLabel.copy(color = Theme.textDim))
+            if (model.description.isNotBlank()) {
+                Text(model.description, style = Theme.body.copy(fontSize = 14.sp, color = Theme.textDim))
+            }
+            Text(model.modelText, style = Theme.monoLabel.copy(color = Theme.textFaint))
+            InterfrangeAction(onClick = onOpenDm, tint = Theme.accent) {
+                Text("Open DM", style = Theme.body.copy(fontSize = 14.sp, color = Theme.accent))
+            }
+            model.error?.let { err ->
+                Text(err, style = Theme.body.copy(fontSize = 13.sp, color = Theme.error))
+            }
+        }
+
+        CollapsibleSection(
+            header = "SKILLS (${model.skills.size})",
+            expanded = skillsExpanded,
+            onToggle = { skillsExpanded = !skillsExpanded },
+        ) {
+            for (skill in model.skills) {
+                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(skill.name, style = Theme.monoLabel.copy(fontSize = 13.sp, color = Theme.text))
+                    Text(skill.stateText, style = Theme.monoLabel.copy(fontSize = 11.sp, color = Theme.textFaint))
+                }
+            }
+        }
+
+        CollapsibleSection(
+            header = "TOOLSETS (${model.toolsets.size})",
+            expanded = toolsetsExpanded,
+            onToggle = { toolsetsExpanded = !toolsetsExpanded },
+        ) {
+            for (ts in model.toolsets) {
+                Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(ts.title, style = Theme.body.copy(fontSize = 13.sp, color = Theme.text))
+                        Text(ts.detail, style = Theme.monoLabel.copy(fontSize = 11.sp, color = Theme.textFaint))
+                    }
+                    if (ts.hasDescription) {
+                        Text(ts.description, style = Theme.body.copy(fontSize = 12.sp, color = Theme.textDim))
+                    }
+                }
+            }
+        }
+
+        CollapsibleSection(
+            header = "MCP SERVERS (${model.mcpServers.size})",
+            expanded = mcpExpanded,
+            onToggle = { mcpExpanded = !mcpExpanded },
+        ) {
+            for (mcp in model.mcpServers) {
+                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(mcp.name, style = Theme.monoLabel.copy(fontSize = 13.sp, color = Theme.text))
+                    Text(mcp.detail, style = Theme.monoLabel.copy(fontSize = 11.sp, color = Theme.textFaint))
+                }
+            }
+        }
+
+        CollapsibleSection(
+            header = "SCHEDULED JOBS (${model.cronJobs.size})",
+            expanded = cronExpanded,
+            onToggle = { cronExpanded = !cronExpanded },
+        ) {
+            Text(model.cronNote, style = Theme.body.copy(fontSize = 12.sp, color = Theme.textDim))
+            for (job in model.cronJobs) {
+                Row(
+                    Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(job.title, style = Theme.body.copy(fontSize = 13.sp, color = Theme.text))
+                        Text(job.detail, style = Theme.monoLabel.copy(fontSize = 11.sp, color = Theme.textFaint))
+                    }
+                    InterfrangeAction(onClick = { scope.launch { model.toggleCron(job) } }, tint = Theme.accent) {
+                        Text(job.actionLabel, style = Theme.body.copy(fontSize = 12.sp, color = Theme.accent))
+                    }
+                }
+            }
+        }
+
+        if (model.soul.isNotBlank()) {
+            CollapsibleSection(
+                header = "SOUL",
+                expanded = soulExpanded,
+                onToggle = { soulExpanded = !soulExpanded },
+            ) {
+                SelectionContainer {
+                    Text(model.soul, style = Theme.monoLabel.copy(fontSize = 12.sp, color = Theme.textDim))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CollapsibleSection(
+    header: String,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        InterfrangeAction(onClick = onToggle) {
+            Text(
+                "${if (expanded) "▾" else "▸"} $header",
+                style = Theme.monoLabel.copy(fontSize = 12.sp, color = Theme.textFaint),
+            )
+        }
+        if (expanded) {
+            Column(Modifier.padding(start = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                content()
+            }
+        }
+    }
+}

@@ -57,10 +57,14 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.frange.bridge.RoomsApi
+import app.frange.kit.BotDetailParser
+import app.frange.kit.BotPresenceState
+import app.frange.kit.BotSummary
 import app.frange.kit.ModelNames
 import app.frange.kit.RoomSummary
 import app.frange.kit.SessionSummary
 import app.frange.mobile.R
+import app.frange.store.BotDetailModel
 import app.frange.store.ChatModel
 import app.frange.store.SettingsModel
 import app.frange.store.SidebarModel
@@ -82,11 +86,13 @@ fun WorkspaceView(vm: WorkspaceViewModel, settings: SettingsModel, disconnect: (
         RoomsApi.fromConfiguredBridge { disconnect() }
     }
     var activeRoom by remember { mutableStateOf<RoomSummary?>(null) }
+    var activeBot by remember { mutableStateOf<BotSummary?>(null) }
 
     val open: (ChatModel.Destination) -> Unit = { destination ->
         focus.clearFocus()
         keyboard?.hide()
         activeRoom = null
+        activeBot = null
         chat.open(destination)
         scope.launch { drawerState.close() }
     }
@@ -94,20 +100,30 @@ fun WorkspaceView(vm: WorkspaceViewModel, settings: SettingsModel, disconnect: (
         focus.clearFocus()
         keyboard?.hide()
         activeRoom = null
+        activeBot = null
         chat.newChat()
         scope.launch { drawerState.close() }
     }
     val openRoom: (RoomSummary) -> Unit = { room ->
         focus.clearFocus()
         keyboard?.hide()
+        activeBot = null
         activeRoom = room
+        scope.launch { drawerState.close() }
+    }
+    val openBotDetail: (BotSummary) -> Unit = { bot ->
+        focus.clearFocus()
+        keyboard?.hide()
+        activeRoom = null
+        activeBot = bot
         scope.launch { drawerState.close() }
     }
 
     // A chat opened by a notification bypasses the sidebar callbacks; switching the
-    // chat underneath the room must still bring that chat back into view.
+    // chat underneath the room/bot detail must still bring that chat back into view.
     LaunchedEffect(chat.threadID, chat.selection) {
         if (activeRoom != null) activeRoom = null
+        if (activeBot != null) activeBot = null
     }
 
     val lifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
@@ -121,13 +137,33 @@ fun WorkspaceView(vm: WorkspaceViewModel, settings: SettingsModel, disconnect: (
     }
 
     val sidebarContent: @Composable () -> Unit = {
-        SidebarContent(sidebar, chat, open, newChat, roomsApi, activeRoom?.stableId, openRoom)
+        SidebarContent(sidebar, chat, open, newChat, roomsApi, activeRoom?.stableId, activeBot?.name, openRoom, openBotDetail)
     }
 
     val detail: @Composable () -> Unit = {
         val room = activeRoom
         val rooms = roomsApi
-        if (room != null && rooms != null) {
+        val bot = activeBot
+        if (bot != null && bot.name != null) {
+            val profile = bot.name
+            val title = bot.title ?: profile
+            val detailModel = remember(vm.client, profile, bot.canonicalId) {
+                BotDetailModel(
+                    client = vm.client,
+                    profile = profile,
+                    title = title,
+                    canonicalId = bot.canonicalId,
+                    initialPresence = sidebar.botPresence[profile] ?: BotPresenceState.Unknown,
+                )
+            }
+            BackHandler { activeBot = null }
+            BotDetailScreen(
+                model = detailModel,
+                livePresence = sidebar.botPresence[profile],
+                onBack = { activeBot = null },
+                onOpenDm = { open(ChatModel.Destination.Bot(profile, title)) },
+            )
+        } else if (room != null && rooms != null) {
             RoomViewScreen(
                 api = rooms,
                 initialRoom = room,
@@ -235,7 +271,9 @@ private fun SidebarContent(
     newChat: () -> Unit,
     roomsApi: RoomsApi?,
     activeRoomId: String?,
+    activeBotProfile: String?,
     openRoom: (RoomSummary) -> Unit,
+    openBotDetail: (BotSummary) -> Unit,
 ) {
     // While the sidebar is visible and the app is in front, keep the running dots honest.
     val lifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
@@ -254,6 +292,7 @@ private fun SidebarContent(
             if (!foreground) break
             model.searchSessions(debounce = false)
             model.refreshAgentThreads()
+            model.refreshBotPresence()
         }
     }
 
@@ -299,8 +338,17 @@ private fun SidebarContent(
                 items(model.bots.filter { it.name != null }, key = { "bot:" + it.name }) { bot ->
                     val name = bot.name!!
                     val title = bot.title ?: name
-                    SidebarRow(title, "bot:$name", bot.preview, chat, selectionActive = activeRoomId == null) {
-                        open(ChatModel.Destination.Bot(name, title))
+                    val presence = model.botPresence[name] ?: BotPresenceState.Unknown
+                    SidebarRow(
+                        title = title,
+                        key = "bot:$name",
+                        subtitle = bot.preview,
+                        chat = chat,
+                        selectionActive = activeRoomId == null && (activeBotProfile == null || activeBotProfile == name),
+                        forceSelected = activeBotProfile == name,
+                        presence = presence,
+                    ) {
+                        openBotDetail(bot)
                     }
                 }
             }
@@ -459,9 +507,11 @@ private fun SidebarRow(
     checked: Boolean = false,
     enabled: Boolean = true,
     selectionActive: Boolean = true,
+    forceSelected: Boolean = false,
+    presence: BotPresenceState? = null,
     action: () -> Unit,
 ) {
-    val selected = selectionActive && chat.selection == key
+    val selected = forceSelected || (selectionActive && chat.selection == key)
     val runningDot = running || (selected && chat.isRunning)
     var menu by remember { mutableStateOf(false) }
     Box {
@@ -505,7 +555,16 @@ private fun SidebarRow(
                     Text(subtitle, style = Theme.body.copy(fontSize = 12.sp, color = Theme.textFaint), maxLines = 1)
                 }
             }
-            if (runningDot) {
+            if (presence != null && presence != BotPresenceState.None) {
+                Box(
+                    Modifier
+                        .padding(start = 8.dp)
+                        .size(7.dp)
+                        .clip(androidx.compose.foundation.shape.CircleShape)
+                        .background(presenceColor(presence))
+                        .semantics { contentDescription = BotDetailParser.presenceLabel(presence) },
+                )
+            } else if (runningDot) {
                 Box(
                     Modifier
                         .padding(start = 8.dp)

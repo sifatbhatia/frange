@@ -3,10 +3,13 @@ package app.frange.store
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import app.frange.bridge.BotPresenceService
 import app.frange.bridge.BridgeClient
 import app.frange.bridge.BridgeFailure
 import app.frange.kit.AgentSummary
 import app.frange.kit.AgentThread
+import app.frange.kit.BotPresenceState
+import app.frange.kit.BotPresenceTarget
 import app.frange.kit.BotSummary
 import app.frange.kit.ProjectSummary
 import app.frange.kit.SessionSummary
@@ -31,6 +34,9 @@ class SidebarModel(private val client: BridgeClient, private val scope: Coroutin
         private set
     var bots by mutableStateOf<List<BotSummary>>(emptyList())
         private set
+    var botPresence by mutableStateOf<Map<String, BotPresenceState>>(emptyMap())
+        private set
+    private val presenceService = BotPresenceService(client)
     var agents by mutableStateOf<List<AgentSummary>>(emptyList())
         private set
     var projects by mutableStateOf<List<ProjectSummary>>(emptyList())
@@ -104,7 +110,10 @@ class SidebarModel(private val client: BridgeClient, private val scope: Coroutin
         val botsDeferred = async { runCatching { client.bots() }.getOrNull() }
         val agentsDeferred = async { runCatching { client.agents() }.getOrNull() }
         val threadsDeferred = async { runCatching { client.agentThreads() }.getOrNull() }
-        botsDeferred.await()?.let { bots = it.bots.orEmpty() }
+        botsDeferred.await()?.let {
+            bots = it.bots.orEmpty()
+            scope.launch { refreshBotPresence() }
+        }
         agentsDeferred.await()?.let {
             agents = it.agents.orEmpty()
             projects = it.projects.orEmpty()
@@ -132,6 +141,17 @@ class SidebarModel(private val client: BridgeClient, private val scope: Coroutin
     suspend fun refreshAgentThreads() {
         runCatching { client.agentThreads() }.getOrNull()?.let {
             agentThreads = it.threads.orEmpty()
+        }
+    }
+
+    suspend fun refreshBotPresence() {
+        val targets = bots.mapNotNull { bot ->
+            val name = bot.name?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            BotPresenceTarget(name, bot.canonicalId)
+        }
+        if (targets.isEmpty()) return
+        runCatching { presenceService.readMany(targets) }.getOrNull()?.let {
+            botPresence = it
         }
     }
 
