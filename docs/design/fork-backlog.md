@@ -82,3 +82,20 @@ gateway wire support.
 - `groups` member-turn delta event or per-member live-text surface.
 - Populate richer presence progress text (`progress` field shape in contract types)
   so typing indicators can reflect live phase without polling hacks.
+
+---
+
+## 6. Room Message Reactions (`groups.react` + `message.reaction` room event)
+
+**Why:** `message.react` and `tools/react_to_message_tool.py` are strictly 1:1
+session-scoped (`session_id` + `row_id` in the member's private SQLite session
+DB). `gateway/hosted_room*.py` has zero reaction support, so neither user
+tapbacks nor bot `react_to_message` calls can land in a room's event log.
+
+**Proposed addition:**
+- Room event kind `message.reaction` (`target_event_id`, `emoji`, `actor`) in
+  `hosted_room_discussion.py`.
+- Canonical RPC `groups.react` (`room_id`, `target_event_id`, `emoji`) for user
+  tapbacks (empty `emoji` retracts).
+- Room-aware path in `react_to_message_tool.py` so bots in a hosted room emit
+  `message.reaction` onto the room log instead of their isolated session DB.
