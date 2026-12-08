@@ -79,7 +79,17 @@ fun RoomViewScreen(
     onSettings: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    val model = remember(initialRoom.stableId) { RoomScreenModel(api, initialRoom, scope, settings) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val reducedMotion = remember(context) {
+        runCatching {
+            android.provider.Settings.Global.getFloat(
+                context.contentResolver,
+                android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,
+                1f,
+            ) == 0f
+        }.getOrDefault(false)
+    }
+    val model = remember(initialRoom.stableId) { RoomScreenModel(api, initialRoom, scope, settings, reducedMotion) }
     LaunchedEffect(model) { model.start() }
     DisposableEffect(model) { onDispose { model.close() } }
 
@@ -285,8 +295,10 @@ private fun RoomTranscript(
             positionedAtEnd = true
         }
     }
-    LaunchedEffect(rows.lastOrNull()?.id, model.running) {
-        if (model.running && positionedAtEnd && rows.isNotEmpty()) state.animateScrollToItem(rows.size)
+    LaunchedEffect(rows.lastOrNull()?.id, model.typingIndicators.size, model.running) {
+        if ((model.running || model.typingIndicators.isNotEmpty()) && positionedAtEnd && rows.isNotEmpty()) {
+            state.animateScrollToItem(rows.size + model.typingIndicators.size)
+        }
     }
     LaunchedEffect(state.firstVisibleItemIndex, state.firstVisibleItemScrollOffset) {
         if (positionedAtEnd && state.firstVisibleItemIndex == 0 && state.firstVisibleItemScrollOffset < 40) {
@@ -322,6 +334,26 @@ private fun RoomTranscript(
         } else {
             items(rows, key = { it.id ?: it.eventId ?: "seq-${it.seq}" }) { row ->
                 RoomTranscriptRowView(row, model, copy)
+            }
+        }
+        items(model.typingIndicators, key = { it.key }) { indicator ->
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            ) {
+                Box(
+                    Modifier
+                        .size(7.dp)
+                        .clip(CircleShape)
+                        .background(RoomColors.member(indicator.colorIndex)),
+                )
+                Text(
+                    indicator.label,
+                    style = Theme.monoLabel.copy(color = Theme.textFaint),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
         item(key = "room-end") { Box(Modifier.fillMaxWidth().heightIn(min = 1.dp)) }

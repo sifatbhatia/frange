@@ -8,6 +8,7 @@ import app.frange.bridge.RoomsApi
 import app.frange.kit.BridgeJson
 import app.frange.kit.Prompt
 import app.frange.kit.RoomContinueDiscussion
+import app.frange.kit.RoomCadenceQueue
 import app.frange.kit.RoomContext
 import app.frange.kit.RoomDriverStatus
 import app.frange.kit.RoomOpenResponse
@@ -17,6 +18,7 @@ import app.frange.kit.RoomRetry
 import app.frange.kit.RoomSpeaker
 import app.frange.kit.RoomSummary
 import app.frange.kit.RoomTranscriptRow
+import app.frange.kit.RoomTypingIndicator
 import app.frange.kit.get
 import app.frange.kit.num
 import app.frange.kit.obj
@@ -70,6 +72,7 @@ class RoomScreenModel(
     initialRoom: RoomSummary,
     private val scope: CoroutineScope,
     private val settings: SettingsModel? = null,
+    reducedMotion: Boolean = false,
 ) {
     val roomId: String = initialRoom.stableId
 
@@ -82,6 +85,8 @@ class RoomScreenModel(
     var rows by mutableStateOf<List<RoomTranscriptRow>>(emptyList())
         private set
     var presence by mutableStateOf<List<RoomPresenceEntry>>(emptyList())
+        private set
+    var typingIndicators by mutableStateOf<List<RoomTypingIndicator>>(emptyList())
         private set
     var pendingActions by mutableStateOf<List<JsonObject>>(emptyList())
         private set
@@ -129,6 +134,8 @@ class RoomScreenModel(
     private var approvalRows = listOf<RoomTranscriptRow>()
     private val jobs = mutableListOf<Job>()
     private val refreshMutex = Mutex()
+    private val cadence = RoomCadenceQueue(reducedMotion)
+    private var revealJob: Job? = null
 
     fun start() {
         if (started || roomId.isEmpty()) return
@@ -139,6 +146,8 @@ class RoomScreenModel(
     }
 
     fun close() {
+        revealJob?.cancel()
+        revealJob = null
         jobs.forEach { it.cancel() }
         jobs.clear()
     }
@@ -216,6 +225,7 @@ class RoomScreenModel(
         response.paging?.let { paging = it }
         response.presence?.let { presence = it }
         response.pendingActions?.let { pendingActions = it }
+        typingIndicators = cadence.typingIndicators(presence)
     }
 
     private fun approval(row: RoomTranscriptRow): Boolean =
@@ -226,7 +236,20 @@ class RoomScreenModel(
         row.id ?: row.eventId ?: "seq-${row.seq ?: -1L}-$index"
 
     private fun publishRows() {
-        rows = logRows.values.toList() + approvalRows
+        rows = logRows.entries.filterNot { cadence.isHidden(it.key) }.map { it.value } + approvalRows
+        typingIndicators = cadence.typingIndicators(presence)
+    }
+
+    private fun scheduleRevealIfNeeded() {
+        if (!cadence.hasPending || revealJob?.isActive == true) return
+        revealJob = scope.launch {
+            while (cadence.hasPending && isActive) {
+                val wait = cadence.nextDelayMs()
+                if (wait > 0) delay(wait)
+                cadence.revealNext()
+                publishRows()
+            }
+        }
     }
 
     private fun replaceRows(incoming: List<RoomTranscriptRow>) {
@@ -234,18 +257,27 @@ class RoomScreenModel(
         incoming.filterNot(::approval).forEachIndexed { index, row -> next[rowKey(row, index)] = row }
         logRows = next
         approvalRows = incoming.filter(::approval)
+        cadence.markInitialOpen(next.entries.map { it.key to it.value })
         publishRows()
     }
 
     private fun mergeRows(incoming: List<RoomTranscriptRow>) {
-        incoming.filterNot(::approval).forEachIndexed { index, row -> logRows[rowKey(row, index)] = row }
+        val added = mutableListOf<Pair<String, RoomTranscriptRow>>()
+        incoming.filterNot(::approval).forEachIndexed { index, row ->
+            val key = rowKey(row, index)
+            logRows[key] = row
+            added.add(key to row)
+        }
         approvalRows = incoming.filter(::approval)
+        cadence.ingestLive(added)
         publishRows()
+        scheduleRevealIfNeeded()
     }
 
     private fun prependRows(incoming: List<RoomTranscriptRow>) {
         val older = linkedMapOf<String, RoomTranscriptRow>()
         incoming.filterNot(::approval).forEachIndexed { index, row -> older[rowKey(row, index)] = row }
+        cadence.ingestHistory(older.entries.map { it.key to it.value })
         for ((key, row) in logRows) older.putIfAbsent(key, row)
         logRows = older
         publishRows()
