@@ -226,12 +226,14 @@ struct BridgeClient: Sendable {
         return response.providers ?? []
     }
 
-    func saveCustomEndpoint(_ endpoint: CustomEndpoint, originalName: String? = nil) async throws -> [CustomEndpoint] {
-        var body: [String: JSONValue] = ["name": .string(endpoint.name)]
+    func saveCustomEndpoint(_ endpoint: CustomEndpoint, originalName: String? = nil, apiKey: String? = nil) async throws -> [CustomEndpoint] {
+        var body: [String: JSONValue] = [:]
+        if !endpoint.name.isEmpty { body["name"] = .string(endpoint.name) }
         if let baseUrl = endpoint.baseUrl { body["base_url"] = .string(baseUrl) }
         if let keyEnv = endpoint.keyEnv { body["key_env"] = .string(keyEnv) }
         if let model = endpoint.model { body["model"] = .string(model) }
-        if let originalName { body["originalName"] = .string(originalName) }
+        if let originalName, !originalName.isEmpty { body["originalName"] = .string(originalName) }
+        if let apiKey, !apiKey.isEmpty { body["api_key"] = .string(apiKey) }
         let response: CustomEndpointsResponse = try await post("/api/providers/custom", body)
         return response.providers ?? []
     }

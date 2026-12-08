@@ -590,10 +590,8 @@ private struct CustomEndpointForm: View {
     let existing: CustomEndpoint?
     let onSaved: ([CustomEndpoint]) -> Void
     @Environment(\.dismiss) private var dismiss
-    @State private var name: String
     @State private var baseUrl: String
-    @State private var keyEnv: String
-    @State private var model: String
+    @State private var apiKey = ""
     @State private var note = ""
     @State private var busy = false
 
@@ -601,43 +599,32 @@ private struct CustomEndpointForm: View {
         self.client = client
         self.existing = existing
         self.onSaved = onSaved
-        _name = State(initialValue: existing?.name ?? "")
         _baseUrl = State(initialValue: existing?.baseUrl ?? "")
-        _keyEnv = State(initialValue: existing?.keyEnv ?? "")
-        _model = State(initialValue: existing?.model ?? "")
     }
 
     private var canSave: Bool {
-        !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            && !baseUrl.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            && !busy
+        !baseUrl.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !busy
     }
 
     var body: some View {
         NavigationStack {
             Form {
                 Section {
-                    TextField("name", text: $name)
-                        .autocorrectionDisabled()
-                        #if os(iOS)
-                        .textInputAutocapitalization(.never)
-                        #endif
-                    TextField("https://host/v1", text: $baseUrl)
+                    TextField("https://api.example.com/v1", text: $baseUrl)
                         .autocorrectionDisabled()
                         #if os(iOS)
                         .textInputAutocapitalization(.never)
                         .keyboardType(.URL)
                         #endif
-                    TextField("KEY_ENV (optional)", text: $keyEnv)
+                    SecureField(existing == nil ? "API key (optional)" : "New API key (leave blank to keep)", text: $apiKey)
                         .autocorrectionDisabled()
                         #if os(iOS)
                         .textInputAutocapitalization(.never)
                         #endif
-                    TextField("model (optional)", text: $model)
-                        .autocorrectionDisabled()
-                        #if os(iOS)
-                        .textInputAutocapitalization(.never)
-                        #endif
+                } header: {
+                    Text("API base URL & key")
+                } footer: {
+                    Text("Name, env var, and models are configured automatically.")
                 }
                 if !note.isEmpty {
                     Section {
@@ -653,7 +640,7 @@ private struct CustomEndpointForm: View {
             }
             .scrollContentBackground(.hidden)
             .background { Theme.canvas.ignoresSafeArea() }
-            .navigationTitle(existing == nil ? "Add custom endpoint" : "Edit custom endpoint")
+            .navigationTitle(existing == nil ? "Add custom provider" : "Edit \(existing?.name ?? "endpoint")")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) { Button("Save") { Task { await save() } }.disabled(!canSave) }
@@ -668,29 +655,31 @@ private struct CustomEndpointForm: View {
         .presentationBackground(Theme.canvas)
         #endif
         #if os(macOS)
-        .frame(minWidth: 380, minHeight: 360)
+        .frame(minWidth: 380, minHeight: 300)
         #endif
     }
 
     private func save() async {
         busy = true
         note = ""
-        let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let trimmedUrl = baseUrl.trimmingCharacters(in: .whitespacesAndNewlines)
-        let trimmedKeyEnv = keyEnv.trimmingCharacters(in: .whitespacesAndNewlines)
-        let trimmedModel = model.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedKey = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
         let endpoint = CustomEndpoint(
-            name: trimmedName,
+            name: existing?.name ?? "",
             baseUrl: trimmedUrl.isEmpty ? nil : trimmedUrl,
-            keyEnv: trimmedKeyEnv.isEmpty ? nil : trimmedKeyEnv,
-            model: trimmedModel.isEmpty ? nil : trimmedModel
+            keyEnv: nil,
+            model: nil
         )
         do {
-            let updated = try await client.saveCustomEndpoint(endpoint, originalName: existing?.name)
+            let updated = try await client.saveCustomEndpoint(
+                endpoint,
+                originalName: existing?.name,
+                apiKey: trimmedKey.isEmpty ? nil : trimmedKey
+            )
             onSaved(updated)
             dismiss()
-        } catch {
-            note = "Couldn't save the endpoint — \(error.localizedDescription)"
+        } catch let err {
+            note = "Couldn't save the endpoint — \(err.localizedDescription)"
         }
         busy = false
     }

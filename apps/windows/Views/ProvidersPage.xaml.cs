@@ -317,22 +317,18 @@ public sealed partial class ProvidersPage : Page
         var bridge = App.Bridge;
         if (bridge is null) return;
         var existing = _custom.FirstOrDefault(n => n?["name"]?.GetValue<string>() == existingName);
-        var name = new TextBox { Text = existingName ?? "", PlaceholderText = "name" };
-        var url = new TextBox { Text = existing?["base_url"]?.GetValue<string>() ?? "", PlaceholderText = "https://host/v1" };
-        var keyEnv = new TextBox { Text = existing?["key_env"]?.GetValue<string>() ?? "", PlaceholderText = "KEY_ENV (optional)" };
-        var error = new TextBlock { FontSize = 13, Foreground = Res("HermesError"), TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
+        var url = new TextBox { Text = existing?["base_url"]?.GetValue<string>() ?? "", PlaceholderText = "https://api.example.com/v1" };
+        var apiKey = new PasswordBox { PlaceholderText = existingName is null ? "API key (optional)" : "New API key (leave blank to keep)" };
         var panel = new StackPanel { Spacing = 8, Width = 380 };
-        panel.Children.Add(new TextBlock { Text = "Name", FontSize = 13, Foreground = Res("HermesTextFaint") });
-        panel.Children.Add(name);
-        panel.Children.Add(new TextBlock { Text = "Base URL", FontSize = 13, Foreground = Res("HermesTextFaint") });
+        panel.Children.Add(new TextBlock { Text = "API base URL", FontSize = 13, Foreground = Res("HermesTextFaint") });
         panel.Children.Add(url);
-        panel.Children.Add(new TextBlock { Text = "Key environment variable", FontSize = 13, Foreground = Res("HermesTextFaint") });
-        panel.Children.Add(keyEnv);
-        panel.Children.Add(error);
+        panel.Children.Add(new TextBlock { Text = "API key", FontSize = 13, Foreground = Res("HermesTextFaint") });
+        panel.Children.Add(apiKey);
+        panel.Children.Add(new TextBlock { Text = "Name, env var, and models are configured automatically.", FontSize = 12, Foreground = Res("HermesTextFaint"), TextWrapping = TextWrapping.Wrap });
         var dialog = new ContentDialog
         {
             XamlRoot = XamlRoot,
-            Title = existingName is null ? "Add custom endpoint" : "Edit custom endpoint",
+            Title = existingName is null ? "Add custom provider" : $"Edit {existingName}",
             Content = panel,
             PrimaryButtonText = "Save",
             CloseButtonText = "Cancel",
@@ -340,15 +336,19 @@ public sealed partial class ProvidersPage : Page
             Background = Res("HermesRaised"),
         };
         if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+        if (string.IsNullOrWhiteSpace(url.Text)) { Status("API base URL is required.", true); return; }
         try
         {
             var body = new JsonObject
             {
-                ["name"] = name.Text.Trim(),
                 ["base_url"] = url.Text.Trim(),
-                ["key_env"] = keyEnv.Text.Trim(),
-                ["originalName"] = existingName ?? "",
             };
+            if (!string.IsNullOrWhiteSpace(apiKey.Password)) body["api_key"] = apiKey.Password.Trim();
+            if (!string.IsNullOrWhiteSpace(existingName))
+            {
+                body["name"] = existingName;
+                body["originalName"] = existingName;
+            }
             await bridge.SaveCustomProviderAsync(body);
             await LoadAllAsync(refresh: true);
         }
