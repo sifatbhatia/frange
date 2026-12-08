@@ -151,24 +151,30 @@ public sealed partial class ProvidersPage : Page
         panel.Children.Add(new TextBlock { Text = name, FontSize = 16, Foreground = Res("HermesTextBright") });
         panel.Children.Add(note);
         if (authType == "api_key" || authType is null) panel.Children.Add(key);
+        ContentDialog? dialog = null;
         if (authenticated)
         {
             var disconnect = new Button { Content = "Disconnect", HorizontalAlignment = HorizontalAlignment.Left };
             panel.Children.Add(disconnect);
-            var dialogRef = new ContentDialog();
             disconnect.Click += async (_, _) =>
             {
+                disconnect.IsEnabled = false;
                 try
                 {
                     await bridge.DisconnectProviderAsync(slug);
-                    dialogRef.Hide();
+                    dialog?.Hide();
                     await LoadAllAsync(refresh: true);
+                    Status($"Disconnected {name}.");
                 }
-                catch (Exception ex) { note.Text = Errors.Friendly(ex, bridge); }
+                catch (Exception ex)
+                {
+                    disconnect.IsEnabled = true;
+                    note.Text = Errors.Friendly(ex, bridge);
+                }
             };
         }
 
-        var dialog = new ContentDialog
+        dialog = new ContentDialog
         {
             XamlRoot = XamlRoot,
             Title = "Provider",
@@ -225,13 +231,15 @@ public sealed partial class ProvidersPage : Page
             CloseButtonText = "Close",
             Background = Res("HermesRaised"),
         };
-        list.SelectionChanged += async (_, _) =>
+        JsonNode? pickedProvider = null;
+        list.SelectionChanged += (_, _) =>
         {
             if (list.SelectedItem is not ListViewItem { Tag: JsonNode provider }) return;
+            pickedProvider = provider;
             dialog.Hide();
-            await EditProviderAsync(provider);
         };
         await dialog.ShowAsync();
+        if (pickedProvider is not null) await EditProviderAsync(pickedProvider);
     }
 
     // ── Default model ───────────────────────────────────────────────────────
@@ -361,8 +369,10 @@ public sealed partial class ProvidersPage : Page
         if (bridge is null) return;
         try
         {
+            Status($"Removing {name}…");
             await bridge.SaveCustomProviderAsync(new JsonObject { ["name"] = name, ["remove"] = true });
             await LoadAllAsync(refresh: true);
+            Status($"Removed {name}.");
         }
         catch (Exception ex) { Status($"Couldn’t remove the endpoint — {Errors.Friendly(ex, bridge)}", true); }
     }
