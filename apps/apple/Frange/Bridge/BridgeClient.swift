@@ -270,6 +270,23 @@ struct BridgeClient: Sendable {
         let _: OKResponse = try await exchange(request("/api/threads", method: "DELETE", body: ["threadId": JSONValue.string(id)]))
     }
 
+    func automationList(includeArchived: Bool = false) async throws -> AutomationSnapshot {
+        let query = includeArchived ? [URLQueryItem(name: "includeArchived", value: "1")] : []
+        let val: JSONValue = try await get("/api/automation", query: query)
+        return AutomationParser.parseSnapshot(val)
+    }
+
+    func automationKanbanTaskDetail(boardSlug: String, taskId: String) async throws -> KanbanTaskDetail? {
+        let b = boardSlug.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? boardSlug
+        let t = taskId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? taskId
+        let val: JSONValue = try await get("/api/automation/kanban/tasks/\(b)/\(t)")
+        return AutomationParser.parseKanbanTaskDetail(val)
+    }
+
+    func automationCron(_ params: [String: JSONValue]) async throws {
+        let _: JSONValue = try await post("/api/automation/cron", params)
+    }
+
     func run(threadId: String, content: JSONValue, onEvent: @MainActor @Sendable (RunEvent) -> Void) async throws {
         let input: [String: JSONValue] = [
             "threadId": .string(threadId), "runId": .string(UUID().uuidString),

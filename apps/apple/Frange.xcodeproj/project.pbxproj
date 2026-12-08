@@ -17,6 +17,8 @@
 		B07000000000000000000006 /* BotDetailModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = B07000000000000000000004 /* BotDetailModel.swift */; };
 		B07000000000000000000008 /* BotDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B07000000000000000000007 /* BotDetailView.swift */; };
 		B07000000000000000000009 /* BotDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B07000000000000000000007 /* BotDetailView.swift */; };
+		B0700000000000000000000B /* AutomationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0700000000000000000000A /* AutomationView.swift */; };
+		B0700000000000000000000C /* AutomationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0700000000000000000000A /* AutomationView.swift */; };
 		F7A00000000000000000001A /* MediaView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F7A000000000000000000017 /* MediaView.swift */; };
 		F7A00000000000000000001B /* MediaView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F7A000000000000000000017 /* MediaView.swift */; };
 		10720E5BDE3DF84740C79B1C /* FrangeStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9D0FF9B6ABF9DF377F9A169 /* FrangeStyle.swift */; };
@@ -143,6 +145,7 @@
 		B07000000000000000000001 /* BotPresenceService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BotPresenceService.swift; sourceTree = "<group>"; };
 		B07000000000000000000004 /* BotDetailModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BotDetailModel.swift; sourceTree = "<group>"; };
 		B07000000000000000000007 /* BotDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BotDetailView.swift; sourceTree = "<group>"; };
+		B0700000000000000000000A /* AutomationView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AutomationView.swift; sourceTree = "<group>"; };
 		F7A000000000000000000017 /* MediaView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaView.swift; sourceTree = "<group>"; };
 		11CFF1242603924CDC278665 /* PairingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairingView.swift; sourceTree = "<group>"; };
 		BCE3EA505436FC15308D42C4 /* QRScanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QRScanner.swift; sourceTree = "<group>"; };
@@ -253,6 +256,7 @@
 				20ef2f1626bf5cff7e057e4f /* RoomsListView.swift */,
 				71a3f0531f8aeef3234c56c0 /* RoomView.swift */,
 				B07000000000000000000007 /* BotDetailView.swift */,
+				B0700000000000000000000A /* AutomationView.swift */,
 				8c2d6022aa6a433e496dc540 /* CursorTextEditor.swift */,
 				f6b6d669440797c45aa82403 /* RoomColors.swift */,
 			);
@@ -517,6 +521,7 @@
 				B07000000000000000000002 /* BotPresenceService.swift in Sources */,
 				B07000000000000000000005 /* BotDetailModel.swift in Sources */,
 				B07000000000000000000008 /* BotDetailView.swift in Sources */,
+				B0700000000000000000000B /* AutomationView.swift in Sources */,
 				F7A00000000000000000001A /* MediaView.swift in Sources */,
 				7932895FDD5C63D1B1B95D82 /* PairingView.swift in Sources */,
 				28871E960914C9BA78668B48 /* QRScanner.swift in Sources */,
@@ -552,6 +557,7 @@
 				B07000000000000000000003 /* BotPresenceService.swift in Sources */,
 				B07000000000000000000006 /* BotDetailModel.swift in Sources */,
 				B07000000000000000000009 /* BotDetailView.swift in Sources */,
+				B0700000000000000000000C /* AutomationView.swift in Sources */,
 				F7A00000000000000000001B /* MediaView.swift in Sources */,
 				E5A0A12FF93CC8265B2CE615 /* PairingView.swift in Sources */,
 				C610C652F901FBFF7DAAA15F /* QRScanner.swift in Sources */,

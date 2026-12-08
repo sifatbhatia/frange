@@ -7,6 +7,7 @@ struct WorkspaceView: View {
     @State private var chat: ChatModel
     @State private var compactColumn: NavigationSplitViewColumn = .detail
     @State private var showSettings = false
+    @State private var showAutomation = false
     @State private var activeRoom: RoomSummary?
     @State private var activeBot: BotSummary?
     let settings: SettingsModel
@@ -66,7 +67,10 @@ struct WorkspaceView: View {
                 .navigationBarTitleDisplayMode(.inline)
                 #endif
                 .toolbar {
-                    ToolbarItem(placement: .primaryAction) {
+                    ToolbarItemGroup(placement: .primaryAction) {
+                        Button { showAutomation = true } label: {
+                            Label("Automation", systemImage: "clock.arrow.2.circlepath").labelStyle(.iconOnly).font(.title3)
+                        }
                         Button { showSettings = true } label: {
                             Label("Settings", systemImage: "gearshape").labelStyle(.iconOnly).font(.title3)
                         }
@@ -126,6 +130,9 @@ struct WorkspaceView: View {
                 showSettings = false
                 disconnect()
             }
+        }
+        .sheet(isPresented: $showAutomation) {
+            AutomationView(client: client)
         }
     }
 
