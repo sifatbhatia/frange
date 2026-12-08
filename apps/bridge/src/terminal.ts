@@ -25,6 +25,11 @@ export function terminalEnv(base: NodeJS.ProcessEnv, defEnv?: Record<string, str
   return out
 }
 
+interface TerminalListener {
+  onChunk: (chunk: { seq: number; data: string }) => void
+  onExit: (exitCode?: number) => void
+}
+
 interface TerminalSession {
   process: Pty.IPty
   chunks: { seq: number; data: string }[]
@@ -32,35 +37,74 @@ interface TerminalSession {
   size: number
   running: boolean
   exitCode?: number
+  listeners: Set<TerminalListener>
+}
+
+export interface TerminalStartOptions {
+  forceRestart?: boolean
+  resume?: boolean
 }
 
 /** One real, reconnectable terminal per thread. The phone chooses neither command nor cwd. */
 export class TerminalHost {
   private readonly sessions = new Map<string, TerminalSession>()
+  private readonly startedThreads = new Set<string>()
   constructor(private readonly catalog: AgentCatalog, private readonly registry: SessionRegistry) {}
 
-  start(threadId: string): TerminalSession {
+  start(threadId: string, opts: TerminalStartOptions = {}): TerminalSession {
     const record = this.registry.get(threadId)
     const def = record?.agent ? this.catalog.get(record.agent) : undefined
     if (!record || !def || def.transport !== 'terminal' || !record.cwd) throw new Error('unknown terminal thread')
     const existing = this.sessions.get(threadId)
-    if (existing?.running) return existing
+    if (existing?.running && !opts.forceRestart) return existing
+    if (existing?.running && opts.forceRestart) {
+      try { existing.process.kill() } catch {}
+    }
     const command = resolveCommand(def.command)
     if (!command) throw new Error(`${def.name} is not installed on this PC`)
     const pty = runtimeRequire('node-pty') as typeof Pty
     const options = { name:'xterm-256color', cols:100, rows:30, cwd:record.cwd, env: terminalEnv(process.env, def.env) }
+    const baseArgs = [...(def.args ?? [])]
+    // Freebuff supports `--continue` to resume the previous conversation in this cwd when
+    // reopening/restarting an existing thread (unless the user explicitly asks for a fresh session).
+    const shouldResume = def.id === 'freebuff' && opts.resume !== false && (this.startedThreads.has(threadId) || existing != null)
+    if (shouldResume && !baseArgs.includes('--continue')) baseArgs.push('--continue')
     const quote = (arg:string) => `"${arg.replace(/"/g,'""')}"`
     const term = process.platform === 'win32' && /\.(cmd|bat)$/i.test(command)
-      ? pty.spawn(process.env.ComSpec ?? 'cmd.exe', `/d /s /c "${[command, ...(def.args ?? [])].map(quote).join(' ')}"`, options)
-      : pty.spawn(command, def.args ?? [], options)
-    const session: TerminalSession = { process:term, chunks:[], next:1, size:0, running:true }
+      ? pty.spawn(process.env.ComSpec ?? 'cmd.exe', `/d /s /c "${[command, ...baseArgs].map(quote).join(' ')}"`, options)
+      : pty.spawn(command, baseArgs, options)
+    const session: TerminalSession = { process:term, chunks:[], next:1, size:0, running:true, listeners:new Set() }
     this.sessions.set(threadId, session)
+    this.startedThreads.add(threadId)
     term.onData(data => {
-      session.chunks.push({ seq:session.next++, data }); session.size += data.length
+      const chunk = { seq:session.next++, data }
+      session.chunks.push(chunk); session.size += data.length
       while (session.size > 2_000_000 && session.chunks.length > 1) session.size -= session.chunks.shift()!.data.length
+      for (const listener of session.listeners) {
+        try { listener.onChunk(chunk) } catch {}
+      }
     })
-    term.onExit(e => { session.running = false; session.exitCode = e.exitCode })
+    term.onExit(e => {
+      session.running = false
+      session.exitCode = e.exitCode
+      for (const listener of session.listeners) {
+        try { listener.onExit(e.exitCode) } catch {}
+      }
+    })
     return session
+  }
+
+  subscribe(id: string, after: number, listener: TerminalListener): { backlog: { seq: number; data: string }[]; running: boolean; exitCode?: number; unsubscribe: () => void } {
+    const session = this.sessions.get(id)
+    if (!session) throw new Error('terminal is not running')
+    const backlog = session.chunks.filter(c => c.seq > after)
+    session.listeners.add(listener)
+    return {
+      backlog,
+      running: session.running,
+      exitCode: session.exitCode,
+      unsubscribe: () => { session.listeners.delete(listener) },
+    }
   }
 
   output(id:string, after:number) {
@@ -78,6 +122,6 @@ export class TerminalHost {
     if (!Number.isInteger(cols) || !Number.isInteger(rows) || cols<20 || cols>500 || rows<5 || rows>300) throw new Error('invalid terminal size')
     s.process.resize(cols,rows)
   }
-  close(id:string) { const s=this.sessions.get(id); this.sessions.delete(id); if(s?.running) try { s.process.kill() } catch {} }
+  close(id:string) { const s=this.sessions.get(id); this.sessions.delete(id); this.startedThreads.delete(id); if(s?.running) try { s.process.kill() } catch {} }
   closeAll() { for(const id of this.sessions.keys()) this.close(id) }
 }

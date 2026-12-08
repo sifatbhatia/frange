@@ -416,11 +416,60 @@ export function startServer(config: BridgeConfig, injected?: { core?: BridgeCore
           json(res, 200, core.terminals.output(String(url.searchParams.get('threadId') ?? ''), Number(url.searchParams.get('after') ?? 0)))
           return
         }
+        if (path === '/api/terminal/stream' && req.method === 'GET') {
+          const id = String(url.searchParams.get('threadId') ?? '')
+          const after = Number(url.searchParams.get('after') ?? 0)
+          const sub = core.terminals.subscribe(id, after, {
+            onChunk: (chunk) => {
+              if (!res.writableEnded) res.write(`event: chunk\ndata: ${JSON.stringify(chunk)}\n\n`)
+            },
+            onExit: (exitCode) => {
+              if (!res.writableEnded) {
+                res.write(`event: exit\ndata: ${JSON.stringify({ exitCode })}\n\n`)
+                res.end()
+              }
+            },
+          })
+          res.writeHead(200, {
+            'Content-Type': 'text/event-stream; charset=utf-8',
+            'Cache-Control': 'no-cache, no-transform',
+            'Connection': 'keep-alive',
+            'X-Accel-Buffering': 'no',
+          })
+          for (const chunk of sub.backlog) {
+            res.write(`event: chunk\ndata: ${JSON.stringify(chunk)}\n\n`)
+          }
+          if (!sub.running) {
+            res.write(`event: exit\ndata: ${JSON.stringify({ exitCode: sub.exitCode })}\n\n`)
+            sub.unsubscribe()
+            res.end()
+            return
+          }
+          const keepalive = setInterval(() => {
+            if (!res.writableEnded) res.write(': ping\n\n')
+          }, 15_000)
+          const cleanup = () => {
+            clearInterval(keepalive)
+            sub.unsubscribe()
+          }
+          req.on('close', cleanup)
+          res.on('close', cleanup)
+          return
+        }
         if (req.method !== 'POST') throw new Error('unsupported terminal request')
         const body = JSON.parse(await readBody(req, 100_000))
         const id = String(body.threadId ?? '')
         if (path === '/api/terminal/start') {
-          const session = core.terminals.start(id)
+          const session = core.terminals.start(id, {
+            forceRestart: body.forceRestart === true,
+            resume: body.resume !== false,
+          })
+          json(res, 200, { pid: session.process.pid })
+        } else if (path === '/api/terminal/restart') {
+          const session = core.terminals.start(id, {
+            forceRestart: true,
+            resume: body.resume !== false,
+          })
           json(res, 200, { pid: session.process.pid })
         } else if (path === '/api/terminal/input') {
           core.terminals.input(id, String(body.data ?? '')); json(res, 200, { ok:true })
