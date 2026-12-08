@@ -2,44 +2,52 @@ import XCTest
 @testable import FrangeKit
 
 final class RoomCadenceTests: XCTestCase {
-    private func memberRow(seq: Int64, id: String, speaker: String, text: String = "hello") -> RoomTranscriptRow {
-        RoomTranscriptRow(
-            id: id,
-            role: "assistant",
-            content: text,
-            seq: seq,
-            speaker: RoomSpeaker(memberId: speaker, handle: speaker, displayName: speaker, colorIndex: 1)
-        )
+    private func decode<T: Decodable>(_ type: T.Type, _ json: String) throws -> T {
+        try JSONDecoder().decode(type, from: Data(json.utf8))
     }
 
-    private func userRow(seq: Int64, id: String, text: String = "hi") -> RoomTranscriptRow {
-        RoomTranscriptRow(id: id, role: "user", content: text, seq: seq)
+    private func memberRow(seq: Int64, id: String, speaker: String, text: String = "hello") throws -> RoomTranscriptRow {
+        try decode(RoomTranscriptRow.self, """
+        {
+          "id": "\(id)",
+          "role": "assistant",
+          "content": "\(text)",
+          "seq": \(seq),
+          "speaker": { "memberId": "\(speaker)", "handle": "\(speaker)", "displayName": "\(speaker)", "colorIndex": 1 }
+        }
+        """)
     }
 
-    func testHistoryAndScrollbackRenderInstantly() {
+    private func userRow(seq: Int64, id: String, text: String = "hi") throws -> RoomTranscriptRow {
+        try decode(RoomTranscriptRow.self, """
+        { "id": "\(id)", "role": "user", "content": "\(text)", "seq": \(seq) }
+        """)
+    }
+
+    func testHistoryAndScrollbackRenderInstantly() throws {
         var cadence = RoomCadenceQueue(reducedMotion: false)
         cadence.markInitialOpen([
-            ("m1", memberRow(seq: 10, id: "m1", speaker: "producer")),
-            ("m2", memberRow(seq: 12, id: "m2", speaker: "copywriter")),
+            ("m1", try memberRow(seq: 10, id: "m1", speaker: "producer")),
+            ("m2", try memberRow(seq: 12, id: "m2", speaker: "copywriter")),
         ])
         XCTAssertEqual(cadence.openWatermarkSeq, 12)
         XCTAssertFalse(cadence.hasPending)
         XCTAssertFalse(cadence.isHidden("m1"))
 
-        cadence.ingestHistory([("m0", memberRow(seq: 5, id: "m0", speaker: "strategist"))])
+        cadence.ingestHistory([("m0", try memberRow(seq: 5, id: "m0", speaker: "strategist"))])
         XCTAssertFalse(cadence.hasPending)
         XCTAssertFalse(cadence.isHidden("m0"))
     }
 
-    func testBatchOfThreeLiveRepliesRevealsSeriallyInSeqOrder() {
+    func testBatchOfThreeLiveRepliesRevealsSeriallyInSeqOrder() throws {
         var cadence = RoomCadenceQueue(reducedMotion: false)
-        cadence.markInitialOpen([("u1", userRow(seq: 10, id: "u1"))])
+        cadence.markInitialOpen([("u1", try userRow(seq: 10, id: "u1"))])
 
         let enqueued = cadence.ingestLive([
-            ("u2", userRow(seq: 11, id: "u2", text: "everyone weigh in")),
-            ("m3", memberRow(seq: 14, id: "m3", speaker: "strategist", text: "Third")),
-            ("m1", memberRow(seq: 12, id: "m1", speaker: "producer", text: "First")),
-            ("m2", memberRow(seq: 13, id: "m2", speaker: "copywriter", text: "Second")),
+            ("u2", try userRow(seq: 11, id: "u2", text: "everyone weigh in")),
+            ("m3", try memberRow(seq: 14, id: "m3", speaker: "strategist", text: "Third")),
+            ("m1", try memberRow(seq: 12, id: "m1", speaker: "producer", text: "First")),
+            ("m2", try memberRow(seq: 13, id: "m2", speaker: "copywriter", text: "Second")),
         ])
         XCTAssertTrue(enqueued)
         XCTAssertFalse(cadence.isHidden("u2"))
@@ -58,31 +66,33 @@ final class RoomCadenceTests: XCTestCase {
         XCTAssertFalse(cadence.hasPending)
     }
 
-    func testTypingIndicatorsTrackLivePresenceAndClearWhenPassed() {
+    func testTypingIndicatorsTrackLivePresenceAndClearWhenPassed() throws {
         let cadence = RoomCadenceQueue(reducedMotion: false)
-        let presence = [
-            RoomPresenceEntry(
-                memberId: "producer",
-                status: "running",
-                tool: "web_search",
-                speaker: RoomSpeaker(memberId: "producer", displayName: "Producer", colorIndex: 2)
-            ),
-            RoomPresenceEntry(
-                memberId: "builder",
-                status: "stopping",
-                speaker: RoomSpeaker(memberId: "builder", displayName: "Builder", colorIndex: 3)
-            ),
+        let presence = try decode([RoomPresenceEntry].self, """
+        [
+          {
+            "memberId": "producer",
+            "status": "running",
+            "tool": "web_search",
+            "speaker": { "memberId": "producer", "displayName": "Producer", "colorIndex": 2 }
+          },
+          {
+            "memberId": "builder",
+            "status": "stopping",
+            "speaker": { "memberId": "builder", "displayName": "Builder", "colorIndex": 3 }
+          }
         ]
+        """)
         let indicators = cadence.typingIndicators(presence: presence)
         XCTAssertEqual(indicators.count, 1)
         XCTAssertEqual(indicators[0].label, "Producer is typing · web_search…")
         XCTAssertTrue(cadence.typingIndicators(presence: []).isEmpty)
     }
 
-    func testReducedMotionRevealsInstantly() {
+    func testReducedMotionRevealsInstantly() throws {
         var cadence = RoomCadenceQueue(reducedMotion: true)
-        cadence.markInitialOpen([("u1", userRow(seq: 1, id: "u1"))])
-        XCTAssertFalse(cadence.ingestLive([("m1", memberRow(seq: 2, id: "m1", speaker: "producer"))]))
+        cadence.markInitialOpen([("u1", try userRow(seq: 1, id: "u1"))])
+        XCTAssertFalse(cadence.ingestLive([("m1", try memberRow(seq: 2, id: "m1", speaker: "producer"))]))
         XCTAssertFalse(cadence.hasPending)
         XCTAssertFalse(cadence.isHidden("m1"))
     }
