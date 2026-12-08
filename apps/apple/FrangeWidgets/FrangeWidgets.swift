@@ -4,11 +4,15 @@ import WidgetKit
 
 private enum WidgetTheme {
     static let canvas = Color(red: 0x12 / 255, green: 0x11 / 255, blue: 0x10 / 255)
+    static let surface = Color.white.opacity(0.07)
+    static let border = Color.white.opacity(0.11)
     static let text = Color(red: 0xD6 / 255, green: 0xD3 / 255, blue: 0xC8 / 255)
     static let bright = Color(red: 0xEF / 255, green: 0xEB / 255, blue: 0xDF / 255)
     static let dim = Color(red: 0x9A / 255, green: 0x97 / 255, blue: 0x8D / 255)
     static let faint = Color(red: 0x6E / 255, green: 0x6C / 255, blue: 0x65 / 255)
     static let accent = Color(red: 0x8D / 255, green: 0xB8 / 255, blue: 0xE8 / 255)
+    static let attention = Color(red: 0xF0 / 255, green: 0xB8 / 255, blue: 0x6C / 255)
+    static let success = Color(red: 0x7E / 255, green: 0xCF / 255, blue: 0x9B / 255)
     static let error = Color(red: 0xE0 / 255, green: 0x7B / 255, blue: 0x6A / 255)
 }
 
@@ -74,10 +78,11 @@ private struct EmblemShape: Shape {
 
 private struct Emblem: View {
     var scale: CGFloat = 1
+    var tint: Color = WidgetTheme.accent
 
     var body: some View {
         EmblemShape()
-            .fill(WidgetTheme.accent, style: FillStyle(eoFill: true))
+            .fill(tint, style: FillStyle(eoFill: true))
             .frame(width: 18 * scale, height: 17.4 * scale)
             .accessibilityHidden(true)
     }
@@ -86,10 +91,10 @@ private struct Emblem: View {
 private extension RunActivityAttributes.ContentState {
     var phaseText: String {
         switch phase {
-        case .thinking: return "Thinking"
-        case .replying: return "Replying"
-        case .tool: return "Running \(detail ?? "a tool")"
-        case .approval: return "Needs your approval"
+        case .thinking: return "Thinking…"
+        case .replying: return "Replying…"
+        case .tool: return "Running \(detail ?? "tool")"
+        case .approval: return "Needs approval"
         case .question: return "Has a question"
         case .done: return "Done"
         case .failed: return detail.map { "Error — \($0)" } ?? "Error"
@@ -97,12 +102,44 @@ private extension RunActivityAttributes.ContentState {
         }
     }
 
+    var phaseSymbol: String {
+        switch phase {
+        case .thinking: return "sparkles"
+        case .replying: return "text.bubble.fill"
+        case .tool: return "wrench.and.screwdriver.fill"
+        case .approval: return "hand.raised.fill"
+        case .question: return "questionmark.circle.fill"
+        case .done: return "checkmark.circle.fill"
+        case .failed: return "exclamationmark.triangle.fill"
+        case .stopped: return "stop.circle.fill"
+        }
+    }
+
     var phaseColor: Color {
         switch phase {
-        case .thinking, .tool: return WidgetTheme.dim
-        case .replying, .approval, .question, .done: return WidgetTheme.accent
+        case .thinking: return WidgetTheme.dim
+        case .tool, .replying: return WidgetTheme.accent
+        case .approval, .question: return WidgetTheme.attention
+        case .done: return WidgetTheme.success
         case .failed: return WidgetTheme.error
         case .stopped: return WidgetTheme.faint
+        }
+    }
+
+    var keylineColor: Color {
+        switch phase {
+        case .approval, .question: return WidgetTheme.attention
+        case .failed: return WidgetTheme.error
+        case .done: return WidgetTheme.success
+        case .stopped: return WidgetTheme.faint
+        default: return WidgetTheme.accent
+        }
+    }
+
+    var isLive: Bool {
+        switch phase {
+        case .thinking, .replying, .tool, .approval, .question: return true
+        case .done, .failed, .stopped: return false
         }
     }
 
@@ -113,6 +150,7 @@ private struct Clock: View {
     let startedAt: Date
     let endedAt: Date?
     var style: Font.TextStyle = .caption
+    var tint: Color = WidgetTheme.dim
 
     var body: some View {
         Group {
@@ -122,8 +160,8 @@ private struct Clock: View {
                 Text(timerInterval: startedAt...startedAt.addingTimeInterval(8 * 60 * 60), countsDown: false, showsHours: false)
             }
         }
-        .font(.system(style, design: .monospaced))
-        .foregroundStyle(WidgetTheme.dim)
+        .font(.system(style, design: .monospaced).monospacedDigit())
+        .foregroundStyle(tint)
         .lineLimit(1)
         .accessibilityLabel("Elapsed time")
     }
@@ -137,49 +175,116 @@ struct FrangeWidgets: Widget {
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    HStack(spacing: 6) {
-                        Emblem()
-                        Text(context.attributes.agent ?? "Interfrange")
-                            .font(.system(.caption2, design: .monospaced))
-                            .foregroundStyle(WidgetTheme.faint)
+                    HStack(spacing: 8) {
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .fill(context.state.keylineColor.opacity(0.16))
+                                .frame(width: 28, height: 28)
+                            Emblem(scale: 0.82, tint: context.state.keylineColor)
+                        }
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(context.attributes.agent ?? "Interfrange")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(WidgetTheme.bright)
+                                .lineLimit(1)
+                            Text("Interfrange")
+                                .font(.system(size: 10, weight: .medium, design: .monospaced))
+                                .foregroundStyle(WidgetTheme.faint)
+                                .lineLimit(1)
+                        }
                     }
                     .padding(.leading, 4)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    Clock(startedAt: context.attributes.startedAt, endedAt: context.state.endedAt)
+                    HStack(spacing: 5) {
+                        Circle()
+                            .fill(context.state.phaseColor)
+                            .frame(width: 6, height: 6)
+                        Clock(
+                            startedAt: context.attributes.startedAt,
+                            endedAt: context.state.endedAt,
+                            style: .caption2,
+                            tint: context.state.isLive ? WidgetTheme.bright : WidgetTheme.dim
+                        )
                         .fixedSize(horizontal: true, vertical: false)
+                    }
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 5)
+                    .background(WidgetTheme.surface, in: Capsule())
+                    .overlay(Capsule().strokeBorder(WidgetTheme.border, lineWidth: 0.75))
+                    .padding(.trailing, 2)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    VStack(alignment: .leading, spacing: 4) {
+                    VStack(alignment: .leading, spacing: 8) {
                         Text(context.state.title)
-                            .font(.system(size: 15, weight: .medium))
+                            .font(.system(size: 15, weight: .semibold))
                             .foregroundStyle(WidgetTheme.bright)
                             .lineLimit(1)
-                        phaseLine(context.state)
-                        if context.state.needsAttention {
-                            Text("Open Interfrange to answer")
-                                .font(.caption2)
-                                .foregroundStyle(WidgetTheme.faint)
+
+                        HStack(spacing: 8) {
+                            Image(systemName: context.state.phaseSymbol)
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(context.state.phaseColor)
+                                .frame(width: 16)
+                            Text(context.state.phaseText)
+                                .font(.system(size: 12, weight: .medium, design: .monospaced))
+                                .foregroundStyle(context.state.needsAttention ? WidgetTheme.bright : context.state.phaseColor)
+                                .lineLimit(1)
+                            Spacer(minLength: 4)
+                            if context.state.needsAttention {
+                                Text("Open →")
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .foregroundStyle(WidgetTheme.canvas)
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 3)
+                                    .background(WidgetTheme.attention, in: Capsule())
+                            }
                         }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 8)
+                        .background(WidgetTheme.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                .strokeBorder(
+                                    context.state.needsAttention ? WidgetTheme.attention.opacity(0.45) : WidgetTheme.border,
+                                    lineWidth: 0.75
+                                )
+                        )
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.top, 2)
                 }
             } compactLeading: {
-                Emblem(scale: 0.8)
-                    .dynamicTypeSize(...DynamicTypeSize.large)
+                HStack(spacing: 4) {
+                    Emblem(scale: 0.76, tint: context.state.keylineColor)
+                }
+                .padding(.leading, 2)
+                .dynamicTypeSize(...DynamicTypeSize.large)
             } compactTrailing: {
                 compactTrailing(context)
+                    .padding(.trailing, 2)
                     .dynamicTypeSize(...DynamicTypeSize.large)
             } minimal: {
                 Group {
                     if context.state.needsAttention {
-                        Image(systemName: "hand.raised.fill").foregroundStyle(WidgetTheme.accent)
+                        Image(systemName: context.state.phaseSymbol)
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(WidgetTheme.attention)
+                    } else if context.state.phase == .done {
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundStyle(WidgetTheme.success)
+                    } else if context.state.phase == .failed {
+                        Image(systemName: "exclamationmark")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundStyle(WidgetTheme.error)
                     } else {
-                        Emblem()
+                        Emblem(scale: 0.76, tint: context.state.keylineColor)
                     }
                 }
                 .dynamicTypeSize(...DynamicTypeSize.large)
             }
+            .keylineTint(context.state.keylineColor)
         }
     }
 
@@ -187,16 +292,29 @@ struct FrangeWidgets: Widget {
     private func compactTrailing(_ context: ActivityViewContext<RunActivityAttributes>) -> some View {
         switch context.state.phase {
         case .approval, .question:
-            Image(systemName: "hand.raised.fill").foregroundStyle(WidgetTheme.accent)
+            Image(systemName: context.state.phaseSymbol)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(WidgetTheme.attention)
         case .done:
-            Image(systemName: "checkmark").foregroundStyle(WidgetTheme.accent)
+            Image(systemName: "checkmark.circle.fill")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(WidgetTheme.success)
         case .failed:
-            Image(systemName: "exclamationmark").foregroundStyle(WidgetTheme.error)
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(WidgetTheme.error)
         case .stopped:
-            EmptyView()
+            Image(systemName: "stop.circle.fill")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(WidgetTheme.faint)
         default:
-            Clock(startedAt: context.attributes.startedAt, endedAt: context.state.endedAt, style: .caption2)
-                .frame(maxWidth: 40)
+            Clock(
+                startedAt: context.attributes.startedAt,
+                endedAt: context.state.endedAt,
+                style: .caption2,
+                tint: context.state.phase == .replying ? WidgetTheme.accent : WidgetTheme.bright
+            )
+            .frame(maxWidth: 44, alignment: .trailing)
         }
     }
 
