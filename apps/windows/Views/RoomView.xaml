@@ -225,6 +225,21 @@
                             </ItemsPanelTemplate>
                         </ItemsControl.ItemsPanel>
                     </ItemsControl>
+                    <ItemsControl ItemsSource="{x:Bind ViewModel.TypingIndicators, Mode=OneWay}" Visibility="{x:Bind local:Ui.Show(ViewModel.HasTypingIndicators), Mode=OneWay}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <StackPanel Spacing="8" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="models:RoomTypingIndicator">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <Ellipse Width="7" Height="7" VerticalAlignment="Center" Fill="{x:Bind local:Ui.RoomBrush(ColorIndex)}" />
+                                    <TextBlock VerticalAlignment="Center" FontFamily="Cascadia Mono" FontSize="12" Foreground="{StaticResource HermesTextFaint}" Text="{x:Bind Label}" AutomationProperties.LiveSetting="Polite" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
                     <Border Height="1" />
                 </StackPanel>
             </Grid>

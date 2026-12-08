@@ -52,12 +52,16 @@ public sealed partial class RoomViewModel : ObservableObject
         _rooms = rooms;
         Room = initialRoom;
         RoomId = initialRoom.StableId;
+        var reducedMotion = false;
+        try { reducedMotion = !new Windows.UI.ViewManagement.UISettings().AnimationsEnabled; } catch { }
+        _cadence = new RoomCadenceQueue(reducedMotion);
         Rows.CollectionChanged += (_, _) =>
         {
             OnPropertyChanged(nameof(IsEmpty));
             OnPropertyChanged(nameof(ShowEmpty));
         };
         Presence.CollectionChanged += (_, _) => NotifyActivityState();
+        TypingIndicators.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasTypingIndicators));
         MentionSuggestions.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasMentionSuggestions));
         RebuildMentionTargets();
     }
@@ -79,7 +83,13 @@ public sealed partial class RoomViewModel : ObservableObject
 
     public ObservableCollection<RoomRowItem> Rows { get; } = [];
     public ObservableCollection<RoomPresenceEntry> Presence { get; } = [];
+    public ObservableCollection<RoomTypingIndicator> TypingIndicators { get; } = [];
     public ObservableCollection<RoomMentionSuggestion> MentionSuggestions { get; } = [];
+
+    private readonly RoomCadenceQueue _cadence;
+    private Task? _revealTask;
+
+    public bool HasTypingIndicators => TypingIndicators.Count > 0;
 
     /// <summary>Raised after transcript-affecting state changes so the view can maintain its scroll position.</summary>
     public event Action? Updated;
@@ -201,6 +211,43 @@ public sealed partial class RoomViewModel : ObservableObject
             foreach (var entry in presence) Presence.Add(entry);
         }
         if (response.PendingActions is { } actions) _pendingActions = actions;
+        SyncTypingIndicators();
+    }
+
+    private void SyncTypingIndicators()
+    {
+        var desired = _cadence.TypingIndicators(Presence);
+        for (var i = 0; i < desired.Count; i++)
+        {
+            if (i < TypingIndicators.Count)
+            {
+                if (TypingIndicators[i] != desired[i]) TypingIndicators[i] = desired[i];
+            }
+            else TypingIndicators.Add(desired[i]);
+        }
+        while (TypingIndicators.Count > desired.Count) TypingIndicators.RemoveAt(TypingIndicators.Count - 1);
+    }
+
+    private void ScheduleRevealIfNeeded()
+    {
+        if (!_cadence.HasPending || (_revealTask is not null && !_revealTask.IsCompleted)) return;
+        var ct = _cts?.Token ?? CancellationToken.None;
+        _revealTask = RevealLoopAsync(ct);
+    }
+
+    private async Task RevealLoopAsync(CancellationToken ct)
+    {
+        try
+        {
+            while (_cadence.HasPending && !ct.IsCancellationRequested)
+            {
+                var wait = _cadence.NextDelayMs();
+                if (wait > 0) await Task.Delay(wait, ct);
+                _cadence.RevealNext();
+                PublishRows();
+            }
+        }
+        catch (OperationCanceledException) { }
     }
 
     private async Task OpenInitialAsync(CancellationToken ct)
@@ -213,6 +260,7 @@ public sealed partial class RoomViewModel : ObservableObject
             var response = await _rooms.OpenAsync(RoomId, limit: 100, ct: ct);
             ApplyMeta(response);
             _projection.Replace(response.Rows ?? []);
+            _cadence.MarkInitialOpen(_projection.LogRows);
             _cursorSeq = response.Paging?.Cursor ?? response.Paging?.LatestSeq ?? response.Room?.LatestSeq ?? 0;
             _oldestEventSeq = response.Paging?.OldestSeq ?? _projection.LogRows.Select(row => row.Seq).Where(seq => seq is not null).Min();
             HasOlder = response.Paging?.HasOlder == true;
@@ -358,6 +406,8 @@ public sealed partial class RoomViewModel : ObservableObject
         _approvalItems.Clear();
         for (var i = 0; i < wire.Count; i++)
         {
+            var key = RoomTranscriptProjection.RowKey(wire[i], i);
+            if (_cadence.IsHidden(key)) continue;
             var item = Dress(wire[i], i);
             desired.Add(item);
             nextByKey[item.Key] = item;
@@ -375,6 +425,7 @@ public sealed partial class RoomViewModel : ObservableObject
             else Rows.Add(desired[i]);
         }
         while (Rows.Count > desired.Count) Rows.RemoveAt(Rows.Count - 1);
+        SyncTypingIndicators();
         OnPropertyChanged(nameof(VisibleContinueTarget));
         OnPropertyChanged(nameof(ShowHeaderContinue));
         OnPropertyChanged(nameof(HeaderContinueEnabled));
@@ -398,10 +449,12 @@ public sealed partial class RoomViewModel : ObservableObject
             var delta = await _rooms.OpenAsync(RoomId, sinceSeq: _cursorSeq, limit: 100, ct: ct);
             ApplyMeta(delta);
             _projection.Merge(delta.Rows ?? []);
+            _cadence.IngestLive(_projection.LogRows);
             _cursorSeq = Math.Max(_cursorSeq, delta.Paging?.Cursor ?? _cursorSeq);
             newestFingerprint = Fingerprint(delta.PendingActions);
             needRows = delta.Paging?.HasMore == true;
             PublishRows();
+            ScheduleRevealIfNeeded();
         }
         _actionsFingerprint = newestFingerprint;
     }
@@ -444,6 +497,7 @@ public sealed partial class RoomViewModel : ObservableObject
                 await App.RunOnUiAsync(() =>
                 {
                     _projection.Prepend(response.Rows ?? []);
+                    _cadence.IngestHistory(_projection.LogRows);
                     _oldestEventSeq = response.Paging?.OldestSeq;
                     HasOlder = response.Paging?.HasOlder == true;
                     Error = null;
