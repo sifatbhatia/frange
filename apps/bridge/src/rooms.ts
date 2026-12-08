@@ -209,15 +209,25 @@ function sendError(res: ServerResponse, json: RoomsDeps['json'], error: unknown,
   })
 }
 
-async function parseBody(req: IncomingMessage, deps: RoomsDeps): Promise<JsonBody> {
+async function parseBody(req: IncomingMessage, deps: RoomsDeps, maxBytes = 1024 * 1024): Promise<JsonBody> {
   try {
-    const value = JSON.parse(await deps.readBody(req, 1024 * 1024))
+    const value = JSON.parse(await deps.readBody(req, maxBytes))
     if (!value || typeof value !== 'object' || Array.isArray(value)) throw statusError(400, 'expected a JSON object')
     return value as JsonBody
   } catch (error) {
     if ((error as { status?: unknown }).status) throw error
     throw statusError(400, 'invalid JSON')
   }
+}
+
+const MAX_ATTACHMENT_BODY_BYTES = 28 * 1024 * 1024
+
+function attachmentKindForMime(mime: string, declared?: unknown): 'image' | 'pdf' | 'file' {
+  if (declared === 'image' || declared === 'pdf' || declared === 'file') return declared
+  const lower = mime.trim().toLowerCase()
+  if (lower.startsWith('image/')) return 'image'
+  if (lower === 'application/pdf') return 'pdf'
+  return 'file'
 }
 
 // Capabilities are process-global per gateway connection. The TTL is deliberately short:
@@ -1081,18 +1091,101 @@ async function openRoom(req: IncomingMessage, res: ServerResponse, deps: RoomsDe
   })
 }
 
+async function uploadOneAttachment(
+  gateway: RoomsRpcGateway,
+  roomId: string,
+  item: Record<string, unknown>,
+): Promise<Record<string, unknown>> {
+  const name = typeof item.name === 'string' && item.name.trim() ? item.name.trim() : 'attachment'
+  const mime = typeof item.mime === 'string' && item.mime.trim() ? item.mime.trim() : 'application/octet-stream'
+  const dataBase64 = typeof item.dataBase64 === 'string'
+    ? item.dataBase64
+    : typeof item.data_base64 === 'string'
+      ? item.data_base64
+      : ''
+  if (!dataBase64) throw statusError(400, 'attachment dataBase64 is required')
+  const uploadId = typeof item.uploadId === 'string' && item.uploadId.trim()
+    ? item.uploadId.trim()
+    : typeof item.upload_id === 'string' && item.upload_id.trim()
+      ? item.upload_id.trim()
+      : `upload-${randomUUID()}`
+  const kind = attachmentKindForMime(mime, item.kind)
+  return gateway.rpc<Record<string, unknown>>('groups.attachment.upload', {
+    room_id: roomId,
+    upload_id: uploadId,
+    kind,
+    name,
+    mime,
+    data_base64: dataBase64,
+  }, 60_000)
+}
+
+async function uploadRoomAttachment(req: IncomingMessage, res: ServerResponse, deps: RoomsDeps) {
+  const body = await parseBody(req, deps, MAX_ATTACHMENT_BODY_BYTES)
+  const gateway = deps.core.gateway
+  const roomId = roomIdOf(body)
+  const caps = await capabilities(gateway)
+  requireDriver(caps)
+  requireMethod(caps, 'groups.attachment.upload')
+  const attachment = await uploadOneAttachment(gateway, roomId, body)
+  deps.json(res, 200, { ok: true, attachment })
+}
+
+async function downloadRoomAttachment(req: IncomingMessage, res: ServerResponse, deps: RoomsDeps, url: URL) {
+  const gateway = deps.core.gateway
+  const roomId = url.searchParams.get('roomId')?.trim() || ''
+  const eventIdParam = url.searchParams.get('eventId')?.trim() || ''
+  const attachmentId = url.searchParams.get('attachmentId')?.trim() || ''
+  if (!roomId || !eventIdParam || !attachmentId) throw statusError(400, 'roomId, eventId, and attachmentId are required')
+  const caps = await capabilities(gateway)
+  requireMethod(caps, 'groups.attachment.download')
+  const result = await gateway.rpc<{
+    data_base64?: string
+    mime?: string
+    name?: string
+  }>('groups.attachment.download', {
+    room_id: roomId,
+    event_id: eventIdParam,
+    attachment_id: attachmentId,
+  }, 60_000)
+  if (!result.data_base64) throw statusError(404, 'attachment not found')
+  const bytes = Buffer.from(result.data_base64, 'base64')
+  const mime = typeof result.mime === 'string' && result.mime ? result.mime : 'application/octet-stream'
+  const safeName = (typeof result.name === 'string' && result.name ? result.name : 'attachment').replace(/["\r\n]/g, '_')
+  res.writeHead(200, {
+    'Content-Type': mime,
+    'Content-Length': String(bytes.length),
+    'Content-Disposition': `inline; filename="${safeName}"`,
+    'Cache-Control': 'private, max-age=300',
+  })
+  res.end(bytes)
+}
+
 async function sendRoom(req: IncomingMessage, res: ServerResponse, deps: RoomsDeps) {
-  const body = await parseBody(req, deps)
+  const body = await parseBody(req, deps, MAX_ATTACHMENT_BODY_BYTES)
   const gateway = deps.core.gateway
   const roomId = roomIdOf(body)
   const clientEventId = eventId(body.eventId ?? body.event_id, 'eventId')
   const text = typeof body.text === 'string' ? body.text : ''
-  if (!text.trim()) throw statusError(400, 'text must not be empty')
+  const rawAttachments = Array.isArray(body.attachments) ? body.attachments : []
+  if (!text.trim() && rawAttachments.length === 0) throw statusError(400, 'text or attachments must not be empty')
   if (utf8Length(text) > MAX_USER_TEXT_BYTES) throw statusError(400, 'text is too large')
-  if (body.attachments !== undefined) throw statusError(400, 'Room attachments are not available in this app yet')
   const caps = await capabilities(gateway)
   requireDriver(caps)
   requireMethod(caps, 'groups.send')
+  const manifest: Record<string, unknown>[] = []
+  if (rawAttachments.length > 0) {
+    requireMethod(caps, 'groups.attachment.upload')
+    for (const raw of rawAttachments) {
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw statusError(400, 'invalid attachment entry')
+      const entry = raw as Record<string, unknown>
+      if (typeof entry.attachment_id === 'string' && entry.attachment_id.trim()) {
+        manifest.push(entry)
+      } else {
+        manifest.push(await uploadOneAttachment(gateway, roomId, entry))
+      }
+    }
+  }
   try {
     const result = await gateway.rpc<{
       event: RoomEvent
@@ -1102,7 +1195,11 @@ async function sendRoom(req: IncomingMessage, res: ServerResponse, deps: RoomsDe
     }>('groups.send', {
       room_id: roomId,
       event_id: clientEventId,
-      payload: { thread_id: roomId, text },
+      payload: {
+        thread_id: roomId,
+        text,
+        ...(manifest.length > 0 ? { attachments: manifest } : {}),
+      },
     }, 60_000)
     deps.json(res, 200, {
       ok: true,
@@ -1338,6 +1435,10 @@ export async function handleRooms(req: IncomingMessage, res: ServerResponse, pat
       await openRoom(req, res, deps)
     } else if (path === '/api/rooms/send' && req.method === 'POST') {
       await sendRoom(req, res, deps)
+    } else if (path === '/api/rooms/attachment/upload' && req.method === 'POST') {
+      await uploadRoomAttachment(req, res, deps)
+    } else if (path === '/api/rooms/attachment' && req.method === 'GET') {
+      await downloadRoomAttachment(req, res, deps, url)
     } else if (path === '/api/rooms/control' && req.method === 'POST') {
       await controlRoom(req, res, deps)
     } else if (path === '/api/rooms/members' && req.method === 'POST') {
