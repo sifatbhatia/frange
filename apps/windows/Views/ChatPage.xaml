@@ -507,6 +507,9 @@
                         TextTrimming="CharacterEllipsis" />
                 </StackPanel>
                 <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="14" VerticalAlignment="Center">
+                    <Button Click="OnAutomation" Style="{StaticResource QuietButtonStyle}">
+                        <TextBlock FontSize="14" Foreground="{StaticResource HermesTextDim}" Text="Automation" />
+                    </Button>
                     <Button Click="OnSettings" Style="{StaticResource QuietButtonStyle}">
                         <TextBlock FontSize="14" Foreground="{StaticResource HermesTextDim}" Text="Settings" />
                     </Button>

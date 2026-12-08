@@ -9,6 +9,7 @@
 
   <!-- The code under test is linked, not copied: these files have no WinUI dependency. -->
   <ItemGroup>
+    <Compile Include="..\windows\Models\AutomationModels.cs" Link="Linked\AutomationModels.cs" />
     <Compile Include="..\windows\Models\BotModels.cs" Link="Linked\BotModels.cs" />
     <Compile Include="..\windows\Models\ChatItems.cs" Link="Linked\ChatItems.cs" />
     <Compile Include="..\windows\Models\RoomModels.cs" Link="Linked\RoomModels.cs" />

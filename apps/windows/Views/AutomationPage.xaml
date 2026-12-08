@@ -1,0 +1,164 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="Hermes.AutomationPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:Hermes"
+    xmlns:models="using:Hermes.Models"
+    Background="{StaticResource HermesBg}">
+
+    <Page.Resources>
+        <DataTemplate x:Key="AutomationRowTemplate" x:DataType="models:AutomationItem">
+            <Grid Padding="12,10" ColumnSpacing="14">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Spacing="3">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <TextBlock FontFamily="Cascadia Mono" FontSize="11" Foreground="{StaticResource HermesLink}" Text="{x:Bind SourceBadge}" />
+                        <TextBlock FontFamily="Cascadia Mono" FontSize="11" Foreground="{StaticResource HermesTextFaint}" Text="{x:Bind StatusBadge}" />
+                    </StackPanel>
+                    <TextBlock FontSize="14" Foreground="{StaticResource HermesTextBright}" MaxLines="1" Text="{x:Bind Title}" TextTrimming="CharacterEllipsis" />
+                    <TextBlock FontFamily="Cascadia Mono" FontSize="11" Foreground="{StaticResource HermesTextDim}" MaxLines="2" Text="{x:Bind Subtitle}" TextWrapping="Wrap" />
+                </StackPanel>
+                <Button
+                    Grid.Column="1"
+                    VerticalAlignment="Center"
+                    Click="OnQuickToggleCron"
+                    Style="{StaticResource QuietButtonStyle}"
+                    Visibility="{x:Bind local:Ui.Show(IsCron)}">
+                    <TextBlock FontSize="12" Foreground="{StaticResource HermesLink}" Text="{x:Bind ToggleLabel}" />
+                </Button>
+            </Grid>
+        </DataTemplate>
+
+        <DataTemplate x:Key="RunTemplate" x:DataType="models:KanbanTaskRunSummary">
+            <StackPanel Margin="0,4" Spacing="2">
+                <TextBlock FontFamily="Cascadia Mono" FontSize="11" Foreground="{StaticResource HermesText}" Text="{x:Bind Header}" />
+                <TextBlock FontSize="12" Foreground="{StaticResource HermesTextDim}" Text="{x:Bind Detail}" TextWrapping="Wrap" />
+            </StackPanel>
+        </DataTemplate>
+    </Page.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- Header -->
+        <Grid Height="56" Padding="18,0,24,0" ColumnSpacing="14">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <Button Click="OnBack" Style="{StaticResource QuietButtonStyle}">
+                <TextBlock FontSize="14" Foreground="{StaticResource HermesTextDim}" Text="‹ back" />
+            </Button>
+            <TextBlock Grid.Column="1" VerticalAlignment="Center" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource HermesTextBright}" Text="Automation" />
+            <Button Grid.Column="2" VerticalAlignment="Center" Click="OnNewJob" Style="{StaticResource QuietButtonStyle}">
+                <TextBlock FontSize="13" Foreground="{StaticResource HermesLink}" Text="+ New job" />
+            </Button>
+            <Button Grid.Column="3" VerticalAlignment="Center" Click="OnRefresh" Style="{StaticResource QuietButtonStyle}">
+                <TextBlock FontSize="13" Foreground="{StaticResource HermesTextDim}" Text="Refresh" />
+            </Button>
+            <Border Grid.ColumnSpan="4" VerticalAlignment="Bottom" Height="1" Background="{StaticResource HermesBorder}" />
+        </Grid>
+
+        <!-- Filter bar & source summary -->
+        <StackPanel Grid.Row="1" Padding="24,12,24,10" Spacing="8">
+            <TextBlock FontFamily="Cascadia Mono" FontSize="11" Foreground="{StaticResource HermesTextFaint}" Text="{x:Bind ViewModel.SourceSummary, Mode=OneWay}" TextWrapping="Wrap" />
+            <TextBlock FontSize="13" Foreground="{StaticResource HermesError}" Text="{x:Bind ViewModel.Error, Mode=OneWay}" TextWrapping="Wrap" Visibility="{x:Bind local:Ui.Show(ViewModel.HasError), Mode=OneWay}" />
+            <Grid ColumnSpacing="12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <Button Tag="all" Click="OnFilterClick" Style="{StaticResource QuietButtonStyle}"><TextBlock FontFamily="Cascadia Mono" FontSize="12" Foreground="{StaticResource HermesText}" Text="All" /></Button>
+                    <Button Tag="scheduled" Click="OnFilterClick" Style="{StaticResource QuietButtonStyle}"><TextBlock FontFamily="Cascadia Mono" FontSize="12" Foreground="{StaticResource HermesTextDim}" Text="Scheduled" /></Button>
+                    <Button Tag="running" Click="OnFilterClick" Style="{StaticResource QuietButtonStyle}"><TextBlock FontFamily="Cascadia Mono" FontSize="12" Foreground="{StaticResource HermesTextDim}" Text="Running" /></Button>
+                    <Button Tag="needs_you" Click="OnFilterClick" Style="{StaticResource QuietButtonStyle}"><TextBlock FontFamily="Cascadia Mono" FontSize="12" Foreground="{StaticResource HermesTextDim}" Text="Needs you" /></Button>
+                    <Button Tag="review" Click="OnFilterClick" Style="{StaticResource QuietButtonStyle}"><TextBlock FontFamily="Cascadia Mono" FontSize="12" Foreground="{StaticResource HermesTextDim}" Text="Review" /></Button>
+                    <Button Tag="done" Click="OnFilterClick" Style="{StaticResource QuietButtonStyle}"><TextBlock FontFamily="Cascadia Mono" FontSize="12" Foreground="{StaticResource HermesTextDim}" Text="Done" /></Button>
+                    <Button Tag="paused" Click="OnFilterClick" Style="{StaticResource QuietButtonStyle}"><TextBlock FontFamily="Cascadia Mono" FontSize="12" Foreground="{StaticResource HermesTextDim}" Text="Paused" /></Button>
+                </StackPanel>
+                <CheckBox
+                    x:Name="ArchivedCheckBox"
+                    Grid.Column="1"
+                    Content="Show archived"
+                    FontSize="12"
+                    Foreground="{StaticResource HermesTextDim}"
+                    Checked="OnArchivedChanged"
+                    Unchecked="OnArchivedChanged" />
+            </Grid>
+        </StackPanel>
+
+        <!-- Main split: list + detail drawer -->
+        <Grid Grid.Row="2" Padding="24,4,24,24" ColumnSpacing="20">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="360" />
+            </Grid.ColumnDefinitions>
+
+            <Grid>
+                <ListView
+                    x:Name="AutomationList"
+                    IsItemClickEnabled="True"
+                    ItemClick="OnItemClick"
+                    ItemTemplate="{StaticResource AutomationRowTemplate}"
+                    ItemsSource="{x:Bind ViewModel.Items, Mode=OneWay}"
+                    SelectionMode="Single" />
+                <TextBlock
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center"
+                    FontFamily="Cascadia Mono"
+                    FontSize="12"
+                    Foreground="{StaticResource HermesTextFaint}"
+                    Text="No automation items in this view."
+                    Visibility="{x:Bind local:Ui.Show(ViewModel.IsEmpty), Mode=OneWay}" />
+            </Grid>
+
+            <!-- Detail drawer -->
+            <Border
+                Grid.Column="1"
+                Padding="16"
+                Background="{StaticResource HermesRaised}"
+                BorderBrush="{StaticResource HermesBorder}"
+                BorderThickness="1"
+                CornerRadius="6"
+                Visibility="{x:Bind local:Ui.Show(ViewModel.HasSelection), Mode=OneWay}">
+                <ScrollViewer>
+                    <StackPanel Spacing="12">
+                        <TextBlock FontFamily="Cascadia Mono" FontSize="11" Foreground="{StaticResource HermesTextFaint}" Text="{x:Bind ViewModel.DetailMeta, Mode=OneWay}" />
+                        <TextBlock FontSize="17" FontWeight="SemiBold" Foreground="{StaticResource HermesTextBright}" Text="{x:Bind ViewModel.DetailTitle, Mode=OneWay}" TextWrapping="Wrap" />
+                        <TextBlock FontSize="13" Foreground="{StaticResource HermesError}" Text="{x:Bind ViewModel.DetailError, Mode=OneWay}" TextWrapping="Wrap" Visibility="{x:Bind local:Ui.Show(ViewModel.HasDetailError), Mode=OneWay}" />
+
+                        <!-- Cron actions -->
+                        <StackPanel Orientation="Horizontal" Spacing="12" Visibility="{x:Bind local:Ui.Show(ViewModel.SelectedIsCron), Mode=OneWay}">
+                            <Button Click="OnSelectedToggleCron" Style="{StaticResource QuietButtonStyle}">
+                                <TextBlock FontSize="13" Foreground="{StaticResource HermesLink}" Text="Pause / Resume" />
+                            </Button>
+                            <Button Click="OnSelectedRemoveCron" Style="{StaticResource QuietButtonStyle}">
+                                <TextBlock FontSize="13" Foreground="{StaticResource HermesError}" Text="Remove" />
+                            </Button>
+                        </StackPanel>
+
+                        <TextBlock FontFamily="Cascadia Mono" FontSize="12" Foreground="{StaticResource HermesText}" IsTextSelectionEnabled="True" Text="{x:Bind ViewModel.DetailBody, Mode=OneWay}" TextWrapping="Wrap" />
+
+                        <StackPanel Spacing="6" Visibility="{x:Bind local:Ui.Show(ViewModel.HasRuns), Mode=OneWay}">
+                            <TextBlock FontFamily="Cascadia Mono" FontSize="11" Foreground="{StaticResource HermesTextFaint}" Text="RECENT RUNS" />
+                            <ItemsControl ItemTemplate="{StaticResource RunTemplate}" ItemsSource="{x:Bind ViewModel.SelectedRuns, Mode=OneWay}" />
+                        </StackPanel>
+
+                        <TextBlock FontSize="11" Foreground="{StaticResource HermesTextFaint}" Text="{x:Bind ViewModel.DetailFooterNote, Mode=OneWay}" TextWrapping="Wrap" />
+                    </StackPanel>
+                </ScrollViewer>
+            </Border>
+        </Grid>
+    </Grid>
+</Page>

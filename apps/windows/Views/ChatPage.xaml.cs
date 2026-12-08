@@ -488,6 +488,8 @@ public sealed partial class ChatPage : Page
         }
     }
 
+    private void OnAutomation(object sender, RoutedEventArgs e) => Frame.Navigate(typeof(AutomationPage));
+
     private void OnSettings(object sender, RoutedEventArgs e) => Frame.Navigate(typeof(SettingsPage));
 
     // ----- Model -----
