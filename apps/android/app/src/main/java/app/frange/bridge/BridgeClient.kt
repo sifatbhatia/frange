@@ -220,13 +220,22 @@ class BridgeClient(
 
     suspend fun customProviders(): CustomProvidersResponse = decode(get("/api/providers/custom"))
 
-    suspend fun saveCustomProvider(name: String, baseUrl: String, keyEnv: String?, originalName: String?, remove: Boolean = false): CustomProvidersResponse {
-        val body = mutableMapOf<String, JsonElement>("name" to jsonString(name))
+    suspend fun saveCustomProvider(
+        name: String,
+        baseUrl: String,
+        keyEnv: String? = null,
+        originalName: String? = null,
+        remove: Boolean = false,
+        apiKey: String? = null,
+    ): CustomProvidersResponse {
+        val body = mutableMapOf<String, JsonElement>()
+        if (name.isNotBlank()) body["name"] = jsonString(name)
         if (remove) body["remove"] = jsonBool(true)
         else {
             body["base_url"] = jsonString(baseUrl)
-            body["key_env"] = jsonString(keyEnv.orEmpty())
-            body["originalName"] = jsonString(originalName.orEmpty())
+            keyEnv?.takeIf { it.isNotBlank() }?.let { body["key_env"] = jsonString(it) }
+            apiKey?.takeIf { it.isNotBlank() }?.let { body["api_key"] = jsonString(it) }
+            originalName?.takeIf { it.isNotBlank() }?.let { body["originalName"] = jsonString(it) }
         }
         return decode(post("/api/providers/custom", jsonObjectOf(body)))
     }

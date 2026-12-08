@@ -283,11 +283,16 @@ fun ProvidersSheet(client: BridgeClient, onDismiss: () -> Unit) {
         CustomEndpointDialog(
             existing = editingCustom,
             onDismiss = { addingCustom = false; editingCustom = null },
-            onSave = { name, url, keyEnv ->
+            onSave = { url, apiKey ->
                 scope.launch {
                     try {
                         withContext(Dispatchers.IO) {
-                            client.saveCustomProvider(name, url, keyEnv, editingCustom?.name ?: "")
+                            client.saveCustomProvider(
+                                name = editingCustom?.name ?: "",
+                                baseUrl = url,
+                                originalName = editingCustom?.name,
+                                apiKey = apiKey,
+                            )
                         }
                         addingCustom = false
                         editingCustom = null
@@ -409,26 +414,32 @@ private fun ProviderEditDialog(
 }
 
 @Composable
-private fun CustomEndpointDialog(existing: CustomProvider?, onDismiss: () -> Unit, onSave: (String, String, String?) -> Unit) {
-    var name by remember { mutableStateOf(existing?.name ?: "") }
+private fun CustomEndpointDialog(existing: CustomProvider?, onDismiss: () -> Unit, onSave: (String, String?) -> Unit) {
     var url by remember { mutableStateOf(existing?.baseUrl ?: "") }
-    var keyEnv by remember { mutableStateOf(existing?.keyEnv ?: "") }
+    var apiKey by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Theme.raised,
-        title = { Text(if (existing == null) "Add custom endpoint" else "Edit custom endpoint", color = Theme.textBright) },
+        title = { Text(if (existing == null) "Add custom provider" else "Edit ${existing.name}", color = Theme.textBright) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Name", style = Theme.monoLabel)
-                InterfrangeField(value = name, onValueChange = { name = it }, placeholder = "name")
-                Text("Base URL", style = Theme.monoLabel)
-                InterfrangeField(value = url, onValueChange = { url = it }, placeholder = "https://host/v1")
-                Text("Key environment variable", style = Theme.monoLabel)
-                InterfrangeField(value = keyEnv, onValueChange = { keyEnv = it }, placeholder = "KEY_ENV (optional)")
+                Text("API base URL", style = Theme.monoLabel)
+                InterfrangeField(value = url, onValueChange = { url = it }, placeholder = "https://api.example.com/v1")
+                Text("API key", style = Theme.monoLabel)
+                InterfrangeField(
+                    value = apiKey,
+                    onValueChange = { apiKey = it },
+                    placeholder = if (existing == null) "API key (optional)" else "New API key (leave blank to keep)",
+                    singleLine = true,
+                )
+                Text(
+                    "Name, env var, and models are configured automatically.",
+                    style = Theme.body.copy(fontSize = 12.sp, color = Theme.textFaint),
+                )
             }
         },
         confirmButton = {
-            TextButton(onClick = { if (name.isNotBlank() && url.isNotBlank()) onSave(name.trim(), url.trim(), keyEnv.trim().ifBlank { null }) }) {
+            TextButton(onClick = { if (url.isNotBlank()) onSave(url.trim(), apiKey.trim().ifBlank { null }) }) {
                 Text("Save", color = Theme.accent)
             }
         },
