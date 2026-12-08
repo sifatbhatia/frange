@@ -9,7 +9,7 @@ export function attachGateway(profile?: string): Promise<GatewayConnection> {
     execFile(
       'hermes',
       [...scope, 'gateway', 'attach', '--start', '--json'],
-      { timeout: 30_000, windowsHide: true, maxBuffer: 1024 * 1024 },
+      { timeout: 120_000, windowsHide: true, maxBuffer: 1024 * 1024 },
       (err, stdout, stderr) => {
         if (err) return reject(new Error(`hermes gateway attach failed: ${err.message}\n${stderr.slice(0, 400)}`))
         try {
