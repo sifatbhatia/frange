@@ -11,8 +11,9 @@
  * `frange-media:<id>`; the id is an unguessable HMAC of the real path, served by
  * `GET /api/media/<id>`. Tags that fail validation stay as text, like Hermes.
  */
+import { execFile } from 'node:child_process'
 import { createHash, createHmac, randomUUID } from 'node:crypto'
-import { createReadStream, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { createReadStream, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { homedir } from 'node:os'
 import path from 'node:path'
@@ -218,6 +219,10 @@ function hermesRoots(): string[] {
   const env = process.env.HERMES_HOME?.trim()
   if (env) roots.push(env)
   roots.push(path.join(homedir(), '.hermes'))
+  if (process.platform === 'win32') {
+    const localAppData = process.env.LOCALAPPDATA?.trim() || path.join(homedir(), 'AppData', 'Local')
+    roots.push(path.join(localAppData, 'hermes'))
+  }
   const out = [...roots]
   for (const r of roots) out.push(...listDirs(path.join(r, 'profiles')))
   return [...new Set(out)]
@@ -590,10 +595,49 @@ function rewriteDataImagesUncached(text: string): string {
   return pos ? out + text.slice(pos) : text
 }
 
+const WITHHELD_IMAGE_RE = /!\[([^\]\n]+)\]\(\[image preview withheld:[^\]]*\]\)/gi
+
+/**
+ * Recover historical messages where Hermes's display-bounds withheld a large inline data:image
+ * whose original file still sits in a Hermes `cache/generated/images/` directory (e.g.
+ * `![openai_codex_...]([image preview withheld: display size limit; ...])`).
+ */
+export function rewriteWithheldGeneratedImages(text: string): string {
+  if (!text || !text.includes('image preview withheld')) return text
+  const masked = maskProtectedSpans(text)
+  const exts = ['webp', 'png', 'jpg', 'jpeg', 'gif']
+  const roots = hermesRoots()
+  let out = ''
+  let pos = 0
+  let changed = false
+  for (const m of masked.matchAll(WITHHELD_IMAGE_RE)) {
+    const stem = text.slice(m.index + 2, m.index + 2 + m[1].length).trim()
+    if (!stem || /[\\/:*?"<>|]/.test(stem) || stem.includes('..')) continue
+    let found: { path: string; size: number } | null = null
+    outer: for (const root of roots) {
+      const dir = path.join(root, 'cache', 'generated', 'images')
+      for (const ext of exts) {
+        const candidate = path.join(dir, `${stem}.${ext}`)
+        const safe = validateMediaPath(candidate)
+        if (safe) { found = safe; break outer }
+      }
+    }
+    if (!found) continue
+    const name = path.basename(found.path)
+    const mime = MIME_BY_EXT[path.extname(found.path).slice(1).toLowerCase()] ?? 'image/png'
+    const id = register({ path: found.path, name, mime, size: found.size })
+    const url = `frange-media:${id}?n=${encodeURIComponent(name)}&t=${encodeURIComponent(mime)}&s=${found.size}`
+    out += text.slice(pos, m.index) + `![${stem}](${url})`
+    pos = m.index + m[0].length
+    changed = true
+  }
+  return changed ? out + text.slice(pos) : text
+}
+
 /** MEDIA: tags, inline data images and local markdown links in one pass, as streamed agent text needs. */
 export function rewriteAgentMedia(text: string, cwd?: string): string {
   // Inline images first: they shrink megabytes of base64 to one link before the other passes scan the text.
-  return presentMediaImages(rewriteLocalMarkdownLinks(rewriteMedia(rewriteDataImages(text)), cwd))
+  return presentMediaImages(rewriteLocalMarkdownLinks(rewriteMedia(rewriteDataImages(rewriteWithheldGeneratedImages(text))), cwd))
 }
 
 // ── Streaming window ─────────────────────────────────────────────────────────
@@ -635,7 +679,8 @@ function mdLinkHoldStart(buf: string): number {
     }
     if (end === -1) {
       const rest = buf.slice(close + 2)
-      if (!rest.includes('\n') && rest.length < 2000) return start
+      const maxHold = rest.startsWith('data:image/') ? 16_000_000 : 2000
+      if (!rest.includes('\n') && rest.length < maxHold) return start
       i = close + 2
       continue
     }
@@ -672,9 +717,71 @@ export function mediaEmitWindow(buf: string): [string, string] {
   return [buf.slice(0, hold), buf.slice(hold)]
 }
 
-// ── Serving ──────────────────────────────────────────────────────────────────
+// ── Lossless WebP on-the-fly cache + Serving ────────────────────────────────
 
-export function serveMedia(req: IncomingMessage, res: ServerResponse, id: string) {
+const LOSSLESS_TRANSCODE_MIMES = new Set(['image/png', 'image/bmp', 'image/tiff'])
+const LOSSLESS_MIN_BYTES = 64 * 1024
+const LOSSLESS_MIN_SAVINGS = 0.12
+const transcodeInflight = new Map<string, Promise<string | null>>()
+let ffmpegAvailable: boolean | null = null
+
+function clientAcceptsWebp(req: IncomingMessage): boolean {
+  const accept = String(req.headers.accept ?? '').toLowerCase()
+  if (!accept || accept.includes('*/*') || accept.includes('image/webp') || accept.includes('image/*')) return true
+  return false
+}
+
+async function ensureLosslessWebp(srcPath: string, mtimeMs: number, origSize: number): Promise<string | null> {
+  if (!cacheDir || ffmpegAvailable === false || origSize < LOSSLESS_MIN_BYTES) return null
+  const key = createHash('sha256').update(`${srcPath}:${Math.trunc(mtimeMs)}:${origSize}`).digest('hex').slice(0, 20)
+  const dst = path.join(cacheDir, `lossless-${key}.webp`)
+  try {
+    if (existsSync(dst)) {
+      const st = statSync(dst)
+      return st.size > 0 && st.size < origSize * (1 - LOSSLESS_MIN_SAVINGS) ? dst : null
+    }
+  } catch { /* fall through to encode */ }
+
+  const pending = transcodeInflight.get(key)
+  if (pending) return pending
+
+  const job = new Promise<string | null>(resolve => {
+    try { mkdirSync(cacheDir!, { recursive: true }) } catch { resolve(null); return }
+    const tmp = `${dst}.${randomUUID().slice(0, 8)}.tmp.webp`
+    execFile(
+      'ffmpeg',
+      ['-y', '-loglevel', 'error', '-i', srcPath, '-c:v', 'libwebp', '-lossless', '1', '-compression_level', '2', '-q:v', '40', tmp],
+      { timeout: 15_000, windowsHide: true },
+      err => {
+        if (err) {
+          if ((err as NodeJS.ErrnoException).code === 'ENOENT') ffmpegAvailable = false
+          try { rmSync(tmp, { force: true }) } catch { /* ignore */ }
+          resolve(null)
+          return
+        }
+        ffmpegAvailable = true
+        try {
+          const st = statSync(tmp)
+          if (st.size > 0 && st.size < origSize * (1 - LOSSLESS_MIN_SAVINGS)) {
+            renameSync(tmp, dst)
+            resolve(dst)
+          } else {
+            rmSync(tmp, { force: true })
+            resolve(null)
+          }
+        } catch {
+          try { rmSync(tmp, { force: true }) } catch { /* ignore */ }
+          resolve(null)
+        }
+      },
+    )
+  }).finally(() => transcodeInflight.delete(key))
+
+  transcodeInflight.set(key, job)
+  return job
+}
+
+export async function serveMedia(req: IncomingMessage, res: ServerResponse, id: string) {
   const entry = mediaEntry(id)
   if (!entry) {
     res.writeHead(404, { 'content-type': 'application/json' }).end('{"error":"unknown media"}')
@@ -686,24 +793,56 @@ export function serveMedia(req: IncomingMessage, res: ServerResponse, id: string
     res.writeHead(404, { 'content-type': 'application/json' }).end('{"error":"media unavailable"}')
     return
   }
-  const headers: Record<string, string> = {
-    'content-type': entry.mime,
-    'content-disposition': `inline; filename*=UTF-8''${encodeURIComponent(entry.name)}`,
-    'cache-control': 'private, max-age=3600',
-    'accept-ranges': 'bytes',
+  let servePath = safe.path
+  let serveSize = safe.size
+  let serveMime = entry.mime
+  let serveName = entry.name
+  let mtimeMs = 0
+  try { mtimeMs = Math.trunc(statSync(safe.path).mtimeMs) } catch { /* ignore */ }
+
+  let variant = 'orig'
+  const canLosslessWebp = LOSSLESS_TRANSCODE_MIMES.has(entry.mime) && safe.size >= LOSSLESS_MIN_BYTES && clientAcceptsWebp(req)
+  if (canLosslessWebp && !req.headers.range) {
+    const cachedWebp = await ensureLosslessWebp(safe.path, mtimeMs, safe.size)
+    if (cachedWebp) {
+      try {
+        const wst = statSync(cachedWebp)
+        servePath = cachedWebp
+        serveSize = wst.size
+        serveMime = 'image/webp'
+        serveName = entry.name.replace(/\.[^.]+$/, '.webp')
+        variant = 'lwebp'
+      } catch { /* fall back to original */ }
+    }
   }
+
+  const etag = `"m-${mtimeMs}-${serveSize}-${variant}"`
+  const headers: Record<string, string> = {
+    'content-type': serveMime,
+    'content-disposition': `inline; filename*=UTF-8''${encodeURIComponent(serveName)}`,
+    'cache-control': 'private, max-age=86400, immutable',
+    'etag': etag,
+    'accept-ranges': 'bytes',
+    ...(LOSSLESS_TRANSCODE_MIMES.has(entry.mime) ? { 'vary': 'Accept' } : {}),
+  }
+
+  if (req.headers['if-none-match'] === etag) {
+    res.writeHead(304, headers).end()
+    return
+  }
+
   const range = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range ?? '')
   if (range) {
     const start = parseInt(range[1], 10)
-    const end = range[2] ? Math.min(parseInt(range[2], 10), safe.size - 1) : safe.size - 1
-    if (start >= safe.size || end < start) {
-      res.writeHead(416, { 'content-range': `bytes */${safe.size}` }).end()
+    const end = range[2] ? Math.min(parseInt(range[2], 10), serveSize - 1) : serveSize - 1
+    if (start >= serveSize || end < start) {
+      res.writeHead(416, { 'content-range': `bytes */${serveSize}` }).end()
       return
     }
-    res.writeHead(206, { ...headers, 'content-length': String(end - start + 1), 'content-range': `bytes ${start}-${end}/${safe.size}` })
-    createReadStream(safe.path, { start, end }).pipe(res)
+    res.writeHead(206, { ...headers, 'content-length': String(end - start + 1), 'content-range': `bytes ${start}-${end}/${serveSize}` })
+    createReadStream(servePath, { start, end }).pipe(res)
     return
   }
-  res.writeHead(200, { ...headers, 'content-length': String(safe.size) })
-  createReadStream(safe.path).pipe(res)
+  res.writeHead(200, { ...headers, 'content-length': String(serveSize) })
+  createReadStream(servePath).pipe(res)
 }

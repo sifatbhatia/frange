@@ -286,7 +286,8 @@ export class HermesAgent extends AbstractAgent {
               if (recent.every(row => row.text.length <= 800)) context = recent
             }
           } catch { /* Without reliable context, stay on the lead. */ }
-          const decision = await decideFusionRoute(last?.content, context, await resolveFusionKey(gateway))
+          const fusionKey = (await resolveFusionKey(gateway)) ?? (gateway === core.gateway ? undefined : await resolveFusionKey(core.gateway))
+          const decision = await decideFusionRoute(last?.content, context, fusionKey)
           if (disposed || finished) return
           const selected = record.fusion[decision.route]
           // A failed model switch must fail the turn, not silently answer on

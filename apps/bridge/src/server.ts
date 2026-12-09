@@ -190,7 +190,7 @@ export function startServer(config: BridgeConfig, injected?: { core?: BridgeCore
     if (path.startsWith('/api/media/') && req.method === 'GET') {
       const mediaId = decodeURIComponent(path.slice('/api/media/'.length))
       if (mediaId.startsWith('rm_') && await serveRoomAttachmentMedia(req, res, mediaId, core.gateway)) return
-      serveMedia(req, res, mediaId)
+      await serveMedia(req, res, mediaId)
       return
     }
 
@@ -620,9 +620,11 @@ export function startServer(config: BridgeConfig, injected?: { core?: BridgeCore
         const threadId = String(body.threadId ?? '')
         if (!threadId || core.registry.get(threadId)?.agent) throw statusError(400, 'Fusion needs a Hermes conversation')
         const record = await core.threads.ensure(threadId)
-        if (record.profile) throw statusError(400, 'Fusion routing is not available in bot chats')
         if (body.enabled === true) {
-          if (!await resolveFusionKey(core.gateway)) throw statusError(400, 'Add OPENROUTER_API_KEY to the Hermes .env file to enable Fusion routing.')
+          const fusionGw = core.gatewayFor(record.profile)
+          if (!await resolveFusionKey(fusionGw) && !await resolveFusionKey(core.gateway)) {
+            throw statusError(400, 'Add OPENROUTER_API_KEY to the Hermes .env file to enable Fusion routing.')
+          }
           const valid = (v: unknown): v is { model: string; provider: string } => {
             if (!v || typeof v !== 'object') return false
             const x = v as Record<string, unknown>

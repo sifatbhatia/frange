@@ -20,6 +20,7 @@ import type {
 } from '@hermes-companion/gateway/contract'
 
 import type { SwrCache } from './swr-cache.js'
+import { rewriteAgentMedia } from './media.js'
 
 export interface RoomsRpcGateway {
   rpc<T = unknown>(method: string, params?: Record<string, unknown>, timeoutMs?: number): Promise<T>
@@ -432,13 +433,18 @@ function registerRoomAttachmentMedia(
 }
 
 export async function serveRoomAttachmentMedia(
-  _req: IncomingMessage,
+  req: IncomingMessage,
   res: ServerResponse,
   mediaId: string,
   gateway: RoomsRpcGateway,
 ): Promise<boolean> {
   const entry = ROOM_MEDIA_INDEX.get(mediaId)
   if (!entry) return false
+  const etag = `"rm-${mediaId}"`
+  if (req.headers['if-none-match'] === etag) {
+    res.writeHead(304, { 'ETag': etag, 'Cache-Control': 'private, max-age=86400, immutable' }).end()
+    return true
+  }
   try {
     const result = await gateway.rpc<{ data_base64?: string; mime?: string; name?: string }>(
       'groups.attachment.download',
@@ -456,7 +462,8 @@ export async function serveRoomAttachmentMedia(
       'Content-Type': mime,
       'Content-Length': String(bytes.length),
       'Content-Disposition': `inline; filename="${safeName}"`,
-      'Cache-Control': 'private, max-age=3600',
+      'Cache-Control': 'private, max-age=86400, immutable',
+      'ETag': etag,
     })
     res.end(bytes)
     return true
@@ -607,7 +614,7 @@ export function projectRoomEvents(events: RoomEvent[], room?: Room, options: Pro
       rows.push({
         id: `r${event.seq}`,
         role: 'assistant',
-        content: textOf(payload.text),
+        content: rewriteAgentMedia(textOf(payload.text)),
         ...base,
         speaker,
         threadId: textOf(payload.thread_id) || undefined,
