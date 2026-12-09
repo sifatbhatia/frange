@@ -60,10 +60,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.frange.bridge.RoomsApi
+import app.frange.kit.MarkdownBlock
+import app.frange.kit.MediaRef
 import app.frange.kit.RoomContinueDiscussion
 import app.frange.kit.RoomRetry
 import app.frange.kit.RoomSummary
 import app.frange.kit.RoomTranscriptRow
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonPrimitive
 import app.frange.mobile.R
 import app.frange.store.RoomApproval
 import app.frange.store.RoomScreenModel
@@ -438,6 +443,20 @@ private fun RoomTranscriptRowView(row: RoomTranscriptRow, model: RoomScreenModel
 }
 
 @Composable
+private fun RoomAttachmentItem(attachment: JsonObject) {
+    val mediaUrl = attachment["mediaUrl"]?.jsonPrimitive?.contentOrNull
+    val ref = mediaUrl?.let { MediaRef.parse(it) }
+    if (ref != null) {
+        MediaBlock(MarkdownBlock.Media(ref.name, ref, ref.isImage))
+    } else {
+        val name = attachment["filename"]?.jsonPrimitive?.contentOrNull
+            ?: attachment["name"]?.jsonPrimitive?.contentOrNull
+            ?: "attachment"
+        Text("📎 $name", style = Theme.monoLabel)
+    }
+}
+
+@Composable
 private fun RoomUserRow(row: RoomTranscriptRow) {
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("›", style = Theme.body.copy(fontFamily = Theme.mono, color = Theme.accent))
@@ -446,10 +465,7 @@ private fun RoomUserRow(row: RoomTranscriptRow) {
                 SelectionContainer { Text(row.content.orEmpty(), style = Theme.body) }
             }
             for (attachment in row.attachments.orEmpty()) {
-                val name = attachment["filename"]?.toString()?.trim('"')
-                    ?: attachment["name"]?.toString()?.trim('"')
-                    ?: "attachment"
-                Text("📎 $name", style = Theme.monoLabel)
+                RoomAttachmentItem(attachment)
             }
         }
     }
@@ -473,6 +489,9 @@ private fun RoomMemberRow(row: RoomTranscriptRow, copy: (String) -> Unit) {
             InterfrangeAction(onClick = { copy(row.content.orEmpty()) }, tint = Theme.textDim) {
                 Text("Copy reply", style = Theme.monoLabel)
             }
+        }
+        for (attachment in row.attachments.orEmpty()) {
+            RoomAttachmentItem(attachment)
         }
         val tools = row.toolRecords.orEmpty().mapNotNull { it.name }.filter { it.isNotEmpty() }
         if (tools.isNotEmpty()) {

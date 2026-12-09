@@ -21,6 +21,7 @@
                     <TextBlock FontFamily="Cascadia Mono" FontSize="16" Foreground="{StaticResource HermesLink}" Text="›" />
                     <TextBlock Grid.Column="1" FontSize="17" Foreground="{StaticResource HermesTextBright}" IsTextSelectionEnabled="True" Text="{x:Bind Text}" TextWrapping="Wrap" />
                 </Grid>
+                <views:RoomAttachmentsPanel Margin="24,0,0,0" ItemsSource="{x:Bind MediaAttachments}" Visibility="{x:Bind local:Ui.Show(HasMediaAttachments)}" />
                 <ItemsControl Margin="24,0,0,0" ItemsSource="{x:Bind Files}" Visibility="{x:Bind local:Ui.Show(HasFiles)}">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>
@@ -45,6 +46,7 @@
                     <TextBlock VerticalAlignment="Center" FontFamily="Cascadia Mono" FontSize="11" Foreground="{StaticResource HermesTextFaint}" Text="{x:Bind RoundText}" Visibility="{x:Bind local:Ui.Show(HasRound)}" />
                 </StackPanel>
                 <views:MarkdownView Markdown="{x:Bind Text}" Visibility="{x:Bind local:Ui.Show(HasText)}" />
+                <views:RoomAttachmentsPanel ItemsSource="{x:Bind MediaAttachments}" Visibility="{x:Bind local:Ui.Show(HasMediaAttachments)}" />
                 <Button Command="{x:Bind CopyCommand}" Style="{StaticResource QuietButtonStyle}" Visibility="{x:Bind local:Ui.Show(HasText)}">
                     <TextBlock FontFamily="Cascadia Mono" FontSize="12" Foreground="{StaticResource HermesTextFaint}" Text="{x:Bind CopyLabel, Mode=OneWay}" />
                 </Button>

@@ -2,6 +2,7 @@ using System.Text.Json.Nodes;
 using System.Windows.Input;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Hermes.Services;
 using Windows.ApplicationModel.DataTransfer;
 
 namespace Hermes.Models;
@@ -18,19 +19,32 @@ public sealed class RoomUserRowItem(string key, RoomTranscriptRow row) : RoomRow
     public string Text => Row.Content ?? "";
     public bool HasText => Text.Length > 0;
 
-    public IReadOnlyList<string> Files => (Row.Attachments ?? [])
-        .Select(attachment =>
-        {
-            string? Name(string key)
-            {
-                var node = attachment[key];
-                if (node is null) return null;
-                try { return node.GetValue<string>(); } catch { return node.ToString().Trim('"'); }
-            }
-            return Name("filename") ?? Name("name") ?? "attachment";
-        })
-        .ToArray();
+    private static string? Str(JsonObject obj, string key)
+    {
+        var node = obj[key];
+        if (node is null) return null;
+        try { return node.GetValue<string>(); } catch { return node.ToString().Trim('"'); }
+    }
 
+    public static (IReadOnlyList<MediaRef> Media, IReadOnlyList<string> Fallback) ParseAttachments(List<JsonObject>? attachments)
+    {
+        if (attachments is null || attachments.Count == 0) return ([], []);
+        var media = new List<MediaRef>();
+        var fallback = new List<string>();
+        foreach (var att in attachments)
+        {
+            var url = Str(att, "mediaUrl");
+            if (url is not null && MediaRef.Parse(url) is { } parsed)
+                media.Add(parsed);
+            else
+                fallback.Add(Str(att, "filename") ?? Str(att, "name") ?? "attachment");
+        }
+        return (media, fallback);
+    }
+
+    public IReadOnlyList<MediaRef> MediaAttachments { get; } = ParseAttachments(row.Attachments).Media;
+    public bool HasMediaAttachments => MediaAttachments.Count > 0;
+    public IReadOnlyList<string> Files { get; } = ParseAttachments(row.Attachments).Fallback;
     public bool HasFiles => Files.Count > 0;
 }
 
@@ -42,6 +56,8 @@ public sealed partial class RoomMemberRowItem(string key, RoomTranscriptRow row)
     public bool HasRound => RoundText.Length > 0;
     public string Text => Row.Content ?? "";
     public bool HasText => Text.Length > 0;
+    public IReadOnlyList<MediaRef> MediaAttachments { get; } = RoomUserRowItem.ParseAttachments(row.Attachments).Media;
+    public bool HasMediaAttachments => MediaAttachments.Count > 0;
 
     public string ToolSummary
     {

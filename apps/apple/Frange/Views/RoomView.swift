@@ -1,6 +1,11 @@
 import FrangeKit
 import SwiftUI
 import UniformTypeIdentifiers
+#if os(iOS)
+import UIKit
+#elseif os(macOS)
+import AppKit
+#endif
 
 /// Full multi-party room surface. Navigation chrome stays in WorkspaceView; Stop is a header control,
 /// never a composer control, matching the Android room.
@@ -360,12 +365,26 @@ private struct RoomTranscriptRowView: View {
     }
 }
 
-private struct RoomUserRow: View {
-    let row: RoomTranscriptRow
+private struct RoomAttachmentItem: View {
+    let attachment: [String: JSONValue]
 
-    private func attachmentName(_ attachment: [String: JSONValue]) -> String {
+    private var name: String {
         attachment["filename"]?.string ?? attachment["name"]?.string ?? "attachment"
     }
+
+    var body: some View {
+        if let mediaUrl = attachment["mediaUrl"]?.string, let ref = MediaRef.parse(mediaUrl) {
+            MediaBlockView(name: ref.name, ref: ref)
+        } else {
+            Label(name, systemImage: "paperclip")
+                .font(.footnote)
+                .foregroundStyle(Theme.textDim)
+        }
+    }
+}
+
+private struct RoomUserRow: View {
+    let row: RoomTranscriptRow
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
@@ -380,9 +399,7 @@ private struct RoomUserRow: View {
                         .accessibilityLabel("You: \(content)")
                 }
                 ForEach(Array((row.attachments ?? []).enumerated()), id: \.offset) { _, attachment in
-                    Label(attachmentName(attachment), systemImage: "paperclip")
-                        .font(.footnote)
-                        .foregroundStyle(Theme.textDim)
+                    RoomAttachmentItem(attachment: attachment)
                 }
             }
         }
@@ -429,6 +446,9 @@ private struct RoomMemberRow: View {
                 Button { copy(content) } label: { Label("Copy reply", systemImage: "document.on.document") }
                     .font(.system(.footnote, design: .monospaced))
                     .buttonStyle(InterfrangeAction(tint: Theme.textDim))
+            }
+            ForEach(Array((row.attachments ?? []).enumerated()), id: \.offset) { _, attachment in
+                RoomAttachmentItem(attachment: attachment)
             }
             if !toolNames.isEmpty {
                 let omitted = (row.toolsOmitted ?? 0) > 0 ? " · \(row.toolsOmitted ?? 0) omitted" : ""
@@ -662,6 +682,22 @@ private struct RoomComposer: View {
         return min(150, max(34, CGFloat(lines) * 22 + 8))
     }
 
+    private func pasteClipboardImage() {
+        #if os(iOS)
+        if let image = UIPasteboard.general.image, let data = image.pngData() {
+            model.addAttachment(name: "clipboard-\(Int(Date().timeIntervalSince1970)).png", mime: "image/png", data: data)
+        }
+        #elseif os(macOS)
+        if let data = NSPasteboard.general.data(forType: .png) {
+            model.addAttachment(name: "clipboard-\(Int(Date().timeIntervalSince1970)).png", mime: "image/png", data: data)
+        } else if let tiff = NSPasteboard.general.data(forType: .tiff),
+                  let rep = NSBitmapImageRep(data: tiff),
+                  let png = rep.representation(using: .png, properties: [:]) {
+            model.addAttachment(name: "clipboard-\(Int(Date().timeIntervalSince1970)).png", mime: "image/png", data: png)
+        }
+        #endif
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(RoomCadenceQueue.addressingLabel(
@@ -743,6 +779,17 @@ private struct RoomComposer: View {
                 .buttonStyle(.plain)
                 .disabled(model.sending || model.opening || model.room.state == "disbanded")
                 .accessibilityLabel("Attach image or file")
+                Button {
+                    pasteClipboardImage()
+                } label: {
+                    Text("paste")
+                        .font(.system(.footnote, design: .monospaced))
+                        .foregroundStyle(Theme.textDim)
+                }
+                .buttonStyle(.plain)
+                .disabled(model.sending || model.opening || model.room.state == "disbanded")
+                .keyboardShortcut("v", modifiers: [.command, .shift])
+                .accessibilityLabel("Paste image from clipboard")
                 Text("@ to mention · images & files")
                     .font(.system(.footnote, design: .monospaced))
                     .foregroundStyle(Theme.textFaint)

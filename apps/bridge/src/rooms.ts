@@ -6,7 +6,7 @@
  * from the client; it reads groups.state/groups.log and projects the immutable events
  * into rows shaped like the chat history rows the apps already understand.
  */
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type {
   GroupsCapabilitiesResult,
@@ -393,10 +393,86 @@ function eventBase(event: RoomEvent): Pick<RoomTranscriptRow, 'ts' | 'seq' | 'ev
   return { ts: numOf(event.created_at), seq: numOf(event.seq), eventId: event.event_id, kind: event.kind }
 }
 
-function attachmentsOf(payload: Record<string, unknown> | undefined): Record<string, unknown>[] | undefined {
+interface RoomMediaEntry {
+  roomId: string
+  eventId: string
+  attachmentId: string
+  name: string
+  mime: string
+}
+
+const ROOM_MEDIA_INDEX = new Map<string, RoomMediaEntry>()
+
+function registerRoomAttachmentMedia(
+  roomId: string,
+  eventId: string | undefined,
+  att: Record<string, unknown>,
+): Record<string, unknown> {
+  const attachmentId = typeof att.attachment_id === 'string' && att.attachment_id.trim()
+    ? att.attachment_id.trim()
+    : (typeof att.id === 'string' && att.id.trim() ? att.id.trim() : '')
+  if (!eventId || !attachmentId) return att
+  const name = (typeof att.name === 'string' && att.name.trim())
+    || (typeof att.filename === 'string' && att.filename.trim())
+    || 'attachment'
+  const mime = typeof att.mime === 'string' && att.mime.trim()
+    ? att.mime.trim()
+    : (att.kind === 'image' ? 'image/png' : att.kind === 'pdf' ? 'application/pdf' : 'application/octet-stream')
+  const size = typeof att.size === 'number' && Number.isFinite(att.size) ? Math.max(0, Math.round(att.size)) : -1
+  const mediaId = 'rm_' + createHash('sha256').update(`${roomId}:${eventId}:${attachmentId}`).digest('hex').slice(0, 20)
+  ROOM_MEDIA_INDEX.set(mediaId, { roomId, eventId, attachmentId, name, mime })
+  while (ROOM_MEDIA_INDEX.size > 2000) {
+    const oldest = ROOM_MEDIA_INDEX.keys().next().value
+    if (oldest) ROOM_MEDIA_INDEX.delete(oldest)
+  }
+  const mediaUrl = `frange-media:${mediaId}?n=${encodeURIComponent(name)}&t=${encodeURIComponent(mime)}&s=${size}`
+  return { ...att, mediaId, mediaUrl }
+}
+
+export async function serveRoomAttachmentMedia(
+  _req: IncomingMessage,
+  res: ServerResponse,
+  mediaId: string,
+  gateway: RoomsRpcGateway,
+): Promise<boolean> {
+  const entry = ROOM_MEDIA_INDEX.get(mediaId)
+  if (!entry) return false
+  try {
+    const result = await gateway.rpc<{ data_base64?: string; mime?: string; name?: string }>(
+      'groups.attachment.download',
+      { room_id: entry.roomId, event_id: entry.eventId, attachment_id: entry.attachmentId },
+      60_000,
+    )
+    if (!result.data_base64) {
+      res.writeHead(404).end('attachment not found')
+      return true
+    }
+    const bytes = Buffer.from(result.data_base64, 'base64')
+    const mime = typeof result.mime === 'string' && result.mime ? result.mime : entry.mime
+    const safeName = (typeof result.name === 'string' && result.name ? result.name : entry.name).replace(/["\r\n]/g, '_')
+    res.writeHead(200, {
+      'Content-Type': mime,
+      'Content-Length': String(bytes.length),
+      'Content-Disposition': `inline; filename="${safeName}"`,
+      'Cache-Control': 'private, max-age=3600',
+    })
+    res.end(bytes)
+    return true
+  } catch (err) {
+    res.writeHead(502, { 'Content-Type': 'application/json' }).end(JSON.stringify({ error: (err as Error).message }))
+    return true
+  }
+}
+
+function attachmentsOf(
+  roomId: string,
+  eventId: string | undefined,
+  payload: Record<string, unknown> | undefined,
+): Record<string, unknown>[] | undefined {
   const value = payload?.attachments
   if (!Array.isArray(value)) return undefined
-  const rows = value.filter(item => item && typeof item === 'object') as Record<string, unknown>[]
+  const rows = (value.filter(item => item && typeof item === 'object') as Record<string, unknown>[])
+    .map(att => registerRoomAttachmentMedia(roomId, eventId, att))
   return rows.length ? rows : undefined
 }
 
@@ -507,7 +583,7 @@ export function projectRoomEvents(events: RoomEvent[], room?: Room, options: Pro
 
     if (event.kind === 'message.user') {
       const text = textOf(payload.text)
-      const attachments = attachmentsOf(payload)
+      const attachments = attachmentsOf(roomId, event.event_id, payload)
       if (text.trim() || attachments?.length) {
         rows.push({
           id: `r${event.seq}`,
@@ -525,6 +601,7 @@ export function projectRoomEvents(events: RoomEvent[], room?: Room, options: Pro
       const memberId = textOf(payload.member_id) || (event.actor?.kind === 'member' ? event.actor.id : '')
       const speaker = memberId ? speakerFor(roomId, roster, memberId, event.actor) : undefined
       const tools = event.event_id ? toolsByMessage.get(event.event_id) : undefined
+      const memberAttachments = attachmentsOf(roomId, event.event_id, payload)
       rows.push({
         id: `r${event.seq}`,
         role: 'assistant',
@@ -537,7 +614,7 @@ export function projectRoomEvents(events: RoomEvent[], room?: Room, options: Pro
         memberIndex: typeof payload.member_index === 'number' ? payload.member_index : undefined,
         taskId: textOf(payload.task_id) || undefined,
         turnId: textOf(payload.turn_id) || undefined,
-        ...(attachmentsOf(payload) ? { attachments: attachmentsOf(payload) } : {}),
+        ...(memberAttachments ? { attachments: memberAttachments } : {}),
         ...(tools ? { toolRecords: tools.records, ...(tools.omitted ? { toolsOmitted: tools.omitted } : {}) } : {}),
       })
       continue

@@ -29,7 +29,7 @@ import {
 } from './providers.js'
 import { normalizeMode, refreshRuntime } from './runtime-refresh.js'
 import { handleAutomation } from './automation.js'
-import { handleRooms } from './rooms.js'
+import { handleRooms, serveRoomAttachmentMedia } from './rooms.js'
 import { terminalHtml, terminalJs } from './terminal-page.js'
 import { runtimeRequire } from './runtime-require.js'
 
@@ -177,7 +177,9 @@ export function startServer(config: BridgeConfig, injected?: { core?: BridgeCore
     // MEDIA: file delivery: assistant `MEDIA:<path>` tags are rewritten to
     // `frange-media:<id>` links; this serves the underlying file (single Range supported).
     if (path.startsWith('/api/media/') && req.method === 'GET') {
-      serveMedia(req, res, decodeURIComponent(path.slice('/api/media/'.length)))
+      const mediaId = decodeURIComponent(path.slice('/api/media/'.length))
+      if (mediaId.startsWith('rm_') && await serveRoomAttachmentMedia(req, res, mediaId, core.gateway)) return
+      serveMedia(req, res, mediaId)
       return
     }
 

@@ -1,11 +1,16 @@
 using System.IO;
+using System.Runtime.InteropServices.WindowsRuntime;
 using Hermes.Models;
 using Hermes.Services;
 using Hermes.ViewModels;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
+using Windows.ApplicationModel.DataTransfer;
+using Windows.Graphics.Imaging;
+using Windows.Storage;
 using Windows.Storage.Pickers;
+using Windows.Storage.Streams;
 using Windows.System;
 using Windows.UI.Core;
 
@@ -180,10 +185,19 @@ public sealed partial class RoomView : UserControl
         });
     }
 
-    /// <summary>Enter sends; Shift+Enter adds a line. Tab accepts the first mention completion.</summary>
-    private void OnInputKeyDown(object sender, KeyRoutedEventArgs e)
+    /// <summary>Enter sends; Shift+Enter adds a line. Tab accepts the first mention completion. Ctrl+V attaches pasted images/files.</summary>
+    private async void OnInputKeyDown(object sender, KeyRoutedEventArgs e)
     {
         if (ViewModel is null) return;
+        if (e.Key == VirtualKey.V)
+        {
+            var ctrl = Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control).HasFlag(CoreVirtualKeyStates.Down);
+            if (ctrl && await TryPasteClipboardAttachmentAsync())
+            {
+                e.Handled = true;
+                return;
+            }
+        }
         if (e.Key == VirtualKey.Tab && ViewModel.MentionSuggestions.Count > 0)
         {
             e.Handled = true;
@@ -195,5 +209,51 @@ public sealed partial class RoomView : UserControl
         if (shift) return;
         e.Handled = true;
         if (ViewModel.SendCommand.CanExecute(null)) ViewModel.SendCommand.Execute(null);
+    }
+
+    private async Task<bool> TryPasteClipboardAttachmentAsync()
+    {
+        if (ViewModel is null) return false;
+        try
+        {
+            var data = Clipboard.GetContent();
+            if (data.Contains(StandardDataFormats.StorageItems))
+            {
+                var items = await data.GetStorageItemsAsync();
+                var attached = false;
+                foreach (var item in items)
+                {
+                    if (item is StorageFile file)
+                    {
+                        var bytes = await File.ReadAllBytesAsync(file.Path);
+                        var mime = string.IsNullOrEmpty(file.ContentType) ? "application/octet-stream" : file.ContentType;
+                        ViewModel.AddAttachment(file.Name, mime, bytes);
+                        attached = true;
+                    }
+                }
+                if (attached) return true;
+            }
+            if (data.Contains(StandardDataFormats.Bitmap))
+            {
+                var bmpRef = await data.GetBitmapAsync();
+                using var srcStream = await bmpRef.OpenReadAsync();
+                var decoder = await BitmapDecoder.CreateAsync(srcStream);
+                using var pixelBmp = await decoder.GetSoftwareBitmapAsync();
+                using var outStream = new InMemoryRandomAccessStream();
+                var encoder = await BitmapEncoder.CreateAsync(BitmapEncoder.PngEncoderId, outStream);
+                encoder.SetSoftwareBitmap(pixelBmp);
+                await encoder.FlushAsync();
+                var bytes = new byte[outStream.Size];
+                outStream.Seek(0);
+                await outStream.ReadAsync(bytes.AsBuffer(), (uint)bytes.Length, InputStreamOptions.None);
+                ViewModel.AddAttachment($"clipboard-{DateTime.Now:HHmmss}.png", "image/png", bytes);
+                return true;
+            }
+        }
+        catch (Exception ex)
+        {
+            ViewModel.Error = $"Couldn't paste attachment: {ex.Message}";
+        }
+        return false;
     }
 }
