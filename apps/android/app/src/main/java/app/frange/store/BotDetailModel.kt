@@ -124,7 +124,7 @@ class BotDetailModel(
             val fbs = if (editFallbackProvider.isNotBlank() && editFallbackModel.isNotBlank()) {
                 listOf(jsonObject("provider" to jsonString(editFallbackProvider.trim()), "model" to jsonString(editFallbackModel.trim())))
             } else emptyList()
-            val body = jsonObjectOf(mapOf(
+            val body = JsonObject(mapOf(
                 "profile" to jsonString(profile),
                 "soul" to jsonString(editSoul),
                 "provider" to jsonString(editProvider.trim()),
@@ -155,7 +155,7 @@ class BotDetailModel(
             val fbs = if (newBotFallbackProvider.isNotBlank() && newBotFallbackModel.isNotBlank()) {
                 listOf(jsonObject("provider" to jsonString(newBotFallbackProvider.trim()), "model" to jsonString(newBotFallbackModel.trim())))
             } else emptyList()
-            val body = jsonObjectOf(mapOf(
+            val body = JsonObject(mapOf(
                 "name" to jsonString(cleanName),
                 "provider" to jsonString(newBotProvider.trim()),
                 "model" to jsonString(newBotModel.trim()),

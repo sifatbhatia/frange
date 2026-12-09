@@ -57,7 +57,14 @@ function atomicWrite(filePath: string, content: string): void {
 function getHostedRoomProfiles(rootHome: string): string[] {
   const cfg = readYamlObj(path.join(rootHome, 'config.yaml'))
   const hr = cfg.hosted_rooms && typeof cfg.hosted_rooms === 'object' ? (cfg.hosted_rooms as Record<string, unknown>) : {}
-  return Array.isArray(hr.profiles) ? hr.profiles.filter((x): x is string => typeof x === 'string' && x.trim().length > 0) : []
+  const prof = hr.profiles
+  if (Array.isArray(prof)) {
+    return prof.filter((x): x is string => typeof x === 'string' && x.trim().length > 0)
+  }
+  if (prof && typeof prof === 'object') {
+    return Object.keys(prof as Record<string, unknown>).filter(k => k.trim().length > 0)
+  }
+  return []
 }
 
 function setHostedRoomSeatable(rootHome: string, profile: string, seatable: boolean): void {
@@ -65,11 +72,20 @@ function setHostedRoomSeatable(rootHome: string, profile: string, seatable: bool
   const cfgPath = path.join(rootHome, 'config.yaml')
   const raw = fs.existsSync(cfgPath) ? fs.readFileSync(cfgPath, 'utf8') : ''
   const doc = parseDocument(raw)
-  const existing = getHostedRoomProfiles(rootHome)
-  const next = seatable
-    ? (existing.includes(profile) ? existing : [...existing, profile])
-    : existing.filter(p => p !== profile)
-  doc.setIn(['hosted_rooms', 'profiles'], next)
+  const existing = doc.getIn(['hosted_rooms', 'profiles'])
+  if (existing && typeof existing === 'object' && Array.isArray((existing as { items?: unknown[] }).items) && (existing as { toJSON?: () => unknown }).toJSON && Array.isArray((existing as { toJSON: () => unknown }).toJSON())) {
+    const list = getHostedRoomProfiles(rootHome)
+    const next = seatable ? (list.includes(profile) ? list : [...list, profile]) : list.filter(p => p !== profile)
+    doc.setIn(['hosted_rooms', 'profiles'], next)
+  } else {
+    // Hermes hosted_rooms.profiles map format: { <name>: '<forward-slash-home-path>' }
+    if (seatable) {
+      const targetHome = profileHomeFor(profile).replace(/\\/g, '/')
+      doc.setIn(['hosted_rooms', 'profiles', profile], targetHome)
+    } else {
+      doc.deleteIn(['hosted_rooms', 'profiles', profile])
+    }
+  }
   atomicWrite(cfgPath, doc.toString())
 }
 
