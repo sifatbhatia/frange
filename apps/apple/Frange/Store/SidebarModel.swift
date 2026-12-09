@@ -19,6 +19,7 @@ final class SidebarModel {
     private var searchVersion = UUID()
     private var loadedQuery: String?
     private var paged = false
+    private var lastPresenceProbe: Date = .distantPast
 
     init(client: BridgeClient) {
         self.client = client
@@ -89,12 +90,15 @@ final class SidebarModel {
         if let result = try? await client.agentThreads() { agentThreads = result.threads ?? [] }
     }
 
-    func refreshBotPresence() async {
+    func refreshBotPresence(force: Bool = false) async {
         let targets = bots.compactMap { bot -> BotPresenceTarget? in
             guard let name = bot.name, !name.isEmpty else { return nil }
             return BotPresenceTarget(profile: name, canonicalId: bot.canonicalId)
         }
         guard !targets.isEmpty else { return }
+        let now = Date()
+        if !force && now.timeIntervalSince(lastPresenceProbe) < 30 { return }
+        lastPresenceProbe = now
         let service = BotPresenceService(client: client)
         botPresence = await service.readMany(targets, allowColdOpen: false)
     }

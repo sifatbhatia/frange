@@ -301,10 +301,10 @@ private fun SidebarContent(
         while (foreground) {
             kotlinx.coroutines.delay(15_000)
             if (!foreground) break
-            model.refreshCatalogue()
-            model.searchSessions(debounce = false)
-            model.refreshAgentThreads()
-            model.refreshBotPresence()
+            kotlinx.coroutines.coroutineScope {
+                launch { model.refreshCatalogue() }
+                launch { model.searchSessions(debounce = false) }
+            }
         }
     }
 

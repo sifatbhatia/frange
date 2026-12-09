@@ -123,10 +123,9 @@ struct WorkspaceView: View {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(15))
                 if Task.isCancelled || scenePhase != .active { break }
-                await sidebar.refreshCatalogue()
-                await sidebar.searchSessions(debounce: false)
-                await sidebar.refreshAgentThreads()
-                await sidebar.refreshBotPresence()
+                async let cat: Void = sidebar.refreshCatalogue()
+                async let ses: Void = sidebar.searchSessions(debounce: false)
+                _ = await (cat, ses)
             }
         }
         .sheet(isPresented: $showSettings) {

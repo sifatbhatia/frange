@@ -52,6 +52,7 @@ class SidebarModel(private val client: BridgeClient, private val scope: Coroutin
     private var searchVersion = UUID.randomUUID()
     private var loadedQuery: String? = null
     private var paged = false
+    private var lastPresenceProbeMs = 0L
 
     fun initialLoad() {
         scope.launch { refreshCatalogue() }
@@ -144,12 +145,15 @@ class SidebarModel(private val client: BridgeClient, private val scope: Coroutin
         }
     }
 
-    suspend fun refreshBotPresence() {
+    suspend fun refreshBotPresence(force: Boolean = false) {
         val targets = bots.mapNotNull { bot ->
             val name = bot.name?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
             BotPresenceTarget(name, bot.canonicalId)
         }
         if (targets.isEmpty()) return
+        val now = System.currentTimeMillis()
+        if (!force && now - lastPresenceProbeMs < 30_000L) return
+        lastPresenceProbeMs = now
         runCatching { presenceService.readMany(targets, allowColdOpen = false) }.getOrNull()?.let {
             botPresence = it
         }
