@@ -18,7 +18,7 @@ import type { BridgeCore, PendingServerRequest } from './core.js'
 import { newTurnState, translateGatewayEvent } from './translate.js'
 import { stagePrompt } from './attachments.js'
 import { runAcp } from './acp-run.js'
-import { HERMES_SURFACE_NOTE } from './ui-brief.js'
+import { HERMES_SURFACE_NOTE, HERMES_SURFACE_NOTE_VERSION } from './ui-brief.js'
 import { decideFusionRoute, resolveFusionKey } from './fusion-router.js'
 
 export class HermesAgent extends AbstractAgent {
@@ -302,9 +302,14 @@ export class HermesAgent extends AbstractAgent {
           return
         }
 
-        if (!record.told) {
+        const surfaceNoteStale = !record.told ||
+          (record.toldVersion ?? 1) < HERMES_SURFACE_NOTE_VERSION ||
+          (record.toldAt != null && Date.now() - record.toldAt > 12 * 60 * 60 * 1000)
+        if (surfaceNoteStale) {
           text = `${text}\n\n${HERMES_SURFACE_NOTE}`
           record.told = true
+          record.toldVersion = HERMES_SURFACE_NOTE_VERSION
+          record.toldAt = Date.now()
           core.registry.put(record)
         }
 

@@ -349,4 +349,26 @@ struct BridgeClient: Sendable {
             }
         }
     }
+
+    private struct PushChangeEvent: Decodable {
+        let kind: String?
+    }
+
+    /// Subscribe to multiplexed push change events (`/api/frange/events`) to replace 15s polling.
+    func streamFrangeEvents(onKind: @MainActor @Sendable (String) -> Void) async throws {
+        var req = try request("/api/frange/events", method: "GET", body: nil as NoBody?, timeout: 300)
+        req.setValue("text/event-stream", forHTTPHeaderField: "Accept")
+        let (bytes, response) = try await URLSession.shared.bytes(for: req)
+        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else { return }
+        let decoder = JSONDecoder()
+        var parser = SSEParser()
+        for try await byte in bytes {
+            if let data = parser.feed(byte: byte),
+               let ev = try? decoder.decode(PushChangeEvent.self, from: data),
+               let kind = ev.kind, !kind.isEmpty {
+                try Task.checkCancellation()
+                await onKind(kind)
+            }
+        }
+    }
 }

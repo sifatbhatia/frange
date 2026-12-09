@@ -113,6 +113,19 @@ public sealed partial class SidebarViewModel(BridgeClient bridge) : ObservableOb
         }
     }
 
+    /// <summary>Targeted push refresh driven by `/api/frange/events` so only the moved slice reloads.</summary>
+    public Task RefreshKindAsync(string kind)
+    {
+        var generation = _generation;
+        return kind switch
+        {
+            "sessions" => LoadSessionsAsync(generation),
+            "rooms" => LoadRoomsAndPaintAsync(generation),
+            "bots" or "presence" => LoadBotsAndPaintAsync(generation),
+            _ => Task.CompletedTask,
+        };
+    }
+
     private async Task LoadSessionsAsync(int generation)
     {
         try

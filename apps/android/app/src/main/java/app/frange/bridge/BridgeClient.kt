@@ -443,6 +443,34 @@ class BridgeClient(
             }
         }
 
+    /** Subscribe to multiplexed push change events (`/api/frange/events`) to replace 15s polling. */
+    suspend fun streamFrangeEvents(onKind: suspend (String) -> Unit) = withContext(Dispatchers.IO) {
+        val req = request("/api/frange/events", "GET")
+            .newBuilder()
+            .header("Accept", "text/event-stream")
+            .build()
+        val call = client(300).newCall(req)
+        currentCoroutineContext().job.invokeOnCompletion { call.cancel() }
+        call.execute().use { response ->
+            if (response.code !in 200..299) return@withContext
+            val parser = SSEParser()
+            val stream = response.body.byteStream()
+            val buffer = ByteArray(4096)
+            while (isActive) {
+                val read = stream.read(buffer)
+                if (read < 0) break
+                for (i in 0 until read) {
+                    val data = parser.feed(buffer[i]) ?: continue
+                    val kind = runCatching {
+                        val obj = kotlinx.serialization.json.Json.parseToJsonElement(data.decodeToString()) as? JsonObject
+                        (obj?.get("kind") as? kotlinx.serialization.json.JsonPrimitive)?.content
+                    }.getOrNull()
+                    if (!kind.isNullOrBlank()) onKind(kind)
+                }
+            }
+        }
+    }
+
     companion object {
         private val JSON = "application/json".toMediaType()
     }

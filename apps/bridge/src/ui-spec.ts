@@ -9,6 +9,8 @@
  * tail of up to the fence length until it can decide.
  */
 
+import { isHermesWidgetPayload, renderStoredWidgetById, renderWidgetCard } from './widget-card.js'
+
 export interface UiSpecContent {
   status: 'building' | 'ready' | 'error'
   initialHeight?: number
@@ -26,8 +28,17 @@ export type UiPiece =
   | { kind: 'activity'; index: number; content: UiSpecContent }
 
 const OPEN_FENCE = '```ui-spec'
+const OPEN_WIDGET_FENCE = '```widget'
+const WIDGET_DIRECTIVE_PREFIX = '::widget'
 const CLOSE_FENCE = '```'
 const MAX_BODY = 400_000
+
+export interface UiSpecParserOptions {
+  /** Resolves the most recently created widget id (`w_...`) when the model emits bare `::widget`. */
+  fallbackWidgetId?: () => string | null
+  /** Optional override for `<hermesRoot>/widgets` (used by tests). */
+  widgetsDir?: string
+}
 
 /**
  * The parser is line-oriented because a mention of the format mid-sentence
@@ -46,13 +57,15 @@ export class UiSpecParser {
   private activityCount = 0
   private hintKey = ''
 
+  constructor(private readonly opts: UiSpecParserOptions = {}) {}
+
   feed(chunk: string): UiPiece[] {
     const pieces: UiPiece[] = []
     this.outside += chunk
 
     for (;;) {
       if (this.state === 'outside') {
-        const open = findOpeningLine(this.outside, this.sol)
+        const open = findOpeningOrWidgetLine(this.outside, this.sol)
         if (!open) {
           // No complete opening line — hold back only a trailing partial one.
           const emitLen = this.outside.length - holdbackLen(this.outside, this.sol)
@@ -62,6 +75,22 @@ export class UiSpecParser {
             this.outside = this.outside.slice(emitLen)
           }
           break
+        }
+        if (open.kind === 'widget-directive') {
+          const widgetId = open.widgetId ?? this.opts.fallbackWidgetId?.() ?? null
+          const rendered = widgetId ? renderStoredWidgetById(widgetId, this.opts.widgetsDir) : null
+          if (open.start > 0) {
+            pieces.push({ kind: 'text', text: this.outside.slice(0, open.start) })
+          }
+          if (rendered) {
+            this.activityCount += 1
+            pieces.push({ kind: 'activity', index: this.activityCount, content: rendered })
+          } else {
+            pieces.push({ kind: 'text', text: this.outside.slice(open.start, open.end) })
+          }
+          this.outside = this.outside.slice(open.end)
+          this.sol = true
+          continue
         }
         if (open.start > 0) {
           pieces.push({ kind: 'text', text: this.outside.slice(0, open.start) })
@@ -135,7 +164,20 @@ export class UiSpecParser {
       const text = this.openingLine + this.blockBuf + this.outside
       if (text) pieces.push({ kind: 'text', text })
     } else if (this.outside) {
-      pieces.push({ kind: 'text', text: this.outside })
+      // Handle a trailing `::widget...` line with no final newline.
+      const trailing = matchWidgetDirectiveLine(this.outside, this.sol)
+      if (trailing) {
+        const widgetId = trailing.widgetId ?? this.opts.fallbackWidgetId?.() ?? null
+        const rendered = widgetId ? renderStoredWidgetById(widgetId, this.opts.widgetsDir) : null
+        if (rendered) {
+          this.activityCount += 1
+          pieces.push({ kind: 'activity', index: this.activityCount, content: rendered })
+        } else {
+          pieces.push({ kind: 'text', text: this.outside })
+        }
+      } else {
+        pieces.push({ kind: 'text', text: this.outside })
+      }
     }
     this.outside = ''
     this.state = 'outside'
@@ -145,20 +187,36 @@ export class UiSpecParser {
   }
 }
 
+type LineMatch =
+  | { kind: 'fence'; start: number; end: number }
+  | { kind: 'widget-directive'; start: number; end: number; widgetId: string | null }
+
+function matchWidgetDirectiveLine(line: string, isSol: boolean): { widgetId: string | null } | null {
+  if (!isSol) return null
+  const m = /^ {0,3}::widget(?:\{([^}]*)\})?[ \t]*\r?$/.exec(line)
+  if (!m) return null
+  const attrs = m[1] ?? ''
+  const idMatch = /\bid\s*=\s*"(w_[A-Za-z0-9]{6,40})"/.exec(attrs)
+  return { widgetId: idMatch ? idMatch[1] : null }
+}
+
 /**
- * The first complete opening line in `buf`: up to 3 spaces of indent, the fence,
- * optional spaces/tabs, then a line break. `solAtStart` tells whether offset 0 is a
- * line start in the stream. Returns the line's span (end includes the line break).
+ * The first complete opening fence (` ```ui-spec ` or ` ```widget `) or `::widget` directive line
+ * in `buf`. `solAtStart` tells whether offset 0 is a line start in the stream.
  */
-function findOpeningLine(buf: string, solAtStart: boolean): { start: number; end: number } | null {
+function findOpeningOrWidgetLine(buf: string, solAtStart: boolean): LineMatch | null {
   let pos = 0
   for (;;) {
     const isSol = pos === 0 ? solAtStart : true
     const nl = buf.indexOf('\n', pos)
     if (nl === -1) return null
     const line = buf.slice(pos, nl)
-    if (isSol && /^ {0,3}```ui-spec[ \t]*\r?$/.test(line)) {
-      return { start: pos, end: nl + 1 }
+    if (isSol && /^ {0,3}```(?:ui-spec|widget)[ \t]*\r?$/.test(line)) {
+      return { kind: 'fence', start: pos, end: nl + 1 }
+    }
+    const wd = matchWidgetDirectiveLine(line, isSol)
+    if (wd) {
+      return { kind: 'widget-directive', start: pos, end: nl + 1, widgetId: wd.widgetId }
     }
     pos = nl + 1
     if (pos >= buf.length) return null
@@ -185,8 +243,10 @@ function couldBeOpeningLine(tail: string): boolean {
   if (indent > 3) return false
   const rest = tail.slice(indent)
   if (rest === '') return true // just spaces so far
-  if (OPEN_FENCE.startsWith(rest) && !rest.includes(' ')) return true // a prefix of the fence
-  if (rest.startsWith(OPEN_FENCE) && /^```ui-spec[ \t]*\r?$/.test(rest)) return true // fence complete, awaiting the line break
+  if ((OPEN_FENCE.startsWith(rest) || OPEN_WIDGET_FENCE.startsWith(rest) || WIDGET_DIRECTIVE_PREFIX.startsWith(rest)) && !rest.includes(' ')) return true
+  if (rest.startsWith(OPEN_FENCE) && /^```ui-spec[ \t]*\r?$/.test(rest)) return true
+  if (rest.startsWith(OPEN_WIDGET_FENCE) && /^```widget[ \t]*\r?$/.test(rest)) return true
+  if (rest.startsWith(WIDGET_DIRECTIVE_PREFIX) && !rest.includes('\n')) return true
   return false
 }
 
@@ -293,7 +353,11 @@ export function parseSpec(body: string): UiSpecContent {
 
   const css = typeof raw.css === 'string' && raw.css.trim() ? raw.css : undefined
   const html = typeof raw.html === 'string' && raw.html.trim() ? raw.html : undefined
-  if (!html && !css) return { status: 'error', error: 'The card had nothing to show.' }
+  if (!html && !css) {
+    // If the model emitted a Hermes widget JSON payload inside ```widget or ```ui-spec, render it cleanly.
+    if (isHermesWidgetPayload(raw)) return renderWidgetCard(raw)
+    return { status: 'error', error: 'The card had nothing to show.' }
+  }
 
   return {
     status: 'ready',
@@ -307,8 +371,8 @@ export function parseSpec(body: string): UiSpecContent {
 }
 
 /** Stored assistant text → pieces; `building` snapshots never persist, so they drop out. */
-export function splitStoredText(text: string): UiPiece[] {
-  const parser = new UiSpecParser()
+export function splitStoredText(text: string, opts?: UiSpecParserOptions): UiPiece[] {
+  const parser = new UiSpecParser(opts)
   const pieces = [...parser.feed(text), ...parser.flush()]
   return pieces.filter(p => !(p.kind === 'activity' && p.content.status === 'building'))
 }
@@ -330,7 +394,15 @@ interface RowLike {
 export function expandStoredRows<T extends RowLike>(rows: T[]): T[] {
   const out: T[] = []
   for (const row of rows) {
-    if (row.role !== 'assistant' || typeof row.content !== 'string' || !row.content.includes(OPEN_FENCE) || row.toolCalls) {
+    if (row.role !== 'assistant' || typeof row.content !== 'string' || row.toolCalls) {
+      out.push(row)
+      continue
+    }
+    const hasCardSyntax =
+      row.content.includes(OPEN_FENCE) ||
+      row.content.includes(OPEN_WIDGET_FENCE) ||
+      row.content.includes(WIDGET_DIRECTIVE_PREFIX)
+    if (!hasCardSyntax) {
       out.push(row)
       continue
     }

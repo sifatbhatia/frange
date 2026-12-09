@@ -337,6 +337,36 @@ public sealed class BridgeClient
         }
     }
 
+    /// <summary>Subscribe to multiplexed push change events (`/api/frange/events`) to replace 15s polling.</summary>
+    public async IAsyncEnumerable<string> StreamPushEventsAsync([EnumeratorCancellation] CancellationToken ct = default)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/frange/events");
+        request.Headers.Accept.ParseAdd("text/event-stream");
+        using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+        if (!response.IsSuccessStatusCode) yield break;
+
+        await using var stream = await response.Content.ReadAsStreamAsync(ct);
+        using var reader = new StreamReader(stream, Encoding.UTF8);
+        var data = new StringBuilder();
+        while (await reader.ReadLineAsync(ct) is { } line)
+        {
+            if (line.Length == 0)
+            {
+                if (data.Length > 0)
+                {
+                    var parsed = Parse(data.ToString());
+                    data.Clear();
+                    var kind = parsed?["kind"]?.GetValue<string>();
+                    if (!string.IsNullOrEmpty(kind)) yield return kind;
+                }
+                continue;
+            }
+            if (!line.StartsWith("data:", StringComparison.Ordinal)) continue;
+            if (data.Length > 0) data.Append('\n');
+            data.Append(line.AsSpan(5).TrimStart());
+        }
+    }
+
     private static JsonObject? Parse(string text)
     {
         try { return JsonNode.Parse(text) as JsonObject; } catch { return null; }

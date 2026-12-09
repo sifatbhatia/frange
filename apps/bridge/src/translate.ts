@@ -17,6 +17,7 @@
 import { EventType, type BaseEvent } from '@ag-ui/client'
 import type { GatewayEvent } from '@hermes-companion/gateway'
 import { UiSpecParser, type UiPiece } from './ui-spec.js'
+import { extractWidgetId } from './widget-card.js'
 import { mediaEmitWindow, rewriteAgentMedia } from './media.js'
 import { formatToolOutput } from './tool-output.js'
 
@@ -45,19 +46,22 @@ export interface TurnTranslateState {
   mediaBuf: string
   /** ui-spec block index -> the activity messageId first used for it (building/ready share it). */
   uiIds: Map<number, string>
+  /** tool_id -> tool name, and latest widget id returned by the `widget` tool in this turn. */
+  toolNames: Map<string, string>
+  lastWidgetId: string | null
   usage?: unknown
 }
 
 export function newTurnState(rng: () => string): TurnTranslateState {
   const base = rng()
-  return {
+  const state: TurnTranslateState = {
     base,
     seg: 0,
     toolsOpenInSeg: false,
     messageId: `${base}-m0`,
     textOpen: false,
     reasoningOpen: false,
-    uiParser: new UiSpecParser(),
+    uiParser: null as unknown as UiSpecParser,
     toolArgsSent: new Set(),
     quietTools: new Set(),
     children: new Set(),
@@ -65,7 +69,11 @@ export function newTurnState(rng: () => string): TurnTranslateState {
     openStep: null,
     mediaBuf: '',
     uiIds: new Map(),
+    toolNames: new Map(),
+    lastWidgetId: null,
   }
+  state.uiParser = new UiSpecParser({ fallbackWidgetId: () => state.lastWidgetId })
+  return state
 }
 
 export interface Emit {
@@ -286,6 +294,7 @@ export function translateGatewayEvent(
         state.quietTools.add(toolId)
         return { done: false }
       }
+      state.toolNames.set(toolId, name)
       const parent = beginTools(state, emit)
       emit({ type: EventType.TOOL_CALL_START, toolCallId: toolId, toolCallName: `hermes_${name}`, parentMessageId: parent, timestamp: now() } as BaseEvent)
       const args = payload.args ?? null
@@ -327,6 +336,10 @@ export function translateGatewayEvent(
         return { done: false }
       }
       const content = formatToolOutput(result)
+      if (state.toolNames.get(toolId) === 'widget') {
+        const wid = extractWidgetId(typeof result === 'string' ? result : content)
+        if (wid) state.lastWidgetId = wid
+      }
       emit({
         type: EventType.TOOL_CALL_RESULT,
         messageId: `res-${toolId}`,

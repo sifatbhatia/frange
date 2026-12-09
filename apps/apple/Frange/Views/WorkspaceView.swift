@@ -115,18 +115,44 @@ struct WorkspaceView: View {
             activeRoom = nil
             activeBot = nil
         }
-        // While the app is in front, keep the bot catalogue and running dots honest.
+        // Push-first sync via `/api/frange/events` with a quiet 60s backstop while active.
         .task(id: scenePhase) {
-            if scenePhase == .active && sidebar.bots.isEmpty {
+            guard scenePhase == .active else { return }
+            if sidebar.bots.isEmpty {
                 await sidebar.refreshCatalogue()
             }
-            while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(15))
-                if Task.isCancelled || scenePhase != .active { break }
-                async let cat: Void = sidebar.refreshCatalogue()
-                async let ses: Void = sidebar.searchSessions(debounce: false)
-                _ = await (cat, ses)
-            }
+            async let pushLoop: Void = {
+                var backoff: UInt64 = 2
+                while !Task.isCancelled && scenePhase == .active {
+                    do {
+                        try await client.streamFrangeEvents { kind in
+                            switch kind {
+                            case "sessions":
+                                Task { await sidebar.searchSessions(debounce: false) }
+                            case "bots", "presence":
+                                Task { await sidebar.refreshCatalogue() }
+                            default:
+                                break
+                            }
+                        }
+                        backoff = 2
+                    } catch {
+                        // Older bridge or transient disconnect: back off quietly.
+                    }
+                    try? await Task.sleep(for: .seconds(backoff))
+                    backoff = min(backoff * 2, 30)
+                }
+            }()
+            async let backstopLoop: Void = {
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .seconds(60))
+                    if Task.isCancelled || scenePhase != .active { break }
+                    async let cat: Void = sidebar.refreshCatalogue()
+                    async let ses: Void = sidebar.searchSessions(debounce: false)
+                    _ = await (cat, ses)
+                }
+            }()
+            _ = await (pushLoop, backstopLoop)
         }
         .sheet(isPresented: $showSettings) {
             SettingsView(client: client, settings: settings) {

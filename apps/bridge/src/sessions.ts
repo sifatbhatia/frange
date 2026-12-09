@@ -14,6 +14,9 @@ export interface ThreadRecord {
   profile?: string
   /** The agent has been told which surface it is on. */
   told?: boolean
+  /** Surface note revision last sent on this thread (re-sent when bumped or after compaction/idle). */
+  toldVersion?: number
+  toldAt?: number
   /** Set for a coding-agent thread (an ACP agent such as OpenCode or Devin) instead of a Hermes session. */
   agent?: string
   /** The folder that agent works in. */

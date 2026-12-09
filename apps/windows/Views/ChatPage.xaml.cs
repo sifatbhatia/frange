@@ -46,6 +46,7 @@ public sealed partial class ChatPage : Page
     private bool _pagingHooked;
     private bool _selectingConversations;
     private bool _deletingConversations;
+    private CancellationTokenSource? _pushCts;
 
     public ChatPage()
     {
@@ -97,13 +98,18 @@ public sealed partial class ChatPage : Page
         };
         Notifications.OpenThread += OnToastOpenThread;
 
-        // The running dots go stale within seconds otherwise; reload only while the sidebar shows.
-        _refreshTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(15) };
+        // Phase 3 push SSE (`/api/frange/events`) updates the sidebar immediately; keep a quiet 60s
+        // backstop timer for older bridges or dropped sockets.
+        _refreshTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(60) };
         _refreshTimer.Tick += (_, _) =>
         {
             if (_sidebarOpen && App.IsActive) _ = Sidebar.LoadAsync(isPeriodic: true);
         };
         _refreshTimer.Start();
+
+        _pushCts?.Cancel();
+        _pushCts = new CancellationTokenSource();
+        _ = RunPushSyncAsync(App.Bridge!, _pushCts.Token);
 
         await ViewModel.InitAsync();
         await Sidebar.LoadAsync();
@@ -115,6 +121,35 @@ public sealed partial class ChatPage : Page
             OnToastOpenThread(pending);
         }
         await OpenQueuedBotAsync();
+    }
+
+    private async Task RunPushSyncAsync(BridgeClient bridge, CancellationToken ct)
+    {
+        var backoffMs = 2000;
+        while (!ct.IsCancellationRequested)
+        {
+            try
+            {
+                await foreach (var kind in bridge.StreamPushEventsAsync(ct))
+                {
+                    backoffMs = 2000;
+                    if (_sidebarOpen && App.IsActive)
+                    {
+                        DispatcherQueue.TryEnqueue(() => _ = Sidebar.RefreshKindAsync(kind));
+                    }
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+            catch
+            {
+                // Older bridge without /api/frange/events or transient disconnect: back off quietly.
+            }
+            try { await Task.Delay(backoffMs, ct); } catch (OperationCanceledException) { return; }
+            backoffMs = Math.Min(backoffMs * 2, 30_000);
+        }
     }
 
     // ----- Layout -----

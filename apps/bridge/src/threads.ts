@@ -12,6 +12,7 @@ import { randomUUID } from 'node:crypto'
 import type { HermesGateway } from './hermes.js'
 import type { SessionRegistry, ThreadRecord } from './sessions.js'
 import { splitStoredText } from './ui-spec.js'
+import { extractWidgetId } from './widget-card.js'
 import { normalizeReactions, REACT_TOOL, MACHINERY_DISPLAY_KINDS } from './translate.js'
 import { rewriteAgentMedia } from './media.js'
 import { formatToolOutput } from './tool-output.js'
@@ -638,6 +639,7 @@ function machinerySummary(kind: string | null | undefined, text: string, display
 /** Hermes transcript rows → AG-UI messages the app renders with its normal pipeline. */
 export function toAguiMessages(rows: TranscriptRow[]): AguiHistoryMessage[] {
   const out: AguiHistoryMessage[] = []
+  let lastWidgetId: string | null = null
   rows.forEach((row, i) => {
     const id = `h-${row.row_id ?? i}`
     const text = typeof row.text === 'string' ? row.text : typeof row.content === 'string' ? row.content : ''
@@ -666,13 +668,14 @@ export function toAguiMessages(rows: TranscriptRow[]): AguiHistoryMessage[] {
       return
     }
     if (row.role === 'user') {
+      lastWidgetId = null
       if (text.trim()) out.push({ id, role: 'user', content: text, ts, ...reacted })
     } else if (row.role === 'assistant') {
       if (row.reasoning?.trim()) out.push({ id: `${id}-r`, role: 'reasoning', content: row.reasoning, ts })
       if (text.trim()) {
-        // Live runs turn ```ui-spec blocks into activities; do the same for stored text.
+        // Live runs turn ```ui-spec / ```widget / ::widget blocks into activities; do the same for stored text.
         // Deliverable MEDIA: tags first become frange-media: links, as in the stream.
-        const pieces = splitStoredText(rewriteAgentMedia(text))
+        const pieces = splitStoredText(rewriteAgentMedia(text), { fallbackWidgetId: () => lastWidgetId })
         let plain = ''
         let n = 0
         const flush = () => {
@@ -692,6 +695,10 @@ export function toAguiMessages(rows: TranscriptRow[]): AguiHistoryMessage[] {
     } else if (row.role === 'tool') {
       // A reaction shows as the emoji on its message, not as a tool call.
       if (row.name === REACT_TOOL) return
+      if (row.name === 'widget') {
+        const wid = extractWidgetId(text)
+        if (wid) lastWidgetId = wid
+      }
       const callId = row.tool_call_id || `${id}-t`
       const args = row.args ?? (row.context ? { context: row.context } : {})
       out.push({

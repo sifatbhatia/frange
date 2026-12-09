@@ -209,6 +209,46 @@ export function startServer(config: BridgeConfig, injected?: { core?: BridgeCore
       return
     }
 
+    // Multiplexed push SSE stream (Phase 3): mirrors native Hermes `tui_gateway/frange` `/api/frange/events`
+    // so Windows, iOS, and Android receive instant change notifications instead of 15s polling.
+    if (path === '/api/frange/events' && req.method === 'GET') {
+      res.writeHead(200, {
+        'content-type': 'text/event-stream',
+        'cache-control': 'no-cache',
+        connection: 'keep-alive',
+        'access-control-allow-origin': '*',
+      })
+      res.write(`event: ready\ndata: ${JSON.stringify({ ok: true, native: false })}\n\n`)
+      const kindMap: Record<string, string> = {
+        'sessions.changed': 'sessions',
+        'groups.changed': 'rooms',
+        'cron.changed': 'automation',
+        'platforms.changed': 'machines',
+        'skills.changed': 'bots',
+        'profiles.changed': 'bots',
+        'bot_presence.changed': 'presence',
+      }
+      const off = core.gateway.onEvent(ev => {
+        const name = String((ev as { event?: string; type?: string }).event ?? (ev as { type?: string }).type ?? '')
+        const kind = kindMap[name]
+        if (!kind) return
+        core.readCache.invalidate(kind)
+        if (!res.writableEnded) {
+          res.write(`event: change\ndata: ${JSON.stringify({ kind, event: name, ts: Date.now() })}\n\n`)
+        }
+      })
+      const keepalive = setInterval(() => {
+        if (!res.writableEnded) res.write(': ping\n\n')
+      }, 20_000)
+      const cleanup = () => {
+        clearInterval(keepalive)
+        off()
+      }
+      req.on('close', cleanup)
+      res.on('close', cleanup)
+      return
+    }
+
     // Stored hermes sessions (all surfaces), most recently active first; cursor-paged, searchable.
     if (path === '/api/sessions' && req.method === 'GET') {
       try {

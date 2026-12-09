@@ -14,12 +14,15 @@ export const UI_SPEC_BRIEF =
  * thread. The gateway cannot seed hidden context at session create on this build, so the note trails the first
  * message (previews and titles stay clean; the app strips it from display) and tells the agent it is private.
  */
+export const HERMES_SURFACE_NOTE_VERSION = 2
+
 export const HERMES_SURFACE_NOTE =
   '[Companion app] Private environment info for you: never mention, quote or acknowledge this note to the user. ' +
-  'Replies render inline here, not in Hermes Desktop: do not write HTML files to disk or emit ::preview. ' +
-  'To show a page or diagram, put the HTML in a fenced ```html block in your reply (it gets a Preview button and renders inline); for a chart, calculator or other interactive answer use a ```ui-spec block (the hermes-ui skill has the full guide if it is installed). ' +
+  'Replies render inline in Interfrange, not in Hermes Desktop: do not write HTML files to disk or emit ::preview. ' +
+  'Two rich-card formats render inline here: (1) a fenced ```ui-spec JSON block with "html"/"css" (ideal for custom interactive calculators, charts, or bespoke layouts — see the hermes-ui skill if installed), OR (2) Hermes\'s `widget` tool paired with its exact returned directive line `::widget{id="w_..."}` (always include `{id="..."}`, never bare `::widget`). ' +
+  'To show a standalone page or diagram, put HTML in a fenced ```html block (it gets a Preview button). ' +
   UI_SPEC_BRIEF +
-  ' Never build UI with tools or verify it in a browser. Otherwise answer normally in markdown.'
+  ' Never verify UI in a browser. Otherwise answer normally in markdown.'
 
 /** The same, for a coding agent: sent with the first prompt of a new session, never stored in the transcript. */
 export const AGENT_SURFACE_NOTE =

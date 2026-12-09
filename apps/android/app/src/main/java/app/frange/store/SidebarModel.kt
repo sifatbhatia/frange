@@ -159,6 +159,10 @@ class SidebarModel(private val client: BridgeClient, private val scope: Coroutin
         }
     }
 
+    suspend fun streamPushEvents(onKind: suspend (String) -> Unit) {
+        client.streamFrangeEvents(onKind)
+    }
+
     companion object {
         private fun unique(rows: List<SessionSummary>): List<SessionSummary> {
             val ids = mutableSetOf<String>()

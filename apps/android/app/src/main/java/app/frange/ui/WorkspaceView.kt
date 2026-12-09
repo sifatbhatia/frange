@@ -295,11 +295,29 @@ private fun SidebarContent(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     LaunchedEffect(foreground) {
-        if (foreground && model.bots.isEmpty()) {
+        if (!foreground) return@LaunchedEffect
+        if (model.bots.isEmpty()) {
             model.refreshCatalogue()
         }
+        // Push-first sync via `/api/frange/events` with a quiet 60s backstop.
+        launch {
+            var backoffMs = 2_000L
+            while (foreground) {
+                runCatching {
+                    model.streamPushEvents { kind ->
+                        backoffMs = 2_000L
+                        when (kind) {
+                            "sessions" -> launch { model.searchSessions(debounce = false) }
+                            "bots", "presence" -> launch { model.refreshCatalogue() }
+                        }
+                    }
+                }
+                kotlinx.coroutines.delay(backoffMs)
+                backoffMs = (backoffMs * 2).coerceAtMost(30_000L)
+            }
+        }
         while (foreground) {
-            kotlinx.coroutines.delay(15_000)
+            kotlinx.coroutines.delay(60_000)
             if (!foreground) break
             kotlinx.coroutines.coroutineScope {
                 launch { model.refreshCatalogue() }
