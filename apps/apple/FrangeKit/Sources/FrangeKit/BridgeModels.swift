@@ -304,6 +304,7 @@ public struct ThreadRecord: Codable, Equatable, Sendable {
     public let cwd: String?
     public let acpSessionId: String?
     public let updatedAt: Double?
+    public let profileConnected: Bool?
 }
 
 // ── Providers & models management ────────────────────────────────────────────

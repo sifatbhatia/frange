@@ -18,19 +18,25 @@ import kotlinx.coroutines.sync.withPermit
  * Bots with no known canonical thread are Unknown rather than guessed idle.
  */
 class BotPresenceService(private val client: BridgeClient) {
-    suspend fun readMany(targets: List<BotPresenceTarget>): Map<String, BotPresenceState> {
+    suspend fun readMany(
+        targets: List<BotPresenceTarget>,
+        allowColdOpen: Boolean = true,
+    ): Map<String, BotPresenceState> {
         if (targets.isEmpty()) return emptyMap()
         val threads = runCatching { client.threads().threads.orEmpty() }
             .getOrElse { return targets.associate { it.profile to BotPresenceState.Unknown } }
 
         val refs = BotDetailParser.parseThreadReferences(threads)
-        val gate = Semaphore(3)
+        val gate = Semaphore(if (allowColdOpen) 3 else 2)
         return coroutineScope {
             targets.map { target ->
                 async {
+                    val access = BotDetailParser.selectPresenceAccess(target.profile, target.canonicalId, refs)
+                    if (!allowColdOpen && (access.kind != BotPresenceAccessKind.DirectThread || !access.profileConnected)) {
+                        return@async target.profile to BotPresenceState.Unknown
+                    }
                     gate.withPermit {
-                        val access = BotDetailParser.selectPresenceAccess(target.profile, target.canonicalId, refs)
-                        target.profile to readOne(target, access)
+                        target.profile to readOne(target, access, allowColdOpen)
                     }
                 }
             }.awaitAll().toMap()
@@ -38,23 +44,28 @@ class BotPresenceService(private val client: BridgeClient) {
     }
 
     suspend fun readOne(target: BotPresenceTarget): BotPresenceState =
-        readMany(listOf(target))[target.profile] ?: BotPresenceState.Unknown
+        readMany(listOf(target), allowColdOpen = true)[target.profile] ?: BotPresenceState.Unknown
 
-    private suspend fun readOne(target: BotPresenceTarget, access: BotPresenceAccess): BotPresenceState {
+    private suspend fun readOne(
+        target: BotPresenceTarget,
+        access: BotPresenceAccess,
+        allowColdOpen: Boolean,
+    ): BotPresenceState {
         if (access.kind == BotPresenceAccessKind.Unavailable || access.threadId.isNullOrBlank()) {
             return BotPresenceState.Unknown
         }
         var threadId = access.threadId
         if (access.kind == BotPresenceAccessKind.OpenBotFirst) {
+            if (!allowColdOpen) return BotPresenceState.Unknown
             threadId = openKnownCanonical(target.profile) ?: return BotPresenceState.Unknown
         }
 
-        resumePresence(threadId)?.let { return it }
+        resumePresence(threadId, if (allowColdOpen) 60_000 else 10_000)?.let { return it }
 
-        if (access.kind != BotPresenceAccessKind.OpenBotFirst && !target.canonicalId.isNullOrBlank()) {
+        if (allowColdOpen && access.kind != BotPresenceAccessKind.OpenBotFirst && !target.canonicalId.isNullOrBlank()) {
             val opened = openKnownCanonical(target.profile)
             if (opened != null) {
-                resumePresence(opened)?.let { return it }
+                resumePresence(opened, 60_000)?.let { return it }
             }
         }
         return BotPresenceState.Unknown
@@ -63,13 +74,13 @@ class BotPresenceService(private val client: BridgeClient) {
     private suspend fun openKnownCanonical(profile: String): String? =
         runCatching { client.openBot(profile, statusOnly = true).threadId }.getOrNull()
 
-    private suspend fun resumePresence(threadId: String): BotPresenceState? =
+    private suspend fun resumePresence(threadId: String, timeoutMs: Int = 60_000): BotPresenceState? =
         runCatching {
             val res = client.rpcResult(
                 method = "session.resume",
                 params = mapOf("omit_messages" to jsonBool(true)),
                 threadId = threadId,
-                timeoutMs = 60_000,
+                timeoutMs = timeoutMs,
             )
             BotDetailParser.presenceFromResume(res)
         }.getOrNull()

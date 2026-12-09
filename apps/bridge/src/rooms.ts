@@ -19,6 +19,8 @@ import type {
   RoomMemberInput,
 } from '@hermes-companion/gateway/contract'
 
+import type { SwrCache } from './swr-cache.js'
+
 export interface RoomsRpcGateway {
   rpc<T = unknown>(method: string, params?: Record<string, unknown>, timeoutMs?: number): Promise<T>
   /** HermesGateway event subscription; optional so tests and smoke harnesses can use a plain RPC facade. */
@@ -26,7 +28,7 @@ export interface RoomsRpcGateway {
 }
 
 export interface RoomsDeps {
-  core: { gateway: RoomsRpcGateway }
+  core: { gateway: RoomsRpcGateway; readCache?: SwrCache }
   readBody: (req: IncomingMessage, maxBytes?: number) => Promise<string>
   json: (res: ServerResponse, status: number, body: unknown) => void
 }
@@ -1039,32 +1041,39 @@ async function listRooms(req: IncomingMessage, res: ServerResponse, deps: RoomsD
   const offset = rawOffset == null ? 0 : nonNegativeInteger(Number(rawOffset), 'offset')
   if (limit > 100) throw statusError(400, 'limit must be at most 100')
   const includeDisbanded = url.searchParams.get('includeDisbanded') === '1' || url.searchParams.get('include_disbanded') === '1'
-  const result = await gateway.rpc<{ rooms?: Room[]; next_offset?: number | null }>('groups.list', {
-    limit,
-    offset,
-    ...(includeDisbanded ? { include_disbanded: true } : {}),
-  }, 60_000)
-  const rooms = await Promise.all((result.rooms ?? []).map(async room => {
-    try {
-      const state = await gateway.rpc<{ driver_status?: RoomDriverStatus | null }>('groups.state', {
-        room_id: room.room_id,
-        ...(includeDisbanded ? { include_disbanded: true } : {}),
-      }, 10_000)
-      return shapeRoom(room, state.driver_status)
-    } catch {
-      return shapeRoom(room)
+  const loadRooms = async () => {
+    const result = await gateway.rpc<{ rooms?: Room[]; next_offset?: number | null }>('groups.list', {
+      limit,
+      offset,
+      ...(includeDisbanded ? { include_disbanded: true } : {}),
+    }, 60_000)
+    const rooms = await Promise.all((result.rooms ?? []).map(async room => {
+      try {
+        const state = await gateway.rpc<{ driver_status?: RoomDriverStatus | null }>('groups.state', {
+          room_id: room.room_id,
+          ...(includeDisbanded ? { include_disbanded: true } : {}),
+        }, 10_000)
+        return shapeRoom(room, state.driver_status)
+      } catch {
+        return shapeRoom(room)
+      }
+    }))
+    return {
+      available: caps.driver === true,
+      driver: caps.driver === true,
+      seatableProfiles: caps.seatable_profiles ?? [],
+      methods: caps.methods ?? [],
+      features: caps.features ?? [],
+      maxLogLimit: caps.max_log_limit ?? 500,
+      rooms,
+      nextOffset: result.next_offset ?? null,
     }
-  }))
-  deps.json(res, 200, {
-    available: caps.driver === true,
-    driver: caps.driver === true,
-    seatableProfiles: caps.seatable_profiles ?? [],
-    methods: caps.methods ?? [],
-    features: caps.features ?? [],
-    maxLogLimit: caps.max_log_limit ?? 500,
-    rooms,
-    nextOffset: result.next_offset ?? null,
-  })
+  }
+  const cache = deps.core.readCache
+  const payload = cache && offset === 0 && !includeDisbanded
+    ? await cache.get(`rooms:${limit}`, 5_000, 45_000, loadRooms)
+    : await loadRooms()
+  deps.json(res, 200, payload)
 }
 
 async function createRoom(req: IncomingMessage, res: ServerResponse, deps: RoomsDeps) {
@@ -1506,26 +1515,33 @@ export async function handleRooms(req: IncomingMessage, res: ServerResponse, pat
       await listRooms(req, res, deps, url)
     } else if (path === '/api/rooms' && req.method === 'POST') {
       await createRoom(req, res, deps)
+      deps.core.readCache?.invalidate('rooms')
     } else if (path === '/api/rooms/events' && req.method === 'GET') {
       streamRoomChanges(req, res, deps)
     } else if (path === '/api/rooms/open' && req.method === 'POST') {
       await openRoom(req, res, deps)
     } else if (path === '/api/rooms/send' && req.method === 'POST') {
       await sendRoom(req, res, deps)
+      deps.core.readCache?.invalidate('rooms')
     } else if (path === '/api/rooms/attachment/upload' && req.method === 'POST') {
       await uploadRoomAttachment(req, res, deps)
     } else if (path === '/api/rooms/attachment' && req.method === 'GET') {
       await downloadRoomAttachment(req, res, deps, url)
     } else if (path === '/api/rooms/control' && req.method === 'POST') {
       await controlRoom(req, res, deps)
+      deps.core.readCache?.invalidate('rooms')
     } else if (path === '/api/rooms/members' && req.method === 'POST') {
       await updateMembers(req, res, deps)
+      deps.core.readCache?.invalidate('rooms')
     } else if (path === '/api/rooms/rename' && req.method === 'POST') {
       await renameRoom(req, res, deps)
+      deps.core.readCache?.invalidate('rooms')
     } else if (path === '/api/rooms/context' && req.method === 'POST') {
       await contextRoom(req, res, deps)
+      deps.core.readCache?.invalidate('rooms')
     } else if (path === '/api/rooms/disband' && req.method === 'POST') {
       await disbandRoom(req, res, deps)
+      deps.core.readCache?.invalidate('rooms')
     } else {
       deps.json(res, 404, { error: 'not found' })
     }

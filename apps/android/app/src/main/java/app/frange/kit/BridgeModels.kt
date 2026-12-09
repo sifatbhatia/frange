@@ -300,4 +300,5 @@ data class ThreadRecord(
     val cwd: String? = null,
     val acpSessionId: String? = null,
     val updatedAt: Double? = null,
+    val profileConnected: Boolean? = null,
 )

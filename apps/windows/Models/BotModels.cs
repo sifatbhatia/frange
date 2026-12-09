@@ -98,6 +98,7 @@ public sealed class BotThreadReference
     public string SessionId { get; init; } = "";
     public string? Profile { get; init; }
     public double CreatedAt { get; init; }
+    public bool ProfileConnected { get; init; } = true;
 }
 
 public enum BotPresenceAccessKind
@@ -111,6 +112,7 @@ public sealed class BotPresenceAccess
 {
     public BotPresenceAccessKind Kind { get; init; }
     public string? ThreadId { get; init; }
+    public bool ProfileConnected { get; init; } = true;
 
     public static readonly BotPresenceAccess Unavailable = new() { Kind = BotPresenceAccessKind.Unavailable };
 }
@@ -217,6 +219,7 @@ public static class BotDetailParser
                 SessionId = Text(row!["sessionId"]),
                 Profile = row!["profile"]?.GetValue<string>(),
                 CreatedAt = row!["createdAt"]?.GetValue<double>() ?? 0,
+                ProfileConnected = Bool(row!["profileConnected"], true),
             })
             .Where(row => row.ThreadId.Length > 0)
             .ToArray();
@@ -233,7 +236,7 @@ public static class BotDetailParser
         if (!string.IsNullOrWhiteSpace(canonicalId))
         {
             var exact = rows.FirstOrDefault(row => row.ThreadId == canonicalId || row.SessionId == canonicalId);
-            if (exact is not null) return new BotPresenceAccess { Kind = BotPresenceAccessKind.DirectThread, ThreadId = exact.ThreadId };
+            if (exact is not null) return new BotPresenceAccess { Kind = BotPresenceAccessKind.DirectThread, ThreadId = exact.ThreadId, ProfileConnected = exact.ProfileConnected };
         }
 
         if (!string.Equals(profile, "default", StringComparison.OrdinalIgnoreCase))
@@ -242,11 +245,11 @@ public static class BotDetailParser
                 .Where(row => string.Equals(row.Profile, profile, StringComparison.OrdinalIgnoreCase))
                 .OrderByDescending(row => row.CreatedAt)
                 .FirstOrDefault();
-            if (owned is not null) return new BotPresenceAccess { Kind = BotPresenceAccessKind.DirectThread, ThreadId = owned.ThreadId };
+            if (owned is not null) return new BotPresenceAccess { Kind = BotPresenceAccessKind.DirectThread, ThreadId = owned.ThreadId, ProfileConnected = owned.ProfileConnected };
         }
 
         return string.IsNullOrWhiteSpace(canonicalId)
             ? BotPresenceAccess.Unavailable
-            : new BotPresenceAccess { Kind = BotPresenceAccessKind.OpenBotFirst, ThreadId = canonicalId };
+            : new BotPresenceAccess { Kind = BotPresenceAccessKind.OpenBotFirst, ThreadId = canonicalId, ProfileConnected = false };
     }
 }

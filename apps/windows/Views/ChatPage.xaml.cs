@@ -101,7 +101,7 @@ public sealed partial class ChatPage : Page
         _refreshTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(15) };
         _refreshTimer.Tick += (_, _) =>
         {
-            if (_sidebarOpen && App.IsActive) _ = Sidebar.LoadAsync();
+            if (_sidebarOpen && App.IsActive) _ = Sidebar.LoadAsync(isPeriodic: true);
         };
         _refreshTimer.Start();
 

@@ -96,7 +96,7 @@ final class SidebarModel {
         }
         guard !targets.isEmpty else { return }
         let service = BotPresenceService(client: client)
-        botPresence = await service.readMany(targets)
+        botPresence = await service.readMany(targets, allowColdOpen: false)
     }
 
     /// Returns false and sets `error` when the bridge refuses.

@@ -18,6 +18,8 @@ public sealed partial class SidebarViewModel(BridgeClient bridge) : ObservableOb
     private readonly BotPresenceService _presence = new(bridge);
     private string? _cursor;
     private bool _loading;
+    private bool _loadInFlight;
+    private DateTimeOffset _lastPresenceProbe = DateTimeOffset.MinValue;
     private int _generation;
     private string? _activeId;
     private CancellationTokenSource? _debounce;
@@ -89,9 +91,30 @@ public sealed partial class SidebarViewModel(BridgeClient bridge) : ObservableOb
         return new SidebarRow(id, title, source, at) { Active = id == _activeId, ServerRunning = s["running"]?.GetValue<bool>() == true };
     }
 
-    public async Task LoadAsync()
+    public async Task LoadAsync(bool isPeriodic = false)
     {
+        if (isPeriodic && _loadInFlight) return;
         var generation = ++_generation;
+        _loadInFlight = true;
+        try
+        {
+            // Fetch every section in parallel and paint progressively as each arrives instead of
+            // holding the whole sidebar behind the slowest gateway RPC.
+            await Task.WhenAll(
+                LoadSessionsAsync(generation),
+                LoadBotsAndPaintAsync(generation),
+                LoadRoomsAndPaintAsync(generation),
+                LoadAgentsAndPaintAsync(generation));
+            if (generation == _generation) Rebuild();
+        }
+        finally
+        {
+            if (generation == _generation) _loadInFlight = false;
+        }
+    }
+
+    private async Task LoadSessionsAsync(int generation)
+    {
         try
         {
             var page = await bridge.SessionsAsync(40, null, Query);
@@ -102,18 +125,32 @@ public sealed partial class SidebarViewModel(BridgeClient bridge) : ObservableOb
             _rows.AddRange(Reuse(fresh));
             _cursor = page["next_cursor"]?.GetValue<string>();
             Error = null;
-            await LoadBotsAsync(generation);
-            await LoadRoomsAsync(generation);
-            await LoadAgentsAsync(generation);
             Rebuild();
-            // Presence rides the sidebar's existing 15-second refresh instead of owning a timer. It updates
-            // the retained row objects in place, so the list does not blank or redraw while the probe runs.
-            _ = RefreshBotPresenceAsync(generation);
         }
         catch (Exception e)
         {
             if (generation == _generation) Error = $"Couldn’t load conversations — {Errors.Friendly(e, bridge)}";
         }
+    }
+
+    private async Task LoadBotsAndPaintAsync(int generation)
+    {
+        await LoadBotsAsync(generation);
+        if (generation != _generation) return;
+        Rebuild();
+        _ = RefreshBotPresenceAsync(generation);
+    }
+
+    private async Task LoadRoomsAndPaintAsync(int generation)
+    {
+        await LoadRoomsAsync(generation);
+        if (generation == _generation) Rebuild();
+    }
+
+    private async Task LoadAgentsAndPaintAsync(int generation)
+    {
+        await LoadAgentsAsync(generation);
+        if (generation == _generation) Rebuild();
     }
 
     public async Task MoreAsync()
@@ -248,14 +285,17 @@ public sealed partial class SidebarViewModel(BridgeClient bridge) : ObservableOb
         }
     }
 
-    /// <summary>Probe the bots that already exist. Unknown stays unknown; a failure is never reinterpreted as idle.</summary>
+    /// <summary>Probe only already-connected bots so dormant profiles are never cold-attached on sidebar refresh.</summary>
     private async Task RefreshBotPresenceAsync(int generation)
     {
         if (_bots.Count == 0 || Query.Trim().Length > 0) return;
+        var now = DateTimeOffset.UtcNow;
+        if (now - _lastPresenceProbe < TimeSpan.FromSeconds(30)) return;
+        _lastPresenceProbe = now;
         try
         {
             var targets = _bots.Select(row => new BotPresenceTarget(row.BotProfile!, row.BotCanonicalId)).ToArray();
-            var states = await _presence.ReadManyAsync(targets);
+            var states = await _presence.ReadManyAsync(targets, allowColdOpen: false);
             if (generation != _generation) return;
             foreach (var row in _bots)
             {
@@ -278,9 +318,11 @@ public sealed partial class SidebarViewModel(BridgeClient bridge) : ObservableOb
         }
         try
         {
-            var result = await bridge.AgentsAsync();
+            var agentsTask = bridge.AgentsAsync();
+            var threadsTask = LoadAgentThreadsAsync(generation);
+            var result = await agentsTask;
+            await threadsTask;
             if (generation != _generation) return;
-            await LoadAgentThreadsAsync(generation);
             var existing = _agents.ToDictionary(a => a.Id);
             var fresh = new List<SidebarRow>();
             foreach (var agent in result["agents"]?.AsArray() ?? [])

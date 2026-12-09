@@ -81,6 +81,7 @@ data class BotThreadReference(
     val sessionId: String = "",
     val profile: String? = null,
     val createdAt: Double = 0.0,
+    val profileConnected: Boolean = true,
 )
 
 enum class BotPresenceAccessKind {
@@ -92,6 +93,7 @@ enum class BotPresenceAccessKind {
 data class BotPresenceAccess(
     val kind: BotPresenceAccessKind,
     val threadId: String? = null,
+    val profileConnected: Boolean = true,
 ) {
     companion object {
         val Unavailable = BotPresenceAccess(BotPresenceAccessKind.Unavailable)
@@ -196,6 +198,7 @@ object BotDetailParser {
                 sessionId = r.sessionId.orEmpty(),
                 profile = r.profile,
                 createdAt = r.createdAt ?: 0.0,
+                profileConnected = r.profileConnected ?: true,
             )
         }
 
@@ -206,13 +209,13 @@ object BotDetailParser {
     ): BotPresenceAccess {
         if (!canonicalId.isNullOrBlank()) {
             val exact = threads.firstOrNull { it.threadId == canonicalId || it.sessionId == canonicalId }
-            if (exact != null) return BotPresenceAccess(BotPresenceAccessKind.DirectThread, exact.threadId)
+            if (exact != null) return BotPresenceAccess(BotPresenceAccessKind.DirectThread, exact.threadId, exact.profileConnected)
         }
         if (!profile.equals("default", ignoreCase = true)) {
             val owned = threads
                 .filter { it.profile.equals(profile, ignoreCase = true) }
                 .maxByOrNull { it.createdAt }
-            if (owned != null) return BotPresenceAccess(BotPresenceAccessKind.DirectThread, owned.threadId)
+            if (owned != null) return BotPresenceAccess(BotPresenceAccessKind.DirectThread, owned.threadId, owned.profileConnected)
         }
         return if (canonicalId.isNullOrBlank()) {
             BotPresenceAccess.Unavailable

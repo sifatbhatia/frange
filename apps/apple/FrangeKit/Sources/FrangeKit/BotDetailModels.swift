@@ -148,12 +148,14 @@ public struct BotThreadReference: Equatable, Sendable {
     public let sessionId: String
     public let profile: String?
     public let createdAt: Double
+    public let profileConnected: Bool
 
-    public init(threadId: String, sessionId: String = "", profile: String? = nil, createdAt: Double = 0) {
+    public init(threadId: String, sessionId: String = "", profile: String? = nil, createdAt: Double = 0, profileConnected: Bool = true) {
         self.threadId = threadId
         self.sessionId = sessionId
         self.profile = profile
         self.createdAt = createdAt
+        self.profileConnected = profileConnected
     }
 }
 
@@ -166,12 +168,14 @@ public enum BotPresenceAccessKind: Equatable, Sendable {
 public struct BotPresenceAccess: Equatable, Sendable {
     public let kind: BotPresenceAccessKind
     public let threadId: String?
+    public let profileConnected: Bool
 
     public static let unavailable = BotPresenceAccess(kind: .unavailable, threadId: nil)
 
-    public init(kind: BotPresenceAccessKind, threadId: String? = nil) {
+    public init(kind: BotPresenceAccessKind, threadId: String? = nil, profileConnected: Bool = true) {
         self.kind = kind
         self.threadId = threadId
+        self.profileConnected = profileConnected
     }
 }
 
@@ -283,7 +287,8 @@ public enum BotDetailParser {
                 threadId: tid,
                 sessionId: record.sessionId ?? "",
                 profile: record.profile,
-                createdAt: record.createdAt ?? 0
+                createdAt: record.createdAt ?? 0,
+                profileConnected: record.profileConnected ?? true
             )
         }
     }
@@ -295,7 +300,7 @@ public enum BotDetailParser {
     ) -> BotPresenceAccess {
         if let cid = nonEmpty(canonicalId) {
             if let exact = threads.first(where: { $0.threadId == cid || $0.sessionId == cid }) {
-                return BotPresenceAccess(kind: .directThread, threadId: exact.threadId)
+                return BotPresenceAccess(kind: .directThread, threadId: exact.threadId, profileConnected: exact.profileConnected)
             }
         }
         if profile.lowercased() != "default" {
@@ -303,7 +308,7 @@ public enum BotDetailParser {
                 .filter { $0.profile?.lowercased() == profile.lowercased() }
                 .max(by: { $0.createdAt < $1.createdAt })
             if let owned {
-                return BotPresenceAccess(kind: .directThread, threadId: owned.threadId)
+                return BotPresenceAccess(kind: .directThread, threadId: owned.threadId, profileConnected: owned.profileConnected)
             }
         }
         if let cid = nonEmpty(canonicalId) {

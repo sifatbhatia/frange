@@ -99,9 +99,9 @@ export class AgentCatalog {
 
   private listed: { at: number; agents: AgentInfo[] } | null = null
 
-  /** Which agents are installed. Probing PATH for each one costs ~0.4 s, so the answer is kept for a minute. */
+  /** Which agents are installed. Probing PATH for each one costs ~0.4 s synchronously, so keep it for 5 minutes. */
   list(): AgentInfo[] {
-    if (this.listed && Date.now() - this.listed.at < 60_000) return this.listed.agents
+    if (this.listed && Date.now() - this.listed.at < 5 * 60_000) return this.listed.agents
     const agents = this.defs().map(d => {
       const needs = [d.requires ?? d.command, ...(d.command === 'npx' ? ['npx'] : [])]
       const present = needs.every(n => resolveCommand(n) !== null) && (!d.probe || probeWorks(d.command))

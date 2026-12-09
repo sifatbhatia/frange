@@ -16,6 +16,7 @@ import { UploadStore } from './uploads.js'
 import { ToolResults } from './tool-results.js'
 import { FullRows } from './full-rows.js'
 import { TerminalHost } from './terminal.js'
+import { SwrCache } from './swr-cache.js'
 
 export interface PendingServerRequest {
   /** Bridge-local id the control API references. */
@@ -40,6 +41,7 @@ export class BridgeCore {
   readonly acp: AcpHost
   readonly terminals: TerminalHost
   readonly transcripts: AcpTranscripts
+  readonly readCache = new SwrCache()
   /** Open server requests by bridge id. */
   readonly pendingRequests = new Map<string, PendingServerRequest>()
   private listeners = new Set<RequestListener>()
@@ -64,6 +66,12 @@ export class BridgeCore {
   }
 
   private readonly profileGateways = new Map<string, HermesGateway>()
+
+  /** True when a profile already has a live gateway connection (so polling it will not cold-attach a new WS). */
+  isProfileConnected(profile?: string): boolean {
+    if (!profile || profile === 'default') return true
+    return this.profileGateways.has(profile)
+  }
 
   /**
    * Hermes serves each profile through its own attach (its own ticket and identity), so a bot other than the

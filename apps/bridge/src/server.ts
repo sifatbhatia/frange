@@ -136,6 +136,7 @@ export function startServer(config: BridgeConfig, injected?: { core?: BridgeCore
 
     // CopilotKit runtime (AG-UI). Multi-route: /copilotkit/info, /copilotkit/agent/hermes/run…
     if (path === '/copilotkit' || path.startsWith('/copilotkit/')) {
+      if (req.method === 'POST') core.readCache.invalidate('sessions')
       copilotListener(req, res)
       return
     }
@@ -212,60 +213,66 @@ export function startServer(config: BridgeConfig, injected?: { core?: BridgeCore
     if (path === '/api/sessions' && req.method === 'GET') {
       try {
         const limit = Math.min(200, Math.max(1, Number(url.searchParams.get('limit') ?? 40)))
-        const params: Record<string, unknown> = { scope: 'stored', picker: true, limit }
         const query = url.searchParams.get('query')
         const cursor = url.searchParams.get('cursor')
-        if (query) params.query = query.slice(0, 200)
-        if (cursor) params.cursor = cursor
-        // Hermes keeps two lists: sessions a viewer still has open ("live") and closed ones ("stored").
-        // The first page merges both, or a chat you just used would vanish until it aged out of live.
-        type Row = { id: string; resolved_id?: string; title?: string; preview?: string; last_reply?: string; started_at?: number; last_active?: number; last_active_at?: number; message_count?: number; running?: boolean }
-        const [stored, live] = await Promise.all([
-          core.gateway.rpc<{ sessions: Row[]; next_cursor?: string | null }>('session.list', params),
-          cursor ? Promise.resolve(null) : core.gateway.rpc<{ sessions: Row[] }>('session.list', { limit: 200 }).catch(() => null),
-        ])
-        // Live rows carry no real activity time (Hermes falls back to started_at), and sessions the bridge
-        // keeps open stay live forever — so the registry's per-thread activity stamps are the tiebreaker,
-        // and we stamp every row so clients group and sort by when the thread was last touched.
-        const activity = new Map<string, number>()
-        for (const r of core.registry.list()) {
-          if (r.agent) continue
-          const at = r.updatedAt ?? r.createdAt
-          activity.set(r.sessionId, Math.max(at, activity.get(r.sessionId) ?? 0))
-          activity.set(r.threadId, Math.max(at, activity.get(r.threadId) ?? 0))
-        }
-        const at = (s: Row) => Math.max(
-          s.last_active_at ?? 0,
-          s.last_active ?? 0,
-          (activity.get(s.id) ?? activity.get(s.resolved_id ?? '') ?? 0) / 1000,
-          s.started_at ?? 0,
-        )
-        let sessions = stored.sessions ?? []
-        if (live) {
-          const seen = new Set(sessions.map(s => s.id))
-          const q = query?.toLowerCase()
-          for (const s of live.sessions ?? []) {
-            if (seen.has(s.id)) continue
-            if (q && !`${s.title ?? ''} ${s.preview ?? ''}`.toLowerCase().includes(q)) continue
-            sessions.push(s)
+        const loadSessions = async () => {
+          const params: Record<string, unknown> = { scope: 'stored', picker: true, limit }
+          if (query) params.query = query.slice(0, 200)
+          if (cursor) params.cursor = cursor
+          // Hermes keeps two lists: sessions a viewer still has open ("live") and closed ones ("stored").
+          // The first page merges both, or a chat you just used would vanish until it aged out of live.
+          type Row = { id: string; resolved_id?: string; title?: string; preview?: string; last_reply?: string; started_at?: number; last_active?: number; last_active_at?: number; message_count?: number; running?: boolean }
+          const [stored, live] = await Promise.all([
+            core.gateway.rpc<{ sessions: Row[]; next_cursor?: string | null }>('session.list', params),
+            cursor ? Promise.resolve(null) : core.gateway.rpc<{ sessions: Row[] }>('session.list', { limit: 200 }).catch(() => null),
+          ])
+          // Live rows carry no real activity time (Hermes falls back to started_at), and sessions the bridge
+          // keeps open stay live forever — so the registry's per-thread activity stamps are the tiebreaker,
+          // and we stamp every row so clients group and sort by when the thread was last touched.
+          const activity = new Map<string, number>()
+          for (const r of core.registry.list()) {
+            if (r.agent) continue
+            const at = r.updatedAt ?? r.createdAt
+            activity.set(r.sessionId, Math.max(at, activity.get(r.sessionId) ?? 0))
+            activity.set(r.threadId, Math.max(at, activity.get(r.threadId) ?? 0))
           }
-          sessions = [...sessions].sort((a, b) => at(b) - at(a))
+          const at = (s: Row) => Math.max(
+            s.last_active_at ?? 0,
+            s.last_active ?? 0,
+            (activity.get(s.id) ?? activity.get(s.resolved_id ?? '') ?? 0) / 1000,
+            s.started_at ?? 0,
+          )
+          let sessions = stored.sessions ?? []
+          if (live) {
+            const seen = new Set(sessions.map(s => s.id))
+            const q = query?.toLowerCase()
+            for (const s of live.sessions ?? []) {
+              if (seen.has(s.id)) continue
+              if (q && !`${s.title ?? ''} ${s.preview ?? ''}`.toLowerCase().includes(q)) continue
+              sessions.push(s)
+            }
+            sessions = [...sessions].sort((a, b) => at(b) - at(a))
+          }
+          for (const s of sessions) s.last_active_at = at(s)
+          // The private surface note trails stored user messages; strip it before clients render titles/previews.
+          const clean = (v?: string) => {
+            if (!v) return v
+            const i = v.indexOf('[Companion app]')
+            return (i >= 0 ? v.slice(0, i) : v).trim()
+          }
+          for (const s of sessions) {
+            s.title = clean(s.title)
+            s.preview = clean(s.preview)
+            s.last_reply = clean(s.last_reply)
+          }
+          // Empty shells (never replied to) render as blank rows on every client — drop them.
+          sessions = sessions.filter(s => !(s.message_count === 0 && !s.running && !s.title && !s.preview))
+          return { sessions, next_cursor: stored.next_cursor ?? null }
         }
-        for (const s of sessions) s.last_active_at = at(s)
-        // The private surface note trails stored user messages; strip it before clients render titles/previews.
-        const clean = (v?: string) => {
-          if (!v) return v
-          const i = v.indexOf('[Companion app]')
-          return (i >= 0 ? v.slice(0, i) : v).trim()
-        }
-        for (const s of sessions) {
-          s.title = clean(s.title)
-          s.preview = clean(s.preview)
-          s.last_reply = clean(s.last_reply)
-        }
-        // Empty shells (never replied to) render as blank rows on every client — drop them.
-        sessions = sessions.filter(s => !(s.message_count === 0 && !s.running && !s.title && !s.preview))
-        json(res, 200, { sessions, next_cursor: stored.next_cursor ?? null })
+        const payload = !cursor && !query
+          ? await core.readCache.get(`sessions:${limit}`, 5_000, 45_000, loadSessions)
+          : await loadSessions()
+        json(res, 200, payload)
       } catch (e) {
         json(res, 502, { error: (e as Error).message })
       }
@@ -312,6 +319,7 @@ export function startServer(config: BridgeConfig, injected?: { core?: BridgeCore
           return
         }
         await core.threads.deleteSession(sessionId)
+        core.readCache.invalidate('sessions')
         json(res, 200, { ok: true })
       } catch (e) {
         json(res, (e as { status?: number }).status ?? 502, { error: (e as Error).message })
@@ -360,20 +368,23 @@ export function startServer(config: BridgeConfig, injected?: { core?: BridgeCore
     // Bot Mode: every Hermes profile is a bot with one permanent chat.
     if (path === '/api/bots' && req.method === 'GET') {
       try {
-        const r = await core.gateway.rpc<{ profiles?: Record<string, any>[] }>('profiles.list', {}, 60_000)
-        const bots = (r.profiles ?? []).map(p => {
-          const meta = p.ui_meta?.['hermes-bots'] ?? {}
-          return {
-            name: String(p.name),
-            title: String(meta.title || p.display_name || p.name),
-            description: p.description ?? null,
-            model: p.model || null,
-            isDefault: !!p.is_default,
-            canonicalId: p.canonical_session?.id ?? null,
-            preview: p.canonical_session?.preview ?? null,
-          }
+        const payload = await core.readCache.get('bots', 15_000, 90_000, async () => {
+          const r = await core.gateway.rpc<{ profiles?: Record<string, any>[] }>('profiles.list', {}, 60_000)
+          const bots = (r.profiles ?? []).map(p => {
+            const meta = p.ui_meta?.['hermes-bots'] ?? {}
+            return {
+              name: String(p.name),
+              title: String(meta.title || p.display_name || p.name),
+              description: p.description ?? null,
+              model: p.model || null,
+              isDefault: !!p.is_default,
+              canonicalId: p.canonical_session?.id ?? null,
+              preview: p.canonical_session?.preview ?? null,
+            }
+          })
+          return { bots }
         })
-        json(res, 200, { bots })
+        json(res, 200, payload)
       } catch (e) {
         json(res, 502, { error: (e as Error).message })
       }
@@ -383,7 +394,9 @@ export function startServer(config: BridgeConfig, injected?: { core?: BridgeCore
     if (path === '/api/bots/open' && req.method === 'POST') {
       try {
         const body = JSON.parse(await readBody(req))
-        json(res, 200, await core.threads.openBot(String(body.profile ?? ''), { statusOnly: body.statusOnly === true, lazyTools: body.lazyTools === true }))
+        const result = await core.threads.openBot(String(body.profile ?? ''), { statusOnly: body.statusOnly === true, lazyTools: body.lazyTools === true })
+        if (body.statusOnly !== true) core.readCache.invalidate('bots')
+        json(res, 200, result)
       } catch (e) {
         json(res, 502, { error: (e as Error).message })
       }
@@ -658,13 +671,21 @@ export function startServer(config: BridgeConfig, injected?: { core?: BridgeCore
 
     // Threads the bridge knows (threadId ↔ sessionId), with live hermes titles.
     if (path === '/api/threads' && req.method === 'GET') {
-      json(res, 200, { threads: core.registry.list() })
+      json(res, 200, {
+        threads: core.registry.list().map(r => ({
+          ...r,
+          profileConnected: core.isProfileConnected(r.profile),
+        })),
+      })
       return
     }
 
     if (path === '/api/threads' && req.method === 'DELETE') {
       const body = JSON.parse((await readBody(req)) || '{}')
-      if (body.threadId) core.registry.remove(body.threadId)
+      if (body.threadId) {
+        core.registry.remove(body.threadId)
+        core.readCache.invalidate('sessions')
+      }
       json(res, 200, { ok: true })
       return
     }

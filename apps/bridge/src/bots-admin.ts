@@ -11,9 +11,10 @@ import path from 'node:path'
 import { parseDocument } from 'yaml'
 import { resolveHermesHome } from './automation-kanban.js'
 import type { HermesGateway } from './hermes.js'
+import type { SwrCache } from './swr-cache.js'
 
 export interface BotsAdminDeps {
-  core: { gateway: HermesGateway }
+  core: { gateway: HermesGateway; readCache?: SwrCache }
   readBody: (req: IncomingMessage, maxBytes?: number) => Promise<string>
   json: (res: ServerResponse, status: number, body: unknown) => void
 }
@@ -224,6 +225,8 @@ export async function handleBotsAdmin(
         }
       }
 
+      deps.core.readCache?.invalidate('bots')
+      deps.core.readCache?.invalidate('rooms')
       deps.json(res, 200, { ok: true, profile })
     } catch (e) {
       deps.json(res, (e as { status?: number }).status ?? 500, { error: (e as Error).message })
@@ -281,6 +284,8 @@ export async function handleBotsAdmin(
         setHostedRoomSeatable(rootHome, name, true)
       }
 
+      deps.core.readCache?.invalidate('bots')
+      deps.core.readCache?.invalidate('rooms')
       deps.json(res, 200, { ok: true, profile: name, provider, model, seatable })
     } catch (e) {
       deps.json(res, (e as { status?: number }).status ?? 500, { error: (e as Error).message })

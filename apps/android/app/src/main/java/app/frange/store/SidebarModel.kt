@@ -150,7 +150,7 @@ class SidebarModel(private val client: BridgeClient, private val scope: Coroutin
             BotPresenceTarget(name, bot.canonicalId)
         }
         if (targets.isEmpty()) return
-        runCatching { presenceService.readMany(targets) }.getOrNull()?.let {
+        runCatching { presenceService.readMany(targets, allowColdOpen = false) }.getOrNull()?.let {
             botPresence = it
         }
     }
