@@ -228,24 +228,34 @@ export function startServer(config: BridgeConfig, injected?: { core?: BridgeCore
         'profiles.changed': 'bots',
         'bot_presence.changed': 'presence',
       }
+      const safeWrite = (chunk: string) => {
+        if (res.writableEnded || res.destroyed) return
+        try {
+          res.write(chunk)
+        } catch {
+          cleanup()
+        }
+      }
       const off = core.gateway.onEvent(ev => {
         const name = String((ev as { event?: string; type?: string }).event ?? (ev as { type?: string }).type ?? '')
         const kind = kindMap[name]
         if (!kind) return
         core.readCache.invalidate(kind)
-        if (!res.writableEnded) {
-          res.write(`event: change\ndata: ${JSON.stringify({ kind, event: name, ts: Date.now() })}\n\n`)
-        }
+        safeWrite(`event: change\ndata: ${JSON.stringify({ kind, event: name, ts: Date.now() })}\n\n`)
       })
       const keepalive = setInterval(() => {
-        if (!res.writableEnded) res.write(': ping\n\n')
+        safeWrite(': ping\n\n')
       }, 20_000)
+      let cleaned = false
       const cleanup = () => {
+        if (cleaned) return
+        cleaned = true
         clearInterval(keepalive)
         off()
       }
       req.on('close', cleanup)
       res.on('close', cleanup)
+      res.on('error', cleanup)
       return
     }
 
