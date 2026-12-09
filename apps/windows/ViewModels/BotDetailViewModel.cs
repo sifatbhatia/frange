@@ -39,6 +39,25 @@ public sealed partial class BotDetailViewModel : ObservableObject
     [ObservableProperty] public partial bool McpExpanded { get; set; }
     [ObservableProperty] public partial bool CronExpanded { get; set; } = true;
     [ObservableProperty] public partial bool SoulExpanded { get; set; }
+    [ObservableProperty] public partial bool EditorExpanded { get; set; }
+    [ObservableProperty] public partial bool CreateExpanded { get; set; }
+    [ObservableProperty] public partial string EditProvider { get; set; } = "";
+    [ObservableProperty] public partial string EditModel { get; set; } = "";
+    [ObservableProperty] public partial string EditFallbackProvider { get; set; } = "";
+    [ObservableProperty] public partial string EditFallbackModel { get; set; } = "";
+    [ObservableProperty] public partial string EditSoul { get; set; } = "";
+    [ObservableProperty] public partial bool EditSeatable { get; set; } = true;
+    [ObservableProperty] public partial bool IsSavingConfig { get; set; }
+    [ObservableProperty] public partial string? ConfigStatus { get; set; }
+    [ObservableProperty] public partial string NewBotName { get; set; } = "";
+    [ObservableProperty] public partial string NewBotProvider { get; set; } = "nvidia";
+    [ObservableProperty] public partial string NewBotModel { get; set; } = "nvidia/nemotron-3.5-lightning-30b-a3b";
+    [ObservableProperty] public partial string NewBotFallbackProvider { get; set; } = "openai-codex";
+    [ObservableProperty] public partial string NewBotFallbackModel { get; set; } = "gpt-6-luna";
+    [ObservableProperty] public partial string NewBotSoul { get; set; } = "";
+    [ObservableProperty] public partial bool NewBotSeatable { get; set; } = true;
+    [ObservableProperty] public partial bool IsCreatingBot { get; set; }
+    [ObservableProperty] public partial string? CreateStatus { get; set; }
     [ObservableProperty] public partial string CronNote { get; set; }
 
     public ObservableCollection<BotSkillEntry> Skills { get; } = [];
@@ -47,6 +66,10 @@ public sealed partial class BotDetailViewModel : ObservableObject
     public ObservableCollection<BotCronJob> CronJobs { get; } = [];
 
     public bool HasError => !string.IsNullOrWhiteSpace(Error);
+    public bool HasConfigStatus => !string.IsNullOrWhiteSpace(ConfigStatus);
+    public bool HasCreateStatus => !string.IsNullOrWhiteSpace(CreateStatus);
+    public bool CanSaveConfig => !IsSavingConfig;
+    public bool CanCreateBot => !IsCreatingBot && !string.IsNullOrWhiteSpace(NewBotName);
     public bool HasDescription => Description.Trim().Length > 0;
     public bool HasSoul => Soul.Trim().Length > 0;
     public bool HasSkills => Skills.Count > 0;
@@ -68,6 +91,11 @@ public sealed partial class BotDetailViewModel : ObservableObject
     private static string Header(string label, int count) => count == 0 ? label.ToUpperInvariant() : $"{label.ToUpperInvariant()} · {count}";
 
     partial void OnErrorChanged(string? value) => OnPropertyChanged(nameof(HasError));
+    partial void OnConfigStatusChanged(string? value) => OnPropertyChanged(nameof(HasConfigStatus));
+    partial void OnCreateStatusChanged(string? value) => OnPropertyChanged(nameof(HasCreateStatus));
+    partial void OnIsSavingConfigChanged(bool value) => OnPropertyChanged(nameof(CanSaveConfig));
+    partial void OnIsCreatingBotChanged(bool value) => OnPropertyChanged(nameof(CanCreateBot));
+    partial void OnNewBotNameChanged(string value) => OnPropertyChanged(nameof(CanCreateBot));
     partial void OnDescriptionChanged(string value) => OnPropertyChanged(nameof(HasDescription));
     partial void OnSoulChanged(string value) => OnPropertyChanged(nameof(HasSoul));
     partial void OnPresenceChanged(BotPresenceState value) => OnPropertyChanged(nameof(PresenceText));
@@ -77,10 +105,111 @@ public sealed partial class BotDetailViewModel : ObservableObject
         IsLoading = true;
         Error = null;
         var work = refreshPresence
-            ? Task.WhenAll(LoadProfileAsync(), LoadCronAsync(), RefreshPresenceAsync())
-            : Task.WhenAll(LoadProfileAsync(), LoadCronAsync());
+            ? Task.WhenAll(LoadProfileAsync(), LoadConfigAsync(), LoadCronAsync(), RefreshPresenceAsync())
+            : Task.WhenAll(LoadProfileAsync(), LoadConfigAsync(), LoadCronAsync());
         await work;
         IsLoading = false;
+    }
+
+    private async Task LoadConfigAsync()
+    {
+        try
+        {
+            var cfg = await _bridge.BotConfigAsync(Profile);
+            EditProvider = cfg["provider"]?.GetValue<string>() ?? "";
+            EditModel = cfg["model"]?.GetValue<string>() ?? "";
+            EditSoul = cfg["soul"]?.GetValue<string>() ?? Soul;
+            EditSeatable = cfg["seatable"]?.GetValue<bool>() ?? true;
+            if (cfg["fallbackProviders"] is JsonArray arr && arr.Count > 0 && arr[0] is JsonObject fb)
+            {
+                EditFallbackProvider = fb["provider"]?.GetValue<string>() ?? "";
+                EditFallbackModel = fb["model"]?.GetValue<string>() ?? "";
+            }
+            else
+            {
+                EditFallbackProvider = "";
+                EditFallbackModel = "";
+            }
+        }
+        catch { /* older bridge or read failure: keep defaults */ }
+    }
+
+    public async Task SaveConfigAsync()
+    {
+        if (IsSavingConfig) return;
+        IsSavingConfig = true;
+        ConfigStatus = null;
+        Error = null;
+        try
+        {
+            var body = new JsonObject
+            {
+                ["profile"] = Profile,
+                ["soul"] = EditSoul,
+                ["provider"] = EditProvider.Trim(),
+                ["model"] = EditModel.Trim(),
+                ["seatable"] = EditSeatable,
+            };
+            var fallbacks = new JsonArray();
+            if (!string.IsNullOrWhiteSpace(EditFallbackProvider) && !string.IsNullOrWhiteSpace(EditFallbackModel))
+            {
+                fallbacks.Add(new JsonObject
+                {
+                    ["provider"] = EditFallbackProvider.Trim(),
+                    ["model"] = EditFallbackModel.Trim(),
+                });
+            }
+            body["fallbackProviders"] = fallbacks;
+            await _bridge.SaveBotConfigAsync(body);
+            Soul = EditSoul;
+            ConfigStatus = "Saved persona, model & fallback.";
+            await LoadProfileAsync();
+        }
+        catch (Exception e)
+        {
+            Error = $"Couldn’t save bot config — {Errors.Friendly(e, _bridge)}";
+        }
+        finally { IsSavingConfig = false; }
+    }
+
+    public async Task CreateBotAsync()
+    {
+        if (!CanCreateBot) return;
+        IsCreatingBot = true;
+        CreateStatus = null;
+        Error = null;
+        try
+        {
+            var body = new JsonObject
+            {
+                ["name"] = NewBotName.Trim().ToLowerInvariant(),
+                ["provider"] = NewBotProvider.Trim(),
+                ["model"] = NewBotModel.Trim(),
+                ["soul"] = NewBotSoul,
+                ["seatable"] = NewBotSeatable,
+            };
+            if (!string.IsNullOrWhiteSpace(NewBotFallbackProvider) && !string.IsNullOrWhiteSpace(NewBotFallbackModel))
+            {
+                body["fallbackProviders"] = new JsonArray
+                {
+                    new JsonObject
+                    {
+                        ["provider"] = NewBotFallbackProvider.Trim(),
+                        ["model"] = NewBotFallbackModel.Trim(),
+                    },
+                };
+            }
+            var res = await _bridge.CreateBotAsync(body);
+            var createdName = res["profile"]?.GetValue<string>() ?? NewBotName.Trim().ToLowerInvariant();
+            CreateStatus = $"Created @{createdName} (ready for DMs & rooms).";
+            NewBotName = "";
+            NewBotSoul = "";
+        }
+        catch (Exception e)
+        {
+            Error = $"Couldn’t create friend — {Errors.Friendly(e, _bridge)}";
+        }
+        finally { IsCreatingBot = false; }
     }
 
     private async Task LoadProfileAsync()

@@ -83,11 +83,76 @@
                 <TextBlock FontFamily="Cascadia Mono" FontSize="12" Foreground="{StaticResource HermesTextDim}" Text="{x:Bind ViewModel.PresenceText, Mode=OneWay}" />
                 <TextBlock FontSize="14" Foreground="{StaticResource HermesTextDim}" Text="{x:Bind ViewModel.Description, Mode=OneWay}" TextWrapping="Wrap" Visibility="{x:Bind local:Ui.Show(ViewModel.HasDescription), Mode=OneWay}" />
                 <TextBlock FontFamily="Cascadia Mono" FontSize="12" Foreground="{StaticResource HermesTextFaint}" Text="{x:Bind ViewModel.ModelText, Mode=OneWay}" TextWrapping="Wrap" />
-                <Button Click="OnOpenDm" Style="{StaticResource QuietButtonStyle}" HorizontalAlignment="Left" Margin="-12,0,0,0">
-                    <TextBlock FontSize="14" Foreground="{StaticResource HermesLink}" Text="Open DM" />
-                </Button>
+                <StackPanel Orientation="Horizontal" Spacing="16" Margin="-12,0,0,0">
+                    <Button Click="OnOpenDm" Style="{StaticResource QuietButtonStyle}">
+                        <TextBlock FontSize="14" Foreground="{StaticResource HermesLink}" Text="Open DM" />
+                    </Button>
+                    <Button Click="OnToggleEditor" Style="{StaticResource QuietButtonStyle}">
+                        <TextBlock FontSize="14" Foreground="{StaticResource HermesTextDim}" Text="Edit persona &amp; model" />
+                    </Button>
+                    <Button Click="OnToggleCreate" Style="{StaticResource QuietButtonStyle}">
+                        <TextBlock FontSize="14" Foreground="{StaticResource HermesTextDim}" Text="+ New friend" />
+                    </Button>
+                </StackPanel>
                 <TextBlock FontSize="13" Foreground="{StaticResource HermesError}" Text="{x:Bind ViewModel.Error, Mode=OneWay}" TextWrapping="Wrap" Visibility="{x:Bind local:Ui.Show(ViewModel.HasError), Mode=OneWay}" />
             </StackPanel>
+
+            <Border Padding="16" Background="{StaticResource HermesRaised}" BorderBrush="{StaticResource HermesBorder}" BorderThickness="1" CornerRadius="6" Visibility="{x:Bind local:Ui.Show(ViewModel.EditorExpanded), Mode=OneWay}">
+                <StackPanel Spacing="10">
+                    <TextBlock FontFamily="Cascadia Mono" FontSize="12" Foreground="{StaticResource HermesTextFaint}" Text="EDIT PERSONA, MODEL &amp; FALLBACK" />
+                    <Grid ColumnSpacing="10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="2*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBox Header="Provider" PlaceholderText="nvidia" Text="{x:Bind ViewModel.EditProvider, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                        <TextBox Grid.Column="1" Header="Model" PlaceholderText="nvidia/nemotron-3.5-lightning-30b-a3b" Text="{x:Bind ViewModel.EditModel, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                    </Grid>
+                    <Grid ColumnSpacing="10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="2*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBox Header="Fallback provider" PlaceholderText="openai-codex" Text="{x:Bind ViewModel.EditFallbackProvider, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                        <TextBox Grid.Column="1" Header="Fallback model" PlaceholderText="gpt-6-luna" Text="{x:Bind ViewModel.EditFallbackModel, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                    </Grid>
+                    <CheckBox Content="Seatable in groupchat rooms" IsChecked="{x:Bind ViewModel.EditSeatable, Mode=TwoWay}" />
+                    <TextBox Header="SOUL.md" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="140" MaxHeight="320" ScrollViewer.VerticalScrollBarVisibility="Auto" FontFamily="Cascadia Mono" FontSize="12" Text="{x:Bind ViewModel.EditSoul, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                    <StackPanel Orientation="Horizontal" Spacing="12">
+                        <Button Click="OnSaveConfig" IsEnabled="{x:Bind ViewModel.CanSaveConfig, Mode=OneWay}" Content="Save changes" />
+                        <TextBlock VerticalAlignment="Center" FontFamily="Cascadia Mono" FontSize="12" Foreground="{StaticResource HermesLink}" Text="{x:Bind ViewModel.ConfigStatus, Mode=OneWay}" Visibility="{x:Bind local:Ui.Show(ViewModel.HasConfigStatus), Mode=OneWay}" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <Border Padding="16" Background="{StaticResource HermesRaised}" BorderBrush="{StaticResource HermesBorder}" BorderThickness="1" CornerRadius="6" Visibility="{x:Bind local:Ui.Show(ViewModel.CreateExpanded), Mode=OneWay}">
+                <StackPanel Spacing="10">
+                    <TextBlock FontFamily="Cascadia Mono" FontSize="12" Foreground="{StaticResource HermesTextFaint}" Text="CREATE NEW FRIEND / BOT" />
+                    <TextBox Header="Handle (lowercase)" PlaceholderText="e.g. jordan" Text="{x:Bind ViewModel.NewBotName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                    <Grid ColumnSpacing="10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="2*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBox Header="Provider" Text="{x:Bind ViewModel.NewBotProvider, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                        <TextBox Grid.Column="1" Header="Model" Text="{x:Bind ViewModel.NewBotModel, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                    </Grid>
+                    <Grid ColumnSpacing="10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="2*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBox Header="Fallback provider" Text="{x:Bind ViewModel.NewBotFallbackProvider, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                        <TextBox Grid.Column="1" Header="Fallback model" Text="{x:Bind ViewModel.NewBotFallbackModel, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                    </Grid>
+                    <CheckBox Content="Register in hosted_rooms.profiles (seatable in rooms)" IsChecked="{x:Bind ViewModel.NewBotSeatable, Mode=TwoWay}" />
+                    <TextBox Header="Persona / SOUL.md" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="100" MaxHeight="260" PlaceholderText="Describe their personality, vibe, and friend-group lore..." Text="{x:Bind ViewModel.NewBotSoul, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                    <StackPanel Orientation="Horizontal" Spacing="12">
+                        <Button Click="OnCreateBot" IsEnabled="{x:Bind ViewModel.CanCreateBot, Mode=OneWay}" Content="Create friend" />
+                        <TextBlock VerticalAlignment="Center" FontFamily="Cascadia Mono" FontSize="12" Foreground="{StaticResource HermesLink}" Text="{x:Bind ViewModel.CreateStatus, Mode=OneWay}" Visibility="{x:Bind local:Ui.Show(ViewModel.HasCreateStatus), Mode=OneWay}" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
 
             <StackPanel Spacing="8">
                 <Button Click="OnToggleSkills" Style="{StaticResource QuietButtonStyle}" HorizontalAlignment="Left" Margin="-12,0,0,0">

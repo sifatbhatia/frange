@@ -221,6 +221,40 @@ struct BridgeClient: Sendable {
         let _: JSONValue = try await post("/api/providers/default", ["model": .string(model), "provider": .string(provider)])
     }
 
+    func botConfig(profile: String) async throws -> JSONValue {
+        try await get("/api/bots/config", query: [.init(name: "profile", value: profile)])
+    }
+
+    func saveBotConfig(_ body: [String: JSONValue]) async throws -> JSONValue {
+        try await post("/api/bots/config", body)
+    }
+
+    func createBot(_ body: [String: JSONValue]) async throws -> JSONValue {
+        try await post("/api/bots/create", body)
+    }
+
+    func mcpServers(profile: String? = nil) async throws -> JSONValue {
+        var query: [URLQueryItem] = []
+        if let profile, !profile.isEmpty { query.append(.init(name: "profile", value: profile)) }
+        return try await get("/api/mcp/servers", query: query)
+    }
+
+    func toggleMcpServer(name: String, enabled: Bool, profile: String? = nil) async throws -> JSONValue {
+        var body: [String: JSONValue] = ["name": .string(name), "enabled": .bool(enabled)]
+        if let profile, !profile.isEmpty { body["profile"] = .string(profile) }
+        return try await post("/api/mcp/toggle", body)
+    }
+
+    func testMcpServer(name: String, profile: String? = nil) async throws -> JSONValue {
+        var body: [String: JSONValue] = ["name": .string(name)]
+        if let profile, !profile.isEmpty { body["profile"] = .string(profile) }
+        return try await post("/api/mcp/test", body, timeout: 55)
+    }
+
+    func systemMachines() async throws -> JSONValue {
+        try await get("/api/system/machines")
+    }
+
     func customEndpoints() async throws -> [CustomEndpoint] {
         let response: CustomEndpointsResponse = try await get("/api/providers/custom")
         return response.providers ?? []

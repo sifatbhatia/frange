@@ -263,6 +263,33 @@ class BridgeClient(
     suspend fun setDefaultModel(model: String, provider: String): ModelChangeResponse =
         decode(post("/api/providers/default", jsonObject("model" to jsonString(model), "provider" to jsonString(provider))))
 
+    suspend fun botConfig(profile: String): JsonObject =
+        decode(get("/api/bots/config", listOf("profile" to profile)))
+
+    suspend fun saveBotConfig(body: JsonObject): JsonObject =
+        decode(post("/api/bots/config", body))
+
+    suspend fun createBot(body: JsonObject): JsonObject =
+        decode(post("/api/bots/create", body))
+
+    suspend fun mcpServers(profile: String? = null): JsonObject =
+        decode(get("/api/mcp/servers", if (!profile.isNullOrBlank()) listOf("profile" to profile) else emptyList()))
+
+    suspend fun toggleMcpServer(name: String, enabled: Boolean, profile: String? = null): JsonObject {
+        val fields = mutableMapOf<String, JsonElement>("name" to jsonString(name), "enabled" to jsonBool(enabled))
+        profile?.takeIf { it.isNotBlank() }?.let { fields["profile"] = jsonString(it) }
+        return decode(post("/api/mcp/toggle", jsonObjectOf(fields)))
+    }
+
+    suspend fun testMcpServer(name: String, profile: String? = null): JsonObject {
+        val fields = mutableMapOf<String, JsonElement>("name" to jsonString(name))
+        profile?.takeIf { it.isNotBlank() }?.let { fields["profile"] = jsonString(it) }
+        return decode(post("/api/mcp/test", jsonObjectOf(fields), timeout = 55))
+    }
+
+    suspend fun systemMachines(): JsonObject =
+        decode(get("/api/system/machines"))
+
     suspend fun refreshRuntime(threadId: String, mode: String, confirm: Boolean): RefreshRuntimeResponse =
         decode(post("/api/threads/${encode(threadId)}/refresh-runtime", jsonObject("mode" to jsonString(mode), "confirm" to jsonBool(confirm)), timeout = 150))
 

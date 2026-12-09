@@ -22,6 +22,23 @@ final class BotDetailModel {
     private(set) var cronNote = "Loading cron jobs…"
     private(set) var error: String?
     private(set) var loading = false
+    var editProvider = ""
+    var editModel = ""
+    var editFallbackProvider = ""
+    var editFallbackModel = ""
+    var editSoul = ""
+    var editSeatable = true
+    private(set) var savingConfig = false
+    private(set) var configStatus: String?
+    var newBotName = ""
+    var newBotProvider = "nvidia"
+    var newBotModel = "nvidia/nemotron-3.5-lightning-30b-a3b"
+    var newBotFallbackProvider = "openai-codex"
+    var newBotFallbackModel = "gpt-6-luna"
+    var newBotSoul = ""
+    var newBotSeatable = true
+    private(set) var creatingBot = false
+    private(set) var createStatus: String?
 
     init(
         client: BridgeClient,
@@ -42,14 +59,99 @@ final class BotDetailModel {
         loading = true
         error = nil
         async let profileTask: Void = loadProfile()
+        async let configTask: Void = loadConfig()
         async let cronTask: Void = loadCron()
         if refreshPresence {
             let p = await presenceService.readOne(BotPresenceTarget(profile: profile, canonicalId: canonicalId))
             presence = p
         }
         await profileTask
+        await configTask
         await cronTask
         loading = false
+    }
+
+    private func loadConfig() async {
+        do {
+            let cfg = try await client.botConfig(profile: profile)
+            if case .object(let map) = cfg {
+                editProvider = map["provider"]?.string ?? ""
+                editModel = map["model"]?.string ?? ""
+                editSoul = map["soul"]?.string ?? soul
+                editSeatable = map["seatable"]?.bool ?? true
+                if case .array(let fbs) = map["fallbackProviders"],
+                   case .object(let first) = fbs.first {
+                    editFallbackProvider = first["provider"]?.string ?? ""
+                    editFallbackModel = first["model"]?.string ?? ""
+                } else {
+                    editFallbackProvider = ""
+                    editFallbackModel = ""
+                }
+            }
+        } catch {
+            // Older bridge or read failure: keep defaults.
+        }
+    }
+
+    func saveConfig() async {
+        guard !savingConfig else { return }
+        savingConfig = true
+        configStatus = nil
+        error = nil
+        defer { savingConfig = false }
+        do {
+            var fbs: [JSONValue] = []
+            let fp = editFallbackProvider.trimmingCharacters(in: .whitespacesAndNewlines)
+            let fm = editFallbackModel.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !fp.isEmpty && !fm.isEmpty {
+                fbs.append(.object(["provider": .string(fp), "model": .string(fm)]))
+            }
+            let body: [String: JSONValue] = [
+                "profile": .string(profile),
+                "soul": .string(editSoul),
+                "provider": .string(editProvider.trimmingCharacters(in: .whitespacesAndNewlines)),
+                "model": .string(editModel.trimmingCharacters(in: .whitespacesAndNewlines)),
+                "seatable": .bool(editSeatable),
+                "fallbackProviders": .array(fbs),
+            ]
+            _ = try await client.saveBotConfig(body)
+            soul = editSoul
+            configStatus = "Saved persona, model & fallback."
+            await loadProfile()
+        } catch let err {
+            error = "Couldn’t save bot config — \(BridgeFailure.friendly(err, host: client.host))"
+        }
+    }
+
+    func createBot() async {
+        let cleanName = newBotName.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !creatingBot, !cleanName.isEmpty else { return }
+        creatingBot = true
+        createStatus = nil
+        error = nil
+        defer { creatingBot = false }
+        do {
+            var fbs: [JSONValue] = []
+            let fp = newBotFallbackProvider.trimmingCharacters(in: .whitespacesAndNewlines)
+            let fm = newBotFallbackModel.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !fp.isEmpty && !fm.isEmpty {
+                fbs.append(.object(["provider": .string(fp), "model": .string(fm)]))
+            }
+            let body: [String: JSONValue] = [
+                "name": .string(cleanName),
+                "provider": .string(newBotProvider.trimmingCharacters(in: .whitespacesAndNewlines)),
+                "model": .string(newBotModel.trimmingCharacters(in: .whitespacesAndNewlines)),
+                "soul": .string(newBotSoul),
+                "seatable": .bool(newBotSeatable),
+                "fallbackProviders": .array(fbs),
+            ]
+            _ = try await client.createBot(body)
+            createStatus = "Created @\(cleanName) (ready for DMs & rooms)."
+            newBotName = ""
+            newBotSoul = ""
+        } catch let err {
+            error = "Couldn’t create friend — \(BridgeFailure.friendly(err, host: client.host))"
+        }
     }
 
     private func loadProfile() async {

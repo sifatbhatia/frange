@@ -21,6 +21,8 @@ struct BotDetailView: View {
     @State private var mcpExpanded = false
     @State private var cronExpanded = true
     @State private var soulExpanded = false
+    @State private var editorExpanded = false
+    @State private var createExpanded = false
 
     init(
         client: BridgeClient,
@@ -72,14 +74,92 @@ struct BotDetailView: View {
                     Text(model.modelText)
                         .font(.caption.monospaced())
                         .foregroundStyle(Theme.textFaint)
-                    Button("Open DM", action: onOpenDm)
-                        .foregroundStyle(Theme.accent)
-                        .padding(.top, 4)
+                    HStack(spacing: 16) {
+                        Button("Open DM", action: onOpenDm)
+                            .foregroundStyle(Theme.accent)
+                        Button("Edit persona") { editorExpanded.toggle() }
+                            .foregroundStyle(Theme.textDim)
+                        Button("+ New friend") { createExpanded.toggle() }
+                            .foregroundStyle(Theme.textDim)
+                    }
+                    .padding(.top, 4)
                     if let error = model.error {
                         Text(error)
                             .font(.footnote)
                             .foregroundStyle(Theme.error)
                     }
+                }
+
+                if editorExpanded {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("EDIT PERSONA, MODEL & FALLBACK")
+                            .font(.caption.monospaced())
+                            .foregroundStyle(Theme.textFaint)
+                        TextField("Provider (e.g. nvidia)", text: $model.editProvider)
+                            .textFieldStyle(.roundedBorder)
+                        TextField("Model", text: $model.editModel)
+                            .textFieldStyle(.roundedBorder)
+                        TextField("Fallback provider", text: $model.editFallbackProvider)
+                            .textFieldStyle(.roundedBorder)
+                        TextField("Fallback model", text: $model.editFallbackModel)
+                            .textFieldStyle(.roundedBorder)
+                        Toggle("Seatable in groupchat rooms", isOn: $model.editSeatable)
+                            .font(.footnote)
+                        Text("SOUL.md").font(.caption.monospaced()).foregroundStyle(Theme.textFaint)
+                        TextEditor(text: $model.editSoul)
+                            .font(.caption.monospaced())
+                            .frame(minHeight: 140)
+                        HStack(spacing: 12) {
+                            Button(model.savingConfig ? "Saving…" : "Save changes") {
+                                Task { await model.saveConfig() }
+                            }
+                            .disabled(model.savingConfig)
+                            .foregroundStyle(Theme.accent)
+                            if let status = model.configStatus {
+                                Text(status).font(.caption.monospaced()).foregroundStyle(Theme.accent)
+                            }
+                        }
+                    }
+                    .padding(14)
+                    .background(Theme.raised)
+                    .clipShape(RoundedRectangle(cornerRadius: 6))
+                }
+
+                if createExpanded {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("CREATE NEW FRIEND / BOT")
+                            .font(.caption.monospaced())
+                            .foregroundStyle(Theme.textFaint)
+                        TextField("Handle (lowercase, e.g. jordan)", text: $model.newBotName)
+                            .textFieldStyle(.roundedBorder)
+                        TextField("Provider", text: $model.newBotProvider)
+                            .textFieldStyle(.roundedBorder)
+                        TextField("Model", text: $model.newBotModel)
+                            .textFieldStyle(.roundedBorder)
+                        TextField("Fallback provider", text: $model.newBotFallbackProvider)
+                            .textFieldStyle(.roundedBorder)
+                        TextField("Fallback model", text: $model.newBotFallbackModel)
+                            .textFieldStyle(.roundedBorder)
+                        Toggle("Register as room-seatable", isOn: $model.newBotSeatable)
+                            .font(.footnote)
+                        Text("Persona / SOUL.md").font(.caption.monospaced()).foregroundStyle(Theme.textFaint)
+                        TextEditor(text: $model.newBotSoul)
+                            .font(.caption.monospaced())
+                            .frame(minHeight: 100)
+                        HStack(spacing: 12) {
+                            Button(model.creatingBot ? "Creating…" : "Create friend") {
+                                Task { await model.createBot() }
+                            }
+                            .disabled(model.creatingBot || model.newBotName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                            .foregroundStyle(Theme.accent)
+                            if let status = model.createStatus {
+                                Text(status).font(.caption.monospaced()).foregroundStyle(Theme.accent)
+                            }
+                        }
+                    }
+                    .padding(14)
+                    .background(Theme.raised)
+                    .clipShape(RoundedRectangle(cornerRadius: 6))
                 }
 
                 DisclosureGroup("SKILLS (\(model.skills.count))", isExpanded: $skillsExpanded) {

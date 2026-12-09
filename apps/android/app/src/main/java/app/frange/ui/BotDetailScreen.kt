@@ -12,9 +12,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Text
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -57,6 +61,8 @@ fun BotDetailScreen(
     var mcpExpanded by remember { mutableStateOf(false) }
     var cronExpanded by remember { mutableStateOf(true) }
     var soulExpanded by remember { mutableStateOf(false) }
+    var editorExpanded by remember { mutableStateOf(false) }
+    var createExpanded by remember { mutableStateOf(false) }
 
     LaunchedEffect(model.profile) {
         model.load(refreshPresence = livePresence == null)
@@ -100,11 +106,76 @@ fun BotDetailScreen(
                 Text(model.description, style = Theme.body.copy(fontSize = 14.sp, color = Theme.textDim))
             }
             Text(model.modelText, style = Theme.monoLabel.copy(color = Theme.textFaint))
-            InterfrangeAction(onClick = onOpenDm, tint = Theme.accent) {
-                Text("Open DM", style = Theme.body.copy(fontSize = 14.sp, color = Theme.accent))
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                InterfrangeAction(onClick = onOpenDm, tint = Theme.accent) {
+                    Text("Open DM", style = Theme.body.copy(fontSize = 14.sp, color = Theme.accent))
+                }
+                InterfrangeAction(onClick = { editorExpanded = !editorExpanded }) {
+                    Text("Edit persona", style = Theme.body.copy(fontSize = 14.sp, color = Theme.textDim))
+                }
+                InterfrangeAction(onClick = { createExpanded = !createExpanded }) {
+                    Text("+ New friend", style = Theme.body.copy(fontSize = 14.sp, color = Theme.textDim))
+                }
             }
             model.error?.let { err ->
                 Text(err, style = Theme.body.copy(fontSize = 13.sp, color = Theme.error))
+            }
+        }
+
+        if (editorExpanded) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(Theme.raised)
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text("EDIT PERSONA, MODEL & FALLBACK", style = Theme.monoLabel.copy(color = Theme.textFaint))
+                BotEditField("Provider", model.editProvider) { model.editProvider = it }
+                BotEditField("Model", model.editModel) { model.editModel = it }
+                BotEditField("Fallback provider", model.editFallbackProvider) { model.editFallbackProvider = it }
+                BotEditField("Fallback model", model.editFallbackModel) { model.editFallbackModel = it }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Checkbox(checked = model.editSeatable, onCheckedChange = { model.editSeatable = it })
+                    Text("Seatable in groupchat rooms", style = Theme.body.copy(fontSize = 13.sp))
+                }
+                BotEditField("SOUL.md", model.editSoul, singleLine = false) { model.editSoul = it }
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    InterfrangeAction(onClick = { scope.launch { model.saveConfig() } }, enabled = !model.savingConfig, tint = Theme.accent) {
+                        Text(if (model.savingConfig) "Saving…" else "Save changes", style = Theme.body.copy(fontSize = 14.sp, color = Theme.accent))
+                    }
+                    model.configStatus?.let { Text(it, style = Theme.monoLabel.copy(color = Theme.accent)) }
+                }
+            }
+        }
+
+        if (createExpanded) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(Theme.raised)
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text("CREATE NEW FRIEND / BOT", style = Theme.monoLabel.copy(color = Theme.textFaint))
+                BotEditField("Handle (lowercase)", model.newBotName) { model.newBotName = it }
+                BotEditField("Provider", model.newBotProvider) { model.newBotProvider = it }
+                BotEditField("Model", model.newBotModel) { model.newBotModel = it }
+                BotEditField("Fallback provider", model.newBotFallbackProvider) { model.newBotFallbackProvider = it }
+                BotEditField("Fallback model", model.newBotFallbackModel) { model.newBotFallbackModel = it }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Checkbox(checked = model.newBotSeatable, onCheckedChange = { model.newBotSeatable = it })
+                    Text("Register as room-seatable", style = Theme.body.copy(fontSize = 13.sp))
+                }
+                BotEditField("Persona / SOUL.md", model.newBotSoul, singleLine = false) { model.newBotSoul = it }
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    InterfrangeAction(onClick = { scope.launch { model.createBot() } }, enabled = !model.creatingBot && model.newBotName.isNotBlank(), tint = Theme.accent) {
+                        Text(if (model.creatingBot) "Creating…" else "Create friend", style = Theme.body.copy(fontSize = 14.sp, color = Theme.accent))
+                    }
+                    model.createStatus?.let { Text(it, style = Theme.monoLabel.copy(color = Theme.accent)) }
+                }
             }
         }
 
@@ -186,6 +257,30 @@ fun BotDetailScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun BotEditField(
+    label: String,
+    value: String,
+    singleLine: Boolean = true,
+    onChange: (String) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Text(label, style = Theme.monoLabel.copy(fontSize = 11.sp, color = Theme.textFaint))
+        BasicTextField(
+            value = value,
+            onValueChange = onChange,
+            singleLine = singleLine,
+            textStyle = Theme.monoLabel.copy(fontSize = 13.sp, color = Theme.text),
+            cursorBrush = SolidColor(Theme.accent),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(4.dp))
+                .background(Theme.canvas)
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+        )
     }
 }
 

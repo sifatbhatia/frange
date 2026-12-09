@@ -69,6 +69,10 @@ public sealed partial class BotDetailPage : Page
     private void OnToggleMcp(object sender, RoutedEventArgs e) => ViewModel.McpExpanded = !ViewModel.McpExpanded;
     private void OnToggleCron(object sender, RoutedEventArgs e) => ViewModel.CronExpanded = !ViewModel.CronExpanded;
     private void OnToggleSoul(object sender, RoutedEventArgs e) => ViewModel.SoulExpanded = !ViewModel.SoulExpanded;
+    private void OnToggleEditor(object sender, RoutedEventArgs e) => ViewModel.EditorExpanded = !ViewModel.EditorExpanded;
+    private void OnToggleCreate(object sender, RoutedEventArgs e) => ViewModel.CreateExpanded = !ViewModel.CreateExpanded;
+    private async void OnSaveConfig(object sender, RoutedEventArgs e) => await ViewModel.SaveConfigAsync();
+    private async void OnCreateBot(object sender, RoutedEventArgs e) => await ViewModel.CreateBotAsync();
 
     private async void OnCronAction(object sender, RoutedEventArgs e)
     {

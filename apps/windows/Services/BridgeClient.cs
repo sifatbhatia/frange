@@ -199,6 +199,35 @@ public sealed class BridgeClient
     public Task<JsonNode> SetDefaultModelAsync(string model, string provider, CancellationToken ct = default) =>
         SendAsync(HttpMethod.Post, "/api/providers/default", new JsonObject { ["model"] = model, ["provider"] = provider }, ct);
 
+    public Task<JsonNode> BotConfigAsync(string profile, CancellationToken ct = default) =>
+        SendAsync(HttpMethod.Get, $"/api/bots/config?profile={Uri.EscapeDataString(profile)}", null, ct);
+
+    public Task<JsonNode> SaveBotConfigAsync(JsonObject body, CancellationToken ct = default) =>
+        SendAsync(HttpMethod.Post, "/api/bots/config", body, ct);
+
+    public Task<JsonNode> CreateBotAsync(JsonObject body, CancellationToken ct = default) =>
+        SendAsync(HttpMethod.Post, "/api/bots/create", body, ct);
+
+    public Task<JsonNode> McpServersAsync(string? profile = null, CancellationToken ct = default) =>
+        SendAsync(HttpMethod.Get, string.IsNullOrWhiteSpace(profile) ? "/api/mcp/servers" : $"/api/mcp/servers?profile={Uri.EscapeDataString(profile)}", null, ct);
+
+    public Task<JsonNode> ToggleMcpServerAsync(string name, bool enabled, string? profile = null, CancellationToken ct = default)
+    {
+        var body = new JsonObject { ["name"] = name, ["enabled"] = enabled };
+        if (!string.IsNullOrWhiteSpace(profile)) body["profile"] = profile;
+        return SendAsync(HttpMethod.Post, "/api/mcp/toggle", body, ct);
+    }
+
+    public Task<JsonNode> TestMcpServerAsync(string name, string? profile = null, CancellationToken ct = default)
+    {
+        var body = new JsonObject { ["name"] = name };
+        if (!string.IsNullOrWhiteSpace(profile)) body["profile"] = profile;
+        return SendAsync(HttpMethod.Post, "/api/mcp/test", body, ct);
+    }
+
+    public Task<JsonNode> SystemMachinesAsync(CancellationToken ct = default) =>
+        SendAsync(HttpMethod.Get, "/api/system/machines", null, ct);
+
     public Task<JsonNode> RefreshRuntimeAsync(string threadId, string mode, bool confirm, CancellationToken ct = default) =>
         SendAsync(HttpMethod.Post, $"/api/threads/{Uri.EscapeDataString(threadId)}/refresh-runtime", new JsonObject { ["mode"] = mode, ["confirm"] = confirm }, ct);
 
