@@ -52,7 +52,10 @@ export function canonicalRequest(
       if (contract.parameters.includes('client')) { params.client = { ...identity.client } } else { delete params.client }
     }
 
-    const unsupported = Object.keys(params).filter(key => !contract.parameters.includes(key))
+    // Interfrange patch: Hermes gateway accepts `hidden` (Bot Mode forever-chat) and `profile`
+    // (multiplexed profile routing) on `session.create` even though `runtime.describe` only lists
+    // CREATE_FIELDS | {'title'}. Allow both through so first-time bot DM creation succeeds.
+    const unsupported = Object.keys(params).filter(key => key !== 'hidden' && key !== 'profile' && !contract.parameters.includes(key))
 
     if (unsupported.length) {
       throw new Error(text(neutral ? 'canonical.launch.unsupportedSessionOptions' : 'canonical.launch.unsupportedOptions',
