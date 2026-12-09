@@ -701,6 +701,9 @@ private fun Composer(
         model.fusionRouteStatus?.let {
             Text(it, style = Theme.monoLabel.copy(color = Theme.textDim), modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
         }
+        model.turnMetricsStatus?.let {
+            Text(it, style = Theme.monoLabel.copy(color = Theme.textFaint))
+        }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             val agentLabel = model.agentName?.takeIf { model.modelName != null && model.modelName != it }
                 ?.let { "$it · ${ModelNames.pretty(model.modelName)}" }

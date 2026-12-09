@@ -24,7 +24,7 @@ public sealed partial class SettingsPage : Page
         AddressText.Text = bridge.Pairing.BaseUrl;
         SoundsToggle.IsOn = Sounds.Enabled;
         NotificationsToggle.IsOn = Notifications.Enabled;
-        await Task.WhenAll(CheckAsync(bridge), LoadJobsAsync(bridge), LoadSkillsAsync(bridge));
+        await Task.WhenAll(CheckAsync(bridge), LoadMachinesAsync(bridge), LoadMcpAsync(bridge), LoadJobsAsync(bridge), LoadSkillsAsync(bridge));
     }
 
     private void OnSoundsToggled(object sender, RoutedEventArgs e)
@@ -307,6 +307,115 @@ public sealed partial class SettingsPage : Page
         catch (Exception ex)
         {
             SkillsNote.Text = $"Couldn’t load skills — {ex.Message}";
+        }
+    }
+
+    private async Task LoadMachinesAsync(BridgeClient bridge)
+    {
+        try
+        {
+            var res = await bridge.SystemMachinesAsync();
+            var list = res["machines"]?.AsArray() ?? [];
+            MachinesPanel.Children.Clear();
+            MachinesNote.Visibility = list.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            MachinesNote.Text = "No machines reported.";
+            foreach (var item in list)
+            {
+                if (item is not JsonObject m) continue;
+                var name = m["name"]?.GetValue<string>() ?? "local";
+                var plat = m["platform"]?.GetValue<string>() ?? "";
+                var status = m["status"]?.GetValue<string>() ?? "unknown";
+                var profiles = m["profilesCount"]?.GetValue<int>() ?? 0;
+                var rooms = m["roomsCount"]?.GetValue<int>() ?? 0;
+                var addrs = (m["addresses"] as JsonArray)?.Select(a => a?.GetValue<string>()).Where(a => !string.IsNullOrWhiteSpace(a)).ToArray() ?? [];
+                var block = new StackPanel { Spacing = 2 };
+                block.Children.Add(new TextBlock { Text = $"{name}  ·  {status}", FontSize = 15, Foreground = Res(status == "online" ? "HermesText" : "HermesTextDim") });
+                var sub = $"{plat}  ·  {profiles} profiles  ·  {rooms} rooms" + (addrs.Length > 0 ? $"  ·  {string.Join(", ", addrs)}" : "");
+                block.Children.Add(new TextBlock { Text = sub, FontFamily = new FontFamily("Cascadia Mono"), FontSize = 12, Foreground = Res("HermesTextFaint"), TextWrapping = TextWrapping.Wrap });
+                MachinesPanel.Children.Add(block);
+            }
+        }
+        catch (Exception ex)
+        {
+            MachinesNote.Text = $"Couldn’t load machine status — {ex.Message}";
+        }
+    }
+
+    private async Task LoadMcpAsync(BridgeClient bridge)
+    {
+        try
+        {
+            var res = await bridge.McpServersAsync();
+            var servers = res["servers"]?.AsArray() ?? [];
+            McpTitle.Text = $"MCP SERVERS  ·  {servers.Count}";
+            McpPanel.Children.Clear();
+            McpNote.Visibility = servers.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            McpNote.Text = "No MCP servers configured.";
+            foreach (var item in servers)
+            {
+                if (item is not JsonObject s) continue;
+                var name = s["name"]?.GetValue<string>() ?? "";
+                if (string.IsNullOrEmpty(name)) continue;
+                var status = s["status"]?.GetValue<string>() ?? "configured";
+                var transport = s["transport"]?.GetValue<string>() ?? "stdio";
+                var tools = s["tools"]?.GetValue<int>() ?? 0;
+                var disabled = s["disabled"]?.GetValue<bool>() == true;
+                var source = s["source"]?.GetValue<string>() ?? "config";
+
+                var row = new Grid { ColumnSpacing = 12 };
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+                var text = new StackPanel { Spacing = 2 };
+                text.Children.Add(new TextBlock { Text = name, FontFamily = new FontFamily("Cascadia Mono"), FontSize = 14, Foreground = Res(disabled ? "HermesTextDim" : "HermesText") });
+                var statusBlock = new TextBlock { Text = $"{status}  ·  {tools} tools  ·  {transport}", FontFamily = new FontFamily("Cascadia Mono"), FontSize = 11, Foreground = Res("HermesTextFaint") };
+                text.Children.Add(statusBlock);
+                row.Children.Add(text);
+
+                var testBtn = new Button
+                {
+                    Content = new TextBlock { Text = "test", FontSize = 13, Foreground = Res("HermesTextDim") },
+                    Style = (Style)Application.Current.Resources["QuietButtonStyle"],
+                    VerticalAlignment = VerticalAlignment.Center,
+                };
+                testBtn.Click += async (_, _) =>
+                {
+                    statusBlock.Text = "testing…";
+                    try
+                    {
+                        await bridge.TestMcpServerAsync(name);
+                        statusBlock.Text = "test ok";
+                        await LoadMcpAsync(bridge);
+                    }
+                    catch (Exception ex) { statusBlock.Text = $"test failed — {ex.Message}"; }
+                };
+                Grid.SetColumn(testBtn, 1);
+                row.Children.Add(testBtn);
+
+                if (source == "config")
+                {
+                    var toggleBtn = new Button
+                    {
+                        Content = new TextBlock { Text = disabled ? "enable" : "disable", FontSize = 13, Foreground = Res("HermesLink") },
+                        Style = (Style)Application.Current.Resources["QuietButtonStyle"],
+                        VerticalAlignment = VerticalAlignment.Center,
+                    };
+                    toggleBtn.Click += async (_, _) =>
+                    {
+                        try { await bridge.ToggleMcpServerAsync(name, disabled); } catch { }
+                        await LoadMcpAsync(bridge);
+                    };
+                    Grid.SetColumn(toggleBtn, 2);
+                    row.Children.Add(toggleBtn);
+                }
+
+                McpPanel.Children.Add(row);
+            }
+        }
+        catch (Exception ex)
+        {
+            McpNote.Text = $"Couldn’t load MCP servers — {ex.Message}";
         }
     }
 }

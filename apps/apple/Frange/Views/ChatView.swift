@@ -146,6 +146,9 @@ struct ChatView: View {
             if let route = model.fusionRouteStatus {
                 Text(route).font(.system(.footnote, design: .monospaced)).foregroundStyle(Theme.textDim)
             }
+            if let metrics = model.turnMetricsStatus {
+                Text(metrics).font(.system(.caption, design: .monospaced)).foregroundStyle(Theme.textFaint)
+            }
             if model.workingSubagentCount > 0 {
                 HStack(spacing: 8) {
                     Blocks().accessibilityHidden(true)

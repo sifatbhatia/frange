@@ -52,6 +52,20 @@ private class Job(
     val paused: Boolean,
 )
 
+private data class McpRow(
+    val name: String,
+    val status: String,
+    val detail: String,
+    val disabled: Boolean,
+    val configurable: Boolean,
+)
+
+private data class MachineRow(
+    val name: String,
+    val status: String,
+    val detail: String,
+)
+
 /** Settings: connection, sounds, notifications, scheduled jobs and skills — what Hermes
  *  runs for you, on the phone. Jobs and skills load when the sheet opens. */
 @Composable
@@ -66,6 +80,10 @@ fun SettingsSheet(
     var jobsNote by remember { mutableStateOf("") }
     var skills by remember { mutableStateOf<List<Pair<String, List<String>>>?>(null) }
     var skillsNote by remember { mutableStateOf("") }
+    var mcpServers by remember { mutableStateOf<List<McpRow>?>(null) }
+    var mcpNote by remember { mutableStateOf("") }
+    var machines by remember { mutableStateOf<List<MachineRow>?>(null) }
+    var machinesNote by remember { mutableStateOf("") }
     var reloadTick by remember { mutableStateOf(0) }
     var showProviders by remember { mutableStateOf(false) }
     var showRefreshRuntime by remember { mutableStateOf(false) }
@@ -120,6 +138,49 @@ fun SettingsSheet(
                 jobsNote = ""
             } catch (e: Exception) {
                 jobsNote = "Couldn't load jobs — ${e.message?.substringBefore('\n') ?: "offline"}"
+            }
+        }
+    }
+
+    LaunchedEffect(reloadTick) {
+        withContext(Dispatchers.IO) {
+            try {
+                val res = client.mcpServers()
+                val arr = res["servers"] as? JsonArray ?: JsonArray(emptyList())
+                mcpServers = arr.mapNotNull { el ->
+                    val o = el as? JsonObject ?: return@mapNotNull null
+                    val name = runCatching { o["name"]?.jsonPrimitive?.content }.getOrNull() ?: return@mapNotNull null
+                    val status = runCatching { o["status"]?.jsonPrimitive?.content }.getOrNull() ?: "configured"
+                    val transport = runCatching { o["transport"]?.jsonPrimitive?.content }.getOrNull() ?: "stdio"
+                    val tools = runCatching { o["tools"]?.jsonPrimitive?.content?.toInt() }.getOrNull() ?: 0
+                    val disabled = runCatching { o["disabled"]?.jsonPrimitive?.content == "true" }.getOrNull() == true
+                    val source = runCatching { o["source"]?.jsonPrimitive?.content }.getOrNull() ?: "config"
+                    McpRow(name, status, "$status  ·  $tools tools  ·  $transport", disabled, source == "config")
+                }
+                mcpNote = ""
+            } catch (e: Exception) {
+                mcpNote = "Couldn't load MCP servers — ${e.message?.substringBefore('\n') ?: "offline"}"
+            }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        withContext(Dispatchers.IO) {
+            try {
+                val res = client.systemMachines()
+                val arr = res["machines"] as? JsonArray ?: JsonArray(emptyList())
+                machines = arr.mapNotNull { el ->
+                    val o = el as? JsonObject ?: return@mapNotNull null
+                    val name = runCatching { o["name"]?.jsonPrimitive?.content }.getOrNull() ?: "local"
+                    val status = runCatching { o["status"]?.jsonPrimitive?.content }.getOrNull() ?: "unknown"
+                    val platform = runCatching { o["platform"]?.jsonPrimitive?.content }.getOrNull() ?: ""
+                    val profiles = runCatching { o["profilesCount"]?.jsonPrimitive?.content }.getOrNull() ?: "0"
+                    val rooms = runCatching { o["roomsCount"]?.jsonPrimitive?.content }.getOrNull() ?: "0"
+                    MachineRow(name, status, "$platform  ·  $profiles profiles  ·  $rooms rooms")
+                }
+                machinesNote = ""
+            } catch (e: Exception) {
+                machinesNote = "Couldn't load machines — ${e.message?.substringBefore('\n') ?: "offline"}"
             }
         }
     }
@@ -181,6 +242,55 @@ fun SettingsSheet(
                     attentionPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
                 } else {
                     settings.attentionNotifications = enabled
+                }
+            }
+
+            SectionLabel("MACHINES & HOST")
+            when {
+                machinesNote.isNotEmpty() -> Text(machinesNote, style = Theme.body.copy(fontSize = 14.sp, color = Theme.textDim))
+                machines == null -> Text("Loading…", style = Theme.body.copy(fontSize = 14.sp, color = Theme.textDim))
+                machines!!.isEmpty() -> Text("No machines reported.", style = Theme.body.copy(fontSize = 14.sp, color = Theme.textDim))
+                else -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (m in machines!!) {
+                        Text("${m.name}  ·  ${m.status}", style = Theme.body.copy(fontSize = 14.sp, color = if (m.status == "online") Theme.text else Theme.textDim))
+                        Text(m.detail, style = Theme.monoLabel)
+                    }
+                }
+            }
+
+            val mcpCount = mcpServers?.size
+            SectionLabel(if (mcpCount != null) "MCP SERVERS  ·  $mcpCount" else "MCP SERVERS")
+            when {
+                mcpNote.isNotEmpty() -> Text(mcpNote, style = Theme.body.copy(fontSize = 14.sp, color = Theme.textDim))
+                mcpServers == null -> Text("Loading…", style = Theme.body.copy(fontSize = 14.sp, color = Theme.textDim))
+                mcpServers!!.isEmpty() -> Text("No MCP servers configured.", style = Theme.body.copy(fontSize = 14.sp, color = Theme.textDim))
+                else -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    for (srv in mcpServers!!) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Column(Modifier.weight(1f)) {
+                                Text(srv.name, style = Theme.monoLabel.copy(fontSize = 14.sp, color = if (srv.disabled) Theme.textDim else Theme.text), maxLines = 1)
+                                Text(srv.detail, style = Theme.monoLabel, maxLines = 1)
+                            }
+                            InterfrangeAction(onClick = {
+                                scope.launch {
+                                    withContext(Dispatchers.IO) { runCatching { client.testMcpServer(srv.name) } }
+                                    reloadTick++
+                                }
+                            }) {
+                                Text("test", style = Theme.monoLabel.copy(color = Theme.textDim))
+                            }
+                            if (srv.configurable) {
+                                InterfrangeAction(onClick = {
+                                    scope.launch {
+                                        withContext(Dispatchers.IO) { runCatching { client.toggleMcpServer(srv.name, srv.disabled) } }
+                                        reloadTick++
+                                    }
+                                }) {
+                                    Text(if (srv.disabled) "enable" else "disable", style = Theme.monoLabel.copy(color = Theme.accent))
+                                }
+                            }
+                        }
+                    }
                 }
             }
 

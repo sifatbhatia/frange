@@ -129,6 +129,11 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
     public bool HasFusionRouteStatus => !string.IsNullOrEmpty(FusionRouteStatus);
     partial void OnFusionRouteStatusChanged(string value) => OnPropertyChanged(nameof(HasFusionRouteStatus));
 
+    [ObservableProperty]
+    public partial string TurnMetricsStatus { get; set; } = "";
+    public bool HasTurnMetricsStatus => !string.IsNullOrEmpty(TurnMetricsStatus);
+    partial void OnTurnMetricsStatusChanged(string value) => OnPropertyChanged(nameof(HasTurnMetricsStatus));
+
     public string ModelDisplayName => FusionActive && !IsAgentThread ? "Fusion" : ModelName;
     partial void OnFusionActiveChanged(bool value) => OnPropertyChanged(nameof(ModelDisplayName));
     partial void OnModelNameChanged(string value)
@@ -1009,6 +1014,20 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
                     };
                 }
                 break;
+
+            case "CUSTOM" when ev["name"]?.GetValue<string>() == "hermes.turn.metrics":
+            {
+                var v = ev["value"];
+                var ms = v?["durationMs"]?.GetValue<long>() ?? 0;
+                var model = v?["model"]?.GetValue<string>();
+                var cachePct = v?["cacheHitPct"]?.GetValue<int>();
+                var parts = new List<string>();
+                if (ms > 0) parts.Add(ms < 1000 ? $"{ms}ms" : $"{ms / 1000.0:F1}s");
+                if (!string.IsNullOrWhiteSpace(model)) parts.Add(ModelNames.Pretty(model));
+                if (cachePct is { } pct) parts.Add($"{pct}% cache");
+                TurnMetricsStatus = string.Join(" · ", parts);
+                break;
+            }
 
             case "CUSTOM" when ev["name"]?.GetValue<string>() == "hermes.subagent":
                 if (ev["value"]?["id"]?.GetValue<string>() is { Length: > 0 } child)

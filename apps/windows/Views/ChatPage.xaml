@@ -631,6 +631,9 @@
                            Margin="0,0,0,10" Text="{x:Bind ViewModel.FusionRouteStatus, Mode=OneWay}"
                            Visibility="{x:Bind local:Ui.Show(ViewModel.HasFusionRouteStatus), Mode=OneWay}"
                            AutomationProperties.LiveSetting="Polite" />
+                <TextBlock FontFamily="Cascadia Mono" FontSize="11" Foreground="{StaticResource HermesTextFaint}"
+                           Margin="0,0,0,8" Text="{x:Bind ViewModel.TurnMetricsStatus, Mode=OneWay}"
+                           Visibility="{x:Bind local:Ui.Show(ViewModel.HasTurnMetricsStatus), Mode=OneWay}" />
                 <ItemsControl
                     Margin="0,0,0,10"
                     ItemTemplate="{StaticResource AttachmentTemplate}"

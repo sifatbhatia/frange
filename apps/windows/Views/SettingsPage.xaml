@@ -126,6 +126,14 @@
                 Text="A toast when Hermes needs an answer or a reply finishes while Interfrange is behind another window. Clicking it opens the conversation."
                 TextWrapping="Wrap" />
 
+            <TextBlock Margin="0,28,0,4" FontSize="12" Foreground="{StaticResource HermesTextFaint}" Text="MACHINES &amp; HOST" />
+            <TextBlock x:Name="MachinesNote" FontSize="14" Foreground="{StaticResource HermesTextDim}" Text="Loading…" />
+            <StackPanel x:Name="MachinesPanel" Spacing="8" />
+
+            <TextBlock x:Name="McpTitle" Margin="0,28,0,4" FontSize="12" Foreground="{StaticResource HermesTextFaint}" Text="MCP SERVERS" />
+            <TextBlock x:Name="McpNote" FontSize="14" Foreground="{StaticResource HermesTextDim}" Text="Loading…" />
+            <StackPanel x:Name="McpPanel" Spacing="10" />
+
             <TextBlock Margin="0,28,0,4" FontSize="12" Foreground="{StaticResource HermesTextFaint}" Text="SCHEDULED JOBS" />
             <TextBlock x:Name="JobsNote" FontSize="14" Foreground="{StaticResource HermesTextDim}" Text="Loading…" />
             <StackPanel x:Name="JobsPanel" Spacing="14" />

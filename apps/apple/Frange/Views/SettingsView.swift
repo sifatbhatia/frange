@@ -11,11 +11,30 @@ struct SettingsView: View {
         let paused: Bool
     }
 
+    private struct McpRow: Identifiable {
+        let id: String
+        let name: String
+        let detail: String
+        let disabled: Bool
+        let configurable: Bool
+    }
+
+    private struct MachineRow: Identifiable {
+        let id: String
+        let name: String
+        let status: String
+        let detail: String
+    }
+
     @Environment(\.dismiss) private var dismiss
     let client: BridgeClient
     @Bindable var settings: SettingsModel
     let disconnect: () -> Void
     @State private var connection = "Checking…"
+    @State private var machines: [MachineRow]?
+    @State private var machinesNote = ""
+    @State private var mcpServers: [McpRow]?
+    @State private var mcpNote = ""
     @State private var jobs: [Job]?
     @State private var jobsNote = ""
     @State private var skills: [(String, [String])]?
@@ -42,6 +61,62 @@ struct SettingsView: View {
                 }
                 Section("Sounds") {
                     Toggle("Play sounds", isOn: $settings.sounds)
+                }
+                Section("Machines & Host") {
+                    if !machinesNote.isEmpty {
+                        Text(machinesNote).foregroundStyle(Theme.textDim)
+                    } else if let machines, machines.isEmpty {
+                        Text("No machines reported.").foregroundStyle(Theme.textDim)
+                    } else if let machines {
+                        ForEach(machines) { m in
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("\(m.name)  ·  \(m.status)")
+                                    .foregroundStyle(m.status == "online" ? Theme.text : Theme.textDim)
+                                Text(m.detail).font(.caption.monospaced()).foregroundStyle(Theme.textFaint)
+                            }
+                        }
+                    } else {
+                        Text("Loading…").foregroundStyle(Theme.textDim)
+                    }
+                }
+                Section(mcpServers.map { "MCP Servers  ·  \($0.count)" } ?? "MCP Servers") {
+                    if !mcpNote.isEmpty {
+                        Text(mcpNote).foregroundStyle(Theme.textDim)
+                    } else if let mcpServers, mcpServers.isEmpty {
+                        Text("No MCP servers configured.").foregroundStyle(Theme.textDim)
+                    } else if let mcpServers {
+                        ForEach(mcpServers) { srv in
+                            HStack(spacing: 10) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(srv.name).font(.callout.monospaced()).foregroundStyle(srv.disabled ? Theme.textDim : Theme.text).lineLimit(1)
+                                    Text(srv.detail).font(.caption.monospaced()).foregroundStyle(Theme.textFaint).lineLimit(1)
+                                }
+                                Spacer()
+                                Button("test") {
+                                    Task {
+                                        _ = try? await client.testMcpServer(name: srv.name)
+                                        await loadMcp()
+                                    }
+                                }
+                                .buttonStyle(.plain)
+                                .font(.caption.monospaced())
+                                .foregroundStyle(Theme.textDim)
+                                if srv.configurable {
+                                    Button(srv.disabled ? "enable" : "disable") {
+                                        Task {
+                                            _ = try? await client.toggleMcpServer(name: srv.name, enabled: srv.disabled)
+                                            await loadMcp()
+                                        }
+                                    }
+                                    .buttonStyle(.plain)
+                                    .font(.caption.monospaced())
+                                    .foregroundStyle(Theme.accent)
+                                }
+                            }
+                        }
+                    } else {
+                        Text("Loading…").foregroundStyle(Theme.textDim)
+                    }
                 }
                 Section(jobs.map { "Scheduled Jobs  ·  \($0.count)" } ?? "Scheduled Jobs") {
                     if !jobsNote.isEmpty {
@@ -117,6 +192,8 @@ struct SettingsView: View {
         } else {
             connection = "Unreachable"
         }
+        await loadMachines()
+        await loadMcp()
         await loadJobs()
         do {
             let result: JSONValue? = try await client.rpc("skills.manage", params: ["action": .string("list")])
@@ -130,6 +207,43 @@ struct SettingsView: View {
             }
         } catch {
             skillsNote = "Couldn't load skills — \(error.localizedDescription)"
+        }
+    }
+
+    private func loadMachines() async {
+        do {
+            let res = try await client.systemMachines()
+            let arr = res["machines"]?.array ?? []
+            machines = arr.enumerated().map { idx, row in
+                let name = row["name"]?.string ?? "local"
+                let status = row["status"]?.string ?? "unknown"
+                let plat = row["platform"]?.string ?? ""
+                let profiles = Int(row["profilesCount"]?.number ?? 0)
+                let rooms = Int(row["roomsCount"]?.number ?? 0)
+                return MachineRow(id: row["id"]?.string ?? "\(idx)", name: name, status: status, detail: "\(plat)  ·  \(profiles) profiles  ·  \(rooms) rooms")
+            }
+            machinesNote = ""
+        } catch {
+            machinesNote = "Couldn't load machines — \(error.localizedDescription)"
+        }
+    }
+
+    private func loadMcp() async {
+        do {
+            let res = try await client.mcpServers()
+            let arr = res["servers"]?.array ?? []
+            mcpServers = arr.compactMap { row in
+                guard let name = row["name"]?.string, !name.isEmpty else { return nil }
+                let status = row["status"]?.string ?? "configured"
+                let transport = row["transport"]?.string ?? "stdio"
+                let tools = Int(row["tools"]?.number ?? 0)
+                let disabled = row["disabled"]?.bool == true
+                let source = row["source"]?.string ?? "config"
+                return McpRow(id: name, name: name, detail: "\(status)  ·  \(tools) tools  ·  \(transport)", disabled: disabled, configurable: source == "config")
+            }
+            mcpNote = ""
+        } catch {
+            mcpNote = "Couldn't load MCP servers — \(error.localizedDescription)"
         }
     }
 

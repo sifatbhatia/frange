@@ -62,6 +62,7 @@ final class ChatModel {
     private(set) var fusionActive = false
     private(set) var fusionRoutingActive = false
     private(set) var fusionRouteStatus: String?
+    private(set) var turnMetricsStatus: String?
     private(set) var fusionStatus: FusionStatus?
     private(set) var workingSubagentCount = 0
     private var workingSubagents: Set<String> = []
@@ -549,6 +550,16 @@ final class ChatModel {
             case "context": fusionRouteStatus = "\(name) · context unavailable"
             default: fusionRouteStatus = "Routed to \(name)"
             }
+        }
+        if case let .custom(name, value) = event, name == "hermes.turn.metrics" {
+            let ms = Int(value?["durationMs"]?.number ?? 0)
+            let model = value?["model"]?.string
+            let cachePct = value?["cacheHitPct"]?.number.map { Int($0) }
+            var parts: [String] = []
+            if ms > 0 { parts.append(ms < 1000 ? "\(ms)ms" : String(format: "%.1fs", Double(ms) / 1000.0)) }
+            if let model, !model.isEmpty { parts.append(ModelNames.pretty(model)) }
+            if let cachePct { parts.append("\(cachePct)% cache") }
+            turnMetricsStatus = parts.isEmpty ? nil : parts.joined(separator: " · ")
         }
         let heard = transcript.heardReply
         let lastID = transcript.items.last?.id

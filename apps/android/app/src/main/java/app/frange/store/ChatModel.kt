@@ -82,6 +82,8 @@ class ChatModel(
         private set
     var fusionRouteStatus by mutableStateOf<String?>(null)
         private set
+    var turnMetricsStatus by mutableStateOf<String?>(null)
+        private set
     var fusionDefaults by mutableStateOf<FusionDefaults?>(null)
         private set
     var fusionKeyAvailable by mutableStateOf(false)
@@ -615,6 +617,17 @@ class ChatModel(
                 "context" -> "$name · context unavailable"
                 else -> "Routed to $name"
             }
+        }
+        if (event is RunEvent.Custom && event.name == "hermes.turn.metrics") {
+            val ms = event.value["durationMs"].num?.toLong() ?: 0L
+            val model = event.value["model"].str
+            val cachePct = event.value["cacheHitPct"].num?.toInt()
+            val parts = buildList {
+                if (ms > 0L) add(if (ms < 1000L) "${ms}ms" else String.format("%.1fs", ms / 1000.0))
+                if (!model.isNullOrBlank()) add(ModelNames.pretty(model))
+                if (cachePct != null) add("$cachePct% cache")
+            }
+            turnMetricsStatus = parts.takeIf { it.isNotEmpty() }?.joinToString(" · ")
         }
         val heard = transcript.heardReply
         val lastID = transcript.items.lastOrNull()?.id
