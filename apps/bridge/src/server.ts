@@ -30,6 +30,8 @@ import {
 import { normalizeMode, refreshRuntime } from './runtime-refresh.js'
 import { handleAutomation } from './automation.js'
 import { handleRooms, serveRoomAttachmentMedia } from './rooms.js'
+import { handleBotsAdmin } from './bots-admin.js'
+import { handleHermesV1 } from './hermes-v1.js'
 import { terminalHtml, terminalJs } from './terminal-page.js'
 import { runtimeRequire } from './runtime-require.js'
 
@@ -171,6 +173,14 @@ export function startServer(config: BridgeConfig, injected?: { core?: BridgeCore
     }
 
     if (await handleRooms(req, res, path, { core, readBody, json })) {
+      return
+    }
+
+    if (await handleBotsAdmin(req, res, path, url, { core, readBody, json })) {
+      return
+    }
+
+    if (await handleHermesV1(req, res, path, url, { core, readBody, json, port: config.port })) {
       return
     }
 

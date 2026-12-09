@@ -55,6 +55,10 @@ export class HermesAgent extends AbstractAgent {
       emit({ type: EventType.RUN_STARTED, threadId, runId, timestamp: Date.now() } as BaseEvent)
 
       let disposed = false
+      const runStartedAt = Date.now()
+      let turnModel: string | undefined
+      let turnProvider: string | undefined
+      let turnUsage: Record<string, unknown> | undefined
       let offEvents: (() => void) | undefined
       let offRequests: (() => void) | undefined
       let state = newTurnState(() => randomUUID())
@@ -162,6 +166,9 @@ export class HermesAgent extends AbstractAgent {
         }
 
         if (ev.admission_id && ev.admission_id !== admissionId) return
+        if (typeof payload.model === 'string' && payload.model) turnModel = payload.model
+        if (typeof payload.provider === 'string' && payload.provider) turnProvider = payload.provider
+        if (payload.usage && typeof payload.usage === 'object') turnUsage = payload.usage as Record<string, unknown>
         if ((type === 'subagent.start' || type === 'subagent.spawn_requested') && child) {
           sawChild = true
           activeChildren.add(child)
@@ -177,6 +184,29 @@ export class HermesAgent extends AbstractAgent {
           // needed session.info, ~0.4-0.8 s on the gateway at the end of every turn; reopening
           // a thread still reports it (threads.open).
           emit({ type: EventType.CUSTOM, name: 'hermes.fusion', value: { active: !!core.registry.get(threadId)?.fusion }, timestamp: Date.now() } as BaseEvent)
+          const u = (turnUsage ?? (state.usage && typeof state.usage === 'object' ? state.usage as Record<string, unknown> : undefined))
+          const inputTokens = typeof u?.input_tokens === 'number' ? u.input_tokens : (typeof u?.prompt_tokens === 'number' ? u.prompt_tokens : undefined)
+          const outputTokens = typeof u?.output_tokens === 'number' ? u.output_tokens : (typeof u?.completion_tokens === 'number' ? u.completion_tokens : undefined)
+          const cacheReadTokens = typeof u?.cache_read_tokens === 'number'
+            ? u.cache_read_tokens
+            : (typeof u?.cached_tokens === 'number' ? u.cached_tokens : (typeof u?.cache_read_input_tokens === 'number' ? u.cache_read_input_tokens : undefined))
+          const cacheHitPct = (inputTokens && inputTokens > 0 && cacheReadTokens !== undefined)
+            ? Math.min(100, Math.round((cacheReadTokens / inputTokens) * 100))
+            : undefined
+          emit({
+            type: EventType.CUSTOM,
+            name: 'hermes.turn.metrics',
+            value: {
+              durationMs: Math.max(0, Date.now() - runStartedAt),
+              ...(turnModel ? { model: turnModel } : {}),
+              ...(turnProvider ? { provider: turnProvider } : {}),
+              ...(inputTokens !== undefined ? { inputTokens } : {}),
+              ...(outputTokens !== undefined ? { outputTokens } : {}),
+              ...(cacheReadTokens !== undefined ? { cacheReadTokens } : {}),
+              ...(cacheHitPct !== undefined ? { cacheHitPct } : {}),
+            },
+            timestamp: Date.now(),
+          } as BaseEvent)
           if (sawChild || activeChildren.size) {
             followingDelegation = true
             if (activeChildren.size === 0) awaitCompletion()
