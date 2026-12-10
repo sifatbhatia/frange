@@ -47,11 +47,30 @@ public static class BridgeHost
         }
     }
 
-    /// <summary>True when a bridge answers at <paramref name="baseUrl"/> (already running, or started now).</summary>
+    /// <summary>True when native Hermes (or an explicit legacy bridge) answers at <paramref name="baseUrl"/>.</summary>
     public static async Task<bool> EnsureAsync(string baseUrl, int waitSeconds = 45)
     {
         if (await HealthyAsync(baseUrl)) return true;
-        if (!IsLocal(baseUrl) || ExePath is not { } exe) return false;
+        if (!IsLocal(baseUrl)) return false;
+
+        // Prefer starting native Hermes_Gateway directly; fall back to legacy frange-bridge.exe only if bundled/configured.
+        try
+        {
+            var taskStart = new ProcessStartInfo("schtasks.exe", "/Run /TN Hermes_Gateway")
+            {
+                CreateNoWindow = true,
+                UseShellExecute = false,
+            };
+            Process.Start(taskStart);
+            for (var i = 0; i < Math.Min(waitSeconds, 20); i++)
+            {
+                await Task.Delay(1000);
+                if (await HealthyAsync(baseUrl)) return true;
+            }
+        }
+        catch { }
+
+        if (ExePath is not { } exe) return false;
 
         var port = new Uri(baseUrl).Port;
         var start = new ProcessStartInfo(exe)

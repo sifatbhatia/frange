@@ -29,8 +29,9 @@
     <Content Include="Assets\Wide310x150Logo.scale-200.png" />
   </ItemGroup>
 
-  <!-- The bridge as one executable (apps/bridge: pnpm exe). Present => it is packaged and the app starts it itself. -->
-  <ItemGroup Condition="Exists('..\bridge\dist\frange-bridge.exe')">
+  <!-- Native Hermes (:8787) replaces the legacy Node SEA bridge by default.
+       Set -p:BundleLegacyBridge=true only when explicitly packaging the legacy bridge. -->
+  <ItemGroup Condition="'$(BundleLegacyBridge)'=='true' and Exists('..\bridge\dist\frange-bridge.exe')">
     <Content Include="..\bridge\dist\frange-bridge.exe" Link="bridge\frange-bridge.exe" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="..\bridge\dist\node_modules\**\*" Link="bridge\node_modules\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
