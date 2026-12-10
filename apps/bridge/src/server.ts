@@ -20,6 +20,7 @@ import { findWebRoot, serveStatic } from './static.js'
 import { pairingLinks, printBanner } from './pairing.js'
 import { expandStoredRows } from './ui-spec.js'
 import { configureMedia, presentMediaImages, serveMedia } from './media.js'
+import { proxyBrowserLiveRequest } from './browser-live.js'
 import { fusionDefaults, resolveFusionKey } from './fusion-router.js'
 import { statusError } from './threads.js'
 import {
@@ -191,6 +192,12 @@ export function startServer(config: BridgeConfig, injected?: { core?: BridgeCore
       const mediaId = decodeURIComponent(path.slice('/api/media/'.length))
       if (mediaId.startsWith('rm_') && await serveRoomAttachmentMedia(req, res, mediaId, core.gateway)) return
       await serveMedia(req, res, mediaId)
+      return
+    }
+
+    // Live browser viewport streaming & interactive takeover proxy -> Hermes native :8788.
+    if (path.startsWith('/api/browser/live') && (req.method === 'GET' || req.method === 'POST')) {
+      proxyBrowserLiveRequest(req, res, `${path}${url.search}`, config.token)
       return
     }
 

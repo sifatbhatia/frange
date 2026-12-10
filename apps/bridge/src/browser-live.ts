@@ -1,0 +1,225 @@
+/**
+ * Live browser viewport activity builder + reverse proxy to Hermes native `:8788/api/browser/live/*`.
+ *
+ * Emits `hermes-browser-live` AG-UI activity snapshots during `browser_exec` (and related browser
+ * tools) so Windows, Android, and iOS/macOS render a Hark-Pro-style inline browser viewport card
+ * with live streaming frames, a floating status pill, and a full-screen interactive takeover modal.
+ */
+import http from 'node:http'
+import type { IncomingMessage, ServerResponse } from 'node:http'
+import { registerMediaPath } from './media.js'
+
+const BROWSER_TOOLS = new Set([
+  'browser_exec',
+  'browser_cdp',
+  'browser_navigate',
+  'browser_click',
+  'browser_type',
+  'browser_snapshot',
+  'browser_scroll',
+  'browser_back',
+  'browser_press',
+  'browser_vision',
+])
+
+const STEP_COMMENT_RE = /^\s*#\s*(.+?)\s*$/
+const URL_HINT_RE = /https?:\/\/[^\s'"`)\]>]+/i
+
+export function isBrowserToolName(name: string | null | undefined): boolean {
+  if (!name) return false
+  const clean = name.replace(/^hermes_/, '').trim().toLowerCase()
+  return BROWSER_TOOLS.has(clean)
+}
+
+export function extractBrowserLabel(codeOrArgs: unknown): string {
+  if (typeof codeOrArgs === 'string') {
+    for (const line of codeOrArgs.split(/\r?\n/).slice(0, 8)) {
+      const trimmed = line.trim()
+      if (!trimmed) continue
+      const m = STEP_COMMENT_RE.exec(trimmed)
+      if (m) return m[1].slice(0, 90)
+      break
+    }
+    return 'Using browser…'
+  }
+  if (codeOrArgs && typeof codeOrArgs === 'object') {
+    const obj = codeOrArgs as Record<string, unknown>
+    if (typeof obj.code === 'string') return extractBrowserLabel(obj.code)
+    if (typeof obj.url === 'string' && obj.url.trim()) return `Opening ${obj.url.trim().slice(0, 60)}`
+    if (typeof obj.action === 'string' && obj.action.trim()) return `Browser: ${obj.action.trim()}`
+  }
+  return 'Using browser…'
+}
+
+export function extractBrowserUrlHint(codeOrArgs: unknown): string {
+  if (typeof codeOrArgs === 'string') {
+    const m = URL_HINT_RE.exec(codeOrArgs)
+    return m ? m[0].slice(0, 240) : ''
+  }
+  if (codeOrArgs && typeof codeOrArgs === 'object') {
+    const obj = codeOrArgs as Record<string, unknown>
+    if (typeof obj.url === 'string' && obj.url.trim()) return obj.url.trim().slice(0, 240)
+    if (typeof obj.code === 'string') return extractBrowserUrlHint(obj.code)
+  }
+  return ''
+}
+
+export interface BrowserLiveActivity {
+  sessionId: string
+  active: boolean
+  interactive: boolean
+  label: string
+  url: string
+  title: string
+  success?: boolean
+  width?: number
+  height?: number
+  frameUrl: string
+  statusUrl: string
+  inputUrl: string
+  snapshotUrl?: string
+}
+
+function liveEndpoints(sessionId: string) {
+  const enc = encodeURIComponent(sessionId || 'latest')
+  return {
+    frameUrl: `/api/browser/live/${enc}/frame`,
+    statusUrl: `/api/browser/live/${enc}/status`,
+    inputUrl: `/api/browser/live/${enc}/input`,
+  }
+}
+
+export function buildBrowserStartActivity(sessionId: string, args: unknown): BrowserLiveActivity {
+  const sid = sessionId || 'latest'
+  return {
+    sessionId: sid,
+    active: true,
+    interactive: true,
+    label: extractBrowserLabel(args),
+    url: extractBrowserUrlHint(args),
+    title: '',
+    ...liveEndpoints(sid),
+  }
+}
+
+function tryParseJson(raw: unknown): Record<string, unknown> | null {
+  if (raw && typeof raw === 'object' && !Array.isArray(raw)) return raw as Record<string, unknown>
+  if (typeof raw !== 'string') return null
+  const trimmed = raw.trim()
+  if (!trimmed.startsWith('{')) return null
+  try {
+    const parsed = JSON.parse(trimmed)
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : null
+  } catch {
+    return null
+  }
+}
+
+export function buildBrowserCompleteActivity(
+  sessionId: string,
+  result: unknown,
+  fallback?: { label?: string; url?: string },
+): BrowserLiveActivity {
+  const obj = tryParseJson(result)
+  const meta = (obj?.live_browser && typeof obj.live_browser === 'object'
+    ? obj.live_browser
+    : null) as Record<string, unknown> | null
+  const sid = (typeof meta?.session_id === 'string' && meta.session_id.trim())
+    || sessionId
+    || 'latest'
+  const snapshotPath = (typeof meta?.snapshot_path === 'string' && meta.snapshot_path.trim())
+    || (typeof obj?.screenshot_path === 'string' && obj.screenshot_path.trim())
+    || ''
+  const registered = snapshotPath ? registerMediaPath(snapshotPath) : null
+  const success = typeof meta?.success === 'boolean'
+    ? meta.success
+    : (typeof obj?.success === 'boolean' ? obj.success : true)
+  const title = typeof meta?.title === 'string' ? meta.title.trim() : ''
+  const url = (typeof meta?.url === 'string' && meta.url.trim()) || fallback?.url || ''
+  const label = (typeof meta?.label === 'string' && meta.label.trim())
+    || title
+    || fallback?.label
+    || 'Finished browsing'
+  const width = typeof meta?.width === 'number' && meta.width > 0 ? meta.width : undefined
+  const height = typeof meta?.height === 'number' && meta.height > 0 ? meta.height : undefined
+
+  return {
+    sessionId: sid,
+    active: false,
+    interactive: true,
+    label,
+    url,
+    title,
+    success,
+    ...(width ? { width } : {}),
+    ...(height ? { height } : {}),
+    ...liveEndpoints(sid),
+    ...(registered ? { snapshotUrl: registered.apiPath } : {}),
+  }
+}
+
+/**
+ * Proxy `/api/browser/live/*` from Interfrange bridge (`:8787`) to native Hermes (`:8788`)
+ * so desktop, Android, and iOS clients reach live frames & interactive takeover over one port.
+ */
+export function proxyBrowserLiveRequest(
+  req: IncomingMessage,
+  res: ServerResponse,
+  pathWithQuery: string,
+  token: string,
+): void {
+  const targetBase = (process.env.HERMES_FRANGE_URL?.trim() || 'http://127.0.0.1:8788').replace(/\/+$/, '')
+  let upstream: URL
+  try {
+    upstream = new URL(pathWithQuery, `${targetBase}/`)
+  } catch {
+    res.writeHead(400, { 'content-type': 'application/json' }).end('{"error":"invalid browser live URL"}')
+    return
+  }
+
+  const headers: Record<string, string> = {
+    authorization: `Bearer ${token}`,
+  }
+  if (req.headers['content-type']) headers['content-type'] = String(req.headers['content-type'])
+  if (req.headers['if-none-match']) headers['if-none-match'] = String(req.headers['if-none-match'])
+  if (req.headers.accept) headers.accept = String(req.headers.accept)
+
+  const proxyReq = http.request(
+    {
+      hostname: upstream.hostname,
+      port: upstream.port ? Number(upstream.port) : 8788,
+      path: upstream.pathname + upstream.search,
+      method: req.method || 'GET',
+      headers,
+      timeout: 25_000,
+    },
+    proxyRes => {
+      const outHeaders: Record<string, string | string[]> = {}
+      for (const [k, v] of Object.entries(proxyRes.headers)) {
+        if (v !== undefined) outHeaders[k] = v
+      }
+      res.writeHead(proxyRes.statusCode ?? 502, outHeaders)
+      proxyRes.pipe(res)
+    },
+  )
+
+  proxyReq.on('error', err => {
+    if (!res.headersSent) {
+      res.writeHead(502, { 'content-type': 'application/json' }).end(
+        JSON.stringify({ error: `Hermes live browser unreachable: ${err.message}` }),
+      )
+    } else {
+      res.end()
+    }
+  })
+
+  req.on('close', () => {
+    if (!proxyReq.destroyed) proxyReq.destroy()
+  })
+
+  if (req.method === 'POST' || req.method === 'PUT') {
+    req.pipe(proxyReq)
+  } else {
+    proxyReq.end()
+  }
+}

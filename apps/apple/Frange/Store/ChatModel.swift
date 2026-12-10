@@ -69,6 +69,7 @@ final class ChatModel {
     private(set) var agentName: String?
     private(set) var isTerminal = false
     var terminalURL: URL? { isTerminal ? client.terminalURL(threadID: threadID) : nil }
+    var bridgeClient: BridgeClient { client }
     private(set) var opening = false
     private(set) var stopping = false
     private(set) var steering = false

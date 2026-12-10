@@ -8,6 +8,7 @@ public struct ChatItem: Identifiable, Equatable, Sendable {
         case note(text: String, isError: Bool)
         case prompt(Prompt)
         case activity(ActivityContent)
+        case browserLive(BrowserLiveContent)
         /// A gateway-injected machinery notice (process completion, cron wake…): one dim line
         /// that expands to the raw payload. Never something the user typed.
         case system(summary: String, detail: String)
@@ -273,6 +274,10 @@ public struct Transcript: Equatable, Sendable {
         case let .activity(id, content):
             closeWork(at: now)
             let item = ChatItem(id: id, content: .activity(content))
+            if let index = index(of: id) { items[index] = item }
+            else { items.append(item) }
+        case let .browserLive(id, content):
+            let item = ChatItem(id: id, content: .browserLive(content))
             if let index = index(of: id) { items[index] = item }
             else { items.append(item) }
         case let .custom(name, value) where name == "hermes.request.settled":

@@ -402,6 +402,7 @@ private fun TranscriptRow(item: ChatItem, model: ChatModel, copy: (String) -> Un
         }
         is ChatItem.Content.PromptItem -> PromptCard(content.prompt, model)
         is ChatItem.Content.ActivityItem -> ActivityCardView(content.content, model::sendGeneratedPrompt, copy)
+        is ChatItem.Content.BrowserLiveItem -> BrowserLiveCard(content.content, model.bridgeClient)
         is ChatItem.Content.SystemItem -> SystemRow(content)
     }
 }

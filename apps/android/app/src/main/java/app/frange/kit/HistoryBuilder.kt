@@ -1,5 +1,7 @@
 package app.frange.kit
 
+import kotlinx.serialization.json.decodeFromJsonElement
+
 import java.util.UUID
 
 object HistoryBuilder {
@@ -121,8 +123,17 @@ object HistoryBuilder {
                 }
                 "activity" -> {
                     closeWork(at)
-                    message.activityContent?.let {
-                        items.add(ChatItem(id, ChatItem.Content.ActivityItem(it)))
+                    val raw = message.activityContent
+                    if (raw != null) {
+                        if (message.activityType == "hermes-browser-live") {
+                            runCatching { BridgeJson.decodeFromJsonElement<BrowserLiveContent>(raw) }.getOrNull()?.let {
+                                items.add(ChatItem(id, ChatItem.Content.BrowserLiveItem(it)))
+                            }
+                        } else {
+                            runCatching { BridgeJson.decodeFromJsonElement<ActivityContent>(raw) }.getOrNull()?.let {
+                                items.add(ChatItem(id, ChatItem.Content.ActivityItem(it)))
+                            }
+                        }
                     }
                 }
                 "system" -> {

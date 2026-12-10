@@ -91,6 +91,7 @@ public struct HistoryMessage: Codable, Equatable, Sendable {
     public let toolCallId: String?
     public let activityType: String?
     public let activityContent: ActivityContent?
+    public let browserLiveContent: BrowserLiveContent?
     /// A tool output the bridge holds but left out of the history; fetched when its entry opens.
     public let contentPending: Bool?
     public let reactions: [HistoryReaction]?
@@ -100,6 +101,54 @@ public struct HistoryMessage: Codable, Equatable, Sendable {
     public let summary: String?
     /// role "system": the full raw payload, shown only when the row is expanded.
     public let detail: String?
+
+    private enum CodingKeys: String, CodingKey {
+        case id, role, content, ts, toolCalls, toolCallId, activityType, activityContent, contentPending, reactions, tone, summary, detail
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(String.self, forKey: .id)
+        role = try c.decodeIfPresent(String.self, forKey: .role)
+        content = try c.decodeIfPresent(JSONValue.self, forKey: .content)
+        ts = try c.decodeIfPresent(Double.self, forKey: .ts)
+        toolCalls = try c.decodeIfPresent([HistoryToolCall].self, forKey: .toolCalls)
+        toolCallId = try c.decodeIfPresent(String.self, forKey: .toolCallId)
+        activityType = try c.decodeIfPresent(String.self, forKey: .activityType)
+        if activityType == "hermes-browser-live" {
+            browserLiveContent = try? c.decodeIfPresent(BrowserLiveContent.self, forKey: .activityContent)
+            activityContent = nil
+        } else {
+            activityContent = try? c.decodeIfPresent(ActivityContent.self, forKey: .activityContent)
+            browserLiveContent = nil
+        }
+        contentPending = try c.decodeIfPresent(Bool.self, forKey: .contentPending)
+        reactions = try c.decodeIfPresent([HistoryReaction].self, forKey: .reactions)
+        tone = try c.decodeIfPresent(String.self, forKey: .tone)
+        summary = try c.decodeIfPresent(String.self, forKey: .summary)
+        detail = try c.decodeIfPresent(String.self, forKey: .detail)
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encodeIfPresent(id, forKey: .id)
+        try c.encodeIfPresent(role, forKey: .role)
+        try c.encodeIfPresent(content, forKey: .content)
+        try c.encodeIfPresent(ts, forKey: .ts)
+        try c.encodeIfPresent(toolCalls, forKey: .toolCalls)
+        try c.encodeIfPresent(toolCallId, forKey: .toolCallId)
+        try c.encodeIfPresent(activityType, forKey: .activityType)
+        if let browserLiveContent {
+            try c.encode(browserLiveContent, forKey: .activityContent)
+        } else {
+            try c.encodeIfPresent(activityContent, forKey: .activityContent)
+        }
+        try c.encodeIfPresent(contentPending, forKey: .contentPending)
+        try c.encodeIfPresent(reactions, forKey: .reactions)
+        try c.encodeIfPresent(tone, forKey: .tone)
+        try c.encodeIfPresent(summary, forKey: .summary)
+        try c.encodeIfPresent(detail, forKey: .detail)
+    }
 }
 
 public struct HistoryReaction: Codable, Equatable, Sendable {
@@ -141,6 +190,52 @@ public struct ActivityContent: Codable, Equatable, Sendable {
         self.initialHeight = initialHeight
         self.placeholderMessages = placeholderMessages
         self.error = error
+    }
+}
+
+public struct BrowserLiveContent: Codable, Equatable, Sendable {
+    public let sessionId: String
+    public let active: Bool
+    public let interactive: Bool?
+    public let label: String?
+    public let url: String?
+    public let title: String?
+    public let success: Bool?
+    public let width: Int?
+    public let height: Int?
+    public let frameUrl: String?
+    public let statusUrl: String?
+    public let inputUrl: String?
+    public let snapshotUrl: String?
+
+    public init(
+        sessionId: String = "latest",
+        active: Bool = false,
+        interactive: Bool? = true,
+        label: String? = nil,
+        url: String? = nil,
+        title: String? = nil,
+        success: Bool? = nil,
+        width: Int? = nil,
+        height: Int? = nil,
+        frameUrl: String? = nil,
+        statusUrl: String? = nil,
+        inputUrl: String? = nil,
+        snapshotUrl: String? = nil
+    ) {
+        self.sessionId = sessionId
+        self.active = active
+        self.interactive = interactive
+        self.label = label
+        self.url = url
+        self.title = title
+        self.success = success
+        self.width = width
+        self.height = height
+        self.frameUrl = frameUrl
+        self.statusUrl = statusUrl
+        self.inputUrl = inputUrl
+        self.snapshotUrl = snapshotUrl
     }
 }
 

@@ -44,6 +44,49 @@ struct BridgeClient: Sendable {
         url.percentEncodedFragment = fragment.percentEncodedQuery
         return url.url
     }
+
+    func browserLiveFrame(path: String, ifNoneMatch: String? = nil) async -> (Data?, String?) {
+        let normalized = path.hasPrefix("/") ? path : "/\(path)"
+        guard let url = URL(string: normalized, relativeTo: pairing.baseURL)?.absoluteURL else { return (nil, ifNoneMatch) }
+        var req = URLRequest(url: url, timeoutInterval: 20)
+        req.setValue("Bearer \(pairing.token)", forHTTPHeaderField: "Authorization")
+        req.setValue("image/webp,image/jpeg,image/png,*/*", forHTTPHeaderField: "Accept")
+        if let ifNoneMatch, !ifNoneMatch.isEmpty {
+            req.setValue(ifNoneMatch, forHTTPHeaderField: "If-None-Match")
+        }
+        guard let (data, resp) = try? await URLSession.shared.data(for: req),
+              let http = resp as? HTTPURLResponse else { return (nil, ifNoneMatch) }
+        let nextTag = http.value(forHTTPHeaderField: "ETag") ?? ifNoneMatch
+        if http.statusCode == 304 || http.statusCode == 204 { return (nil, nextTag) }
+        guard (200 ..< 300).contains(http.statusCode), !data.isEmpty else { return (nil, nextTag) }
+        return (data, nextTag)
+    }
+
+    func browserLiveStatus(path: String) async -> [String: JSONValue]? {
+        let normalized = path.hasPrefix("/") ? path : "/\(path)"
+        guard let url = URL(string: normalized, relativeTo: pairing.baseURL)?.absoluteURL else { return nil }
+        var req = URLRequest(url: url, timeoutInterval: 15)
+        req.setValue("Bearer \(pairing.token)", forHTTPHeaderField: "Authorization")
+        guard let (data, resp) = try? await URLSession.shared.data(for: req),
+              let http = resp as? HTTPURLResponse,
+              (200 ..< 300).contains(http.statusCode),
+              let parsed = try? JSONDecoder().decode([String: JSONValue].self, from: data) else { return nil }
+        return parsed
+    }
+
+    func browserLiveInput(path: String, payload: [String: JSONValue]) async -> Bool {
+        let normalized = path.hasPrefix("/") ? path : "/\(path)"
+        guard let url = URL(string: normalized, relativeTo: pairing.baseURL)?.absoluteURL,
+              let body = try? JSONEncoder().encode(payload) else { return false }
+        var req = URLRequest(url: url, timeoutInterval: 25)
+        req.httpMethod = "POST"
+        req.httpBody = body
+        req.setValue("Bearer \(pairing.token)", forHTTPHeaderField: "Authorization")
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        guard let (_, resp) = try? await URLSession.shared.data(for: req),
+              let http = resp as? HTTPURLResponse else { return false }
+        return (200 ..< 300).contains(http.statusCode)
+    }
     var unauthorized: @MainActor @Sendable () -> Void = {}
 
     /// host[:port] as the user typed it, for error messages.

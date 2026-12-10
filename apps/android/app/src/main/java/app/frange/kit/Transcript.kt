@@ -11,6 +11,7 @@ data class ChatItem(val id: String, var content: Content) {
         data class Note(val text: String, val isError: Boolean) : Content
         data class PromptItem(val prompt: Prompt) : Content
         data class ActivityItem(val content: ActivityContent) : Content
+        data class BrowserLiveItem(val content: BrowserLiveContent) : Content
         /** A gateway-injected machinery notice (process completion, cron wake…): one dim line
          * that expands to the raw payload. Never something the user typed. */
         data class SystemItem(val summary: String, val detail: String) : Content
@@ -333,6 +334,11 @@ class Transcript(initial: List<ChatItem> = emptyList()) {
             is RunEvent.Activity -> {
                 closeWork(at)
                 val item = ChatItem.of(ChatItem.Content.ActivityItem(event.content), id = event.id)
+                val index = indexOf(event.id)
+                if (index != null) _items[index] = item else _items.add(item)
+            }
+            is RunEvent.BrowserLive -> {
+                val item = ChatItem.of(ChatItem.Content.BrowserLiveItem(event.content), id = event.id)
                 val index = indexOf(event.id)
                 if (index != null) _items[index] = item else _items.add(item)
             }

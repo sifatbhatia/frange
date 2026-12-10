@@ -155,6 +155,17 @@ export function saveMediaBlob(bytes: Buffer, name: string, mime: string): { md: 
 
 export function mediaEntry(id: string): MediaEntry | undefined { return registry.get(id) }
 
+/** Validate and register a local file path, returning its media id, `frange-media:` URL, and `/api/media/<id>` path. */
+export function registerMediaPath(rawPath: string): { id: string; url: string; apiPath: string } | null {
+  const safe = validateMediaPath(rawPath)
+  if (!safe) return null
+  const name = path.basename(safe.path)
+  const mime = MIME_BY_EXT[path.extname(safe.path).slice(1).toLowerCase()] ?? 'application/octet-stream'
+  const id = register({ path: safe.path, name, mime, size: safe.size })
+  const url = `frange-media:${id}?n=${encodeURIComponent(name)}&t=${encodeURIComponent(mime)}&s=${safe.size}`
+  return { id, url, apiPath: `/api/media/${id}` }
+}
+
 // ── Validation (validate_media_delivery_path, non-strict) ────────────────────
 
 function normalizeMediaTagPath(raw: string): string {

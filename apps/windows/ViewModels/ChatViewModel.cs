@@ -22,6 +22,7 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
     private readonly Dictionary<string, (string Name, System.Text.StringBuilder Args)> _prompts = [];
     private readonly Dictionary<string, PromptItem> _promptItems = [];
     private readonly Dictionary<string, ActivityItem> _activities = [];
+    private readonly Dictionary<string, BrowserLiveItem> _browserCards = [];
 
     public BridgeClient Bridge { get; } = bridge;
 
@@ -264,6 +265,7 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
         _prompts.Clear();
         _promptItems.Clear();
         _activities.Clear();
+        _browserCards.Clear();
         FusionActive = false;
         FusionRoutingActive = false;
         FusionRouteStatus = "";
@@ -1038,6 +1040,16 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
                     WorkingSubagentCount = _workingSubagents.Count;
                 }
                 break;
+
+            case "ACTIVITY_SNAPSHOT" when ev["activityType"]?.GetValue<string>() == "hermes-browser-live" && ev["content"] is JsonObject browserCard:
+            {
+                var id = ev["messageId"]?.GetValue<string>() ?? Guid.NewGuid().ToString();
+                var item = new BrowserLiveItem { MessageId = id, Content = (JsonObject)browserCard.DeepClone() };
+                if (_browserCards.TryGetValue(id, out var prev) && Items.IndexOf(prev) is var idx and >= 0) Items[idx] = item;
+                else Items.Add(item);
+                _browserCards[id] = item;
+                break;
+            }
 
             case "ACTIVITY_SNAPSHOT" when ev["activityType"]?.GetValue<string>() == "open-generative-ui" && ev["content"] is JsonObject card:
             {

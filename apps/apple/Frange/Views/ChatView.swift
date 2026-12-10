@@ -339,6 +339,8 @@ private struct TranscriptRow: View {
             PromptCard(prompt: prompt, model: model)
         case let .activity(content):
             ActivityCardView(content: content, sendPrompt: model.sendGeneratedPrompt, copy: copy)
+        case let .browserLive(content):
+            BrowserLiveCardView(content: content, client: model.bridgeClient)
         case let .system(summary, detail):
             SystemRow(summary: summary, detail: detail)
         }

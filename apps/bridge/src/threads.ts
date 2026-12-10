@@ -13,6 +13,7 @@ import type { HermesGateway } from './hermes.js'
 import type { SessionRegistry, ThreadRecord } from './sessions.js'
 import { splitStoredText } from './ui-spec.js'
 import { extractWidgetId } from './widget-card.js'
+import { buildBrowserCompleteActivity, extractBrowserLabel, extractBrowserUrlHint, isBrowserToolName } from './browser-live.js'
 import { normalizeReactions, REACT_TOOL, MACHINERY_DISPLAY_KINDS } from './translate.js'
 import { rewriteAgentMedia } from './media.js'
 import { formatToolOutput } from './tool-output.js'
@@ -318,7 +319,7 @@ export class ThreadService {
       activeSubagents = children.filter(child => child.status === 'running' && child.subagent_id).map(child => child.subagent_id!)
       pendingSubagents = children.some(child => child.status === 'queued' || child.status === 'running')
     } catch { /* Older gateways may not support the child roster. */ }
-    const messages = toAguiMessages(resumed.messages ?? [])
+    const messages = toAguiMessages(resumed.messages ?? [], sessionId)
     const outputs = messages.some(message => message.role === 'tool' && !message.content) ? this.toolResults.all(sessionId) : {}
     for (const message of messages) {
       if (message.role !== 'tool' || message.content || !message.toolCallId) continue
@@ -637,7 +638,7 @@ function machinerySummary(kind: string | null | undefined, text: string, display
 }
 
 /** Hermes transcript rows → AG-UI messages the app renders with its normal pipeline. */
-export function toAguiMessages(rows: TranscriptRow[]): AguiHistoryMessage[] {
+export function toAguiMessages(rows: TranscriptRow[], sessionId = ''): AguiHistoryMessage[] {
   const out: AguiHistoryMessage[] = []
   let lastWidgetId: string | null = null
   rows.forEach((row, i) => {
@@ -708,6 +709,21 @@ export function toAguiMessages(rows: TranscriptRow[]): AguiHistoryMessage[] {
         toolCalls: [{ id: callId, type: 'function', function: { name: row.name ?? 'tool', arguments: JSON.stringify(args) } }],
       })
       out.push({ id: `${id}-res`, role: 'tool', toolCallId: callId, content: formatToolOutput(text, 20_000) })
+      if (isBrowserToolName(row.name)) {
+        const card = buildBrowserCompleteActivity(sessionId, text, {
+          label: extractBrowserLabel(args),
+          url: extractBrowserUrlHint(args),
+        })
+        if (card.snapshotUrl || card.url || card.title) {
+          out.push({
+            id: `${id}-browser`,
+            role: 'activity',
+            activityType: 'hermes-browser-live',
+            activityContent: card,
+            ts,
+          })
+        }
+      }
     }
   })
   return out

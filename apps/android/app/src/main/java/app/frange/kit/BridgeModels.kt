@@ -69,7 +69,7 @@ data class HistoryMessage(
     val toolCalls: List<HistoryToolCall>? = null,
     val toolCallId: String? = null,
     val activityType: String? = null,
-    val activityContent: ActivityContent? = null,
+    val activityContent: JsonElement? = null,
     /** A tool output the bridge holds but left out of the history; fetched when its fold opens. */
     val contentPending: Boolean? = null,
     val reactions: List<HistoryReaction>? = null,
@@ -107,6 +107,23 @@ data class ActivityContent(
     val initialHeight: Double? = null,
     val placeholderMessages: List<String>? = null,
     val error: String? = null,
+)
+
+@Serializable
+data class BrowserLiveContent(
+    val sessionId: String = "latest",
+    val active: Boolean = false,
+    val interactive: Boolean = true,
+    val label: String? = null,
+    val url: String? = null,
+    val title: String? = null,
+    val success: Boolean? = null,
+    val width: Int? = null,
+    val height: Int? = null,
+    val frameUrl: String? = null,
+    val statusUrl: String? = null,
+    val inputUrl: String? = null,
+    val snapshotUrl: String? = null,
 )
 
 @Serializable

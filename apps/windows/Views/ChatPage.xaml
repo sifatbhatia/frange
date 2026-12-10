@@ -190,6 +190,10 @@
             <views:GeneratedUiView Spec="{x:Bind Content}" />
         </DataTemplate>
 
+        <DataTemplate x:Key="BrowserLiveTemplate" x:DataType="models:BrowserLiveItem">
+            <views:BrowserLiveView Payload="{x:Bind Content}" />
+        </DataTemplate>
+
         <!-- A machinery notice: one dim mono line; the raw payload stays behind the chevron. -->
         <DataTemplate x:Key="SystemTemplate" x:DataType="models:SystemItem">
             <StackPanel Spacing="5">
@@ -230,6 +234,7 @@
             x:Key="ChatTemplates"
             Activity="{StaticResource ActivityTemplate}"
             Assistant="{StaticResource AssistantTemplate}"
+            BrowserLive="{StaticResource BrowserLiveTemplate}"
             Note="{StaticResource NoteTemplate}"
             Prompt="{StaticResource PromptTemplate}"
             System="{StaticResource SystemTemplate}"

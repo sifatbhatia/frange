@@ -39,6 +39,7 @@ public static partial class HistoryBuilder
                 UserItem user => user.MessageId,
                 AssistantItem assistant => assistant.MessageId,
                 ActivityItem activity => activity.MessageId,
+        BrowserLiveItem browser => browser.MessageId,
                 _ => null,
             })).Where(r => r is not null).Max();
             var liveTarget = rowId is null || maxRow is null || rowId > maxRow;
@@ -155,7 +156,14 @@ public static partial class HistoryBuilder
                 case "activity":
                     CloseWork(at);
                     if (m["activityContent"] is JsonObject card)
-                        items.Add(new ActivityItem { MessageId = m["id"]?.GetValue<string>() ?? Guid.NewGuid().ToString(), Content = card });
+                    {
+                        var actType = m["activityType"]?.GetValue<string>();
+                        var actId = m["id"]?.GetValue<string>() ?? Guid.NewGuid().ToString();
+                        if (actType == "hermes-browser-live")
+                            items.Add(new BrowserLiveItem { MessageId = actId, Content = card });
+                        else
+                            items.Add(new ActivityItem { MessageId = actId, Content = card });
+                    }
                     break;
                 case "system":
                 {

@@ -18,6 +18,7 @@ import { EventType, type BaseEvent } from '@ag-ui/client'
 import type { GatewayEvent } from '@hermes-companion/gateway'
 import { UiSpecParser, type UiPiece } from './ui-spec.js'
 import { extractWidgetId } from './widget-card.js'
+import { buildBrowserCompleteActivity, buildBrowserStartActivity, isBrowserToolName } from './browser-live.js'
 import { mediaEmitWindow, rewriteAgentMedia } from './media.js'
 import { formatToolOutput } from './tool-output.js'
 
@@ -49,6 +50,9 @@ export interface TurnTranslateState {
   /** tool_id -> tool name, and latest widget id returned by the `widget` tool in this turn. */
   toolNames: Map<string, string>
   lastWidgetId: string | null
+  /** tool_id -> live browser card metadata for browser_exec/browser_* calls in this turn. */
+  browserTools: Map<string, { activityId: string; label: string; url: string }>
+  sessionId?: string
   usage?: unknown
 }
 
@@ -71,6 +75,7 @@ export function newTurnState(rng: () => string): TurnTranslateState {
     uiIds: new Map(),
     toolNames: new Map(),
     lastWidgetId: null,
+    browserTools: new Map(),
   }
   state.uiParser = new UiSpecParser({ fallbackWidgetId: () => state.lastWidgetId })
   return state
@@ -304,6 +309,19 @@ export function translateGatewayEvent(
         emit({ type: EventType.TOOL_CALL_ARGS, toolCallId: toolId, delta: argsText, timestamp: now() } as BaseEvent)
       }
       emit({ type: EventType.TOOL_CALL_END, toolCallId: toolId, timestamp: now() } as BaseEvent)
+      if (isBrowserToolName(name)) {
+        const sid = state.sessionId || (typeof ev.session_id === 'string' ? ev.session_id : '') || 'latest'
+        const activityId = `${state.base}-browser-${toolId}`
+        const content = buildBrowserStartActivity(sid, args ?? argsText)
+        state.browserTools.set(toolId, { activityId, label: content.label, url: content.url })
+        emit({
+          type: EventType.ACTIVITY_SNAPSHOT,
+          messageId: activityId,
+          activityType: 'hermes-browser-live',
+          content,
+          timestamp: now(),
+        } as BaseEvent)
+      }
       return { done: false }
     }
 
@@ -339,6 +357,18 @@ export function translateGatewayEvent(
       if (state.toolNames.get(toolId) === 'widget') {
         const wid = extractWidgetId(typeof result === 'string' ? result : content)
         if (wid) state.lastWidgetId = wid
+      }
+      const browserCard = state.browserTools.get(toolId)
+      if (browserCard) {
+        const sid = state.sessionId || (typeof ev.session_id === 'string' ? ev.session_id : '') || 'latest'
+        const settled = buildBrowserCompleteActivity(sid, result, { label: browserCard.label, url: browserCard.url })
+        emit({
+          type: EventType.ACTIVITY_SNAPSHOT,
+          messageId: browserCard.activityId,
+          activityType: 'hermes-browser-live',
+          content: settled,
+          timestamp: now(),
+        } as BaseEvent)
       }
       emit({
         type: EventType.TOOL_CALL_RESULT,

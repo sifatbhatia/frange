@@ -83,6 +83,7 @@ public sealed class ChatTemplateSelector : DataTemplateSelector
     public DataTemplate? Work { get; set; }
     public DataTemplate? Prompt { get; set; }
     public DataTemplate? Activity { get; set; }
+    public DataTemplate? BrowserLive { get; set; }
     public DataTemplate? Note { get; set; }
     public DataTemplate? System { get; set; }
 
@@ -94,6 +95,7 @@ public sealed class ChatTemplateSelector : DataTemplateSelector
         WorkItem => Work,
         PromptItem => Prompt,
         ActivityItem => Activity,
+        BrowserLiveItem => BrowserLive,
         SystemItem => System,
         _ => null,
     };

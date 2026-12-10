@@ -107,7 +107,8 @@ public enum HistoryBuilder {
                 }
             case "activity":
                 closeWork(at: at)
-                if let card = message.activityContent { items.append(ChatItem(id: id, content: .activity(card))) }
+                if let browser = message.browserLiveContent { items.append(ChatItem(id: id, content: .browserLive(browser))) }
+                else if let card = message.activityContent { items.append(ChatItem(id: id, content: .activity(card))) }
             case "system":
                 // A machinery notice the bridge re-classified out of the user stream.
                 closeWork(at: at)

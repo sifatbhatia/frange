@@ -232,6 +232,13 @@ public sealed class ActivityItem : ChatItem
     public required System.Text.Json.Nodes.JsonObject Content { get; init; }
 }
 
+/// <summary>A live browser viewport card showing the agent's active browser with full-screen takeover.</summary>
+public sealed class BrowserLiveItem : ChatItem
+{
+    public required string MessageId { get; init; }
+    public required System.Text.Json.Nodes.JsonObject Content { get; init; }
+}
+
 /// <summary>A gateway-injected machinery notice (process completion, cron wake…): one dim line
 /// that expands to the raw payload. Never something the user typed.</summary>
 public sealed partial class SystemItem : ChatItem

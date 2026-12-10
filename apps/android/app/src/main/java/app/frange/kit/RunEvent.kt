@@ -18,6 +18,7 @@ sealed interface RunEvent {
     data class ToolEnd(val id: String) : RunEvent
     data class ToolResult(val id: String, val content: String?) : RunEvent
     data class Activity(val id: String, val content: ActivityContent) : RunEvent
+    data class BrowserLive(val id: String, val content: BrowserLiveContent) : RunEvent
     data class Custom(val name: String, val value: JsonElement?) : RunEvent
     data object Unknown : RunEvent
 
@@ -47,7 +48,15 @@ sealed interface RunEvent {
                 "TOOL_CALL_END" -> toolId?.let { ToolEnd(it) } ?: Unknown
                 "TOOL_CALL_RESULT" -> toolId?.let { ToolResult(it, element["content"].str) } ?: Unknown
                 "ACTIVITY_SNAPSHOT" -> {
-                    if (element["activityType"].str != "open-generative-ui" || messageId == null) return Unknown
+                    val actType = element["activityType"].str
+                    if (messageId == null) return Unknown
+                    if (actType == "hermes-browser-live") {
+                        val content = element["content"]?.let {
+                            runCatching { BridgeJson.decodeFromJsonElement<BrowserLiveContent>(it) }.getOrNull()
+                        } ?: return Unknown
+                        return BrowserLive(messageId, content)
+                    }
+                    if (actType != "open-generative-ui") return Unknown
                     val content = element["content"]?.let {
                         runCatching { BridgeJson.decodeFromJsonElement<ActivityContent>(it) }.getOrNull()
                     } ?: return Unknown

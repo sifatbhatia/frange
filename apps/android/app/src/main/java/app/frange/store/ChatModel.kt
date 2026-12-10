@@ -60,6 +60,7 @@ class ChatModel(
     private val scope: CoroutineScope,
 ) {
     val bridgeHost: String get() = client.host
+    val bridgeClient: BridgeClient get() = client
     val terminalUrl: String? get() = if (isTerminal) client.terminalUrl(threadID) else null
     var isTerminal by mutableStateOf(false)
         private set

@@ -272,6 +272,7 @@ export class HermesAgent extends AbstractAgent {
         const record = await core.threads.ensure(threadId)
         core.registry.put({ ...record, updatedAt: Date.now() })
         sessionId = record.sessionId
+        state.sessionId = sessionId
         gateway = core.gatewayFor(record.profile)
 
         // 2. Stage attachments and build the prompt from the last user message.

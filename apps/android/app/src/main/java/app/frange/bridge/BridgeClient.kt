@@ -66,6 +66,39 @@ class BridgeClient(
     val unauthorized: () -> Unit = {},
 ) {
     fun terminalUrl(threadId: String): String = baseURL.trimEnd('/') + "/terminal#threadId=" + android.net.Uri.encode(threadId) + "&token=" + android.net.Uri.encode(token)
+
+    /** Fetch a live browser JPEG/snapshot frame with optional ETag revalidation (returns null bytes on 304/204). */
+    suspend fun browserLiveFrame(path: String, ifNoneMatch: String? = null): Pair<ByteArray?, String?> =
+        withContext(Dispatchers.IO) {
+            val full = baseURL.trimEnd('/') + if (path.startsWith("/")) path else "/$path"
+            val builder = Request.Builder()
+                .url(full)
+                .header("Authorization", "Bearer $token")
+                .header("Accept", "image/webp,image/jpeg,image/png,*/*")
+            if (!ifNoneMatch.isNullOrBlank()) builder.header("If-None-Match", ifNoneMatch)
+            client(20).newCall(builder.build()).execute().use { resp ->
+                if (resp.code == 304) return@withContext null to (resp.header("ETag") ?: ifNoneMatch)
+                if (!resp.isSuccessful || resp.code == 204) return@withContext null to ifNoneMatch
+                resp.body?.bytes() to (resp.header("ETag") ?: ifNoneMatch)
+            }
+        }
+
+    suspend fun browserLiveStatus(path: String): JsonObject? = withContext(Dispatchers.IO) {
+        val full = baseURL.trimEnd('/') + if (path.startsWith("/")) path else "/$path"
+        val req = Request.Builder().url(full).header("Authorization", "Bearer $token").build()
+        client(15).newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful) return@withContext null
+            val text = resp.body?.string() ?: return@withContext null
+            runCatching { BridgeJson.parseToJsonElement(text) as? JsonObject }.getOrNull()
+        }
+    }
+
+    suspend fun browserLiveInput(path: String, payload: JsonObject): Boolean = withContext(Dispatchers.IO) {
+        val full = baseURL.trimEnd('/') + if (path.startsWith("/")) path else "/$path"
+        val body = payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType())
+        val req = Request.Builder().url(full).header("Authorization", "Bearer $token").post(body).build()
+        client(25).newCall(req).execute().use { it.isSuccessful }
+    }
     /** host[:port] as the user typed it, for error messages. */
     val host: String = baseURL.substringAfter("://").substringBefore("/")
 

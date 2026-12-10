@@ -7,6 +7,7 @@ public enum RunEvent: Decodable, Equatable, Sendable {
     case toolStart(id: String, name: String), toolArgs(id: String, delta: String), toolEnd(id: String)
     case toolResult(id: String, content: String?)
     case activity(id: String, content: ActivityContent)
+    case browserLive(id: String, content: BrowserLiveContent)
     case custom(name: String, value: JSONValue?)
     case unknown
 
@@ -43,8 +44,14 @@ public enum RunEvent: Decodable, Equatable, Sendable {
         case "TOOL_CALL_RESULT":
             self = toolId.map { .toolResult(id: $0, content: string(.content)) } ?? .unknown
         case "ACTIVITY_SNAPSHOT":
+            guard let messageId else { self = .unknown; return }
+            if string(.activityType) == "hermes-browser-live" {
+                guard let content = try? fields.decode(BrowserLiveContent.self, forKey: .content) else { self = .unknown; return }
+                self = .browserLive(id: messageId, content: content)
+                return
+            }
             guard string(.activityType) == "open-generative-ui",
-                  let messageId, let content = try? fields.decode(ActivityContent.self, forKey: .content)
+                  let content = try? fields.decode(ActivityContent.self, forKey: .content)
             else { self = .unknown; return }
             self = .activity(id: messageId, content: content)
         case "CUSTOM":
