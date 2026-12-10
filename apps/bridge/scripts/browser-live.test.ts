@@ -59,4 +59,27 @@ describe('buildBrowserCompleteActivity', () => {
     assert.equal(card.success, false)
     assert.equal(card.snapshotUrl, undefined)
   })
+
+  it('matches persisted disk snapshot by sessionId and timestamp when tui_gateway unwraps output', () => {
+    const prevHome = process.env.HERMES_HOME
+    const fakeHome = path.join(os.tmpdir(), 'frange-browser-live-home-' + Date.now())
+    const shotDir = path.join(fakeHome, 'cache', 'screenshots')
+    fs.mkdirSync(shotDir, { recursive: true })
+    const tsMs = 1796878906704
+    const shotPath = path.join(shotDir, `browser_live_local-a3333c59c6d74ab585baf14b9c_${tsMs}.jpg`)
+    fs.writeFileSync(shotPath, Buffer.from([0xff, 0xd8, 0xff, 0xd9]))
+    process.env.HERMES_HOME = fakeHome
+    try {
+      const card = buildBrowserCompleteActivity(
+        'local-a3333c59c6d74ab585baf14b9ccb285aaf86cada08db76fa709819dce91aab74',
+        "{'url': 'https://x.com/search', 'title': 'Search / X'}",
+        { label: 'Searching X', url: 'https://x.com/search', ts: (tsMs + 27) / 1000 },
+      )
+      assert.equal(card.success, true)
+      assert.ok(card.snapshotUrl?.startsWith('/api/media/'), `expected disk snapshotUrl, got ${card.snapshotUrl}`)
+    } finally {
+      if (prevHome === undefined) delete process.env.HERMES_HOME
+      else process.env.HERMES_HOME = prevHome
+    }
+  })
 })

@@ -764,6 +764,7 @@ export function toAguiMessages(rows: TranscriptRow[], sessionId = ''): AguiHisto
         const card = buildBrowserCompleteActivity(sessionId, text, {
           label: extractBrowserLabel(args),
           url: extractBrowserUrlHint(args),
+          ts,
         })
         if (card.snapshotUrl || card.url || card.title) {
           out.push({

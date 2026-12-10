@@ -5,7 +5,10 @@
  * tools) so Windows, Android, and iOS/macOS render a Hark-Pro-style inline browser viewport card
  * with live streaming frames, a floating status pill, and a full-screen interactive takeover modal.
  */
+import fs from 'node:fs'
 import http from 'node:http'
+import os from 'node:os'
+import path from 'node:path'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { registerMediaPath } from './media.js'
 
@@ -131,10 +134,82 @@ function tryParseJson(raw: unknown): Record<string, unknown> | null {
   return null
 }
 
+function candidateScreenshotDirs(): string[] {
+  const homes = new Set<string>()
+  if (process.env.HERMES_HOME?.trim()) homes.add(path.resolve(process.env.HERMES_HOME.trim()))
+  if (process.env.LOCALAPPDATA?.trim()) homes.add(path.resolve(process.env.LOCALAPPDATA.trim(), 'hermes'))
+  homes.add(path.resolve(os.homedir(), '.hermes'))
+  const dirs: string[] = []
+  for (const h of homes) {
+    const primary = path.join(h, 'cache', 'screenshots')
+    if (fs.existsSync(primary)) dirs.push(primary)
+    const profilesDir = path.join(h, 'profiles')
+    try {
+      if (fs.existsSync(profilesDir)) {
+        for (const entry of fs.readdirSync(profilesDir, { withFileTypes: true })) {
+          if (!entry.isDirectory()) continue
+          const sub = path.join(profilesDir, entry.name, 'cache', 'screenshots')
+          if (fs.existsSync(sub)) dirs.push(sub)
+        }
+      }
+    } catch { /* ignore unreadable profile dir */ }
+  }
+  return dirs
+}
+
+/**
+ * Hermes `tui_gateway` unwraps tool results down to `output` before emitting `tool.complete`
+ * or transcript history rows, dropping the sibling `live_browser.snapshot_path` field.
+ * `browser/live_view.py` deterministically persists each step's frame to
+ * `<hermesHome>/cache/screenshots/browser_live_<safeSessionId>_<epochMs>.jpg` within tens of
+ * milliseconds of the tool row's timestamp, so match it directly on disk.
+ */
+export function findPersistedBrowserSnapshot(sessionId: string, tsHint?: number): string {
+  const sid = (sessionId || '').trim()
+  if (!sid || sid === 'latest') return ''
+  const safeId = sid.replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 32) || 'session'
+  const prefix = `browser_live_${safeId}_`
+  const targetMs = typeof tsHint === 'number' && Number.isFinite(tsHint)
+    ? (tsHint < 1e12 ? Math.round(tsHint * 1000) : Math.round(tsHint))
+    : null
+  const maxDeltaMs = 15_000
+
+  let bestPath = ''
+  let bestDelta = Infinity
+  let latestTs = -1
+
+  for (const dir of candidateScreenshotDirs()) {
+    let entries: string[]
+    try {
+      entries = fs.readdirSync(dir)
+    } catch {
+      continue
+    }
+    for (const name of entries) {
+      if (!name.startsWith(prefix) || !name.endsWith('.jpg')) continue
+      const tsStr = name.slice(prefix.length, -4)
+      const fileTs = Number(tsStr)
+      if (!Number.isFinite(fileTs)) continue
+      const full = path.join(dir, name)
+      if (targetMs !== null) {
+        const delta = Math.abs(fileTs - targetMs)
+        if (delta <= maxDeltaMs && delta < bestDelta) {
+          bestDelta = delta
+          bestPath = full
+        }
+      } else if (fileTs > latestTs) {
+        latestTs = fileTs
+        bestPath = full
+      }
+    }
+  }
+  return bestPath
+}
+
 export function buildBrowserCompleteActivity(
   sessionId: string,
   result: unknown,
-  fallback?: { label?: string; url?: string },
+  fallback?: { label?: string; url?: string; ts?: number },
 ): BrowserLiveActivity {
   const obj = tryParseJson(result)
   const meta = (obj?.live_browser && typeof obj.live_browser === 'object'
@@ -143,15 +218,15 @@ export function buildBrowserCompleteActivity(
   const sid = (typeof meta?.session_id === 'string' && meta.session_id.trim())
     || sessionId
     || 'latest'
-  const snapshotPath = (typeof meta?.snapshot_path === 'string' && meta.snapshot_path.trim())
-    || (typeof obj?.screenshot_path === 'string' && obj.screenshot_path.trim())
-    || ''
-  const registered = snapshotPath ? registerMediaPath(snapshotPath) : null
   const hasErrorText = (typeof result === 'string' && /could not be started|is not installed|timed out|failed/i.test(result))
     || (typeof obj?.error === 'string' && obj.error.trim().length > 0)
   const success = typeof meta?.success === 'boolean'
     ? meta.success
     : (typeof obj?.success === 'boolean' ? obj.success : !hasErrorText)
+  const snapshotPath = (typeof meta?.snapshot_path === 'string' && meta.snapshot_path.trim())
+    || (typeof obj?.screenshot_path === 'string' && obj.screenshot_path.trim())
+    || (success ? findPersistedBrowserSnapshot(sid, fallback?.ts) : '')
+  const registered = snapshotPath ? registerMediaPath(snapshotPath) : null
   const title = typeof meta?.title === 'string' ? meta.title.trim() : ''
   const url = (typeof meta?.url === 'string' && meta.url.trim()) || fallback?.url || ''
   const label = (typeof meta?.label === 'string' && meta.label.trim())

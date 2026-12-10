@@ -361,7 +361,7 @@ export function translateGatewayEvent(
       const browserCard = state.browserTools.get(toolId)
       if (browserCard) {
         const sid = state.sessionId || (typeof ev.session_id === 'string' ? ev.session_id : '') || 'latest'
-        const settled = buildBrowserCompleteActivity(sid, result, { label: browserCard.label, url: browserCard.url })
+        const settled = buildBrowserCompleteActivity(sid, result, { label: browserCard.label, url: browserCard.url, ts: Date.now() })
         emit({
           type: EventType.ACTIVITY_SNAPSHOT,
           messageId: browserCard.activityId,
