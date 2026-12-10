@@ -131,9 +131,11 @@ export function buildBrowserCompleteActivity(
     || (typeof obj?.screenshot_path === 'string' && obj.screenshot_path.trim())
     || ''
   const registered = snapshotPath ? registerMediaPath(snapshotPath) : null
+  const hasErrorText = (typeof result === 'string' && /could not be started|is not installed|timed out|failed/i.test(result))
+    || (typeof obj?.error === 'string' && obj.error.trim().length > 0)
   const success = typeof meta?.success === 'boolean'
     ? meta.success
-    : (typeof obj?.success === 'boolean' ? obj.success : true)
+    : (typeof obj?.success === 'boolean' ? obj.success : !hasErrorText)
   const title = typeof meta?.title === 'string' ? meta.title.trim() : ''
   const url = (typeof meta?.url === 'string' && meta.url.trim()) || fallback?.url || ''
   const label = (typeof meta?.label === 'string' && meta.label.trim())
