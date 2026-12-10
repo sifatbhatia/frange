@@ -313,8 +313,12 @@ export function proxyBrowserLiveRequest(
     }
   })
 
-  req.on('close', () => {
-    if (!proxyReq.destroyed) proxyReq.destroy()
+  // Release the upstream request when the CLIENT goes away (a viewer closing mid long-poll).
+  // This must watch the response, not the request: a request stream also emits 'close' as soon
+  // as its body has been read, which for a POST is before Hermes has answered — cancelling there
+  // turned every takeover input into a 502.
+  res.on('close', () => {
+    if (!res.writableEnded && !proxyReq.destroyed) proxyReq.destroy()
   })
 
   if (req.method === 'POST' || req.method === 'PUT') {
