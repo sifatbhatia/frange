@@ -4,7 +4,6 @@ using System.Runtime.InteropServices.WindowsRuntime;
 using System.Text;
 using System.Text.Json.Nodes;
 using Hermes.Services;
-using Microsoft.UI;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -19,11 +18,24 @@ using Windows.UI;
 namespace Hermes.Views;
 
 /// <summary>
-/// Hark-Pro-inspired inline live browser viewport card + expandable full-screen
-/// interactive takeover modal (click, scroll, type, keys, back, reload, navigate).
+/// Quiet editorial inline live browser viewport card + expandable full-screen
+/// interactive takeover modal using the Interfrange warm charcoal & sky palette.
 /// </summary>
 public sealed class BrowserLiveView : UserControl
 {
+    // Exact Interfrange palette tokens
+    private static readonly Color ColCanvas = Color.FromArgb(255, 0x12, 0x11, 0x10);
+    private static readonly Color ColCharcoal = Color.FromArgb(255, 0x1A, 0x19, 0x18);
+    private static readonly Color ColRaised = Color.FromArgb(255, 0x23, 0x22, 0x20);
+    private static readonly Color ColBorder = Color.FromArgb(255, 0x30, 0x2E, 0x2B);
+    private static readonly Color ColBorderStrong = Color.FromArgb(255, 0x41, 0x3F, 0x3A);
+    private static readonly Color ColTextBright = Color.FromArgb(255, 0xEF, 0xEB, 0xDF);
+    private static readonly Color ColTextDim = Color.FromArgb(255, 0x9A, 0x97, 0x8D);
+    private static readonly Color ColTextFaint = Color.FromArgb(255, 0x6E, 0x6C, 0x65);
+    private static readonly Color ColSky = Color.FromArgb(255, 0x8D, 0xB8, 0xE8);
+    private static readonly Color ColError = Color.FromArgb(255, 0xE0, 0x7B, 0x6A);
+    private static readonly Color ColSage = Color.FromArgb(255, 0xB5, 0xC9, 0x9A);
+
     public static readonly DependencyProperty PayloadProperty = DependencyProperty.Register(
         nameof(Payload), typeof(JsonObject), typeof(BrowserLiveView),
         new PropertyMetadata(null, (d, _) => ((BrowserLiveView)d).ApplyPayload()));
@@ -50,7 +62,7 @@ public sealed class BrowserLiveView : UserControl
     private string _snapshotUrl = "";
     private string _currentUrl = "";
     private string _currentTitle = "";
-    private string _currentLabel = "Using browser…";
+    private string _currentLabel = "Browser";
     private bool _isActive;
     private bool _success = true;
     private string? _lastEtag;
@@ -69,30 +81,42 @@ public sealed class BrowserLiveView : UserControl
 
         _placeholderText = new TextBlock
         {
-            Text = "Starting live browser…",
+            Text = "Loading browser view…",
             FontFamily = new FontFamily("Cascadia Mono, Consolas"),
-            FontSize = 13,
-            Foreground = Res("HermesTextFaint"),
+            FontSize = 12,
+            Foreground = new SolidColorBrush(ColTextFaint),
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
         };
 
-        _liveSpinner = new BlocksSpinner { Size = 13, Visibility = Visibility.Collapsed };
+        var viewport = new Grid
+        {
+            Height = 310,
+            Background = new SolidColorBrush(ColCanvas),
+        };
+        viewport.Children.Add(_placeholderText);
+        viewport.Children.Add(_previewImage);
+        viewport.Tapped += (_, e) =>
+        {
+            _ = OpenTakeoverModalAsync();
+            e.Handled = true;
+        };
+
+        _liveSpinner = new BlocksSpinner { Size = 12, Visibility = Visibility.Collapsed };
         _doneIcon = new TextBlock
         {
             Text = "✓",
-            FontSize = 14,
-            FontWeight = FontWeights.Bold,
-            Foreground = new SolidColorBrush(Color.FromArgb(255, 34, 197, 94)),
+            FontFamily = new FontFamily("Cascadia Mono, Consolas"),
+            FontSize = 12,
+            Foreground = new SolidColorBrush(ColSage),
             VerticalAlignment = VerticalAlignment.Center,
             Visibility = Visibility.Collapsed,
         };
         _statusLabel = new TextBlock
         {
-            Text = "Using browser…",
-            FontSize = 13.5,
-            FontWeight = FontWeights.Medium,
-            Foreground = Res("HermesTextBright"),
+            Text = "Browser",
+            FontSize = 13,
+            Foreground = new SolidColorBrush(ColTextBright),
             TextTrimming = TextTrimming.CharacterEllipsis,
             MaxLines = 1,
             VerticalAlignment = VerticalAlignment.Center,
@@ -102,7 +126,7 @@ public sealed class BrowserLiveView : UserControl
             Text = "",
             FontFamily = new FontFamily("Cascadia Mono, Consolas"),
             FontSize = 11,
-            Foreground = Res("HermesTextDim"),
+            Foreground = new SolidColorBrush(ColTextFaint),
             TextTrimming = TextTrimming.CharacterEllipsis,
             MaxLines = 1,
             Visibility = Visibility.Collapsed,
@@ -112,87 +136,56 @@ public sealed class BrowserLiveView : UserControl
         labelCol.Children.Add(_statusLabel);
         labelCol.Children.Add(_urlLine);
 
-        var statusRow = new Grid { ColumnSpacing = 9 };
-        statusRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        statusRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        var expandBtn = new Button
+        {
+            Content = "Control",
+            Style = (Style)Application.Current.Resources["QuietButtonStyle"],
+            Foreground = new SolidColorBrush(ColSky),
+            FontFamily = new FontFamily("Cascadia Mono, Consolas"),
+            FontSize = 12,
+            Padding = new Thickness(8, 4, 8, 4),
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        ToolTipService.SetToolTip(expandBtn, "Open full browser view and take control");
+        expandBtn.Click += (_, _) => _ = OpenTakeoverModalAsync();
+
+        var footerGrid = new Grid { ColumnSpacing = 10 };
+        footerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        footerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        footerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
         var iconHost = new Grid { VerticalAlignment = VerticalAlignment.Center };
         iconHost.Children.Add(_liveSpinner);
         iconHost.Children.Add(_doneIcon);
-        statusRow.Children.Add(iconHost);
+        footerGrid.Children.Add(iconHost);
         Grid.SetColumn(labelCol, 1);
-        statusRow.Children.Add(labelCol);
+        footerGrid.Children.Add(labelCol);
+        Grid.SetColumn(expandBtn, 2);
+        footerGrid.Children.Add(expandBtn);
 
-        var statusPill = new Border
+        var footerBar = new Border
         {
-            CornerRadius = new CornerRadius(18),
-            Padding = new Thickness(14, 9, 16, 9),
-            Background = new SolidColorBrush(Color.FromArgb(232, 22, 24, 30)),
-            BorderBrush = new SolidColorBrush(Color.FromArgb(75, 255, 255, 255)),
-            BorderThickness = new Thickness(1),
-            Child = statusRow,
-            HorizontalAlignment = HorizontalAlignment.Left,
-            VerticalAlignment = VerticalAlignment.Bottom,
-            MaxWidth = 440,
+            Background = new SolidColorBrush(ColCharcoal),
+            BorderBrush = new SolidColorBrush(ColBorder),
+            BorderThickness = new Thickness(0, 1, 0, 0),
+            Padding = new Thickness(12, 9, 10, 9),
+            Child = footerGrid,
         };
 
-        var expandBtn = new Button
-        {
-            Width = 40,
-            Height = 40,
-            Padding = new Thickness(0),
-            CornerRadius = new CornerRadius(20),
-            Background = new SolidColorBrush(Color.FromArgb(232, 22, 24, 30)),
-            BorderBrush = new SolidColorBrush(Color.FromArgb(75, 255, 255, 255)),
-            BorderThickness = new Thickness(1),
-            HorizontalAlignment = HorizontalAlignment.Right,
-            VerticalAlignment = VerticalAlignment.Bottom,
-            Content = new FontIcon
-            {
-                Glyph = "\uE740", // FullScreen
-                FontSize = 14,
-                Foreground = Res("HermesTextBright"),
-            },
-        };
-        ToolTipService.SetToolTip(expandBtn, "Expand live browser & take over");
-        expandBtn.Click += (_, _) => _ = OpenTakeoverModalAsync();
-
-        var overlayRow = new Grid
-        {
-            Margin = new Thickness(12),
-            ColumnSpacing = 10,
-            VerticalAlignment = VerticalAlignment.Bottom,
-        };
-        overlayRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        overlayRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        overlayRow.Children.Add(statusPill);
-        Grid.SetColumn(expandBtn, 1);
-        overlayRow.Children.Add(expandBtn);
-
-        var viewport = new Grid
-        {
-            Height = 320,
-            Background = new SolidColorBrush(Color.FromArgb(255, 14, 16, 22)),
-        };
-        viewport.Children.Add(_placeholderText);
-        viewport.Children.Add(_previewImage);
-        viewport.Children.Add(overlayRow);
-        viewport.Tapped += (_, e) =>
-        {
-            if (e.OriginalSource is FrameworkElement fe && IsInsideButton(fe)) return;
-            _ = OpenTakeoverModalAsync();
-            e.Handled = true;
-        };
+        var stack = new StackPanel { Spacing = 0 };
+        stack.Children.Add(viewport);
+        stack.Children.Add(footerBar);
 
         _cardBorder = new Border
         {
-            CornerRadius = new CornerRadius(16),
-            BorderBrush = Res("HermesBorder"),
+            CornerRadius = new CornerRadius(10),
+            BorderBrush = new SolidColorBrush(ColBorder),
             BorderThickness = new Thickness(1),
-            Background = Res("HermesRaised"),
-            MaxWidth = 600,
+            Background = new SolidColorBrush(ColCharcoal),
+            MaxWidth = 580,
             HorizontalAlignment = HorizontalAlignment.Left,
-            Margin = new Thickness(0, 6, 0, 6),
-            Child = viewport,
+            Margin = new Thickness(0, 4, 0, 4),
+            Child = stack,
         };
 
         Content = _cardBorder;
@@ -202,18 +195,6 @@ public sealed class BrowserLiveView : UserControl
             if (_isActive) StartPolling();
         };
     }
-
-    private static bool IsInsideButton(DependencyObject? d)
-    {
-        while (d is not null)
-        {
-            if (d is Button) return true;
-            d = VisualTreeHelper.GetParent(d);
-        }
-        return false;
-    }
-
-    private static Brush Res(string key) => (Brush)Application.Current.Resources[key];
 
     private static (HttpClient? Http, string? BaseUrl) Client()
     {
@@ -249,10 +230,12 @@ public sealed class BrowserLiveView : UserControl
 
         if (_isActive)
         {
+            _placeholderText.Text = "Loading browser view…";
             StartPolling();
         }
         else
         {
+            _placeholderText.Text = _success ? "No preview captured" : "Browser step did not complete";
             _ = LoadSettledFrameAsync();
         }
     }
@@ -264,9 +247,7 @@ public sealed class BrowserLiveView : UserControl
         if (!_isActive)
         {
             _doneIcon.Text = _success ? "✓" : "!";
-            _doneIcon.Foreground = new SolidColorBrush(_success
-                ? Color.FromArgb(255, 34, 197, 94)
-                : Color.FromArgb(255, 245, 158, 11));
+            _doneIcon.Foreground = new SolidColorBrush(_success ? ColSage : ColError);
         }
 
         var headline = !string.IsNullOrWhiteSpace(_currentTitle) && !_isActive
@@ -423,25 +404,25 @@ public sealed class BrowserLiveView : UserControl
             VerticalAlignment = VerticalAlignment.Stretch,
             Source = _previewImage.Source,
         };
-        var tapRipple = new Ellipse
+        var tapMarker = new Ellipse
         {
-            Width = 22,
-            Height = 22,
-            Stroke = new SolidColorBrush(Color.FromArgb(230, 99, 179, 237)),
-            StrokeThickness = 2.5,
-            Fill = new SolidColorBrush(Color.FromArgb(70, 99, 179, 237)),
+            Width = 18,
+            Height = 18,
+            Stroke = new SolidColorBrush(ColSky),
+            StrokeThickness = 2,
+            Fill = new SolidColorBrush(Color.FromArgb(48, 0x8D, 0xB8, 0xE8)),
             Visibility = Visibility.Collapsed,
             IsHitTestVisible = false,
             HorizontalAlignment = HorizontalAlignment.Left,
             VerticalAlignment = VerticalAlignment.Top,
         };
 
-        var statusBadge = new TextBlock
+        var stateText = new TextBlock
         {
-            Text = _isActive ? "● Live" : "Interactive",
+            Text = _isActive ? "live" : "ready",
             FontFamily = new FontFamily("Cascadia Mono, Consolas"),
-            FontSize = 11.5,
-            Foreground = new SolidColorBrush(Color.FromArgb(255, 74, 222, 128)),
+            FontSize = 11,
+            Foreground = new SolidColorBrush(ColTextDim),
             VerticalAlignment = VerticalAlignment.Center,
         };
 
@@ -450,15 +431,19 @@ public sealed class BrowserLiveView : UserControl
             Text = _currentUrl,
             PlaceholderText = "https://…",
             FontFamily = new FontFamily("Cascadia Mono, Consolas"),
-            FontSize = 12.5,
+            FontSize = 12,
+            Foreground = new SolidColorBrush(ColTextBright),
+            Background = new SolidColorBrush(ColRaised),
+            BorderBrush = new SolidColorBrush(ColBorder),
             VerticalAlignment = VerticalAlignment.Center,
         };
 
         var feedbackLine = new TextBlock
         {
-            Text = "Click anywhere on the page to interact, scroll with mouse wheel, or type below.",
-            FontSize = 11.5,
-            Foreground = Res("HermesTextDim"),
+            Text = "Click the page to interact, scroll with the wheel, or type below.",
+            FontFamily = new FontFamily("Cascadia Mono, Consolas"),
+            FontSize = 11,
+            Foreground = new SolidColorBrush(ColTextFaint),
             TextTrimming = TextTrimming.CharacterEllipsis,
         };
 
@@ -499,10 +484,8 @@ public sealed class BrowserLiveView : UserControl
                             urlBox.Text = u;
                             _currentUrl = u;
                         }
-                        statusBadge.Text = act ? "● Live" : (open ? "● Interactive" : "Snapshot");
-                        statusBadge.Foreground = new SolidColorBrush(act || open
-                            ? Color.FromArgb(255, 74, 222, 128)
-                            : Color.FromArgb(255, 156, 163, 175));
+                        stateText.Text = act ? "live" : (open ? "interactive" : "snapshot");
+                        stateText.Foreground = new SolidColorBrush(act ? ColSage : (open ? ColTextDim : ColTextFaint));
                     });
                 }
             }
@@ -518,25 +501,35 @@ public sealed class BrowserLiveView : UserControl
                 using var resp = await http.PostAsync($"{baseUrl}{_inputUrl}", content, cts.Token);
                 if (!resp.IsSuccessStatusCode)
                 {
-                    var err = await resp.Content.ReadAsStringAsync(cts.Token);
-                    DispatcherQueue.TryEnqueue(() => feedbackLine.Text = $"Browser takeover unavailable: {err}");
+                    DispatcherQueue.TryEnqueue(() =>
+                    {
+                        feedbackLine.Text = "Browser session is closed (read-only snapshot).";
+                        feedbackLine.Foreground = new SolidColorBrush(ColError);
+                    });
                     return;
                 }
+                DispatcherQueue.TryEnqueue(() => feedbackLine.Foreground = new SolidColorBrush(ColTextFaint));
                 await RefreshModalFrameAsync(force: false);
             }
             catch (Exception ex)
             {
-                DispatcherQueue.TryEnqueue(() => feedbackLine.Text = ex.Message);
+                DispatcherQueue.TryEnqueue(() =>
+                {
+                    feedbackLine.Text = ex.Message;
+                    feedbackLine.Foreground = new SolidColorBrush(ColError);
+                });
             }
         }
 
-        Button SmallBtn(string text, Action onClick, string tip)
+        Button KeyBtn(string text, Action onClick, string tip)
         {
             var b = new Button
             {
                 Content = text,
                 Padding = new Thickness(10, 5, 10, 5),
-                FontSize = 13,
+                FontFamily = new FontFamily("Cascadia Mono, Consolas"),
+                FontSize = 12,
+                Foreground = new SolidColorBrush(ColSky),
                 Style = (Style)Application.Current.Resources["QuietButtonStyle"],
             };
             ToolTipService.SetToolTip(b, tip);
@@ -558,22 +551,24 @@ public sealed class BrowserLiveView : UserControl
         navBar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         navBar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         navBar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var backBtn = SmallBtn("←", () => _ = SendInputAsync(new JsonObject { ["type"] = "back" }, "Going back…"), "Back");
-        var reloadBtn = SmallBtn("↻", () => _ = SendInputAsync(new JsonObject { ["type"] = "reload" }, "Reloading…"), "Reload");
+        var backBtn = KeyBtn("←", () => _ = SendInputAsync(new JsonObject { ["type"] = "back" }, "Back"), "Back");
+        var reloadBtn = KeyBtn("↻", () => _ = SendInputAsync(new JsonObject { ["type"] = "reload" }, "Reloading…"), "Reload");
         navBar.Children.Add(backBtn);
         Grid.SetColumn(reloadBtn, 1); navBar.Children.Add(reloadBtn);
         Grid.SetColumn(urlBox, 2); navBar.Children.Add(urlBox);
-        Grid.SetColumn(statusBadge, 3); navBar.Children.Add(statusBadge);
+        Grid.SetColumn(stateText, 3); navBar.Children.Add(stateText);
 
         var stage = new Grid
         {
-            Background = new SolidColorBrush(Color.FromArgb(255, 10, 12, 18)),
-            CornerRadius = new CornerRadius(12),
+            Background = new SolidColorBrush(ColCanvas),
+            CornerRadius = new CornerRadius(8),
+            BorderBrush = new SolidColorBrush(ColBorder),
+            BorderThickness = new Thickness(1),
             Height = 520,
             MinWidth = 760,
         };
         stage.Children.Add(modalImage);
-        stage.Children.Add(tapRipple);
+        stage.Children.Add(tapMarker);
 
         bool TryComputeNormalized(Windows.Foundation.Point pt, out double nx, out double ny)
         {
@@ -601,13 +596,13 @@ public sealed class BrowserLiveView : UserControl
         {
             var pt = e.GetCurrentPoint(stage).Position;
             if (!TryComputeNormalized(pt, out var nx, out var ny)) return;
-            tapRipple.Margin = new Thickness(pt.X - 11, pt.Y - 11, 0, 0);
-            tapRipple.Visibility = Visibility.Visible;
-            _ = Task.Delay(320).ContinueWith(_ => DispatcherQueue.TryEnqueue(() => tapRipple.Visibility = Visibility.Collapsed));
+            tapMarker.Margin = new Thickness(pt.X - 9, pt.Y - 9, 0, 0);
+            tapMarker.Visibility = Visibility.Visible;
+            _ = Task.Delay(260).ContinueWith(_ => DispatcherQueue.TryEnqueue(() => tapMarker.Visibility = Visibility.Collapsed));
             var right = e.GetCurrentPoint(stage).Properties.IsRightButtonPressed;
             _ = SendInputAsync(
                 new JsonObject { ["type"] = "click", ["nx"] = nx, ["ny"] = ny, ["button"] = right ? "right" : "left" },
-                $"Clicked ({Math.Round(nx * 100)}%, {Math.Round(ny * 100)}%)");
+                $"Click {Math.Round(nx * 100)}%, {Math.Round(ny * 100)}%");
         };
 
         stage.PointerWheelChanged += (_, e) =>
@@ -617,13 +612,16 @@ public sealed class BrowserLiveView : UserControl
             TryComputeNormalized(pt, out var nx, out var ny);
             var dy = -props.MouseWheelDelta * 2.5;
             e.Handled = true;
-            _ = SendInputAsync(new JsonObject { ["type"] = "wheel", ["nx"] = nx, ["ny"] = ny, ["deltaY"] = dy }, "Scrolled page");
+            _ = SendInputAsync(new JsonObject { ["type"] = "wheel", ["nx"] = nx, ["ny"] = ny, ["deltaY"] = dy }, "Scroll");
         };
 
         var typeBox = new TextBox
         {
-            PlaceholderText = "Type into focused browser field (Enter sends)…",
+            PlaceholderText = "Type into focused field…",
             FontSize = 13,
+            Foreground = new SolidColorBrush(ColTextBright),
+            Background = new SolidColorBrush(ColRaised),
+            BorderBrush = new SolidColorBrush(ColBorder),
         };
         void SubmitText(bool pressEnter)
         {
@@ -633,7 +631,7 @@ public sealed class BrowserLiveView : UserControl
             var payload = string.IsNullOrEmpty(t)
                 ? new JsonObject { ["type"] = "key", ["key"] = "Enter" }
                 : new JsonObject { ["type"] = "type", ["text"] = t, ["submit"] = pressEnter };
-            _ = SendInputAsync(payload, string.IsNullOrEmpty(t) ? "Pressed Enter" : "Typed text");
+            _ = SendInputAsync(payload, string.IsNullOrEmpty(t) ? "Enter" : "Typed");
         }
         typeBox.KeyDown += (_, e) =>
         {
@@ -648,11 +646,11 @@ public sealed class BrowserLiveView : UserControl
         inputBar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         inputBar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         inputBar.Children.Add(typeBox);
-        var sendTextBtn = SmallBtn("Type", () => SubmitText(false), "Insert text");
-        var enterBtn = SmallBtn("↵", () => _ = SendInputAsync(new JsonObject { ["type"] = "key", ["key"] = "Enter" }, "Enter"), "Enter key");
-        var bkspBtn = SmallBtn("⌫", () => _ = SendInputAsync(new JsonObject { ["type"] = "key", ["key"] = "Backspace" }, "Backspace"), "Backspace");
-        var upBtn = SmallBtn("↑", () => _ = SendInputAsync(new JsonObject { ["type"] = "wheel", ["nx"] = 0.5, ["ny"] = 0.5, ["deltaY"] = -420 }, "Scroll up"), "Scroll up");
-        var downBtn = SmallBtn("↓", () => _ = SendInputAsync(new JsonObject { ["type"] = "wheel", ["nx"] = 0.5, ["ny"] = 0.5, ["deltaY"] = 420 }, "Scroll down"), "Scroll down");
+        var sendTextBtn = KeyBtn("Type", () => SubmitText(false), "Insert text");
+        var enterBtn = KeyBtn("↵", () => _ = SendInputAsync(new JsonObject { ["type"] = "key", ["key"] = "Enter" }, "Enter"), "Enter");
+        var bkspBtn = KeyBtn("⌫", () => _ = SendInputAsync(new JsonObject { ["type"] = "key", ["key"] = "Backspace" }, "Backspace"), "Backspace");
+        var upBtn = KeyBtn("↑", () => _ = SendInputAsync(new JsonObject { ["type"] = "wheel", ["nx"] = 0.5, ["ny"] = 0.5, ["deltaY"] = -420 }, "Scroll up"), "Scroll up");
+        var downBtn = KeyBtn("↓", () => _ = SendInputAsync(new JsonObject { ["type"] = "wheel", ["nx"] = 0.5, ["ny"] = 0.5, ["deltaY"] = 420 }, "Scroll down"), "Scroll down");
         Grid.SetColumn(sendTextBtn, 1); inputBar.Children.Add(sendTextBtn);
         Grid.SetColumn(enterBtn, 2); inputBar.Children.Add(enterBtn);
         Grid.SetColumn(bkspBtn, 3); inputBar.Children.Add(bkspBtn);
@@ -668,14 +666,14 @@ public sealed class BrowserLiveView : UserControl
         var dialog = new ContentDialog
         {
             XamlRoot = XamlRoot,
-            Title = string.IsNullOrWhiteSpace(_currentTitle) ? "Live Browser" : _currentTitle,
+            Title = string.IsNullOrWhiteSpace(_currentTitle) ? "Browser" : _currentTitle,
             CloseButtonText = "Done",
             Content = body,
-            Background = Res("HermesRaised"),
+            Background = new SolidColorBrush(ColCharcoal),
+            BorderBrush = new SolidColorBrush(ColBorderStrong),
             Resources = { ["ContentDialogMaxWidth"] = 980.0 },
         };
 
-        // Live refresh loop while the takeover modal is open.
         _ = Task.Run(async () =>
         {
             while (!cts.IsCancellationRequested)

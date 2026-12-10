@@ -20,12 +20,12 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -37,7 +37,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
@@ -45,7 +44,6 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
@@ -67,14 +65,21 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlin.math.min
 
-private val GlassBg = Color(0xE816181E)
-private val GlassBorder = Color(0x4DFFFFFF)
-private val LiveGreen = Color(0xFF22C55E)
-private val WarnAmber = Color(0xFFF59E0B)
+// Exact Interfrange palette tokens
+private val ColCanvas = Color(0xFF121110)
+private val ColCharcoal = Color(0xFF1A1918)
+private val ColRaised = Color(0xFF232220)
+private val ColBorder = Color(0xFF302E2B)
+private val ColTextBright = Color(0xFFEFEBDF)
+private val ColTextDim = Color(0xFF9A978D)
+private val ColTextFaint = Color(0xFF6E6C65)
+private val ColSky = Color(0xFF8DB8E8)
+private val ColError = Color(0xFFE07B6A)
+private val ColSage = Color(0xFFB5C99A)
 
 /**
- * Hark-Pro-inspired inline live browser viewport card + expandable full-screen
- * interactive takeover viewer for Android.
+ * Quiet editorial inline live browser card + full-screen interactive takeover viewer
+ * styled with the Interfrange warm charcoal & sky palette.
  */
 @Composable
 fun BrowserLiveCard(content: BrowserLiveContent, client: BridgeClient) {
@@ -140,96 +145,87 @@ fun BrowserLiveCard(content: BrowserLiveContent, client: BridgeClient) {
         else -> "Browser"
     }
     val ok = content.success != false
+    val shape = RoundedCornerShape(10.dp)
 
-    Box(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .aspectRatio(16f / 10f)
-            .clip(RoundedCornerShape(18.dp))
-            .background(Color(0xFF0E1016))
-            .border(1.dp, Theme.border, RoundedCornerShape(18.dp))
+            .clip(shape)
+            .background(ColCharcoal)
+            .border(1.dp, ColBorder, shape)
             .clickable { expanded = true },
     ) {
-        val bmp = bitmap
-        if (bmp != null) {
-            Image(
-                bitmap = bmp,
-                contentDescription = headline,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-            )
-        } else {
-            Text(
-                text = if (content.active) "Starting live browser…" else "Browser snapshot",
-                style = Theme.monoLabel.copy(color = Theme.textDim),
-                modifier = Modifier.align(Alignment.Center),
-            )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(16f / 10f)
+                .background(ColCanvas),
+            contentAlignment = Alignment.Center,
+        ) {
+            val bmp = bitmap
+            if (bmp != null) {
+                Image(
+                    bitmap = bmp,
+                    contentDescription = headline,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                Text(
+                    text = if (content.active) "Loading browser view…" else if (ok) "No preview captured" else "Browser step did not complete",
+                    style = Theme.monoLabel.copy(color = ColTextFaint, fontSize = 12.sp),
+                )
+            }
         }
 
-        // Bottom overlay bar: floating frosted status pill + circular expand button (Hark Pro layout)
+        HorizontalDivider(thickness = 1.dp, color = ColBorder)
+
         Row(
             modifier = Modifier
-                .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .padding(10.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                .background(ColCharcoal)
+                .padding(horizontal = 12.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(GlassBg)
-                    .border(1.dp, GlassBorder, RoundedCornerShape(20.dp))
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                if (content.active) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(14.dp),
-                        strokeWidth = 2.dp,
-                        color = LiveGreen,
-                    )
-                } else {
+            if (content.active) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(12.dp),
+                    strokeWidth = 1.5.dp,
+                    color = ColTextDim,
+                )
+            } else {
+                Text(
+                    text = if (ok) "✓" else "!",
+                    style = Theme.monoLabel.copy(color = if (ok) ColSage else ColError, fontSize = 12.sp),
+                )
+            }
+
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = headline,
+                    color = ColTextBright,
+                    fontSize = 13.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (liveUrl.isNotBlank()) {
                     Text(
-                        text = if (ok) "✓" else "!",
-                        color = if (ok) LiveGreen else WarnAmber,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = headline,
-                        color = Color.White,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium,
+                        text = liveUrl.removePrefix("https://").removePrefix("http://"),
+                        style = Theme.monoLabel.copy(fontSize = 11.sp, color = ColTextFaint),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    if (liveUrl.isNotBlank()) {
-                        Text(
-                            text = liveUrl.removePrefix("https://").removePrefix("http://"),
-                            style = Theme.monoLabel.copy(fontSize = 10.sp, color = Color(0xFFB0B7C3)),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
                 }
             }
 
-            Box(
+            Text(
+                text = "Control",
+                style = Theme.monoLabel.copy(color = ColSky, fontSize = 12.sp),
                 modifier = Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .background(GlassBg)
-                    .border(1.dp, GlassBorder, CircleShape)
-                    .clickable { expanded = true },
-                contentAlignment = Alignment.Center,
-            ) {
-                Text("⤢", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-            }
+                    .clickable { expanded = true }
+                    .padding(horizontal = 4.dp, vertical = 2.dp),
+            )
         }
     }
 
@@ -265,9 +261,9 @@ private fun BrowserTakeoverDialog(
     var urlDraft by remember { mutableStateOf(initialUrl) }
     var typeDraft by remember { mutableStateOf("") }
     var statusText by remember { mutableStateOf("Tap page to click · scroll or type below") }
+    var statusIsError by remember { mutableStateOf(false) }
     var browserOpen by remember { mutableStateOf(true) }
     var stageSize by remember { mutableStateOf(IntSize.Zero) }
-    var lastTap by remember { mutableStateOf<Offset?>(null) }
 
     suspend fun refreshFrame(force: Boolean) {
         runCatching {
@@ -292,9 +288,11 @@ private fun BrowserTakeoverDialog(
     fun sendInput(payload: JsonObject, hint: String) {
         scope.launch {
             statusText = hint
+            statusIsError = false
             val ok = runCatching { client.browserLiveInput(inputUrl, payload) }.getOrDefault(false)
             if (!ok) {
                 statusText = "Browser session closed (read-only snapshot)"
+                statusIsError = true
             } else {
                 refreshFrame(force = false)
             }
@@ -315,35 +313,34 @@ private fun BrowserTakeoverDialog(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color(0xFF0B0D12))
+                .background(ColCanvas)
                 .statusBarsPadding()
                 .navigationBarsPadding()
                 .imePadding()
-                .padding(10.dp),
+                .padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            // Top bar: Back, Reload, URL bar, Done
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                TakeoverChip("←") { sendInput(buildJsonObject { put("type", JsonPrimitive("back")) }, "Going back…") }
-                TakeoverChip("↻") { sendInput(buildJsonObject { put("type", JsonPrimitive("reload")) }, "Reloading…") }
+                TakeoverAction("←") { sendInput(buildJsonObject { put("type", JsonPrimitive("back")) }, "Back") }
+                TakeoverAction("↻") { sendInput(buildJsonObject { put("type", JsonPrimitive("reload")) }, "Reloading…") }
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(Color(0xFF171A23))
-                        .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(ColRaised)
+                        .border(1.dp, ColBorder, RoundedCornerShape(8.dp))
                         .padding(horizontal = 10.dp, vertical = 8.dp),
                 ) {
                     BasicTextField(
                         value = urlDraft,
                         onValueChange = { urlDraft = it },
                         singleLine = true,
-                        textStyle = Theme.monoLabel.copy(color = Color.White, fontSize = 12.sp),
-                        cursorBrush = SolidColor(LiveGreen),
+                        textStyle = Theme.monoLabel.copy(color = ColTextBright, fontSize = 12.sp),
+                        cursorBrush = SolidColor(ColSky),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
                         keyboardActions = KeyboardActions(onGo = {
                             if (urlDraft.isNotBlank()) {
@@ -359,17 +356,16 @@ private fun BrowserTakeoverDialog(
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
-                TakeoverChip("Done", accent = true) { onDismiss() }
+                TakeoverAction("Done") { onDismiss() }
             }
 
-            // Live interactive viewport
             Box(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(Color(0xFF06070A))
-                    .border(1.dp, Color(0x28FFFFFF), RoundedCornerShape(14.dp))
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(ColCharcoal)
+                    .border(1.dp, ColBorder, RoundedCornerShape(8.dp))
                     .onSizeChanged { stageSize = it }
                     .pointerInput(bitmap, stageSize) {
                         detectTapGestures { offset ->
@@ -387,14 +383,13 @@ private fun BrowserTakeoverDialog(
                             if (offset.x < ox || offset.x > ox + rw || offset.y < oy || offset.y > oy + rh) return@detectTapGestures
                             val nx = ((offset.x - ox) / rw).coerceIn(0f, 1f).toDouble()
                             val ny = ((offset.y - oy) / rh).coerceIn(0f, 1f).toDouble()
-                            lastTap = offset
                             sendInput(
                                 buildJsonObject {
                                     put("type", JsonPrimitive("click"))
                                     put("nx", JsonPrimitive(nx))
                                     put("ny", JsonPrimitive(ny))
                                 },
-                                "Clicked (${(nx * 100).toInt()}%, ${(ny * 100).toInt()}%)",
+                                "Click ${(nx * 100).toInt()}%, ${(ny * 100).toInt()}%",
                             )
                         }
                     },
@@ -409,28 +404,10 @@ private fun BrowserTakeoverDialog(
                         modifier = Modifier.fillMaxSize(),
                     )
                 } else {
-                    Text("Waiting for browser frame…", style = Theme.monoLabel.copy(color = Theme.textDim))
-                }
-
-                // Status badge top-right
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(10.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(GlassBg)
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                ) {
-                    Text(
-                        text = if (browserOpen) "● Interactive" else "Snapshot",
-                        color = if (browserOpen) LiveGreen else Color(0xFF9CA3AF),
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Medium,
-                    )
+                    Text("Waiting for browser frame…", style = Theme.monoLabel.copy(color = ColTextFaint))
                 }
             }
 
-            // Bottom takeover input + quick keys
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -439,20 +416,20 @@ private fun BrowserTakeoverDialog(
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(Color(0xFF171A23))
-                        .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(ColRaised)
+                        .border(1.dp, ColBorder, RoundedCornerShape(8.dp))
                         .padding(horizontal = 10.dp, vertical = 9.dp),
                 ) {
                     if (typeDraft.isEmpty()) {
-                        Text("Type into focused field…", color = Color(0xFF6B7280), fontSize = 13.sp)
+                        Text("Type into focused field…", color = ColTextFaint, fontSize = 13.sp)
                     }
                     BasicTextField(
                         value = typeDraft,
                         onValueChange = { typeDraft = it },
                         singleLine = true,
-                        textStyle = Theme.body.copy(color = Color.White, fontSize = 13.sp),
-                        cursorBrush = SolidColor(LiveGreen),
+                        textStyle = Theme.body.copy(color = ColTextBright, fontSize = 13.sp),
+                        cursorBrush = SolidColor(ColSky),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                         keyboardActions = KeyboardActions(onSend = {
                             val t = typeDraft
@@ -466,12 +443,12 @@ private fun BrowserTakeoverDialog(
                                     put("submit", JsonPrimitive(true))
                                 }
                             }
-                            sendInput(payload, if (t.isEmpty()) "Enter" else "Typed text")
+                            sendInput(payload, if (t.isEmpty()) "Enter" else "Typed")
                         }),
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
-                TakeoverChip("↵") {
+                TakeoverAction("↵") {
                     val t = typeDraft
                     typeDraft = ""
                     val payload = if (t.isEmpty()) {
@@ -481,41 +458,52 @@ private fun BrowserTakeoverDialog(
                     }
                     sendInput(payload, "Sent")
                 }
-                TakeoverChip("⌫") { sendInput(buildJsonObject { put("type", JsonPrimitive("key")); put("key", JsonPrimitive("Backspace")) }, "Backspace") }
-                TakeoverChip("↑") {
+                TakeoverAction("⌫") { sendInput(buildJsonObject { put("type", JsonPrimitive("key")); put("key", JsonPrimitive("Backspace")) }, "Backspace") }
+                TakeoverAction("↑") {
                     sendInput(buildJsonObject {
                         put("type", JsonPrimitive("wheel")); put("nx", JsonPrimitive(0.5)); put("ny", JsonPrimitive(0.5)); put("deltaY", JsonPrimitive(-420.0))
-                    }, "Scrolled up")
+                    }, "Scroll up")
                 }
-                TakeoverChip("↓") {
+                TakeoverAction("↓") {
                     sendInput(buildJsonObject {
                         put("type", JsonPrimitive("wheel")); put("nx", JsonPrimitive(0.5)); put("ny", JsonPrimitive(0.5)); put("deltaY", JsonPrimitive(420.0))
-                    }, "Scrolled down")
+                    }, "Scroll down")
                 }
             }
 
-            Text(
-                text = statusText,
-                style = Theme.monoLabel.copy(fontSize = 11.sp, color = Color(0xFF9CA3AF)),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = statusText,
+                    style = Theme.monoLabel.copy(fontSize = 11.sp, color = if (statusIsError) ColError else ColTextFaint),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = if (browserOpen) "interactive" else "snapshot",
+                    style = Theme.monoLabel.copy(fontSize = 11.sp, color = if (browserOpen) ColTextDim else ColTextFaint),
+                )
+            }
             Spacer(Modifier.height(2.dp))
         }
     }
 }
 
 @Composable
-private fun TakeoverChip(label: String, accent: Boolean = false, onClick: () -> Unit) {
+private fun TakeoverAction(label: String, onClick: () -> Unit) {
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(if (accent) Color(0xFF1F2937) else Color(0xFF171A23))
-            .border(1.dp, if (accent) LiveGreen.copy(alpha = 0.55f) else Color(0x33FFFFFF), RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(8.dp))
+            .background(ColRaised)
+            .border(1.dp, ColBorder, RoundedCornerShape(8.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+        Text(label, style = Theme.monoLabel.copy(color = ColSky, fontSize = 12.sp))
     }
 }
