@@ -7,7 +7,7 @@ import Observation
 import UniformTypeIdentifiers
 
 struct Attachment: Identifiable, Sendable {
-    static let maxBytes = 25 * 1024 * 1024
+    static let maxCount = 10
     /// Bridge keeps uploads for 60 min; re-upload a little before that.
     static let uploadTTL: TimeInterval = 50 * 60
     let id = UUID()
@@ -27,15 +27,7 @@ struct Attachment: Identifiable, Sendable {
         try await Task.detached(priority: .userInitiated) {
             let scoped = url.startAccessingSecurityScopedResource()
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-            let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize
-            if let size, size > maxBytes { throw BridgeFailure.largeFile }
-            let handle = try FileHandle(forReadingFrom: url)
-            defer { try? handle.close() }
-            var data = Data()
-            while let chunk = try handle.read(upToCount: min(256 * 1024, maxBytes + 1 - data.count)), !chunk.isEmpty {
-                data.append(chunk)
-                if data.count > maxBytes { throw BridgeFailure.largeFile }
-            }
+            let data = try Data(contentsOf: url, options: .mappedIfSafe)
             let mime = UTType(filenameExtension: url.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
             if mime.hasPrefix("image/") {
                 let prepared = ImagePrep.prepare(name: url.lastPathComponent, mime: mime, data: data)
@@ -46,7 +38,6 @@ struct Attachment: Identifiable, Sendable {
     }
 
     static func make(name: String, mimeType: String, data: Data) throws -> Attachment {
-        guard data.count <= maxBytes else { throw BridgeFailure.largeFile }
         guard !data.isEmpty else { throw BridgeFailure.emptyFile }
         return Attachment(name: name, mimeType: mimeType, data: data)
     }
@@ -324,6 +315,10 @@ final class ChatModel {
     }
 
     func add(_ attachment: Attachment) {
+        if attachments.count >= Attachment.maxCount {
+            error = "You can attach up to \(Attachment.maxCount) files at a time."
+            return
+        }
         attachments.append(attachment)
         error = nil
         queueUpload(attachment)

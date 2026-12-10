@@ -59,9 +59,41 @@ public struct Work: Equatable, Sendable {
     public let startedAt: Date?
     public private(set) var live = true
     public private(set) var duration: Int?
+    public var liveStatus: String?
+
+    public static let kaomojiFrames: [String] = [
+        "(ᵔ_ᵔ) reasoning…",
+        "(¬‿¬) brainstorming…",
+        "(•‿•) pondering…",
+        "(◔_◔) inspecting…",
+        "(•̀ᴗ•́)و working…",
+        "(°_°) checking…",
+        "( ˙꒳˙ ) thinking…",
+        "(ง •̀_•́)ง crafting…",
+        "( ˘▾˘ ) tracing…",
+        "(◉_◉) analyzing…",
+    ]
+
+    public static func kaomojiForTool(_ rawName: String) -> String {
+        let name = rawName.hasPrefix("hermes_") ? String(rawName.dropFirst(7)) : rawName
+        switch name {
+        case "read_file", "search_files", "skill_view", "skills_list": return "(◔_◔) reading…"
+        case "terminal", "execute_code": return "(°_°) running command…"
+        case "patch", "write_file": return "(•̀ᴗ•́)و editing…"
+        case "web_search", "web_extract": return "(•‿•) searching…"
+        case "browser_exec", "browser_navigate", "browser_click", "browser_snapshot": return "(◉_◉) browsing…"
+        case "media_watch", "vision_analyze", "video_analyze": return "(◉_◉) watching…"
+        case "image_generate": return "(ง •̀_•́)ง generating image…"
+        case "delegated_agent", "delegate_task": return "(¬‿¬) coordinating…"
+        default: return "(ᵔ_ᵔ) \(name.replacingOccurrences(of: "_", with: " "))…"
+        }
+    }
 
     public var label: String {
-        if live { return "Working…" }
+        if live {
+            if let liveStatus, !liveStatus.isEmpty { return liveStatus }
+            return Self.kaomojiFrames[0]
+        }
         let tools = entries.filter { if case .tool = $0.kind { return true }; return false }.count
         if let duration { return "\(tools == 0 ? "Thought" : "Worked") for \(Self.formatDuration(duration))" }
         switch tools {
@@ -74,6 +106,7 @@ public struct Work: Equatable, Sendable {
     mutating func finish(at end: Date?) {
         guard live else { return }
         live = false
+        liveStatus = nil
         if let startedAt, let end,
            let seconds = Int(exactly: end.timeIntervalSince(startedAt).rounded(.toNearestOrEven)) {
             duration = max(1, seconds)
@@ -257,6 +290,9 @@ public struct Transcript: Equatable, Sendable {
             thoughtIndex = nil
             _ = appendWork(.tool(id: id, name: name), at: now)
             tools[id] = currentWork
+            if let wid = currentWork {
+                updateWork(wid) { $0.liveStatus = Work.kaomojiForTool(name) }
+            }
         case let .toolArgs(id, delta):
             if pendingPrompts[id] != nil { pendingPrompts[id]?.args += delta }
             else { updateTool(id) { $0.text += delta } }
@@ -280,6 +316,10 @@ public struct Transcript: Equatable, Sendable {
             let item = ChatItem(id: id, content: .browserLive(content))
             if let index = index(of: id) { items[index] = item }
             else { items.append(item) }
+        case let .custom(name, value) where name == "hermes.thinking":
+            let status = (value?["text"]?.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let wid = ensureWork(at: now)
+            updateWork(wid) { $0.liveStatus = status.isEmpty ? nil : status }
         case let .custom(name, value) where name == "hermes.request.settled":
             if let id = value?["promptId"]?.string { settlePrompt(id, answer: "handled on another device") }
         case let .custom(name, value) where name == "hermes.system":

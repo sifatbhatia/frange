@@ -8,6 +8,8 @@ namespace Hermes.Models;
 
 public abstract partial class ChatItem : ObservableObject;
 
+public sealed record UserAttachmentCard(string Badge, string Name);
+
 public sealed partial class UserItem : ChatItem
 {
     public required string Text { get; init; }
@@ -29,6 +31,24 @@ public sealed partial class UserItem : ChatItem
 
     public bool HasText => Text.Length > 0;
     public bool HasFiles => Files.Count > 0;
+
+    public IReadOnlyList<UserAttachmentCard> AttachmentCards =>
+        Files.Select(f => new UserAttachmentCard(BadgeForFile(f), f)).ToArray();
+
+    public static string BadgeForFile(string filename)
+    {
+        var ext = System.IO.Path.GetExtension(filename).TrimStart('.').ToLowerInvariant();
+        return ext switch
+        {
+            "png" or "jpg" or "jpeg" or "gif" or "webp" or "heic" or "avif" or "bmp" or "svg" => "IMG",
+            "mp4" or "mov" or "webm" or "mkv" or "m4v" => "VID",
+            "mp3" or "wav" or "m4a" or "ogg" or "flac" => "AUD",
+            "pdf" => "PDF",
+            "zip" or "tar" or "gz" or "7z" or "rar" => "ZIP",
+            "json" or "yaml" or "yml" or "xml" or "csv" or "ts" or "tsx" or "js" or "py" or "cs" or "kt" or "swift" or "rs" or "go" or "md" => "CODE",
+            _ => "FILE",
+        };
+    }
 }
 
 public sealed partial class AssistantItem : ChatItem
@@ -136,11 +156,45 @@ public sealed partial class WorkEntry : ObservableObject
 
 public sealed partial class WorkItem : ChatItem
 {
+    public static readonly string[] KaomojiFrames =
+    [
+        "(ᵔ_ᵔ) reasoning…",
+        "(¬‿¬) brainstorming…",
+        "(•‿•) pondering…",
+        "(◔_◔) inspecting…",
+        "(•̀ᴗ•́)و working…",
+        "(°_°) checking…",
+        "( ˙꒳˙ ) thinking…",
+        "(ง •̀_•́)ง crafting…",
+        "( ˘▾˘ ) tracing…",
+        "(◉_◉) analyzing…",
+    ];
+
+    public static string KaomojiForTool(string rawName)
+    {
+        var name = rawName.StartsWith("hermes_", StringComparison.Ordinal) ? rawName[7..] : rawName;
+        return name switch
+        {
+            "read_file" or "search_files" or "skill_view" or "skills_list" => "(◔_◔) reading…",
+            "terminal" or "execute_code" => "(°_°) running command…",
+            "patch" or "write_file" => "(•̀ᴗ•́)و editing…",
+            "web_search" or "web_extract" => "(•‿•) searching…",
+            "browser_exec" or "browser_navigate" or "browser_click" or "browser_snapshot" => "(◉_◉) browsing…",
+            "media_watch" or "vision_analyze" or "video_analyze" => "(◉_◉) watching…",
+            "image_generate" => "(ง •̀_•́)ง generating image…",
+            "delegated_agent" or "delegate_task" => "(¬‿¬) coordinating…",
+            _ => $"(ᵔ_ᵔ) {name.Replace('_', ' ')}…",
+        };
+    }
+
     public ObservableCollection<WorkEntry> Entries { get; } = [];
     public DateTime StartedAt { get; init; } = DateTime.UtcNow;
 
     /// <summary>False for stored history rows that carry no timestamps, so no duration is claimed.</summary>
     public bool HasTimes { get; init; } = true;
+
+    private int _kaomojiIndex;
+    private DateTime _statusHoldUntil = DateTime.MinValue;
 
     [ObservableProperty]
     public partial bool Live { get; set; } = true;
@@ -149,7 +203,34 @@ public sealed partial class WorkItem : ChatItem
     public partial bool IsExpanded { get; set; }
 
     [ObservableProperty]
-    public partial string Label { get; set; } = "Working…";
+    public partial string Label { get; set; } = KaomojiFrames[0];
+
+    public void SetLiveStatus(string? text)
+    {
+        if (!Live) return;
+        var clean = (text ?? "").Trim();
+        if (clean.Length == 0)
+        {
+            _statusHoldUntil = DateTime.MinValue;
+            return;
+        }
+        Label = clean;
+        _statusHoldUntil = DateTime.UtcNow.AddSeconds(5);
+    }
+
+    public void SetToolStatus(string toolName)
+    {
+        if (!Live) return;
+        Label = KaomojiForTool(toolName);
+        _statusHoldUntil = DateTime.UtcNow.AddSeconds(4);
+    }
+
+    public void AdvanceKaomoji()
+    {
+        if (!Live || DateTime.UtcNow < _statusHoldUntil) return;
+        _kaomojiIndex = (_kaomojiIndex + 1) % KaomojiFrames.Length;
+        Label = KaomojiFrames[_kaomojiIndex];
+    }
 
     [RelayCommand]
     private void Toggle() => IsExpanded = !IsExpanded;

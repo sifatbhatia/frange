@@ -62,21 +62,24 @@ object ImagePrep {
             Plan.Keep -> return Prepared(name, mime, data)
             Plan.Transcode -> {
                 val bitmap = try {
-                    val source = if (uri != null) {
-                        ImageDecoder.createSource(resolver, uri)
-                    } else {
-                        ImageDecoder.createSource(ByteBuffer.wrap(data))
-                    }
-                    ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
-                        decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-                        val edge = max(info.size.width, info.size.height)
-                        if (edge > MAX_EDGE) {
-                            val scale = MAX_EDGE.toDouble() / edge
-                            decoder.setTargetSize(
-                                max(1, (info.size.width * scale).roundToInt()),
-                                max(1, (info.size.height * scale).roundToInt()),
-                            )
+                    val decode: (ImageDecoder.Source) -> Bitmap = { src ->
+                        ImageDecoder.decodeBitmap(src) { decoder, info, _ ->
+                            decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                            val edge = max(info.size.width, info.size.height)
+                            if (edge > MAX_EDGE) {
+                                val scale = MAX_EDGE.toDouble() / edge
+                                decoder.setTargetSize(
+                                    max(1, (info.size.width * scale).roundToInt()),
+                                    max(1, (info.size.height * scale).roundToInt()),
+                                )
+                            }
                         }
+                    }
+                    if (uri != null) {
+                        runCatching { decode(ImageDecoder.createSource(resolver, uri)) }
+                            .getOrElse { decode(ImageDecoder.createSource(ByteBuffer.wrap(data))) }
+                    } else {
+                        decode(ImageDecoder.createSource(ByteBuffer.wrap(data)))
                     }
                 } catch (e: Exception) {
                     // Not really an image (or an unsupported codec): send it as a plain file.

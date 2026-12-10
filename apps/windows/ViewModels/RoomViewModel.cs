@@ -110,14 +110,17 @@ public sealed partial class RoomViewModel : ObservableObject
     public bool HasPendingAttachments => PendingAttachments.Count > 0;
     public bool CanSend => !Sending && !Opening && (!string.IsNullOrWhiteSpace(Draft) || PendingAttachments.Count > 0) && Room.State != "disbanded";
 
+    public const int MaxAttachments = 10;
+
     public void AddAttachment(string name, string mime, byte[] bytes)
     {
         if (bytes.Length == 0) return;
-        if (bytes.Length > 15 * 1024 * 1024)
+        if (PendingAttachments.Count >= MaxAttachments)
         {
-            Error = $"{name} is over 15 MB.";
+            Error = $"You can attach up to {MaxAttachments} files at a time.";
             return;
         }
+        Error = null;
         var label = bytes.Length < 1024 ? $"{bytes.Length} B"
             : bytes.Length < 1024 * 1024 ? $"{bytes.Length / 1024.0:F0} KB"
             : $"{bytes.Length / (1024.0 * 1024.0):F1} MB";

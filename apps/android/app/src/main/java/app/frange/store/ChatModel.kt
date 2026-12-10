@@ -39,12 +39,11 @@ data class Attachment(
     }
 
     companion object {
-        const val MAX_BYTES = 25 * 1024 * 1024
+        const val MAX_COUNT = 10
         /** Bridge keeps uploads for 60 min; re-upload a little before that. */
         const val UPLOAD_TTL_MS = 50L * 60 * 1000
 
         fun make(name: String, mimeType: String, data: ByteArray): Attachment {
-            if (data.size > MAX_BYTES) throw BridgeFailure.LargeFile()
             if (data.isEmpty()) throw BridgeFailure.EmptyFile()
             return Attachment(name, mimeType, data)
         }
@@ -344,6 +343,10 @@ class ChatModel(
     }
 
     fun add(attachment: Attachment) {
+        if (attachments.size >= Attachment.MAX_COUNT) {
+            error = "You can attach up to ${Attachment.MAX_COUNT} files at a time."
+            return
+        }
         attachments = attachments + attachment
         error = null
         queueUpload(attachment)

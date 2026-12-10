@@ -51,15 +51,44 @@
                     AutomationProperties.Name="Hermes reacted"
                     Text="{x:Bind Reactions, Mode=OneWay}"
                     Visibility="{x:Bind local:Ui.Show(HasReactions), Mode=OneWay}" />
-                <ItemsControl Margin="24,0,0,0" ItemsSource="{x:Bind Files}" Visibility="{x:Bind local:Ui.Show(HasFiles)}">
+                <ItemsControl Margin="24,2,0,0" ItemsSource="{x:Bind AttachmentCards}" Visibility="{x:Bind local:Ui.Show(HasFiles)}">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>
-                            <StackPanel Orientation="Horizontal" Spacing="12" />
+                            <StackPanel Orientation="Horizontal" Spacing="8" />
                         </ItemsPanelTemplate>
                     </ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
-                        <DataTemplate x:DataType="x:String">
-                            <TextBlock FontFamily="Cascadia Mono" FontSize="12" Foreground="{StaticResource HermesTextDim}" Text="{x:Bind}" />
+                        <DataTemplate x:DataType="models:UserAttachmentCard">
+                            <Border
+                                Padding="10,7,12,7"
+                                Background="#232220"
+                                BorderBrush="#302E2B"
+                                BorderThickness="1"
+                                CornerRadius="8">
+                                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                    <Border
+                                        Padding="5,2,5,2"
+                                        Background="#1A1918"
+                                        BorderBrush="#302E2B"
+                                        BorderThickness="1"
+                                        CornerRadius="4"
+                                        VerticalAlignment="Center">
+                                        <TextBlock
+                                            FontFamily="Cascadia Mono"
+                                            FontSize="10"
+                                            Foreground="#8DB8E8"
+                                            Text="{x:Bind Badge}" />
+                                    </Border>
+                                    <TextBlock
+                                        MaxWidth="210"
+                                        FontFamily="Cascadia Mono"
+                                        FontSize="12"
+                                        Foreground="#EFEBDF"
+                                        Text="{x:Bind Name}"
+                                        TextTrimming="CharacterEllipsis"
+                                        VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Border>
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>

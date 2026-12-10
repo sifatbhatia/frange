@@ -52,10 +52,11 @@ data class Work(val startedAt: Double? = null) {
         private set
     var duration: Int? = null
         private set
+    var liveStatus: String? = null
 
     val label: String
         get() {
-            if (live) return "Working…"
+            if (live) return liveStatus?.takeIf { it.isNotBlank() } ?: KAOMOJI_FRAMES[0]
             val tools = entries.count { it.kind is Entry.Kind.Tool }
             duration?.let { return "${if (tools == 0) "Thought" else "Worked"} for ${formatDuration(it)}" }
             return when (tools) {
@@ -68,6 +69,7 @@ data class Work(val startedAt: Double? = null) {
     fun finish(at: Double?) {
         if (!live) return
         live = false
+        liveStatus = null
         val s = startedAt
         if (s != null && at != null) {
             duration = maxOf(1, kotlin.math.round(at - s).toInt())
@@ -79,10 +81,39 @@ data class Work(val startedAt: Double? = null) {
         copy.entries.addAll(entries.map { it.copy() })
         copy.live = live
         copy.duration = duration
+        copy.liveStatus = liveStatus
         return copy
     }
 
     companion object {
+        val KAOMOJI_FRAMES: List<String> = listOf(
+            "(ᵔ_ᵔ) reasoning…",
+            "(¬‿¬) brainstorming…",
+            "(•‿•) pondering…",
+            "(◔_◔) inspecting…",
+            "(•̀ᴗ•́)و working…",
+            "(°_°) checking…",
+            "( ˙꒳˙ ) thinking…",
+            "(ง •̀_•́)ง crafting…",
+            "( ˘▾˘ ) tracing…",
+            "(◉_◉) analyzing…",
+        )
+
+        fun kaomojiForTool(rawName: String): String {
+            val name = rawName.removePrefix("hermes_")
+            return when (name) {
+                "read_file", "search_files", "skill_view", "skills_list" -> "(◔_◔) reading…"
+                "terminal", "execute_code" -> "(°_°) running command…"
+                "patch", "write_file" -> "(•̀ᴗ•́)و editing…"
+                "web_search", "web_extract" -> "(•‿•) searching…"
+                "browser_exec", "browser_navigate", "browser_click", "browser_snapshot" -> "(◉_◉) browsing…"
+                "media_watch", "vision_analyze", "video_analyze" -> "(◉_◉) watching…"
+                "image_generate" -> "(ง •̀_•́)ง generating image…"
+                "delegated_agent", "delegate_task" -> "(¬‿¬) coordinating…"
+                else -> "(ᵔ_ᵔ) ${name.replace('_', ' ')}…"
+            }
+        }
+
         fun formatDuration(seconds: Int): String {
             if (seconds < 60) return if (seconds == 1) "1 second" else "$seconds seconds"
             val minutes = seconds / 60
@@ -310,7 +341,9 @@ class Transcript(initial: List<ChatItem> = emptyList()) {
                 }
                 thoughtIndex = null
                 appendWork(Work.Entry.tool(id = event.id, name = event.name), at)
-                tools[event.id] = currentWork ?: return
+                val wid = currentWork ?: return
+                tools[event.id] = wid
+                updateWork(wid) { it.liveStatus = Work.kaomojiForTool(event.name) }
             }
             is RunEvent.ToolArgs -> {
                 val pending = pendingPrompts[event.id]
@@ -343,6 +376,11 @@ class Transcript(initial: List<ChatItem> = emptyList()) {
                 if (index != null) _items[index] = item else _items.add(item)
             }
             is RunEvent.Custom -> {
+                if (event.name == "hermes.thinking") {
+                    val status = event.value["text"].str?.trim().orEmpty()
+                    val wid = ensureWork(at)
+                    updateWork(wid) { it.liveStatus = status.ifEmpty { null } }
+                }
                 if (event.name == "hermes.request.settled") {
                     event.value["promptId"].str?.let { settlePrompt(it, "handled on another device") }
                 }

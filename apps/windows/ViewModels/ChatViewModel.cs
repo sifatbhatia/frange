@@ -98,7 +98,7 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
     /// <summary>The gateway only knows a thread once it has had a message or been opened from history.</summary>
     public bool Exists { get; private set; }
 
-    public const int MaxAttachmentBytes = 25 * 1024 * 1024;
+    public const int MaxAttachments = 10;
 
     /// <summary>How many transcript items a chat shows when opened.</summary>
     public const int MaxHistoryItems = 200;
@@ -269,6 +269,7 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
         FusionActive = false;
         FusionRoutingActive = false;
         FusionRouteStatus = "";
+        StopKaomojiLoop();
         _work = null;
         _thought = null;
         Error = null;
@@ -481,9 +482,10 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
 
     public void AddAttachment(string name, string mimeType, byte[] bytes)
     {
-        if (bytes.Length > MaxAttachmentBytes)
+        if (bytes.Length == 0) return;
+        if (Attachments.Count >= MaxAttachments)
         {
-            Error = $"{name} is over 25 MB, which is the most Hermes accepts.";
+            Error = $"You can attach up to {MaxAttachments} files at a time.";
             return;
         }
         Error = null;
@@ -861,8 +863,39 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
         }
     }
 
+    private CancellationTokenSource? _kaomojiCts;
+
+    private void StopKaomojiLoop()
+    {
+        try { _kaomojiCts?.Cancel(); } catch { }
+        _kaomojiCts = null;
+    }
+
+    private void StartKaomojiLoop(WorkItem work)
+    {
+        StopKaomojiLoop();
+        var cts = new CancellationTokenSource();
+        _kaomojiCts = cts;
+        _ = RunKaomojiLoopAsync(work, cts.Token);
+    }
+
+    private async Task RunKaomojiLoopAsync(WorkItem work, CancellationToken ct)
+    {
+        try
+        {
+            while (!ct.IsCancellationRequested && work.Live)
+            {
+                await Task.Delay(2600, ct);
+                if (!ct.IsCancellationRequested && work.Live)
+                    work.AdvanceKaomoji();
+            }
+        }
+        catch (OperationCanceledException) { }
+    }
+
     private void CloseWork()
     {
+        StopKaomojiLoop();
         if (_work is { } work)
         {
             // A run that answered straight away never worked: drop the empty row instead of claiming it did.
@@ -880,6 +913,7 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
         // Hermes opens the reply before it starts thinking: keep the fold above an answer that has not begun.
         if (Items.Count > 0 && Items[^1] is AssistantItem { Text.Length: 0 }) Items.Insert(Items.Count - 1, _work);
         else Items.Add(_work);
+        StartKaomojiLoop(_work);
         return _work;
     }
 
@@ -940,7 +974,9 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
                 _thought = null;
                 var entry = new WorkEntry { IsTool = true, CallId = id, Name = name };
                 _tools[id] = entry;
-                EnsureWork().Entries.Add(entry);
+                var work = EnsureWork();
+                work.Entries.Add(entry);
+                work.SetToolStatus(name);
                 break;
             }
             case "TOOL_CALL_ARGS":
@@ -962,6 +998,13 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
                     finished.Done = true;
                 }
                 break;
+
+            case "CUSTOM" when ev["name"]?.GetValue<string>() == "hermes.thinking":
+            {
+                var status = ev["value"]?["text"]?.GetValue<string>();
+                EnsureWork().SetLiveStatus(status);
+                break;
+            }
 
             case "CUSTOM" when ev["name"]?.GetValue<string>() == "hermes.reaction":
             {

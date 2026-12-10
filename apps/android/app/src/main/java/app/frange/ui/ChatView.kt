@@ -15,6 +15,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.content.ReceiveContentListener
 import androidx.compose.foundation.content.TransferableContent
 import androidx.compose.foundation.content.consume
@@ -80,6 +81,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -157,7 +159,6 @@ fun ChatView(model: ChatModel, settings: SettingsModel) {
                     while (true) {
                         val read = stream.read(buffer)
                         if (read < 0) break
-                        if (out.size() + read > Attachment.MAX_BYTES) throw app.frange.bridge.BridgeFailure.LargeFile()
                         out.write(buffer, 0, read)
                     }
                     out.toByteArray()
@@ -203,11 +204,19 @@ fun ChatView(model: ChatModel, settings: SettingsModel) {
         }
     }
 
-    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) scope.launch { readAttachment(uri) }
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(Attachment.MAX_COUNT)) { uris ->
+        scope.launch {
+            for (uri in uris.take((Attachment.MAX_COUNT - model.attachments.size).coerceAtLeast(0))) {
+                readAttachment(uri)
+            }
+        }
     }
     val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-        for (uri in uris) scope.launch { readAttachment(uri) }
+        scope.launch {
+            for (uri in uris.take((Attachment.MAX_COUNT - model.attachments.size).coerceAtLeast(0))) {
+                readAttachment(uri)
+            }
+        }
     }
 
     LaunchedEffect(model.draft) { model.completeSlash(model.draft) }
@@ -275,7 +284,7 @@ fun ChatView(model: ChatModel, settings: SettingsModel) {
                 model = model,
                 copying = copying,
                 addingAttachment = addingAttachment,
-                onPhoto = { photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                onPhoto = { photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) },
                 onFile = { filePicker.launch(arrayOf("*/*")) },
                 onContent = contentReceiver,
                 )
@@ -374,8 +383,15 @@ private fun TranscriptRow(item: ChatItem, model: ChatModel, copy: (String) -> Un
                 if (content.text.isNotEmpty()) {
                     SelectionContainer { Text(content.text, style = Theme.body) }
                 }
-                for (file in content.files) {
-                    Text("📎 $file", style = Theme.monoLabel)
+                if (content.files.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        for (file in content.files) {
+                            SentAttachmentCard(file)
+                        }
+                    }
                 }
                 if (content.reactions.isNotEmpty()) {
                     Text(content.reactions.joinToString(" "), style = Theme.body, modifier = Modifier.semantics { contentDescription = "Hermes reacted ${content.reactions.joinToString(" ")}" })
@@ -440,10 +456,66 @@ private fun SystemRow(content: ChatItem.Content.SystemItem) {
 }
 
 @Composable
+private fun SentAttachmentCard(filename: String) {
+    val ext = filename.substringAfterLast('.', "").lowercase()
+    val badge = when (ext) {
+        "png", "jpg", "jpeg", "gif", "webp", "heic", "avif", "bmp", "svg" -> "IMG"
+        "mp4", "mov", "webm", "mkv", "m4v" -> "VID"
+        "mp3", "wav", "m4a", "ogg", "flac" -> "AUD"
+        "pdf" -> "PDF"
+        "zip", "tar", "gz", "7z", "rar" -> "ZIP"
+        "json", "yaml", "yml", "xml", "csv", "ts", "tsx", "js", "py", "cs", "kt", "swift", "rs", "go", "md" -> "CODE"
+        else -> "FILE"
+    }
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(Theme.raised)
+            .border(1.dp, Theme.border, RoundedCornerShape(8.dp))
+            .padding(horizontal = 10.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(4.dp))
+                .background(Theme.sidebar)
+                .border(1.dp, Theme.border, RoundedCornerShape(4.dp))
+                .padding(horizontal = 5.dp, vertical = 2.dp),
+        ) {
+            Text(badge, style = Theme.monoLabel.copy(fontSize = 10.sp, color = Theme.accent))
+        }
+        Text(
+            filename,
+            style = Theme.monoLabel.copy(color = Theme.textBright),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.widthIn(max = 190.dp),
+        )
+    }
+}
+
+@Composable
 private fun WorkFold(work: Work, copy: (String) -> Unit, loadOutput: suspend (String) -> String?) {
     var expanded by remember { mutableStateOf(false) }
+    var kaomojiIdx by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    LaunchedEffect(work.live, work.liveStatus) {
+        if (!work.live) return@LaunchedEffect
+        if (!work.liveStatus.isNullOrBlank()) {
+            kotlinx.coroutines.delay(5000)
+        }
+        while (work.live) {
+            kotlinx.coroutines.delay(2600)
+            kaomojiIdx = (kaomojiIdx + 1) % Work.KAOMOJI_FRAMES.size
+        }
+    }
+    val headerLabel = if (work.live) {
+        work.liveStatus?.takeIf { it.isNotBlank() } ?: Work.KAOMOJI_FRAMES[kaomojiIdx]
+    } else {
+        work.label
+    }
     if (work.entries.isEmpty()) {
-        LoadingLabel(work.label)
+        LoadingLabel(headerLabel)
         return
     }
     Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -452,7 +524,7 @@ private fun WorkFold(work: Work, copy: (String) -> Unit, loadOutput: suspend (St
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (work.live) Blocks()
                 Text(if (expanded) "▾" else "▸", style = Theme.monoLabel)
-                Text(work.label, style = Theme.monoLabel)
+                Text(headerLabel, style = Theme.monoLabel)
             }
         }
         if (expanded) {

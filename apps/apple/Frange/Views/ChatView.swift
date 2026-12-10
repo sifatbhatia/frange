@@ -8,7 +8,7 @@ struct ChatView: View {
     let settings: SettingsModel
     @ScaledMetric(relativeTo: .body) private var bodySize = 18
     @State private var importFiles = false
-    @State private var photo: PhotosPickerItem?
+    @State private var photos: [PhotosPickerItem] = []
     @State private var addingAttachment = false
     @State private var copying = false
     @State private var dropTargeted = false
@@ -71,7 +71,8 @@ struct ChatView: View {
                 addingAttachment = true
                 defer { addingAttachment = false }
                 do {
-                    for url in try result.get() {
+                    let remaining = max(0, Attachment.maxCount - model.attachments.count)
+                    for url in try result.get().prefix(remaining) {
                         let attachment = try await Attachment.read(url)
                         guard model.threadID == thread else { return }
                         model.add(attachment)
@@ -79,25 +80,30 @@ struct ChatView: View {
                 } catch { model.error = BridgeFailure.friendly(error, host: model.bridgeHost) }
             }
         }
-        .task(id: photo) {
-            guard let photo else { return }
+        .task(id: photos) {
+            guard !photos.isEmpty else { return }
+            let picked = photos
+            photos = []
             let thread = model.threadID
             addingAttachment = true
-            defer {
-                if self.photo == photo { self.photo = nil }
-                addingAttachment = false
-            }
-            do {
-                guard let data = try await photo.loadTransferable(type: Data.self) else { throw BridgeFailure.emptyFile }
-                try Task.checkCancellation()
-                guard model.threadID == thread else { return }
-                let type = photo.supportedContentTypes.first { $0.conforms(to: .image) }
-                let name = "Photo." + (type?.preferredFilenameExtension ?? "jpg")
-                let mime = type?.preferredMIMEType ?? "image/jpeg"
-                let prepared = await Task.detached { ImagePrep.prepare(name: name, mime: mime, data: data) }.value
-                model.add(try Attachment.make(name: prepared.name, mimeType: prepared.mime, data: prepared.data))
-            } catch {
-                if !Task.isCancelled { model.error = BridgeFailure.friendly(error, host: model.bridgeHost) }
+            defer { addingAttachment = false }
+            let remaining = max(0, Attachment.maxCount - model.attachments.count)
+            for (idx, item) in picked.prefix(remaining).enumerated() {
+                do {
+                    let pickedFile = try await PickedMedia.load(from: item, index: idx)
+                    try Task.checkCancellation()
+                    guard model.threadID == thread else { return }
+                    if pickedFile.mimeType.hasPrefix("image/") {
+                        let prepared = await Task.detached {
+                            ImagePrep.prepare(name: pickedFile.name, mime: pickedFile.mimeType, data: pickedFile.data)
+                        }.value
+                        model.add(try Attachment.make(name: prepared.name, mimeType: prepared.mime, data: prepared.data))
+                    } else {
+                        model.add(try Attachment.make(name: pickedFile.name, mimeType: pickedFile.mimeType, data: pickedFile.data))
+                    }
+                } catch {
+                    if !Task.isCancelled { model.error = BridgeFailure.friendly(error, host: model.bridgeHost) }
+                }
             }
         }
         .task(id: model.draft) { await model.completeSlash(model.draft) }
@@ -234,11 +240,16 @@ struct ChatView: View {
                 Button { importFiles = true } label: { Image(systemName: "paperclip").frame(minWidth: 34, minHeight: 40) }
                     .accessibilityLabel("Attach files")
                     .disabled(addingAttachment || model.isRunning)
-                PhotosPicker(selection: $photo, matching: .images, preferredItemEncoding: .compatible) {
+                PhotosPicker(
+                    selection: $photos,
+                    maxSelectionCount: max(1, Attachment.maxCount - model.attachments.count),
+                    matching: .any(of: [.images, .videos]),
+                    preferredItemEncoding: .compatible
+                ) {
                     Image(systemName: "photo").frame(minWidth: 34, minHeight: 40)
                 }
-                    .accessibilityLabel("Attach a photo")
-                    .disabled(addingAttachment || model.isRunning)
+                    .accessibilityLabel("Attach photos or videos")
+                    .disabled(addingAttachment || model.isRunning || model.attachments.count >= Attachment.maxCount)
                 if model.isRunning || model.stopping {
                     Button { Task { await model.stop() } } label: {
                         Image(systemName: "stop.fill").font(.system(size: 17))
@@ -306,9 +317,14 @@ private struct TranscriptRow: View {
                 Text("›").font(.system(.body, design: .monospaced)).foregroundStyle(Theme.accent).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 6) {
                     if !text.isEmpty { Text(text).textSelection(.enabled).accessibilityLabel("You: \(text)") }
-                    ForEach(Array(files.enumerated()), id: \.offset) { _, file in
-                        Label(file, systemImage: "paperclip").font(.footnote).foregroundStyle(Theme.textDim)
-                            .accessibilityLabel("Attachment, \(file)")
+                    if !files.isEmpty {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 8) {
+                                ForEach(Array(files.enumerated()), id: \.offset) { _, file in
+                                    SentAttachmentCardView(filename: file)
+                                }
+                            }
+                        }
                     }
                     if !item.reactions.isEmpty {
                         Text(item.reactions.joined(separator: " ")).accessibilityLabel("Hermes reacted \(item.reactions.joined(separator: " "))")
@@ -388,38 +404,60 @@ private struct WorkFold: View {
     let model: ChatModel
     @State private var expanded = false
 
+    @State private var kaomojiIdx = 0
+
+    private var headerLabel: String {
+        if work.live {
+            if let live = work.liveStatus, !live.isEmpty { return live }
+            return Work.kaomojiFrames[kaomojiIdx % Work.kaomojiFrames.count]
+        }
+        return work.label
+    }
+
     var body: some View {
-        if work.entries.isEmpty {
-            LoadingLabel(text: work.label)
-        } else {
-            VStack(alignment: .leading, spacing: 7) {
-                Hairline()
-                Button { expanded.toggle() } label: {
-                    HStack(spacing: 8) {
-                        if work.live { Blocks() }
-                        Image(systemName: expanded ? "chevron.down" : "chevron.right").accessibilityHidden(true)
-                        Text(work.label)
-                        Spacer(minLength: 0)
-                    }
-                    .font(.system(.footnote, design: .monospaced))
-                }
-                .buttonStyle(InterfrangeAction(tint: Theme.textDim))
-                .accessibilityHint(expanded ? "Collapses reasoning and tool details" : "Expands reasoning and tool details")
-                if expanded {
-                    ForEach(work.entries) { entry in
-                        VStack(alignment: .leading, spacing: 5) {
-                            switch entry.kind {
-                            case .reasoning:
-                                MarkdownView(text: entry.text, copy: copy)
-                            case let .tool(name):
-                                ToolWorkEntry(entry: entry, name: name, model: model)
-                            }
+        Group {
+            if work.entries.isEmpty {
+                LoadingLabel(text: headerLabel)
+            } else {
+                VStack(alignment: .leading, spacing: 7) {
+                    Hairline()
+                    Button { expanded.toggle() } label: {
+                        HStack(spacing: 8) {
+                            if work.live { Blocks() }
+                            Image(systemName: expanded ? "chevron.down" : "chevron.right").accessibilityHidden(true)
+                            Text(headerLabel)
+                            Spacer(minLength: 0)
                         }
-                        .padding(.leading, 12)
+                        .font(.system(.footnote, design: .monospaced))
                     }
-                    .font(.callout)
-                    .foregroundStyle(Theme.textDim)
+                    .buttonStyle(InterfrangeAction(tint: Theme.textDim))
+                    .accessibilityHint(expanded ? "Collapses reasoning and tool details" : "Expands reasoning and tool details")
+                    if expanded {
+                        ForEach(work.entries) { entry in
+                            VStack(alignment: .leading, spacing: 5) {
+                                switch entry.kind {
+                                case .reasoning:
+                                    MarkdownView(text: entry.text, copy: copy)
+                                case let .tool(name):
+                                    ToolWorkEntry(entry: entry, name: name, model: model)
+                                }
+                            }
+                            .padding(.leading, 12)
+                        }
+                        .font(.callout)
+                        .foregroundStyle(Theme.textDim)
+                    }
                 }
+            }
+        }
+        .task(id: "\(work.live)-\(work.liveStatus ?? "")") {
+            guard work.live else { return }
+            if let live = work.liveStatus, !live.isEmpty {
+                try? await Task.sleep(for: .seconds(5))
+            }
+            while !Task.isCancelled && work.live {
+                try? await Task.sleep(for: .milliseconds(2600))
+                kaomojiIdx = (kaomojiIdx + 1) % Work.kaomojiFrames.count
             }
         }
     }
@@ -641,6 +679,75 @@ private struct ModelPicker: View {
         #if os(macOS)
         .frame(minWidth: 440, minHeight: 450)
         #endif
+    }
+}
+
+/// Robust Transferable loader for PhotosPicker items: uses FileRepresentation first so iCloud,
+/// HEIC, Live Photos, and videos never fail with nil Data.self on iOS.
+private struct PickedMedia: Transferable, Sendable {
+    let name: String
+    let mimeType: String
+    let data: Data
+
+    static var transferRepresentation: some TransferRepresentation {
+        FileRepresentation(importedContentType: .item) { received in
+            let url = received.file
+            let bytes = try Data(contentsOf: url, options: .mappedIfSafe)
+            let mime = UTType(filenameExtension: url.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
+            return PickedMedia(name: url.lastPathComponent, mimeType: mime, data: bytes)
+        }
+    }
+
+    static func load(from item: PhotosPickerItem, index: Int) async throws -> PickedMedia {
+        if let file = try? await item.loadTransferable(type: PickedMedia.self), !file.data.isEmpty {
+            return file
+        }
+        guard let data = try await item.loadTransferable(type: Data.self), !data.isEmpty else {
+            throw BridgeFailure.emptyFile
+        }
+        let type = item.supportedContentTypes.first { $0.conforms(to: .image) || $0.conforms(to: .movie) }
+        let ext = type?.preferredFilenameExtension ?? "jpg"
+        let mime = type?.preferredMIMEType ?? "image/jpeg"
+        return PickedMedia(name: "Photo-\(index + 1).\(ext)", mimeType: mime, data: data)
+    }
+}
+
+private struct SentAttachmentCardView: View {
+    let filename: String
+
+    private var badge: String {
+        let ext = (filename as NSString).pathExtension.lowercased()
+        switch ext {
+        case "png", "jpg", "jpeg", "gif", "webp", "heic", "avif", "bmp", "svg": return "IMG"
+        case "mp4", "mov", "webm", "mkv", "m4v": return "VID"
+        case "mp3", "wav", "m4a", "ogg", "flac": return "AUD"
+        case "pdf": return "PDF"
+        case "zip", "tar", "gz", "7z", "rar": return "ZIP"
+        case "json", "yaml", "yml", "xml", "csv", "ts", "tsx", "js", "py", "cs", "kt", "swift", "rs", "go", "md": return "CODE"
+        default: return "FILE"
+        }
+    }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(badge)
+                .font(.system(size: 10, design: .monospaced))
+                .foregroundStyle(Theme.accent)
+                .padding(.horizontal, 5)
+                .padding(.vertical, 2)
+                .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(Theme.sidebar))
+                .overlay(RoundedRectangle(cornerRadius: 4, style: .continuous).stroke(Theme.border, lineWidth: 1))
+            Text(filename)
+                .font(.system(size: 12, design: .monospaced))
+                .foregroundStyle(Theme.textBright)
+                .lineLimit(1)
+                .frame(maxWidth: 190, alignment: .leading)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Theme.raised))
+        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(Theme.border, lineWidth: 1))
+        .accessibilityLabel("Attachment, \(filename)")
     }
 }
 

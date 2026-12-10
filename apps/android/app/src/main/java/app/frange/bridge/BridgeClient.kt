@@ -352,6 +352,7 @@ class BridgeClient(
                     "mimeType" to jsonString(mimeType),
                     "base64" to jsonString(android.util.Base64.encodeToString(data, android.util.Base64.NO_WRAP)),
                 ),
+                timeout = 300,
             )
         )
         val id = result.id

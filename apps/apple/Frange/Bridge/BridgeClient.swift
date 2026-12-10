@@ -225,7 +225,7 @@ struct BridgeClient: Sendable {
     func upload(name: String, mimeType: String, data: Data) async throws -> String {
         let result: UploadResponse = try await post("/api/uploads", [
             "name": .string(name), "mimeType": .string(mimeType), "base64": .string(data.base64EncodedString())
-        ])
+        ], timeout: 300)
         guard let id = result.id, !id.isEmpty else { throw BridgeFailure.missing("an upload ID") }
         return id
     }
