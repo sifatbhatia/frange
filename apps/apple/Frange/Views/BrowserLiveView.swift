@@ -42,6 +42,36 @@ private func decodePlatformImage(_ data: Data) -> PlatformImage? {
     #endif
 }
 
+private let browserStatusInterval: TimeInterval = 2.0
+private let browserMinPollGap: TimeInterval = 0.15
+
+/// Frame sequence carried by a live-frame ETag (`"bf-<seq>"`), or -1 when there is none yet.
+func browserFrameSeq(_ etag: String?) -> Int {
+    guard var tag = etag else { return -1 }
+    if tag.hasPrefix("W/") { tag.removeFirst(2) }
+    tag = tag.trimmingCharacters(in: CharacterSet(charactersIn: "\""))
+    guard tag.hasPrefix("bf-") else { return -1 }
+    return Int(tag.dropFirst(3)) ?? -1
+}
+
+/// The frame URL as a long-poll: Hermes holds the request until a frame newer than `seq` exists.
+/// `refresh` also asks an idle browser for a fresh capture (the takeover view; a running step is
+/// sampled already). `width` requests a downscaled frame for small surfaces.
+func browserLongPollPath(_ framePath: String, seq: Int, refresh: Bool, width: Int? = nil) -> String {
+    var path = framePath + (framePath.contains("?") ? "&" : "?") + "after=\(seq)&wait=1500"
+    if refresh { path += "&refresh=1" }
+    if let width { path += "&w=\(width)" }
+    return path
+}
+
+/// Floor between requests: a failure or an older gateway must not spin.
+private func browserPollFloor(since started: Date) async {
+    let remaining = browserMinPollGap - Date().timeIntervalSince(started)
+    if remaining > 0 {
+        try? await Task.sleep(for: .milliseconds(Int(remaining * 1000)))
+    }
+}
+
 /// Quiet editorial inline live browser card + full-screen interactive takeover sheet
 /// styled with the Interfrange warm charcoal & sky palette.
 struct BrowserLiveCardView: View {
@@ -151,20 +181,26 @@ struct BrowserLiveCardView: View {
         .onChange(of: content) { _, _ in syncMetaFromContent() }
         .task(id: "\(content.sessionId)-\(content.active)-\(content.snapshotUrl ?? "")") {
             if content.active {
-                var tick = 0
+                var lastStatusAt = Date.distantPast
                 while !Task.isCancelled {
-                    let (data, etag) = await client.browserLiveFrame(path: framePath, ifNoneMatch: lastEtag)
+                    let started = Date()
+                    // Long-poll: Hermes answers when a newer frame exists, so there is no fixed
+                    // interval to wait out. The card is small, so it asks for a 960px frame.
+                    let path = browserLongPollPath(framePath, seq: browserFrameSeq(lastEtag), refresh: false, width: 960)
+                    let (data, etag) = await client.browserLiveFrame(path: path, ifNoneMatch: lastEtag)
                     lastEtag = etag
                     if let data, let decoded = decodePlatformImage(data) {
                         image = decoded
                     }
-                    if tick % 2 == 0, let st = await client.browserLiveStatus(path: statusPath) {
-                        if let t = st["title"]?.string, !t.isEmpty { liveTitle = t }
-                        if let u = st["url"]?.string, !u.isEmpty { liveUrl = u }
-                        if let l = st["label"]?.string, !l.isEmpty { liveLabel = l }
+                    if started.timeIntervalSince(lastStatusAt) >= browserStatusInterval {
+                        lastStatusAt = started
+                        if let st = await client.browserLiveStatus(path: statusPath) {
+                            if let t = st["title"]?.string, !t.isEmpty { liveTitle = t }
+                            if let u = st["url"]?.string, !u.isEmpty { liveUrl = u }
+                            if let l = st["label"]?.string, !l.isEmpty { liveLabel = l }
+                        }
                     }
-                    tick += 1
-                    try? await Task.sleep(for: .milliseconds(700))
+                    await browserPollFloor(since: started)
                 }
             } else {
                 let settled = (content.snapshotUrl?.isEmpty == false) ? content.snapshotUrl! : framePath
@@ -225,7 +261,7 @@ private struct BrowserTakeoverSheet: View {
     @State private var image: PlatformImage?
     @State private var urlDraft: String = ""
     @State private var typeDraft: String = ""
-    @State private var statusText: String = "Tap page to click · scroll or type below"
+    @State private var statusText: String = "Tap the page to click · swipe to scroll · type below"
     @State private var statusIsError: Bool = false
     @State private var browserOpen: Bool = true
 
@@ -287,6 +323,21 @@ private struct BrowserTakeoverSheet: View {
                         hint: "Click \(Int(nx * 100))%, \(Int(ny * 100))%"
                     )
                 }
+                // Swipe on the page to scroll it, converted from screen points to page pixels.
+                .simultaneousGesture(
+                    DragGesture(minimumDistance: 12).onEnded { value in
+                        guard let image else { return }
+                        let px = browserPixelSize(image)
+                        guard geo.size.width > 0, geo.size.height > 0, px.width > 0, px.height > 0 else { return }
+                        let scale = min(geo.size.width / px.width, geo.size.height / px.height)
+                        guard scale > 0, abs(value.translation.height) > abs(value.translation.width) else { return }
+                        let deltaY = Double(-value.translation.height / scale)
+                        sendInput(
+                            ["type": .string("wheel"), "nx": .number(0.5), "ny": .number(0.5), "deltaY": .number(deltaY)],
+                            hint: "Scroll"
+                        )
+                    }
+                )
             }
 
             HStack(spacing: 6) {
@@ -323,9 +374,25 @@ private struct BrowserTakeoverSheet: View {
             urlDraft = initialUrl
         }
         .task {
+            var etag: String?
+            var lastStatusAt = Date.distantPast
             while !Task.isCancelled {
-                await refresh(force: true)
-                try? await Task.sleep(for: .milliseconds(750))
+                let started = Date()
+                let path = browserLongPollPath(framePath, seq: browserFrameSeq(etag), refresh: true)
+                let (data, nextEtag) = await client.browserLiveFrame(path: path, ifNoneMatch: etag)
+                etag = nextEtag
+                if let data, let decoded = decodePlatformImage(data) {
+                    image = decoded
+                    onImageUpdated(decoded)
+                }
+                if started.timeIntervalSince(lastStatusAt) >= browserStatusInterval {
+                    lastStatusAt = started
+                    if let st = await client.browserLiveStatus(path: statusPath) {
+                        if let u = st["url"]?.string, !u.isEmpty, urlDraft.isEmpty { urlDraft = u }
+                        browserOpen = (st["browserOpen"]?.bool == true) || (st["active"]?.bool == true)
+                    }
+                }
+                await browserPollFloor(since: started)
             }
         }
     }
@@ -357,26 +424,13 @@ private struct BrowserTakeoverSheet: View {
         statusText = hint
         statusIsError = false
         Task {
+            // No follow-up fetch: Hermes captures once after the action and the long-poll in
+            // `.task` delivers that frame the moment it exists.
             let ok = await client.browserLiveInput(path: inputPath, payload: payload)
             if !ok {
-                statusText = "Browser session closed (read-only snapshot)"
+                statusText = "The browser is closed. This is a saved snapshot."
                 statusIsError = true
-            } else {
-                await refresh(force: false)
             }
-        }
-    }
-
-    private func refresh(force: Bool) async {
-        let path = force ? "\(framePath)?refresh=1" : framePath
-        let (data, _) = await client.browserLiveFrame(path: path)
-        if let data, let decoded = decodePlatformImage(data) {
-            image = decoded
-            onImageUpdated(decoded)
-        }
-        if let st = await client.browserLiveStatus(path: statusPath) {
-            if let u = st["url"]?.string, !u.isEmpty, urlDraft.isEmpty { urlDraft = u }
-            browserOpen = (st["browserOpen"]?.bool == true) || (st["active"]?.bool == true)
         }
     }
 }

@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -77,6 +78,29 @@ private val ColSky = Color(0xFF8DB8E8)
 private val ColError = Color(0xFFE07B6A)
 private val ColSage = Color(0xFFB5C99A)
 
+private const val INLINE_FRAME_WIDTH = 960
+private const val STATUS_INTERVAL_MS = 2000L
+private const val MIN_POLL_GAP_MS = 150L
+private const val SCROLL_STEP_PAGE_PX = 160f
+
+/** Frame sequence carried by a live-frame ETag (`"bf-<seq>"`), or -1 when there is none yet. */
+internal fun browserFrameSeq(etag: String?): Long =
+    etag?.removePrefix("W/")?.trim('"')?.removePrefix("bf-")?.toLongOrNull() ?: -1L
+
+/**
+ * The frame URL as a long-poll: Hermes holds the request until a frame newer than [seq] exists.
+ * [refresh] also asks an idle browser for a fresh capture (the takeover view; a running step is
+ * sampled already). [width] requests a downscaled frame for small surfaces.
+ */
+internal fun browserLongPollPath(frameUrl: String, seq: Long, refresh: Boolean, width: Int? = null): String =
+    buildString {
+        append(frameUrl)
+        append(if (frameUrl.contains('?')) '&' else '?')
+        append("after=").append(seq).append("&wait=1500")
+        if (refresh) append("&refresh=1")
+        if (width != null) append("&w=").append(width)
+    }
+
 /**
  * Quiet editorial inline live browser card + full-screen interactive takeover viewer
  * styled with the Interfrange warm charcoal & sky palette.
@@ -102,10 +126,14 @@ fun BrowserLiveCard(content: BrowserLiveContent, client: BridgeClient) {
 
     LaunchedEffect(content.sessionId, content.active, content.snapshotUrl) {
         if (content.active) {
-            var tick = 0
+            var lastStatusAt = 0L
             while (isActive) {
+                val started = System.currentTimeMillis()
                 runCatching {
-                    val (bytes, etag) = client.browserLiveFrame(frameUrl, lastEtag)
+                    // Long-poll: Hermes answers when a newer frame exists, so there is no fixed
+                    // interval to wait out. The card is small, so it asks for a 960px frame.
+                    val path = browserLongPollPath(frameUrl, browserFrameSeq(lastEtag), refresh = false, width = INLINE_FRAME_WIDTH)
+                    val (bytes, etag) = client.browserLiveFrame(path, lastEtag)
                     lastEtag = etag
                     if (bytes != null && bytes.isNotEmpty()) {
                         val decoded = withContext(Dispatchers.Default) {
@@ -113,7 +141,8 @@ fun BrowserLiveCard(content: BrowserLiveContent, client: BridgeClient) {
                         }
                         if (decoded != null) bitmap = decoded
                     }
-                    if (tick % 2 == 0) {
+                    if (started - lastStatusAt >= STATUS_INTERVAL_MS) {
+                        lastStatusAt = started
                         client.browserLiveStatus(statusUrl)?.let { st ->
                             st["title"].str?.takeIf { it.isNotBlank() }?.let { liveTitle = it }
                             st["url"].str?.takeIf { it.isNotBlank() }?.let { liveUrl = it }
@@ -121,8 +150,9 @@ fun BrowserLiveCard(content: BrowserLiveContent, client: BridgeClient) {
                         }
                     }
                 }
-                tick++
-                delay(700)
+                // Floor between requests: a failure or an older gateway must not spin.
+                val spent = System.currentTimeMillis() - started
+                if (spent < MIN_POLL_GAP_MS) delay(MIN_POLL_GAP_MS - spent)
             }
         } else {
             val settledPath = content.snapshotUrl?.takeIf { it.isNotBlank() } ?: frameUrl
@@ -260,49 +290,53 @@ private fun BrowserTakeoverDialog(
     var bitmap by remember { mutableStateOf(initialBitmap) }
     var urlDraft by remember { mutableStateOf(initialUrl) }
     var typeDraft by remember { mutableStateOf("") }
-    var statusText by remember { mutableStateOf("Tap page to click · scroll or type below") }
+    var statusText by remember { mutableStateOf("Tap the page to click · swipe to scroll · type below") }
     var statusIsError by remember { mutableStateOf(false) }
     var browserOpen by remember { mutableStateOf(true) }
     var stageSize by remember { mutableStateOf(IntSize.Zero) }
-
-    suspend fun refreshFrame(force: Boolean) {
-        runCatching {
-            val path = if (force) "$frameUrl?refresh=1" else frameUrl
-            val (bytes, _) = client.browserLiveFrame(path)
-            if (bytes != null && bytes.isNotEmpty()) {
-                val decoded = withContext(Dispatchers.Default) {
-                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
-                }
-                if (decoded != null) {
-                    bitmap = decoded
-                    onBitmapUpdated(decoded)
-                }
-            }
-            client.browserLiveStatus(statusUrl)?.let { st ->
-                st["url"].str?.takeIf { it.isNotBlank() }?.let { if (urlDraft.isBlank()) urlDraft = it }
-                browserOpen = st["browserOpen"].bool == true || st["active"].bool == true
-            }
-        }
-    }
 
     fun sendInput(payload: JsonObject, hint: String) {
         scope.launch {
             statusText = hint
             statusIsError = false
+            // No follow-up fetch: Hermes captures once after the action and the long-poll below
+            // delivers that frame the moment it exists.
             val ok = runCatching { client.browserLiveInput(inputUrl, payload) }.getOrDefault(false)
             if (!ok) {
-                statusText = "Browser session closed (read-only snapshot)"
+                statusText = "The browser is closed. This is a saved snapshot."
                 statusIsError = true
-            } else {
-                refreshFrame(force = false)
             }
         }
     }
 
     LaunchedEffect(frameUrl) {
+        var etag: String? = null
+        var lastStatusAt = 0L
         while (isActive) {
-            refreshFrame(force = true)
-            delay(750)
+            val started = System.currentTimeMillis()
+            runCatching {
+                val path = browserLongPollPath(frameUrl, browserFrameSeq(etag), refresh = true)
+                val (bytes, nextEtag) = client.browserLiveFrame(path, etag)
+                etag = nextEtag
+                if (bytes != null && bytes.isNotEmpty()) {
+                    val decoded = withContext(Dispatchers.Default) {
+                        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+                    }
+                    if (decoded != null) {
+                        bitmap = decoded
+                        onBitmapUpdated(decoded)
+                    }
+                }
+                if (started - lastStatusAt >= STATUS_INTERVAL_MS) {
+                    lastStatusAt = started
+                    client.browserLiveStatus(statusUrl)?.let { st ->
+                        st["url"].str?.takeIf { it.isNotBlank() }?.let { if (urlDraft.isBlank()) urlDraft = it }
+                        browserOpen = st["browserOpen"].bool == true || st["active"].bool == true
+                    }
+                }
+            }
+            val spent = System.currentTimeMillis() - started
+            if (spent < MIN_POLL_GAP_MS) delay(MIN_POLL_GAP_MS - spent)
         }
     }
 
@@ -391,6 +425,40 @@ private fun BrowserTakeoverDialog(
                                 },
                                 "Click ${(nx * 100).toInt()}%, ${(ny * 100).toInt()}%",
                             )
+                        }
+                    }
+                    // Swipe on the page to scroll it: the drag is converted from screen pixels to
+                    // page pixels and sent in steps, so the page follows the finger.
+                    .pointerInput(bitmap, stageSize) {
+                        var pending = 0f
+                        fun flush(force: Boolean) {
+                            val bmp = bitmap ?: return
+                            val sw = stageSize.width.toFloat()
+                            val sh = stageSize.height.toFloat()
+                            if (sw <= 0f || sh <= 0f) return
+                            val scale = min(sw / bmp.width.coerceAtLeast(1), sh / bmp.height.coerceAtLeast(1))
+                            if (scale <= 0f) return
+                            val pagePixels = pending / scale
+                            if (!force && kotlin.math.abs(pagePixels) < SCROLL_STEP_PAGE_PX) return
+                            if (pagePixels == 0f) return
+                            pending = 0f
+                            sendInput(
+                                buildJsonObject {
+                                    put("type", JsonPrimitive("wheel"))
+                                    put("nx", JsonPrimitive(0.5))
+                                    put("ny", JsonPrimitive(0.5))
+                                    put("deltaY", JsonPrimitive(pagePixels.toDouble()))
+                                },
+                                "Scroll",
+                            )
+                        }
+                        detectVerticalDragGestures(
+                            onDragEnd = { flush(force = true) },
+                            onDragCancel = { pending = 0f },
+                        ) { change, dragAmount ->
+                            change.consume()
+                            pending -= dragAmount // finger up = page scrolls down
+                            flush(force = false)
                         }
                     },
                 contentAlignment = Alignment.Center,
