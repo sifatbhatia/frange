@@ -106,13 +106,29 @@ function tryParseJson(raw: unknown): Record<string, unknown> | null {
   if (raw && typeof raw === 'object' && !Array.isArray(raw)) return raw as Record<string, unknown>
   if (typeof raw !== 'string') return null
   const trimmed = raw.trim()
-  if (!trimmed.startsWith('{')) return null
-  try {
-    const parsed = JSON.parse(trimmed)
-    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : null
-  } catch {
-    return null
+  if (!trimmed) return null
+  // Hermes wraps external tool outputs (including browser_exec) in
+  // `<untrusted_tool_result source="...">...\n\n{...}\n</untrusted_tool_result>`.
+  // Try the whole string first, then the outermost `{...}` slice.
+  const candidates: string[] = []
+  if (trimmed.startsWith('{')) candidates.push(trimmed)
+  const firstBrace = trimmed.indexOf('{')
+  const lastBrace = trimmed.lastIndexOf('}')
+  if (firstBrace >= 0 && lastBrace > firstBrace) {
+    const sliced = trimmed.slice(firstBrace, lastBrace + 1)
+    if (sliced !== trimmed) candidates.push(sliced)
   }
+  for (const candidate of candidates) {
+    try {
+      const parsed = JSON.parse(candidate)
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        return parsed as Record<string, unknown>
+      }
+    } catch {
+      // Fall through to next candidate.
+    }
+  }
+  return null
 }
 
 export function buildBrowserCompleteActivity(

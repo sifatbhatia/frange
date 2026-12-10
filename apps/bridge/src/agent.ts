@@ -325,16 +325,28 @@ export class HermesAgent extends AbstractAgent {
         for (const req of core.openForSession(sessionId)) approvalToToolCall(req)
 
         // 4. Submit the prompt. The admission id correlates every turn event.
+        //    If a previous turn was interrupted by a gateway restart (`unknown_execution`),
+        //    acknowledge it via `prompt.resolve_unknown` and retry once transparently.
         let receipt: { admission_id?: string; status?: string }
+        const submitOnce = () => gateway!.rpc<{ admission_id?: string; status?: string }>('prompt.submit', {
+          session_id: sessionId,
+          text,
+          submission_id: randomUUID(),
+        }, 60_000)
         try {
-          receipt = await gateway.rpc('prompt.submit', {
-            session_id: sessionId,
-            text,
-            submission_id: randomUUID(),
-          }, 60_000)
+          receipt = await submitOnce()
         } catch (e) {
-          finish(`prompt.submit failed: ${(e as Error).message}`)
-          return
+          if (/unknown_execution/i.test(String((e as Error)?.message ?? '')) && await core.threads.resolveUnknown(sessionId)) {
+            try {
+              receipt = await submitOnce()
+            } catch (retryErr) {
+              finish(`prompt.submit failed: ${(retryErr as Error).message}`)
+              return
+            }
+          } else {
+            finish(`prompt.submit failed: ${(e as Error).message}`)
+            return
+          }
         }
         admissionId = receipt.admission_id ?? null
         if (!admissionId) {

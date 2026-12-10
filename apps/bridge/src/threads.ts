@@ -549,7 +549,47 @@ export class ThreadService {
     this.sessionProfiles.delete(sessionId)
   }
 
-  /** Fenced `session.mutate`: one retry at the fences the gateway names in a stale refusal. */
+  /**
+   * Acknowledge any indeterminate ("unknown") admission left behind when Hermes restarted mid-turn.
+   * Uses the gateway's canonical `prompt.resolve_unknown` RPC so subsequent turns/mutations resume cleanly.
+   */
+  async resolveUnknown(sessionId: string): Promise<boolean> {
+    const gw = this.gatewayOf(sessionId)
+    let resumed: Record<string, unknown>
+    try {
+      resumed = await gw.rpc<Record<string, unknown>>('session.resume', { session_id: sessionId, omit_messages: true }, 30_000)
+    } catch {
+      return false
+    }
+    this.attached.add(sessionId)
+    this.learnFences(sessionId, resumed)
+    const pending = Array.isArray(resumed.pending) ? resumed.pending : []
+    let resolvedAny = false
+    for (const item of pending) {
+      if (!item || typeof item !== 'object') continue
+      const row = item as Record<string, unknown>
+      if (row.status !== 'unknown') continue
+      const admissionId = typeof row.admission_id === 'string' ? row.admission_id : ''
+      const gen = typeof row.execution_generation === 'number'
+        ? row.execution_generation
+        : (typeof resumed.execution_generation === 'number' ? resumed.execution_generation : 0)
+      if (!admissionId) continue
+      try {
+        const ack = await gw.rpc<Record<string, unknown>>('prompt.resolve_unknown', {
+          session_id: sessionId,
+          admission_id: admissionId,
+          execution_generation: gen,
+        }, 15_000)
+        this.learnFences(sessionId, ack)
+        resolvedAny = true
+      } catch {
+        // Already resolved or moved on.
+      }
+    }
+    return resolvedAny
+  }
+
+  /** Fenced `session.mutate`: retries once on stale fences and auto-resolves `unknown_execution`. */
   async mutate(threadId: string, operation: string, payload: Record<string, unknown>): Promise<Record<string, unknown>> {
     return this.withSession(threadId, async sessionId => {
       const attempt = (fences: Fences) =>
@@ -561,14 +601,25 @@ export class ThreadService {
           operation,
           payload,
         })
+      const attemptWithFenceRetry = async (): Promise<Record<string, unknown>> => {
+        try {
+          return await attempt(this.fences.get(sessionId) ?? { revision: 0, generation: 0 })
+        } catch (e) {
+          const data = (e as { data?: Record<string, unknown> }).data
+          if (!data || (typeof data.revision !== 'number' && typeof data.execution_generation !== 'number')) throw e
+          this.learnFences(sessionId, data)
+          return await attempt(this.fences.get(sessionId)!)
+        }
+      }
       let result: Record<string, unknown>
       try {
-        result = await attempt(this.fences.get(sessionId) ?? { revision: 0, generation: 0 })
+        result = await attemptWithFenceRetry()
       } catch (e) {
-        const data = (e as { data?: Record<string, unknown> }).data
-        if (!data || (typeof data.revision !== 'number' && typeof data.execution_generation !== 'number')) throw e
-        this.learnFences(sessionId, data)
-        result = await attempt(this.fences.get(sessionId)!)
+        if (/unknown_execution/i.test(String((e as Error)?.message ?? '')) && await this.resolveUnknown(sessionId)) {
+          result = await attemptWithFenceRetry()
+        } else {
+          throw e
+        }
       }
       this.learnFences(sessionId, result)
       return result
