@@ -252,6 +252,12 @@ export function buildBrowserCompleteActivity(
 }
 
 /**
+ * Local socket pool for the loopback hop to `:8788`, so frame polls reuse connections instead of
+ * dialing per request. Purely a connection pool: it adds no header and nothing is sent upstream.
+ */
+const upstreamPool = new http.Agent({ keepAlive: true, keepAliveMsecs: 15_000, maxSockets: 16, maxFreeSockets: 4 })
+
+/**
  * Proxy `/api/browser/live/*` from Interfrange bridge (`:8787`) to native Hermes (`:8788`)
  * so desktop, Android, and iOS clients reach live frames & interactive takeover over one port.
  */
@@ -284,6 +290,7 @@ export function proxyBrowserLiveRequest(
       path: upstream.pathname + upstream.search,
       method: req.method || 'GET',
       headers,
+      agent: upstreamPool,
       timeout: 25_000,
     },
     proxyRes => {
