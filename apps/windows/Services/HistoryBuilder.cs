@@ -62,12 +62,21 @@ public static partial class HistoryBuilder
     [GeneratedRegex(@"\s+\(\d+ tokens?\)$")]
     private static partial Regex TokenSuffix();
 
+    [GeneratedRegex(@"^\[User attached (?:image|file): ([^\]]+)\]")]
+    private static partial Regex AttachedMarker();
+
     private static string FileName(string path) => TokenSuffix().Replace(path.Trim(), "").Split('/', '\\').Last();
 
-    /// <summary>Hermes stages attachments as @file refs plus an "Attached Context" block; show them as chips instead.</summary>
-    public static (string Body, List<string> Files) SplitAttachmentRefs(string text)
+    /// <summary>
+    /// User-message split: the text the user typed, dead-file badge names, and real media refs.
+    /// <c>frange-media:</c> markdown lines (what the bridge now embeds in user content) flow into
+    /// <c>Media</c> so they render as inline media, never as raw text or badges; <c>@file:</c> refs
+    /// and the bridge's dead-file fallback markers stay filename badges.
+    /// </summary>
+    public static (string Body, List<string> Files, List<MediaRef> Media) SplitAttachmentRefs(string text)
     {
         var files = new List<string>();
+        var media = new List<MediaRef>();
         var marker = ContextMarker().Match(text);
         var head = marker.Success ? text[..marker.Index] : text;
         if (marker.Success)
@@ -75,11 +84,12 @@ public static partial class HistoryBuilder
         var kept = new List<string>();
         foreach (var line in head.Split('\n'))
         {
-            if (line.StartsWith("@file:", StringComparison.Ordinal)) files.Add(FileName(line[6..]));
-            else if (Regex.Match(line, @"^\[User attached image: ([^\]]+)\]") is { Success: true } img) files.Add(img.Groups[1].Value);
+            if (MediaRef.TagLine(line) is { } tag) { if (media.All(r => r.Id != tag.Ref.Id)) media.Add(tag.Ref); }
+            else if (line.StartsWith("@file:", StringComparison.Ordinal)) files.Add(FileName(line[6..]));
+            else if (AttachedMarker().Match(line) is { Success: true } attached) files.Add(attached.Groups[1].Value);
             else kept.Add(line);
         }
-        return (string.Join('\n', kept).Trim(), files.Distinct().ToList());
+        return (string.Join('\n', kept).Trim(), files.Distinct().ToList(), media);
     }
 
     private static DateTime? At(JsonNode m) =>
@@ -121,8 +131,8 @@ public static partial class HistoryBuilder
                 case "user":
                 {
                     CloseWork(at);
-                    var (body, files) = SplitAttachmentRefs(CompanionNote().Replace(content, ""));
-                    if (body.Length > 0 || files.Count > 0) items.Add(new UserItem { Text = body, Files = files, MessageId = m["id"]?.GetValue<string>(), Reactions = ReactionsOf(m["reactions"]) });
+                    var (body, files, media) = SplitAttachmentRefs(CompanionNote().Replace(content, ""));
+                    if (body.Length > 0 || files.Count > 0 || media.Count > 0) items.Add(new UserItem { Text = body, Files = files, Media = media, MessageId = m["id"]?.GetValue<string>(), Reactions = ReactionsOf(m["reactions"]) });
                     break;
                 }
                 case "assistant":

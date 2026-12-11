@@ -41,6 +41,21 @@ public static class MediaService
         return clean.Length == 0 ? id : $"{id}-{clean}";
     }
 
+    /// <summary>
+    /// Seeds a just-sent attachment under a synthetic <c>local-</c> id so the optimistic bubble
+    /// renders the real bytes before (and regardless of) the upload. A <c>local-</c> id only ever
+    /// lives in this cache — the bridge never heard of it — so fetch never reaches the network.
+    /// The MIME falls back to the file extension when the picker only knew octet-stream.
+    /// </summary>
+    public static MediaRef StageLocal(string name, string mime, byte[] bytes)
+    {
+        var id = "local-" + Guid.NewGuid().ToString("N")[..16];
+        BytesCache[id] = bytes;
+        if (string.IsNullOrEmpty(mime) || mime == "application/octet-stream")
+            mime = MediaRef.InferMime(name) ?? "application/octet-stream";
+        return new MediaRef(id, name, mime, bytes.Length);
+    }
+
     /// <summary>Raw bytes for a media id: memory → disk → network. Null on any failure.</summary>
     public static async Task<byte[]?> BytesAsync(MediaRef media)
     {
@@ -74,12 +89,27 @@ public static class MediaService
 
     private static async Task<StorageFile?> DownloadAsync(MediaRef media)
     {
+        var dir = await CacheDir();
+        var name = SafeName(media.Name, media.Id);
+        if (media.Id.StartsWith("local-", StringComparison.Ordinal))
+        {
+            // A staged just-sent file only ever lives here — the bridge never heard of this
+            // id, so the network path could only 404. Restore it from the memory cache when
+            // the disk copy is gone (cache eviction); otherwise it is honestly missing.
+            if (await dir.TryGetItemAsync(name) is StorageFile localHit) return localHit;
+            if (!BytesCache.TryGetValue(media.Id, out var localBytes)) return null;
+            try
+            {
+                var localFile = await dir.CreateFileAsync(name, CreationCollisionOption.ReplaceExisting);
+                await FileIO.WriteBytesAsync(localFile, localBytes);
+                return localFile;
+            }
+            catch { return null; }
+        }
         if (!Ready()) return null;
         StorageFile? partial = null;
         try
         {
-            var dir = await CacheDir();
-            var name = SafeName(media.Name, media.Id);
             var existing = await dir.TryGetItemAsync(name);
             if (existing is StorageFile cached) return cached;
             using var response = await _http!.GetAsync($"{_base}/api/media/{media.Id}", HttpCompletionOption.ResponseHeadersRead);

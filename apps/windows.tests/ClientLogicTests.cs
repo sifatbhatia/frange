@@ -14,19 +14,88 @@ public class HistoryBuilderTests
     {
         var text = "Count the rows\n@file:C:\\Users\\sifat\\uploads\\people.csv (12 tokens)\n\n--- Attached Context ---\n@file:C:\\Users\\sifat\\uploads\\people.csv (12 tokens)";
 
-        var (body, files) = HistoryBuilder.SplitAttachmentRefs(text);
+        var (body, files, media) = HistoryBuilder.SplitAttachmentRefs(text);
 
         Assert.Equal("Count the rows", body);
         Assert.Equal(["people.csv"], files);
+        Assert.Empty(media);
     }
 
     [Fact]
     public void ImageMarkersBecomeChips()
     {
-        var (body, files) = HistoryBuilder.SplitAttachmentRefs("what is this?\n[User attached image: photo.png]");
+        var (body, files, _) = HistoryBuilder.SplitAttachmentRefs("what is this?\n[User attached image: photo.png]");
 
         Assert.Equal("what is this?", body);
         Assert.Equal(["photo.png"], files);
+    }
+
+    [Fact]
+    public void MediaMarkdownLinesBecomeMediaNotBadgesOrText()
+    {
+        // What the bridge now embeds in user content: the body keeps what the user typed,
+        // the media lines render as real media, nothing leaks into the dead-badge row.
+        var (body, files, media) = HistoryBuilder.SplitAttachmentRefs(
+            "here you go\n" +
+            "![photo.png](frange-media:abc123?n=photo.png&t=image%2Fpng&s=2056)\n" +
+            "[report.pdf](frange-media:def456?n=report.pdf&t=application%2Fpdf&s=99)");
+
+        Assert.Equal("here you go", body);
+        Assert.Empty(files);
+        Assert.Equal(2, media.Count);
+        Assert.Equal("photo.png", media[0].Name);
+        Assert.Equal("image/png", media[0].Mime);
+        Assert.Equal("report.pdf", media[1].Name);
+        Assert.Equal("application/pdf", media[1].Mime);
+    }
+
+    [Fact]
+    public void BareHistoricalMediaRefsStillRender()
+    {
+        // Historical rows carry `frange-media:<id>` with no params: the label restores the file.
+        var (body, _, media) = HistoryBuilder.SplitAttachmentRefs("scan\n![scan.webp](frange-media:deadbeef99)");
+
+        Assert.Equal("scan", body);
+        var single = Assert.Single(media);
+        Assert.Equal("scan.webp", single.Name);
+        Assert.Equal("image/webp", single.Mime);
+    }
+
+    [Fact]
+    public void DeadAttachmentFallbacksStayBadges()
+    {
+        // The bridge's fallback when the file no longer exists on the PC — an honest dead badge.
+        var (body, files, media) = HistoryBuilder.SplitAttachmentRefs("old stuff\n[User attached image: gone.png]\n[User attached file: missing.zip]");
+
+        Assert.Equal("old stuff", body);
+        Assert.Equal(["gone.png", "missing.zip"], files);
+        Assert.Empty(media);
+    }
+
+    [Fact]
+    public void MediaMixedWithLegacyRefsAndDuplicates()
+    {
+        var (body, files, media) = HistoryBuilder.SplitAttachmentRefs(
+            "look\n" +
+            "![a.png](frange-media:aaa?n=a.png&t=image%2Fpng)\n" +
+            "![a.png](frange-media:aaa?n=a.png&t=image%2Fpng)\n" +
+            "@file:C:\\Users\\sifat\\uploads\\people.csv");
+
+        Assert.Equal("look", body);
+        Assert.Equal(["people.csv"], files);
+        Assert.Single(media);
+    }
+
+    [Fact]
+    public void UserHistoryItemCarriesMedia()
+    {
+        var items = HistoryBuilder.Build(Rows("""[{"role":"user","content":"check this\n![shot.png](frange-media:abc?n=shot.png&t=image%2Fpng&s=10)"}]"""));
+
+        var user = Assert.IsType<UserItem>(Assert.Single(items));
+        Assert.Equal("check this", user.Text);
+        var media = Assert.Single(user.Media);
+        Assert.Equal("shot.png", media.Name);
+        Assert.Empty(user.Files);
     }
 
     [Fact]

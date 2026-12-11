@@ -23,12 +23,15 @@ import androidx.compose.foundation.content.contentReceiver
 import androidx.compose.foundation.draganddrop.dragAndDropTarget
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.DragInteraction
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -127,13 +130,16 @@ fun ChatView(model: ChatModel, settings: SettingsModel) {
     var addingAttachment by remember { mutableStateOf(false) }
     val context = LocalContext.current
 
-    fun copy(text: String) {
-        clipboard.setText(AnnotatedString(text))
-        settings.play(SettingsModel.Sound.Copy)
-        copying = true
-        scope.launch {
-            delay(1000)
-            copying = false
+    // Remembered so transcript rows can skip recomposition while an unrelated row streams.
+    val copy: (String) -> Unit = remember(clipboard, settings, scope) {
+        { text ->
+            clipboard.setText(AnnotatedString(text))
+            settings.play(SettingsModel.Sound.Copy)
+            copying = true
+            scope.launch {
+                delay(1000)
+                copying = false
+            }
         }
     }
 
@@ -263,7 +269,7 @@ fun ChatView(model: ChatModel, settings: SettingsModel) {
         val density = LocalDensity.current
         var composerHeight by remember { mutableStateOf(0.dp) }
         Box(Modifier.fillMaxSize().imePadding()) {
-            Transcript(model, ::copy, Modifier.fillMaxSize(), composerHeight)
+            Transcript(model, copy, Modifier.fillMaxSize(), composerHeight)
             Column(Modifier.align(Alignment.BottomCenter)
                 .onSizeChanged { composerHeight = with(density) { it.height.toDp() } }
                 .background(Theme.sidebar)) {
@@ -336,11 +342,26 @@ private fun Transcript(model: ChatModel, copy: (String) -> Unit, modifier: Modif
         }
     }
 
+    // Streaming pins to the end only while the user is already there: scrolling up to read
+    // must never be yanked back down by arriving tokens. The end spacer being fully visible
+    // (within a small slack) is what "at the bottom" means here.
+    fun nearBottom(): Boolean {
+        val info = state.layoutInfo
+        val last = info.visibleItemsInfo.lastOrNull() ?: return true
+        return last.index >= info.totalItemsCount - 1 &&
+            last.offset + last.size <= info.viewportEndOffset + 48
+    }
+
     LaunchedEffect(items.lastOrNull()?.id, model.isRunning) {
-        if (model.isRunning && items.isNotEmpty()) state.animateScrollToItem(items.size)
+        if (!model.isRunning || items.isEmpty()) return@LaunchedEffect
+        // The user's own just-sent message snaps to the end wherever they were reading —
+        // sending is an explicit jump to the reply. Anything else (stream start, work folds)
+        // only pins when they were already at the bottom.
+        val justSent = items.lastOrNull()?.content is ChatItem.Content.User
+        if (justSent || nearBottom()) state.animateScrollToItem(items.size)
     }
     LaunchedEffect(model.transcriptTick) {
-        if (model.isRunning) state.scrollToItem(items.size)
+        if (model.isRunning && nearBottom()) state.scrollToItem(items.size)
     }
 
     LazyColumn(
@@ -371,6 +392,13 @@ private fun TranscriptRow(item: ChatItem, model: ChatModel, copy: (String) -> Un
                 if (content.text.isNotEmpty()) {
                     SelectionContainer { Text(content.text, style = Theme.body) }
                 }
+                if (content.media.isNotEmpty()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        for (ref in content.media) {
+                            MediaBlock(app.frange.kit.MarkdownBlock.Media(ref.name, ref, embed = ref.isImage))
+                        }
+                    }
+                }
                 if (content.files.isNotEmpty()) {
                     Row(
                         modifier = Modifier.horizontalScroll(rememberScrollState()),
@@ -390,11 +418,25 @@ private fun TranscriptRow(item: ChatItem, model: ChatModel, copy: (String) -> Un
             if (content.text.isNotEmpty() || content.streaming) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     MarkdownView(content.text, copy)
-                    if (content.streaming) {
-                        LoadingLabel("Reply arriving…")
-                    } else {
-                        InterfrangeAction(onClick = { copy(content.text) }, tint = Theme.textDim) {
-                            Text("Copy reply", style = Theme.monoLabel)
+                    // Fixed-height footer: the row is reserved for the bubble's whole life, so the
+                    // streaming pulse and the copy action fade through each other without a pixel
+                    // of layout shift when the reply starts or finishes.
+                    Crossfade(
+                        targetState = content.streaming,
+                        animationSpec = tween(500),
+                        modifier = Modifier.fillMaxWidth().height(28.dp),
+                    ) { streaming ->
+                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
+                            if (streaming) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Blocks()
+                                    Text("Reply arriving…", style = Theme.monoLabel.copy(color = Theme.textFaint))
+                                }
+                            } else {
+                                InterfrangeAction(onClick = { copy(content.text) }, tint = Theme.textDim) {
+                                    Text("Copy reply", style = Theme.monoLabel)
+                                }
+                            }
                         }
                     }
                 }

@@ -526,7 +526,10 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
         Draft = "";
         Error = null;
         Attachments.Clear();
-        Items.Add(new UserItem { Text = text, Files = files.Select(f => f.Name).ToList() });
+        // Stage the bytes under synthetic local ids before anything leaves the machine: the
+        // bubble renders the real media at once — no upload wait, no filename-only badges.
+        var media = files.Select(f => MediaService.StageLocal(f.Name, f.MimeType, f.Bytes)).ToList();
+        Items.Add(new UserItem { Text = text, Media = media });
         Sounds.Play("send");
         IsRunning = true;
         Updated?.Invoke();

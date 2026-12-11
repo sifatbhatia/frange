@@ -267,6 +267,8 @@ private fun MediaAudioRow(ref: MediaRef) {
     var position by remember { mutableIntStateOf(0) }
     var duration by remember { mutableIntStateOf(-1) }
     var failed by remember { mutableStateOf(false) }
+    // A fully cached copy plays straight from disk — the only source a `local-` send has.
+    val cached = remember(ref.id) { MediaFetcher.cachedFile(ref.id) }
     val url = MediaFetcher.url(ref.id)
     val auth = MediaFetcher.authHeader()
     val player = remember { android.media.MediaPlayer() }
@@ -280,7 +282,7 @@ private fun MediaAudioRow(ref: MediaRef) {
             delay(500)
         }
     }
-    if (failed || url == null || auth == null) { ErrorLine(ref.name); return }
+    if (failed || (cached == null && (url == null || auth == null))) { ErrorLine(ref.name); return }
 
     fun time(ms: Int): String {
         if (ms < 0) return "--:--"
@@ -307,7 +309,11 @@ private fun MediaAudioRow(ref: MediaRef) {
                     runCatching {
                         if (!player.isPlaying && position == 0) {
                             player.reset()
-                            player.setDataSource(context, android.net.Uri.parse(url), mapOf("Authorization" to auth))
+                            if (cached != null) {
+                                player.setDataSource(cached.absolutePath)
+                            } else {
+                                player.setDataSource(context, android.net.Uri.parse(url), mapOf("Authorization" to auth!!))
+                            }
                             player.setOnPreparedListener { p ->
                                 duration = p.duration; p.start(); playing = true
                             }

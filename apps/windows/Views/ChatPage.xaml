@@ -5,6 +5,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="using:Hermes"
     xmlns:models="using:Hermes.Models"
+    xmlns:services="using:Hermes.Services"
     xmlns:views="using:Hermes.Views"
     Background="{StaticResource HermesBg}"
     NavigationCacheMode="Required">
@@ -51,6 +52,20 @@
                     AutomationProperties.Name="Hermes reacted"
                     Text="{x:Bind Reactions, Mode=OneWay}"
                     Visibility="{x:Bind local:Ui.Show(HasReactions), Mode=OneWay}" />
+                <!-- Attached media renders inline exactly like assistant media: images as images,
+                     audio as a player, files as open/save chips — never as dead filename badges. -->
+                <ItemsControl Margin="24,2,0,0" ItemsSource="{x:Bind Media}" Visibility="{x:Bind local:Ui.Show(HasMedia)}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Spacing="8" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="services:MediaRef">
+                            <views:MediaRefView Media="{x:Bind}" />
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
                 <ItemsControl Margin="24,2,0,0" ItemsSource="{x:Bind AttachmentCards}" Visibility="{x:Bind local:Ui.Show(HasFiles)}">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>
@@ -99,21 +114,32 @@
         <DataTemplate x:Key="AssistantTemplate" x:DataType="models:AssistantItem">
             <StackPanel Spacing="2">
                 <views:MarkdownView Markdown="{x:Bind Text, Mode=OneWay}" />
-                <views:BlocksSpinner
-                    Margin="0,6,0,2"
-                    HorizontalAlignment="Left"
-                    Size="14"
-                    Visibility="{x:Bind local:Ui.Show(Streaming), Mode=OneWay}" />
-                <Button
-                    Command="{x:Bind CopyCommand}"
-                    Style="{StaticResource QuietButtonStyle}"
-                    Visibility="{x:Bind local:Ui.Show(HasText), Mode=OneWay}">
-                    <TextBlock
-                        FontFamily="Cascadia Mono"
-                        FontSize="12"
-                        Foreground="{StaticResource HermesTextFaint}"
-                        Text="{x:Bind CopyLabel, Mode=OneWay}" />
-                </Button>
+                <!-- Fixed-height footer: copy never moves, and the streaming blocks trail it in
+                     the same reserved row — they come and go without a pixel of layout shift
+                     when the reply starts or finishes. -->
+                <StackPanel
+                    Height="28"
+                    Margin="0,2,0,0"
+                    Orientation="Horizontal"
+                    Spacing="12"
+                    Visibility="{x:Bind local:Ui.Show(HasFooter), Mode=OneWay}">
+                    <Button
+                        Command="{x:Bind CopyCommand}"
+                        Style="{StaticResource QuietButtonStyle}"
+                        VerticalAlignment="Center"
+                        Visibility="{x:Bind local:Ui.Show(HasText), Mode=OneWay}">
+                        <TextBlock
+                            FontFamily="Cascadia Mono"
+                            FontSize="12"
+                            Foreground="{StaticResource HermesTextFaint}"
+                            Text="{x:Bind CopyLabel, Mode=OneWay}" />
+                    </Button>
+                    <views:BlocksSpinner
+                        HorizontalAlignment="Left"
+                        Size="14"
+                        VerticalAlignment="Center"
+                        Visibility="{x:Bind local:Ui.Show(Streaming), Mode=OneWay}" />
+                </StackPanel>
             </StackPanel>
         </DataTemplate>
 

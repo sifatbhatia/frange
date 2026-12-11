@@ -48,6 +48,19 @@ object MediaFetcher {
     private fun diskFile(id: String): File? =
         cacheDir?.let { File(it.apply { mkdirs() }, id) }
 
+    /**
+     * Seed bytes the user just sent under a synthetic `local-` media id, so the optimistic
+     * bubble renders through the ordinary media pipeline (memory/disk cache hit, no network)
+     * before the bridge knows the file. The disk write also makes Open/Save/Share work.
+     */
+    fun seedLocal(id: String, bytes: ByteArray) {
+        if (bytes.size <= 16 * 1024 * 1024) memory.put(id, bytes)
+        try { diskFile(id)?.writeBytes(bytes) } catch (_: Exception) { }
+    }
+
+    /** The cached copy of a media id when it is already fully on disk — local playback source. */
+    fun cachedFile(id: String): File? = diskFile(id)?.takeIf { it.isFile }
+
     /** Bytes for the media id: memory → disk → network. Null when unpaired/failed. */
     suspend fun bytes(id: String): ByteArray? = withContext(Dispatchers.IO) {
         memory.get(id)?.let { return@withContext it }
@@ -56,6 +69,8 @@ object MediaFetcher {
             if (b.size <= 16 * 1024 * 1024) memory.put(id, b)
             return@withContext b
         }
+        // A `local-` id only ever exists in this device's cache; the bridge cannot serve it.
+        if (id.startsWith("local-")) return@withContext null
         val url = url(id) ?: return@withContext null
         val req = Request.Builder().url(url)
             .header("Authorization", authHeader() ?: return@withContext null)
@@ -73,13 +88,15 @@ object MediaFetcher {
 
     /** Stream the file to a destination (chat-open downloads: no memory cache). */
     suspend fun file(id: String, name: String, into: File): File? = withContext(Dispatchers.IO) {
-        val url = url(id) ?: return@withContext null
         val safe = name.replace(Regex("[^\\w.()-]"), "_").ifEmpty { id }
         val out = File(into.apply { mkdirs() }, "$id-$safe")
         diskFile(id)?.takeIf { it.isFile }?.let {
             it.copyTo(out, overwrite = true)
             return@withContext out
         }
+        // A `local-` id missing from the disk cache is gone for good; the bridge cannot serve it.
+        if (id.startsWith("local-")) return@withContext null
+        val url = url(id) ?: return@withContext null
         val req = Request.Builder().url(url)
             .header("Authorization", authHeader() ?: return@withContext null)
             .get().build()

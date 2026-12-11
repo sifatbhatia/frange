@@ -15,6 +15,10 @@ public sealed partial class UserItem : ChatItem
     public required string Text { get; init; }
     public IReadOnlyList<string> Files { get; init; } = [];
 
+    /// <summary>Media the user attached (from bridge media markdown, or staged locally on send):
+    /// rendered inline through the same MediaView as assistant media, never as a dead badge.</summary>
+    public IReadOnlyList<Services.MediaRef> Media { get; init; } = [];
+
     /// <summary>The history id (`h-<rowId>`) when this message came from the stored transcript;
     /// null for one typed live — reactions match it exactly by Hermes row id.</summary>
     public string? MessageId { get; init; }
@@ -31,6 +35,7 @@ public sealed partial class UserItem : ChatItem
 
     public bool HasText => Text.Length > 0;
     public bool HasFiles => Files.Count > 0;
+    public bool HasMedia => Media.Count > 0;
 
     public IReadOnlyList<UserAttachmentCard> AttachmentCards =>
         Files.Select(f => new UserAttachmentCard(BadgeForFile(f), f)).ToArray();
@@ -67,7 +72,17 @@ public sealed partial class AssistantItem : ChatItem
 
     public bool HasText => Text.Length > 0;
 
-    partial void OnTextChanged(string value) => OnPropertyChanged(nameof(HasText));
+    /// <summary>Anything to show in the footer row — the copy action or the streaming blocks.
+    /// The row is fixed-height once visible, so it never pops the layout when streaming ends.</summary>
+    public bool HasFooter => HasText || Streaming;
+
+    partial void OnTextChanged(string value)
+    {
+        OnPropertyChanged(nameof(HasText));
+        OnPropertyChanged(nameof(HasFooter));
+    }
+
+    partial void OnStreamingChanged(bool value) => OnPropertyChanged(nameof(HasFooter));
 
     [RelayCommand]
     private async Task Copy()

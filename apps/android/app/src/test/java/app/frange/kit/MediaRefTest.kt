@@ -46,6 +46,62 @@ class MediaRefTest {
     }
 
     @Test
+    fun infersMimeFromNameWhenTypeMissing() {
+        assertEquals("image/png", MediaRef.parse("frange-media:x9?n=chart.png")!!.mime)
+        assertEquals("image/jpeg", MediaRef.parse("frange-media:x9?n=photo.JPG")!!.mime)
+        assertEquals("image/heic", MediaRef.parse("frange-media:x9?n=IMG_1042.HEIC")!!.mime)
+        assertEquals("image/avif", MediaRef.parse("frange-media:x9?n=shot.avif")!!.mime)
+        assertEquals("audio/mpeg", MediaRef.parse("frange-media:x9?n=voice%20note.mp3")!!.mime)
+        assertEquals("audio/flac", MediaRef.parse("frange-media:x9?n=album.flac")!!.mime)
+        assertEquals("video/mp4", MediaRef.parse("frange-media:x9?n=clip.mp4")!!.mime)
+        assertEquals("video/quicktime", MediaRef.parse("frange-media:x9?n=clip.mov")!!.mime)
+        assertEquals("application/pdf", MediaRef.parse("frange-media:x9?n=report.pdf")!!.mime)
+    }
+
+    @Test
+    fun infersMimeWhenTypeIsOctetStream() {
+        val ref = MediaRef.parse("frange-media:x9?n=scan.webp&t=application%2Foctet-stream")!!
+        assertEquals("image/webp", ref.mime)
+        assertTrue(ref.isImage)
+    }
+
+    @Test
+    fun explicitTypeWinsOverExtension() {
+        // A .png served as octet-stream is still an image, but a real declared type is never second-guessed.
+        assertEquals("text/plain", MediaRef.parse("frange-media:x9?n=notes.md&t=text%2Fplain")!!.mime)
+        assertEquals("image/png", MediaRef.parse("frange-media:x9?n=chart.png&t=image%2Fpng")!!.mime)
+    }
+
+    @Test
+    fun noInferenceWithoutExtension() {
+        assertEquals("application/octet-stream", MediaRef.parse("frange-media:abc123")!!.mime)
+        assertEquals("application/octet-stream", MediaRef.parse("frange-media:x9?n=README")!!.mime)
+        assertEquals("application/octet-stream", MediaRef.parse("frange-media:x9?n=data.bin")!!.mime)
+    }
+
+    @Test
+    fun tagLineInfersFromLabelForBareRefs() {
+        // Historical messages carry bare `frange-media:<id>`: the label is the only filename.
+        val (name, ref, embed) = MediaRef.tagLine("![chart.png](frange-media:abc123)")!!
+        assertEquals("chart.png", name)
+        assertEquals("chart.png", ref.name)
+        assertEquals("image/png", ref.mime)
+        assertTrue(embed)
+
+        val link = MediaRef.tagLine("[report.pdf](frange-media:deadbeef99)")!!
+        assertEquals("application/pdf", link.second.mime)
+        assertEquals("report.pdf", link.second.name)
+        assertFalse(link.second.isImage)
+    }
+
+    @Test
+    fun tagLineKeepsParamsOverLabel() {
+        val (_, ref, _) = MediaRef.tagLine("![anything.png]($url)")!!
+        assertEquals("chart.png", ref.name)
+        assertEquals("image/png", ref.mime)
+    }
+
+    @Test
     fun tagLineMatchesEmbedAndLink() {
         val (name, ref, embed) = MediaRef.tagLine("![chart.png]($url)")!!
         assertEquals("chart.png", name)

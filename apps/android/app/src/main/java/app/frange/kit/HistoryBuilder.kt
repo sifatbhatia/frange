@@ -8,14 +8,24 @@ object HistoryBuilder {
     private val companionNote = Regex("\\n*\\[Companion app][^\\n]*")
     private val contextMarker = Regex("\\n*---\\s*Attached Context\\s*---")
     private val contextFile = Regex("@file:(.+?)(?:\\s+[(—]|$)", RegexOption.MULTILINE)
-    private val imageMarker = Regex("^\\[User attached image: ([^]]+)]")
+    private val attachedMarker = Regex("^\\[User attached (?:image|file): ([^]]+)]")
     private val tokenSuffix = Regex("\\s+\\(\\d+ tokens?\\)$")
 
-    fun splitAttachmentRefs(text: String): Pair<String, List<String>> {
+    /** User-message split: the text the user typed, dead-file badge names, and real media refs.
+     *  `frange-media:` markdown lines (what the bridge now embeds in user content) flow into
+     *  [AttachmentSplit.media] so they render as inline media, never as raw text or badges. */
+    data class AttachmentSplit(val body: String, val files: List<String>, val media: List<MediaRef>)
+
+    fun splitAttachmentRefs(text: String): AttachmentSplit {
         val files = mutableListOf<String>()
         val seen = mutableSetOf<String>()
         fun add(file: String) {
             if (seen.add(file)) files.add(file)
+        }
+        val media = mutableListOf<MediaRef>()
+        val seenMedia = mutableSetOf<String>()
+        fun addMedia(ref: MediaRef) {
+            if (seenMedia.add(ref.id)) media.add(ref)
         }
 
         var head = text
@@ -30,14 +40,17 @@ object HistoryBuilder {
 
         val lines = mutableListOf<String>()
         for (line in head.split("\n")) {
-            if (line.startsWith("@file:")) {
-                add(fileName(line.substring(6)))
-            } else {
-                val image = imageMarker.find(line)
-                if (image != null) add(image.groupValues[1]) else lines.add(line)
+            val mediaTag = MediaRef.tagLine(line)
+            when {
+                mediaTag != null -> addMedia(mediaTag.second)
+                line.startsWith("@file:") -> add(fileName(line.substring(6)))
+                else -> {
+                    val attached = attachedMarker.find(line)
+                    if (attached != null) add(attached.groupValues[1]) else lines.add(line)
+                }
             }
         }
-        return lines.joinToString("\n").trim() to files
+        return AttachmentSplit(lines.joinToString("\n").trim(), files, media)
     }
 
     private fun fileName(path: String): String =
@@ -85,9 +98,9 @@ object HistoryBuilder {
             when (message.role) {
                 "user" -> {
                     closeWork(at)
-                    val (body, files) = splitAttachmentRefs(companionNote.replace(text, ""))
-                    if (body.isNotEmpty() || files.isNotEmpty()) {
-                        items.add(ChatItem(id, ChatItem.Content.User(body, files, message.reactions.orEmpty().mapNotNull { it.emoji?.takeIf { e -> e.isNotBlank() } })))
+                    val split = splitAttachmentRefs(companionNote.replace(text, ""))
+                    if (split.body.isNotEmpty() || split.files.isNotEmpty() || split.media.isNotEmpty()) {
+                        items.add(ChatItem(id, ChatItem.Content.User(split.body, split.files, message.reactions.orEmpty().mapNotNull { it.emoji?.takeIf { e -> e.isNotBlank() } }, split.media)))
                     }
                 }
                 "assistant" -> {

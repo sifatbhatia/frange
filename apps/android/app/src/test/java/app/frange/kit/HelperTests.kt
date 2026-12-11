@@ -25,6 +25,68 @@ class HistoryBuilderTests {
     }
 
     @Test
+    fun mediaMarkdownLinesBecomeMediaNotBadgesOrText() {
+        // What the bridge now embeds in user content: the body keeps what the user typed,
+        // the media lines render as real media, nothing leaks into the dead-badge row.
+        val split = HistoryBuilder.splitAttachmentRefs(
+            "here you go\n" +
+                "![photo.png](frange-media:abc123?n=photo.png&t=image%2Fpng&s=2056)\n" +
+                "[report.pdf](frange-media:def456?n=report.pdf&t=application%2Fpdf&s=99)"
+        )
+        assertEquals("here you go", split.body)
+        assertEquals(emptyList<String>(), split.files)
+        assertEquals(2, split.media.size)
+        assertEquals("photo.png", split.media[0].name)
+        assertEquals("image/png", split.media[0].mime)
+        assertEquals("report.pdf", split.media[1].name)
+        assertEquals("application/pdf", split.media[1].mime)
+    }
+
+    @Test
+    fun bareHistoricalMediaRefsStillRender() {
+        // Historical rows carry `frange-media:<id>` with no params: the label restores the file.
+        val split = HistoryBuilder.splitAttachmentRefs("scan\n![scan.webp](frange-media:deadbeef99)")
+        assertEquals("scan", split.body)
+        assertEquals(1, split.media.size)
+        assertEquals("scan.webp", split.media[0].name)
+        assertEquals("image/webp", split.media[0].mime)
+    }
+
+    @Test
+    fun deadAttachmentFallbacksStayBadges() {
+        // The bridge's fallback when the file no longer exists on the PC — an honest dead badge.
+        val split = HistoryBuilder.splitAttachmentRefs("old stuff\n[User attached image: gone.png]\n[User attached file: missing.zip]")
+        assertEquals("old stuff", split.body)
+        assertEquals(listOf("gone.png", "missing.zip"), split.files)
+        assertEquals(emptyList<MediaRef>(), split.media)
+    }
+
+    @Test
+    fun mediaMixedWithLegacyRefsAndDuplicates() {
+        val split = HistoryBuilder.splitAttachmentRefs(
+            "look\n" +
+                "![a.png](frange-media:aaa?n=a.png&t=image%2Fpng)\n" +
+                "![a.png](frange-media:aaa?n=a.png&t=image%2Fpng)\n" +
+                "@file:C:\\Users\\example\\uploads\\people.csv"
+        )
+        assertEquals("look", split.body)
+        assertEquals(listOf("people.csv"), split.files)
+        assertEquals(1, split.media.size)
+    }
+
+    @Test
+    fun userHistoryItemCarriesMedia() {
+        val items = HistoryBuilder.build(rows(
+            """[{"role":"user","content":"check this\n![shot.png](frange-media:abc?n=shot.png&t=image%2Fpng&s=10)"}]"""
+        ))
+        val user = items.single().content as ChatItem.Content.User
+        assertEquals("check this", user.text)
+        assertEquals(1, user.media.size)
+        assertEquals("shot.png", user.media[0].name)
+        assertEquals(emptyList<String>(), user.files)
+    }
+
+    @Test
     fun companionNoteAndUnknownRowsNeverShow() {
         val items = HistoryBuilder.build(rows("""[{},{"role":"user","content":"hey\n\n[Companion app] Private environment info."}]"""))
         assertEquals(listOf(ChatItem.Content.User("hey", emptyList())), items.map { it.content })

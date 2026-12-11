@@ -111,7 +111,12 @@ public sealed class MarkdownView : UserControl
                 // A paragraph that is exactly one frange-media image/link renders as a media block.
                 if (TryMediaInline(p.Inline, out var mediaLink) &&
                     Services.MediaRef.Parse(mediaLink.Url) is { } media)
+                {
+                    // A bare historical ref carries no params: the link's own label is the
+                    // only place the filename survived.
+                    media = media.WithLabelFallback(InlineText(mediaLink));
                     return MediaView.Create(media, media.Name);
+                }
                 return Text(p.Inline, 17);
             case HeadingBlock h:
             {
@@ -258,6 +263,15 @@ public sealed class MarkdownView : UserControl
             }
         }
         return link is not null;
+    }
+
+    /// The readable text of a link's label (`![alt]` / `[text]`) as plain text.
+    private static string InlineText(ContainerInline inline)
+    {
+        var text = new System.Text.StringBuilder();
+        foreach (var child in inline)
+            if (child is LiteralInline lit) text.Append(lit.Content.ToString());
+        return text.ToString().Trim();
     }
 
     private static Run Styled(Run run, bool bold, bool italic, bool strike)

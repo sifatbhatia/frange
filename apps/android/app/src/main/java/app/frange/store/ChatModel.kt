@@ -15,11 +15,13 @@ import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonElement
 
 data class Attachment(
@@ -431,17 +433,24 @@ class ChatModel(
             val files = attachments
             attachments = emptyList()
             scope.launch {
+                // Bubble first, upload second: the user sees their message and its real media
+                // the instant they hit send — a large file's upload must not hold it hostage.
+                // If the upload fails the bubble comes back down and the draft is restored,
+                // exactly the dance steer() already does.
+                val media = stageSentMedia(files)
+                val optimistic = transcript.appendUser(text, emptyList(), media)
                 try {
                     ensureUploaded(files)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
+                    transcript.removeUser(optimistic)
                     attachments = files
                     if (draft.isEmpty()) draft = text
                     error = BridgeFailure.friendly(e, client.host)
                     return@launch
                 }
-                startRun(text, files)
+                startRun(text, files, media, userAlreadyAppended = true)
             }
         }
     }
@@ -518,11 +527,33 @@ class ChatModel(
         }
     }
 
-    private fun startRun(text: String, files: List<Attachment>) {
+    /**
+     * Mint a synthetic `local-` media ref per attachment and seed its bytes into MediaFetcher's
+     * cache, so the optimistic bubble renders real thumbnails and openable file cards through
+     * the ordinary media pipeline. Once the thread is re-read the bridge's own `frange-media:`
+     * refs take over — these ids never cross the wire.
+     */
+    private suspend fun stageSentMedia(files: List<Attachment>): List<MediaRef> {
+        if (files.isEmpty()) return emptyList()
+        return withContext(Dispatchers.IO) {
+            files.map { file ->
+                val id = "local-" + UUID.randomUUID().toString().replace("-", "").take(16)
+                MediaFetcher.seedLocal(id, file.data)
+                // The content resolver often knows nothing better than octet-stream for a
+                // webp/heic/… — the extension is the only honest hint for inline rendering.
+                val mime = if (file.mimeType.isEmpty() || file.mimeType == "application/octet-stream")
+                    MediaRef.inferMime(file.name) ?: file.mimeType.ifEmpty { "application/octet-stream" }
+                else file.mimeType
+                MediaRef(id = id, name = file.name, mime = mime, size = file.data.size.toLong())
+            }
+        }
+    }
+
+    private fun startRun(text: String, files: List<Attachment>, media: List<MediaRef> = emptyList(), userAlreadyAppended: Boolean = false) {
         error = null
         fusionRouteStatus = null
         if (title == "Interfrange" && text.isNotEmpty()) title = text.take(55)
-        transcript.appendUser(text, files.map { it.name })
+        if (!userAlreadyAppended) transcript.appendUser(text, emptyList(), media)
         transcript.beginRun(now())
         beginRunNotification()
         settings.play(SettingsModel.Sound.Send)

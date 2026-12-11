@@ -4,8 +4,16 @@ import java.util.UUID
 
 data class ChatItem(val id: String, var content: Content) {
     sealed interface Content {
-        /** reactions: emoji on the message (Hermes's react_to_message), one per author. */
-        data class User(val text: String, val files: List<String>, val reactions: List<String> = emptyList()) : Content
+        /** reactions: emoji on the message (Hermes's react_to_message), one per author.
+         *  files: names of attachments that no longer exist anywhere (dead badges).
+         *  media: attachments that really render — a bridge `frange-media:` ref from history,
+         *  or a `local-` ref seeded into MediaFetcher at send time. */
+        data class User(
+            val text: String,
+            val files: List<String>,
+            val reactions: List<String> = emptyList(),
+            val media: List<MediaRef> = emptyList(),
+        ) : Content
         data class Assistant(val text: String, val streaming: Boolean) : Content
         data class WorkItem(val work: Work) : Content
         data class Note(val text: String, val isError: Boolean) : Content
@@ -212,8 +220,8 @@ class Transcript(initial: List<ChatItem> = emptyList()) {
 
     private class PendingPrompt(val kind: Prompt.Kind, var args: String = "")
 
-    fun appendUser(text: String, files: List<String> = emptyList()): String {
-        val item = ChatItem.of(ChatItem.Content.User(text, files))
+    fun appendUser(text: String, files: List<String> = emptyList(), media: List<MediaRef> = emptyList()): String {
+        val item = ChatItem.of(ChatItem.Content.User(text, files, media = media))
         _items.add(item)
         onChange?.invoke()
         return item.id

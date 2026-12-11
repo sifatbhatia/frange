@@ -48,8 +48,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 
 @Composable
 fun MarkdownView(text: String, copy: (String) -> Unit, modifier: Modifier = Modifier) {
+    // Parse only when the text itself changes: while a reply streams, unrelated rows and
+    // recompositions (copy state, scroll rebinding) must not reparse a finished message.
+    val blocks = remember(text) { Markdown.parse(text) }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        for (block in Markdown.parse(text)) {
+        for (block in blocks) {
             when (block) {
                 is MarkdownBlock.Paragraph -> InlineText(block.text)
                 is MarkdownBlock.Heading -> InlineText(
@@ -250,9 +253,10 @@ fun InlineText(
             }
         }
     }
+    val rendered = remember(text) { inlineMarkdown(text) { url -> app.frange.kit.MediaRef.parse(url)?.let(mediaClick) } }
     SelectionContainer {
         Text(
-            inlineMarkdown(text) { url -> app.frange.kit.MediaRef.parse(url)?.let(mediaClick) },
+            rendered,
             style = Theme.body.merge(style).copy(color = color),
         )
     }
