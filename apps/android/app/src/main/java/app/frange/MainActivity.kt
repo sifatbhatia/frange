@@ -21,6 +21,7 @@ import app.frange.store.WorkspaceViewModel
 import app.frange.ui.PairingView
 import app.frange.ui.Theme
 import app.frange.ui.WorkspaceView
+import app.frange.ui.exp.ExpShell
 
 class MainActivity : ComponentActivity() {
     private val deepLink = mutableStateOf<Intent?>(null)
@@ -57,7 +58,11 @@ class MainActivity : ComponentActivity() {
                     val workspace: WorkspaceViewModel = viewModel(key = connection.toString()) {
                         WorkspaceViewModel(client, settings)
                     }
-                    WorkspaceView(workspace, settings, disconnect = pairing::disconnect)
+                    if (settings.experimentalUi) {
+                        ExpShell(workspace, settings, disconnect = pairing::disconnect)
+                    } else {
+                        WorkspaceView(workspace, settings, disconnect = pairing::disconnect)
+                    }
                 } else {
                     PairingView(pairing)
                 }

@@ -52,6 +52,16 @@ class SettingsModel(app: Application) : AndroidViewModel(app) {
             RunService.sync(appContext)
         }
 
+    private val experimentalUiState = mutableStateOf(prefs.getBoolean("frangeExperimentalUi", false))
+
+    /** Opt-in redesigned shell (ui/exp). Off keeps the classic workspace root untouched. */
+    var experimentalUi: Boolean
+        get() = experimentalUiState.value
+        set(value) {
+            experimentalUiState.value = value
+            prefs.edit().putBoolean("frangeExperimentalUi", value).apply()
+        }
+
     /** Set by the UI to trigger haptics (send, prompts). */
     var haptic: () -> Unit = {}
 

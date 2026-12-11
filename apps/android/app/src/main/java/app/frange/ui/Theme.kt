@@ -72,6 +72,18 @@ object Theme {
     val synFunction = Color(0xFFE0C98A)
     val synPunctuation = Color(0xFF9A978D)
 
+    // Experimental shell (`ui/exp`), gated by Settings → Experimental UI. Derived from the
+    // base palette: a near-black stage, a slightly raised content card and a translucent
+    // dark glass fill with a light hairline for the floating tab capsule.
+    val expCanvas = Color(0xFF1A1918)
+    val expCard = Color(0xFF232220)
+    val expCardBorder = Color(0x14EFEBDF)
+    val expRow = Color(0xFF282724)
+    val expGlassTop = Color(0xF2262522)
+    val expGlassBottom = Color(0xF21F1E1C)
+    val expGlassBorder = Color(0x18EFEBDF)
+    val expPill = Color(0x17EFEBDF)
+
     val mono = FontFamily.Monospace
     val monoLabel = TextStyle(fontFamily = mono, fontSize = 12.sp, color = textDim)
     val body = TextStyle(fontSize = 17.sp, color = text)

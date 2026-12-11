@@ -226,6 +226,13 @@ fun SettingsSheet(
                 Text("Refresh a chat's tools and prompt", style = Theme.body.copy(fontSize = 15.sp))
             }
 
+            SectionLabel("INTERFACE")
+            SettingSwitch(
+                "Experimental UI",
+                settings.experimentalUi,
+                subtitle = "Experimental — a redesigned shell with floating tabs. Work in progress.",
+            ) { settings.experimentalUi = it }
+
             SectionLabel("SOUNDS")
             SettingSwitch("Play sounds", settings.sounds) { settings.sounds = it }
 
@@ -383,7 +390,7 @@ private fun SettingSwitch(label: String, checked: Boolean, subtitle: String? = n
         Column(Modifier.weight(1f)) {
             Text(label, style = Theme.body)
             if (subtitle != null) {
-                Text(subtitle, style = Theme.body.copy(fontSize = 13.sp, color = Theme.textFaint), maxLines = 1)
+                Text(subtitle, style = Theme.body.copy(fontSize = 13.sp, color = Theme.textFaint), maxLines = 2)
             }
         }
         Switch(

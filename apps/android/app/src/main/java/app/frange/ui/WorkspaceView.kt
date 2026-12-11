@@ -72,8 +72,13 @@ import app.frange.store.WorkspaceViewModel
 import java.util.Calendar
 import kotlinx.coroutines.launch
 
+/**
+ * The connected root. With [embedded] the experimental shell (`ui/exp`) owns the settings
+ * and automation chrome, so the detail top bar drops its duplicates; behavior is otherwise
+ * identical to the classic standalone layout.
+ */
 @Composable
-fun WorkspaceView(vm: WorkspaceViewModel, settings: SettingsModel, disconnect: () -> Unit) {
+fun WorkspaceView(vm: WorkspaceViewModel, settings: SettingsModel, disconnect: () -> Unit, embedded: Boolean = false) {
     val scope = rememberCoroutineScope()
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     var showSettings by remember { mutableStateOf(false) }
@@ -176,6 +181,17 @@ fun WorkspaceView(vm: WorkspaceViewModel, settings: SettingsModel, disconnect: (
                 onMenu = { scope.launch { drawerState.open() } },
                 onSettings = { showSettings = true },
             )
+        } else if (embedded) {
+            // The shell owns the app chrome, but the conversation drawer still needs an entry.
+            Column(Modifier.fillMaxSize()) {
+                Row(Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (!wide) {
+                        InterfrangeIconAction(icon = R.drawable.ic_menu, label = "Conversations", onClick = { scope.launch { drawerState.open() } })
+                    }
+                    Text(chat.title, style = Theme.body.copy(color = Theme.textBright), maxLines = 1, modifier = Modifier.weight(1f).padding(start = 8.dp))
+                }
+                ChatView(chat, settings)
+            }
         } else {
             Column(Modifier.fillMaxSize().background(Theme.canvas)) {
                 TopBar(

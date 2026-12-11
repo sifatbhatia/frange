@@ -62,6 +62,7 @@ object HistoryBuilder {
     fun build(messages: List<HistoryMessage>, limit: Int = 200): List<ChatItem> {
         val items = mutableListOf<ChatItem>()
         val tools = mutableMapOf<String, Pair<Int, Int>>()
+        val prompts = mutableMapOf<String, Int>()
         var workIndex: Int? = null
         var lastAt: Double? = null
 
@@ -108,6 +109,15 @@ object HistoryBuilder {
                         val name = call.function?.name ?: "tool"
                         if (name == "hermes_clarify") continue
                         val callId = call.id ?: UUID.randomUUID().toString()
+                        if (name == "hermes_prompt_approval" && callId.startsWith("canonical-")) {
+                            val prompt = Prompt.parse(Prompt.Kind.Approval, call.function?.arguments ?: "")
+                            if (prompt != null) {
+                                closeWork(at)
+                                prompts[callId] = items.size
+                                items.add(ChatItem(callId, ChatItem.Content.PromptItem(prompt)))
+                                continue
+                            }
+                        }
                         tools[callId] = appendWork(
                             Work.Entry.tool(id = callId, name = name, args = call.function?.arguments ?: "", done = true),
                             at,
@@ -125,6 +135,12 @@ object HistoryBuilder {
                 }
                 "tool" -> {
                     val callId = message.toolCallId
+                    val promptIndex = callId?.let { prompts[it] }
+                    val promptContent = promptIndex?.let { items.getOrNull(it)?.content }
+                    if (promptIndex != null && promptContent is ChatItem.Content.PromptItem && text.isNotEmpty()) {
+                        items[promptIndex] = items[promptIndex].copy(content = ChatItem.Content.PromptItem(promptContent.prompt.copy(answer = text)))
+                        continue
+                    }
                     val position = callId?.let { tools[it] }
                     val content = position?.let { items.getOrNull(it.first)?.content }
                     if (position != null && content is ChatItem.Content.WorkItem && (text.isNotEmpty() || message.contentPending == true)) {
