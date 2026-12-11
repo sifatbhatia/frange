@@ -15,7 +15,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use axum::body::Body;
-use axum::extract::{Path as AxumPath, Query, State};
+use axum::extract::{DefaultBodyLimit, Path as AxumPath, Query, State};
 use axum::http::{header, HeaderName, HeaderValue, Method, Request, StatusCode};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Json, Response};
@@ -104,6 +104,7 @@ pub fn build_router(state: Arc<AppState>) -> Router {
             get(browser_frame_cached_handler),
         )
         .fallback(any(smart_proxy_handler))
+        .layer(DefaultBodyLimit::disable())
         .layer(middleware::from_fn_with_state(
             state.clone(),
             auth_cors_timing_middleware,
@@ -669,6 +670,29 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(resp.status(), StatusCode::OK);
+
+        // Regression: payloads over Axum's old 2MB DefaultBodyLimit must not 413.
+        let big_raw = vec![7u8; 2_200_000];
+        let big_b64 = base64::engine::general_purpose::STANDARD.encode(&big_raw);
+        let resp = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/uploads")
+                    .header("Authorization", "Bearer test-secret")
+                    .header("Content-Type", "application/json")
+                    .body(Body::from(
+                        json!({"name": "big.bin", "mimeType": "application/octet-stream", "base64": big_b64}).to_string(),
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::OK);
+        let body_bytes = to_bytes(resp.into_body(), 4096).await.unwrap();
+        let parsed: Value = serde_json::from_slice(&body_bytes).unwrap();
+        assert_eq!(parsed["size"], json!(2_200_000));
 
         // /api/media/{id} Range 206 + ETag 304 + WebP
         let png_path = state.config.hermes_home.join("grad.png");

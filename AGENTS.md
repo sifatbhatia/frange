@@ -215,3 +215,12 @@ Native WinUI 3 client, same bridge. Read `apps/windows/README.md` (run, test, pa
 "Apple app" GitHub Actions workflow: FrangeKit tests, the macOS app and the iPhone app (+ widget, uploaded as
 `Interfrange-unsigned-ipa`). Builds must use `-scheme` (schemes are auto-created), not `-target`, or the local
 FrangeKit package is not resolved. Read errors with `gh run view <id> --log-failed` or the run summary. NEW SWIFT FILES MUST BE ADDED to `apps/apple/Frange.xcodeproj/project.pbxproj` BY HAND — a file reference plus a build reference in BOTH the macOS and iOS targets — or CI fails with "cannot find 'X' in scope".
+
+## Current Backend Topology (2026-12-10+)
+
+`apps/bridge` (Node) and `apps/mobile` (Expo) are **legacy / superseded** — do not add new features there. The live backend is:
+- **`apps/edge` (`hermes-edge.exe`, Rust)** on `0.0.0.0:8787` (Windows Scheduled Task `Hermes_Edge`): sub-ms SWR cache (SSE + mutation invalidated), `/health`, `/api/edge/stats`, `/api/frange/events` broadcast SSE fanout, native lossless WebP `/api/media/*`, off-GIL `/api/uploads` (unlimited body size, `.meta.json` sidecar handoff), read-only WAL SQLite offline fallback during Python restarts, Phase 2 durable Photon 2.0 Socket.IO queue (`HERMES_EDGE_PHOTON=1`), Phase 3 `/api/edge/fast-reply`, and zero-buffer streaming proxy to Python.
+- **Native Python Frange API** (`hermes-agent/tui_gateway/frange/`) on `127.0.0.1:8788` (Windows Scheduled Task `Hermes_Gateway`): sole writer to `state.db`, owns AG-UI runs, tools, MCP, Telegram, Photon 2.0, hosted rooms, Browser Eyes, and canonical RPCs (`kanban.*`, `cron.manage`, `groups.react`).
+- **One-command deploy & contract check**: `scripts/deploy-live.ps1` (syncs fork → live checkout, builds/swaps `hermes-edge`, restarts `Hermes_Gateway`, runs `scripts/verify-contract.ps1`).
+- **Canonical media URL contract**: `frange-media:<id>?n=<url_encoded_name>&t=<url_encoded_mime>&s=<size_bytes>` for both received AND sent attachments.
+
