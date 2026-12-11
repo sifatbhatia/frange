@@ -69,6 +69,8 @@ final class ChatModel {
     private(set) var agentThreadsVersion = 0
     private(set) var modelProviders: [ModelProvider] = []
     private(set) var loadingModels = false
+    private(set) var loadingFusion = false
+    private var modelLoadID: UUID?
     private(set) var suggestions: [SlashCompletions.Item] = []
     private(set) var promptErrors: [String: String] = [:]
     private(set) var responding: Set<String> = []
@@ -737,11 +739,18 @@ final class ChatModel {
     func loadModels(refresh: Bool = false) async {
         guard !loadingModels else { return }
         let thread = threadID
+        let loadID = UUID()
+        modelLoadID = loadID
         loadingModels = true
         error = nil
         modelProviders = []
         fusionStatus = nil
-        defer { loadingModels = false }
+        defer {
+            if modelLoadID == loadID {
+                loadingModels = false
+                loadingFusion = false
+            }
+        }
         do {
             let response: ModelOptionsResponse?
             if exists {
@@ -749,16 +758,18 @@ final class ChatModel {
             } else {
                 response = try await client.rpc("model.options", params: refresh ? ["refresh": .bool(true)] : [:], timeoutMs: refresh ? 180_000 : nil)
             }
-            guard !Task.isCancelled, threadID == thread else { return }
+            guard !Task.isCancelled, threadID == thread, modelLoadID == loadID else { return }
             modelProviders = response?.providers ?? []
             if modelName == nil { modelName = response?.model }
+            loadingModels = false
             if agentName == nil {
+                loadingFusion = true
                 let status = try? await client.fusionStatus()
-                guard !Task.isCancelled, threadID == thread else { return }
+                guard !Task.isCancelled, threadID == thread, modelLoadID == loadID else { return }
                 fusionStatus = status
             }
         } catch {
-            if !Task.isCancelled, threadID == thread { self.error = BridgeFailure.friendly(error, host: client.host) }
+            if !Task.isCancelled, threadID == thread, modelLoadID == loadID { self.error = BridgeFailure.friendly(error, host: client.host) }
         }
     }
 

@@ -395,7 +395,7 @@ private struct LiquidWorkspaceShell: View {
     private var currentTab: some View {
         switch selectedTab {
         case .bots:
-            BotsHomeView(model: model, client: client, selectedBot: $selectedBot, openDm: openBotDm)
+            BotsHomeView(model: model, client: client, openDm: openBotDm, selectedBot: $selectedBot)
         case .chats:
             chatsTab
         case .automations:
