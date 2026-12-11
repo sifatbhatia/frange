@@ -13,6 +13,7 @@ private let automationGroups: [(key: String, label: String)] = [
 
 struct AutomationView: View {
     let client: BridgeClient
+    var showsCloseButton = true
     @Environment(\.dismiss) private var dismiss
 
     @State private var allItems: [AutomationItem] = []
@@ -97,7 +98,9 @@ struct AutomationView: View {
             .background(Theme.canvas)
             .navigationTitle("Automation")
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } }
+                if showsCloseButton {
+                    ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } }
+                }
                 ToolbarItemGroup(placement: .primaryAction) {
                     Button("+ New job") { showNewJob = true }
                     Button("Refresh") { Task { await load() } }

@@ -1,5 +1,9 @@
 import FrangeKit
 import SwiftUI
+#if os(iOS)
+import Combine
+import UIKit
+#endif
 
 struct WorkspaceView: View {
     @Environment(\.scenePhase) private var scenePhase
@@ -25,63 +29,7 @@ struct WorkspaceView: View {
     }
 
     var body: some View {
-        NavigationSplitView(preferredCompactColumn: $compactColumn) {
-            SidebarView(
-                model: sidebar,
-                chat: chat,
-                roomsClient: roomsClient,
-                activeRoomId: activeRoom?.stableId,
-                activeBotProfile: activeBot?.name,
-                open: open,
-                newChat: newChat,
-                openRoom: openRoom,
-                openBotDetail: openBotDetail
-            )
-                .navigationTitle("Interfrange")
-                .navigationSplitViewColumnWidth(min: 220, ideal: 260, max: 330)
-                #if os(iOS)
-                .toolbar(.hidden, for: .bottomBar)
-                #endif
-        } detail: {
-            Group {
-                if let bot = activeBot, let profile = bot.name {
-                    let title = bot.title ?? profile
-                    BotDetailView(
-                        client: client,
-                        profile: profile,
-                        title: title,
-                        canonicalId: bot.canonicalId,
-                        livePresence: sidebar.botPresence[profile],
-                        onOpenDm: { open(.bot(profile: profile, title: title)) }
-                    )
-                    .id("bot-detail:" + profile)
-                } else if let room = activeRoom {
-                    RoomViewScreen(client: roomsClient, initialRoom: room, settings: settings)
-                        .id(room.stableId)
-                } else {
-                    ChatView(model: chat, settings: settings)
-                }
-            }
-                .navigationTitle(activeBot.map { $0.title ?? $0.name ?? "Bot" } ?? activeRoom?.name ?? chat.title)
-                #if os(iOS)
-                .navigationBarTitleDisplayMode(.inline)
-                #endif
-                .toolbar {
-                    ToolbarItemGroup(placement: .primaryAction) {
-                        Button { showAutomation = true } label: {
-                            Label("Automation", systemImage: "clock.arrow.2.circlepath").labelStyle(.iconOnly).font(.title3)
-                        }
-                        Button { showSettings = true } label: {
-                            Label("Settings", systemImage: "gearshape").labelStyle(.iconOnly).font(.title3)
-                        }
-                    }
-                }
-                #if os(iOS)
-                .toolbar(.hidden, for: .bottomBar)
-                .toolbarBackground(Theme.sidebar, for: .navigationBar)
-                .toolbarBackground(.visible, for: .navigationBar)
-                #endif
-        }
+        rootWorkspace
         .background { Theme.canvas.ignoresSafeArea() }
         .tint(Theme.accent)
         .task { await sidebar.refreshCatalogue() }
@@ -165,6 +113,89 @@ struct WorkspaceView: View {
         }
     }
 
+    @ViewBuilder
+    private var rootWorkspace: some View {
+        #if os(iOS)
+        LiquidWorkspaceShell(
+            model: sidebar,
+            chat: chat,
+            client: client,
+            roomsClient: roomsClient,
+            settings: settings,
+            activeRoom: $activeRoom,
+            activeBot: $activeBot,
+            open: open,
+            newChat: newChat,
+            openRoom: openRoom,
+            openBotDetail: openBotDetail,
+            disconnect: disconnect
+        )
+        #else
+        splitWorkspace
+        #endif
+    }
+
+    private var splitWorkspace: some View {
+        NavigationSplitView(preferredCompactColumn: $compactColumn) {
+            SidebarView(
+                model: sidebar,
+                chat: chat,
+                roomsClient: roomsClient,
+                activeRoomId: activeRoom?.stableId,
+                activeBotProfile: activeBot?.name,
+                open: open,
+                newChat: newChat,
+                openRoom: openRoom,
+                openBotDetail: openBotDetail,
+                showsBots: true
+            )
+                .navigationTitle("Interfrange")
+                .navigationSplitViewColumnWidth(min: 220, ideal: 260, max: 330)
+                #if os(iOS)
+                .toolbar(.hidden, for: .bottomBar)
+                #endif
+        } detail: {
+            Group {
+                if let bot = activeBot, let profile = bot.name {
+                    let title = bot.title ?? profile
+                    BotDetailView(
+                        client: client,
+                        profile: profile,
+                        title: title,
+                        canonicalId: bot.canonicalId,
+                        livePresence: sidebar.botPresence[profile],
+                        onOpenDm: { open(.bot(profile: profile, title: title)) }
+                    )
+                    .id("bot-detail:" + profile)
+                } else if let room = activeRoom {
+                    RoomViewScreen(client: roomsClient, initialRoom: room, settings: settings)
+                        .id(room.stableId)
+                } else {
+                    ChatView(model: chat, settings: settings)
+                }
+            }
+                .navigationTitle(activeBot.map { $0.title ?? $0.name ?? "Bot" } ?? activeRoom?.name ?? chat.title)
+                #if os(iOS)
+                .navigationBarTitleDisplayMode(.inline)
+                #endif
+                .toolbar {
+                    ToolbarItemGroup(placement: .primaryAction) {
+                        Button { showAutomation = true } label: {
+                            Label("Automation", systemImage: "clock.arrow.2.circlepath").labelStyle(.iconOnly).font(.title3)
+                        }
+                        Button { showSettings = true } label: {
+                            Label("Settings", systemImage: "gearshape").labelStyle(.iconOnly).font(.title3)
+                        }
+                    }
+                }
+                #if os(iOS)
+                .toolbar(.hidden, for: .bottomBar)
+                .toolbarBackground(Theme.sidebar, for: .navigationBar)
+                .toolbarBackground(.visible, for: .navigationBar)
+                #endif
+        }
+    }
+
     private func open(_ destination: ChatModel.Destination) {
         activeRoom = nil
         activeBot = nil
@@ -194,6 +225,563 @@ struct WorkspaceView: View {
     }
 }
 
+#if os(iOS)
+/// NavigationPath needs hashable values. The routes are object-identified so they can
+/// carry the existing rich model values without forcing value-type surgery onto FrangeKit.
+private final class WorkspaceRoute: Hashable {
+    enum Kind {
+        case currentChat
+        case room(RoomSummary)
+        case botDetail(BotSummary)
+    }
+
+    let kind: Kind
+
+    var isCurrentChat: Bool {
+        if case .currentChat = kind { return true }
+        return false
+    }
+
+    init(_ kind: Kind) {
+        self.kind = kind
+    }
+
+    static func == (lhs: WorkspaceRoute, rhs: WorkspaceRoute) -> Bool {
+        lhs === rhs
+    }
+
+    func hash(into hasher: inout Hasher) {
+        hasher.combine(ObjectIdentifier(self))
+    }
+}
+
+/// iPhone root for the experimental interface: one calm canvas, a large rounded
+/// content surface, and the liquid tab capsule floating below it. macOS keeps the
+/// idiomatic split-view workspace above.
+private struct LiquidWorkspaceShell: View {
+    @Bindable var model: SidebarModel
+    @Bindable var chat: ChatModel
+    let client: BridgeClient
+    let roomsClient: RoomsClient
+    let settings: SettingsModel
+    @Binding var activeRoom: RoomSummary?
+    @Binding var activeBot: BotSummary?
+    let open: (ChatModel.Destination) -> Void
+    let newChat: () -> Void
+    let openRoom: (RoomSummary) -> Void
+    let openBotDetail: (BotSummary) -> Void
+    let disconnect: () -> Void
+
+    @State private var selectedTab: LiquidTab = .chats
+    @State private var showSearch = false
+    @State private var chatPath: [WorkspaceRoute] = [WorkspaceRoute(.currentChat)]
+    @State private var keyboardVisible = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var cardShape: RoundedRectangle {
+        RoundedRectangle(cornerRadius: Theme.contentCornerRadius, style: .continuous)
+    }
+
+    private var keyboardAnimation: Animation {
+        reduceMotion ? .easeOut(duration: 0.12) : .spring(response: 0.32, dampingFraction: 1.0)
+    }
+
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            VStack(spacing: 8) {
+                wordmark
+                tabSurface
+            }
+            .padding(.top, 2)
+            .padding(.bottom, 78)
+
+            LiquidTabBar(selection: $selectedTab) {
+                showSearch = true
+            }
+            .padding(.horizontal, 16)
+            .padding(.bottom, 12)
+            .opacity(keyboardVisible ? 0 : 1)
+            .offset(y: keyboardVisible ? 16 : 0)
+            .accessibilityHidden(keyboardVisible)
+            .allowsHitTesting(!keyboardVisible)
+            .animation(keyboardAnimation, value: keyboardVisible)
+            .ignoresSafeArea(.keyboard, edges: .bottom)
+        }
+        .background { Theme.canvas.ignoresSafeArea() }
+        .sheet(isPresented: $showSearch, onDismiss: {
+            // The sheet is a global search surface, not a hidden filter for the
+            // conversation list underneath it.
+            model.search = ""
+        }) {
+            LiquidSearchSheet(
+                model: model,
+                canOpen: chat.canChangeThread,
+                openChat: openChatAndPush,
+                openBot: openBotDm
+            )
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+            keyboardVisible = true
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+            keyboardVisible = false
+        }
+        .onChange(of: chatPath) { _, path in
+            if path.isEmpty {
+                activeRoom = nil
+                activeBot = nil
+            }
+        }
+        .onChange(of: chat.selection) { _, selection in
+            // A chat opened from outside the visible list (for example a notification)
+            // takes precedence even while a room or another tab is showing.
+            guard selection != nil else { return }
+            selectedTab = .chats
+            if chatPath.count != 1 || chatPath[0].isCurrentChat == false {
+                chatPath = [WorkspaceRoute(.currentChat)]
+            }
+        }
+    }
+
+    private var wordmark: some View {
+        HStack(spacing: 8) {
+            Emblem()
+            Text("Interfrange")
+                .font(.system(.subheadline, design: .rounded).weight(.light))
+                .tracking(0.45)
+                .foregroundStyle(Theme.textDim)
+            Spacer(minLength: 0)
+        }
+        .frame(height: 32)
+        .padding(.horizontal, 22)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var tabSurface: some View {
+        ZStack {
+            currentTab
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .id(selectedTab)
+                .transition(.opacity)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background { cardShape.fill(Theme.bg) }
+        .clipShape(cardShape)
+        .overlay {
+            cardShape.strokeBorder(Theme.border.opacity(0.72), lineWidth: 0.5)
+        }
+        .shadow(color: Theme.cardShadow, radius: 20, y: 10)
+        .padding(.horizontal, 12)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: selectedTab)
+    }
+
+    @ViewBuilder
+    private var currentTab: some View {
+        switch selectedTab {
+        case .bots:
+            BotsHomeView(model: model, client: client, openDm: openBotDm)
+        case .chats:
+            chatsTab
+        case .automations:
+            AutomationView(client: client, showsCloseButton: false)
+        case .settings:
+            SettingsView(client: client, settings: settings, showsCloseButton: false, disconnect: disconnect)
+        }
+    }
+
+    private var chatsTab: some View {
+        NavigationStack(path: $chatPath) {
+            SidebarView(
+                model: model,
+                chat: chat,
+                roomsClient: roomsClient,
+                activeRoomId: activeRoom?.stableId,
+                activeBotProfile: activeBot?.name,
+                open: openChatAndPush,
+                newChat: newChatAndPush,
+                openRoom: openRoomAndPush,
+                openBotDetail: openBotDetailAndPush,
+                showsBots: false
+            )
+            .navigationTitle("Chats")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(Theme.sidebar, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
+            .navigationDestination(for: WorkspaceRoute.self) { route in
+                chatRouteView(route)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func chatRouteView(_ route: WorkspaceRoute) -> some View {
+        switch route.kind {
+        case .currentChat:
+            ChatView(model: chat, settings: settings)
+                .navigationTitle(chat.title)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbarBackground(Theme.sidebar, for: .navigationBar)
+                .toolbarBackground(.visible, for: .navigationBar)
+        case let .room(room):
+            RoomViewScreen(client: roomsClient, initialRoom: room, settings: settings)
+                .navigationTitle(room.name ?? "Room")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbarBackground(Theme.sidebar, for: .navigationBar)
+                .toolbarBackground(.visible, for: .navigationBar)
+        case let .botDetail(bot):
+            if let profile = bot.name {
+                let title = bot.title ?? profile
+                BotDetailView(
+                    client: client,
+                    profile: profile,
+                    title: title,
+                    canonicalId: bot.canonicalId,
+                    livePresence: model.botPresence[profile],
+                    onOpenDm: { openBotDm(bot) }
+                )
+                .navigationTitle(title)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbarBackground(Theme.sidebar, for: .navigationBar)
+                .toolbarBackground(.visible, for: .navigationBar)
+            } else {
+                Text("Unknown bot")
+                    .foregroundStyle(Theme.textDim)
+                    .navigationTitle("Bot")
+            }
+        }
+    }
+
+    private func openChatAndPush(_ destination: ChatModel.Destination) {
+        guard chat.canChangeThread else { return }
+        selectedTab = .chats
+        open(destination)
+        chatPath = [WorkspaceRoute(.currentChat)]
+    }
+
+    private func newChatAndPush() {
+        guard chat.canChangeThread else { return }
+        selectedTab = .chats
+        newChat()
+        chatPath = [WorkspaceRoute(.currentChat)]
+    }
+
+    private func openRoomAndPush(_ room: RoomSummary) {
+        selectedTab = .chats
+        openRoom(room)
+        chatPath = [WorkspaceRoute(.room(room))]
+    }
+
+    private func openBotDetailAndPush(_ bot: BotSummary) {
+        selectedTab = .chats
+        openBotDetail(bot)
+        chatPath = [WorkspaceRoute(.botDetail(bot))]
+    }
+
+    private func openBotDm(_ bot: BotSummary) {
+        guard let profile = bot.name else { return }
+        openChatAndPush(.bot(profile: profile, title: bot.title ?? profile))
+    }
+}
+
+/// Bots is intentionally a destination in its own right, not a filtered sidebar:
+/// the list is sparse and tactile, while the existing detail screen keeps every
+/// persona, MCP, skill, toolset, cron and creation control unchanged.
+private struct BotsHomeView: View {
+    @Bindable var model: SidebarModel
+    let client: BridgeClient
+    let openDm: (BotSummary) -> Void
+
+    @State private var selectedBot: BotSummary?
+
+    private var detailPresented: Binding<Bool> {
+        Binding(
+            get: { selectedBot != nil },
+            set: { isPresented in
+                if !isPresented { selectedBot = nil }
+            }
+        )
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 12) {
+                    if model.bots.isEmpty {
+                        emptyState
+                    } else {
+                        ForEach(model.bots.filter { $0.name != nil }, id: \.name) { bot in
+                            botRow(bot)
+                        }
+                    }
+                    if let error = model.error {
+                        Text(error)
+                            .font(.footnote)
+                            .foregroundStyle(Theme.error)
+                            .padding(.horizontal, 4)
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 16)
+                .frame(maxWidth: 720)
+                .frame(maxWidth: .infinity)
+            }
+            .refreshable { await model.refreshCatalogue() }
+            .background { Theme.bg.ignoresSafeArea() }
+            .navigationTitle("Bots")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(Theme.sidebar, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
+            .navigationDestination(isPresented: detailPresented) {
+                if let bot = selectedBot, let profile = bot.name {
+                    let title = bot.title ?? profile
+                    BotDetailView(
+                        client: client,
+                        profile: profile,
+                        title: title,
+                        canonicalId: bot.canonicalId,
+                        livePresence: model.botPresence[profile],
+                        onOpenDm: { openDm(bot) }
+                    )
+                    .navigationTitle(title)
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbarBackground(Theme.sidebar, for: .navigationBar)
+                    .toolbarBackground(.visible, for: .navigationBar)
+                }
+            }
+        }
+    }
+
+    private var emptyState: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("No bots yet")
+                .font(.headline.weight(.medium))
+                .foregroundStyle(Theme.textBright)
+            Text("Bots appear here when the bridge reports Hermes profiles.")
+                .font(.footnote)
+                .foregroundStyle(Theme.textDim)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(20)
+        .background {
+            RoundedRectangle(cornerRadius: Theme.nestedCornerRadius, style: .continuous)
+                .fill(Theme.raised.opacity(0.62))
+        }
+    }
+
+    private func botRow(_ bot: BotSummary) -> some View {
+        Button {
+            selectedBot = bot
+        } label: {
+            HStack(spacing: 12) {
+                ZStack {
+                    Circle().fill(Theme.bg)
+                    Image(systemName: "person.crop.circle")
+                        .font(.title3)
+                        .foregroundStyle(Theme.accent)
+                }
+                .frame(width: 42, height: 42)
+
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(spacing: 7) {
+                        if let profile = bot.name {
+                            Circle()
+                                .fill(botPresenceColor(model.botPresence[profile] ?? .unknown))
+                                .frame(width: 7, height: 7)
+                        }
+                        Text(bot.title ?? bot.name ?? "Bot")
+                            .font(.body.weight(.medium))
+                            .foregroundStyle(Theme.textBright)
+                            .lineLimit(1)
+                    }
+                    Text(bot.preview ?? bot.description ?? bot.model ?? "Hermes profile")
+                        .font(.footnote)
+                        .foregroundStyle(Theme.textDim)
+                        .lineLimit(2)
+                }
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Theme.textFaint)
+            }
+            .padding(14)
+            .contentShape(RoundedRectangle(cornerRadius: Theme.nestedCornerRadius, style: .continuous))
+            .background {
+                RoundedRectangle(cornerRadius: Theme.nestedCornerRadius, style: .continuous)
+                    .fill(Theme.raised.opacity(0.72))
+            }
+            .overlay {
+                RoundedRectangle(cornerRadius: Theme.nestedCornerRadius, style: .continuous)
+                    .strokeBorder(Theme.border.opacity(0.58), lineWidth: 0.5)
+            }
+        }
+        .buttonStyle(LiquidPressableButtonStyle())
+        .accessibilityLabel("Open \(bot.title ?? bot.name ?? "bot")")
+    }
+}
+
+/// Global search over the two things the liquid shell surfaces directly: bots and
+/// Hermes conversations. It reuses SidebarModel's debounced bridge query rather
+/// than adding a second search index or network path.
+private struct LiquidSearchSheet: View {
+    @Bindable var model: SidebarModel
+    let canOpen: Bool
+    let openChat: (ChatModel.Destination) -> Void
+    let openBot: (BotSummary) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @FocusState private var searchFocused: Bool
+
+    private var query: String {
+        model.search.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var matchingBots: [BotSummary] {
+        guard !query.isEmpty else { return model.bots.filter { $0.name != nil } }
+        return model.bots.filter { bot in
+            guard bot.name != nil else { return false }
+            return [bot.name, bot.title, bot.description, bot.preview, bot.model]
+                .compactMap { $0 }
+                .contains { $0.localizedCaseInsensitiveContains(query) }
+        }
+    }
+
+    private var visibleSessions: [SessionSummary] {
+        model.sessions.filter { $0.id != nil }
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if !matchingBots.isEmpty {
+                    Section("Bots") {
+                        ForEach(matchingBots, id: \.name) { bot in
+                            Button {
+                                openBot(bot)
+                                dismiss()
+                            } label: {
+                                Label {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(bot.title ?? bot.name ?? "Bot")
+                                            .foregroundStyle(Theme.text)
+                                        if let detail = bot.preview ?? bot.description {
+                                            Text(detail)
+                                                .font(.footnote)
+                                                .foregroundStyle(Theme.textDim)
+                                                .lineLimit(1)
+                                        }
+                                    }
+                                } icon: {
+                                    Image(systemName: "person.crop.circle")
+                                        .foregroundStyle(Theme.accent)
+                                }
+                            }
+                            .buttonStyle(LiquidPressableButtonStyle())
+                            .disabled(!canOpen)
+                        }
+                    }
+                }
+
+                Section("Chats") {
+                    if model.loading && visibleSessions.isEmpty {
+                        ProgressView("Searching…")
+                    } else if visibleSessions.isEmpty {
+                        Text(query.isEmpty ? "No conversations" : "No matching conversations")
+                            .font(.footnote)
+                            .foregroundStyle(Theme.textDim)
+                    } else {
+                        ForEach(visibleSessions, id: \.id) { session in
+                            if let id = session.id {
+                                let title = [session.title, session.preview]
+                                    .compactMap { $0?.trimmingCharacters(in: .whitespaces) }
+                                    .first { !$0.isEmpty } ?? "Untitled conversation"
+                                Button {
+                                    openChat(.session(id: id, title: title))
+                                    dismiss()
+                                } label: {
+                                    Label {
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text(title)
+                                                .foregroundStyle(Theme.text)
+                                                .lineLimit(2)
+                                            if let preview = session.preview, !preview.isEmpty {
+                                                Text(preview)
+                                                    .font(.footnote)
+                                                    .foregroundStyle(Theme.textDim)
+                                                    .lineLimit(1)
+                                            }
+                                        }
+                                    } icon: {
+                                        Image(systemName: "bubble")
+                                            .foregroundStyle(Theme.accent)
+                                    }
+                                }
+                                .buttonStyle(LiquidPressableButtonStyle())
+                                .disabled(!canOpen)
+                            }
+                        }
+                    }
+                }
+            }
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+            .background { Theme.canvas.ignoresSafeArea() }
+            .safeAreaInset(edge: .top, spacing: 0) {
+                searchField
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                    .background(Theme.canvas)
+            }
+            .navigationTitle("Search")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(Theme.sidebar, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
+            .onAppear { searchFocused = true }
+        }
+        .presentationDetents([.medium, .large])
+        .presentationBackground(Theme.canvas)
+    }
+
+    private var searchField: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass")
+                .foregroundStyle(Theme.textDim)
+                .accessibilityHidden(true)
+            TextField("Search chats and bots", text: $model.search)
+                .focused($searchFocused)
+                .submitLabel(.search)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .accessibilityLabel("Search chats and bots")
+            if !model.search.isEmpty {
+                Button {
+                    model.search = ""
+                    searchFocused = true
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundStyle(Theme.textDim)
+                        .frame(minWidth: 44, minHeight: 44)
+                }
+                .accessibilityLabel("Clear search")
+            }
+        }
+        .padding(.leading, 12)
+        .padding(.trailing, model.search.isEmpty ? 12 : 0)
+        .frame(minHeight: 44)
+        .background {
+            Capsule().fill(Theme.raised.opacity(0.86))
+        }
+        .overlay {
+            Capsule().strokeBorder(Theme.border.opacity(0.7), lineWidth: 0.5)
+        }
+    }
+}
+#endif
+
 private struct SidebarView: View {
     @Bindable var model: SidebarModel
     let chat: ChatModel
@@ -204,14 +792,12 @@ private struct SidebarView: View {
     let newChat: () -> Void
     let openRoom: (RoomSummary) -> Void
     let openBotDetail: (BotSummary) -> Void
+    let showsBots: Bool
     @State private var deleteTarget: String?
     @State private var selecting = false
     @State private var selected: Set<String> = []
     @State private var confirmBulkDelete = false
     @State private var deleting = false
-    #if os(iOS)
-    @FocusState private var searchFocused: Bool
-    #endif
 
     private struct Bucket {
         let title: String
@@ -220,10 +806,21 @@ private struct SidebarView: View {
 
     var body: some View {
         List {
-            #if os(macOS)
             Button(action: newChat) { Label("New conversation", systemImage: "plus").imageScale(.large) }
                 .disabled(!chat.canChangeThread || selecting)
-            #endif
+
+            if !model.search.isEmpty {
+                HStack(spacing: 8) {
+                    Label("Filtering: \(model.search)", systemImage: "line.3.horizontal.decrease.circle")
+                        .font(.footnote)
+                        .foregroundStyle(Theme.textDim)
+                        .lineLimit(1)
+                    Spacer(minLength: 8)
+                    Button("Clear") { model.search = "" }
+                        .font(.footnote)
+                        .foregroundStyle(Theme.accent)
+                }
+            }
 
             HStack {
                 if selecting {
@@ -238,7 +835,7 @@ private struct SidebarView: View {
                 }
             }
 
-            if !selecting && !model.bots.isEmpty {
+            if showsBots && !selecting && !model.bots.isEmpty {
                 Section("Bots") {
                     ForEach(model.bots.filter { $0.name != nil }, id: \.name) { bot in
                         if let name = bot.name {
@@ -346,59 +943,6 @@ private struct SidebarView: View {
         }
         #if os(iOS)
         .scrollDismissesKeyboard(.interactively)
-        .toolbar {
-            ToolbarItemGroup(placement: .keyboard) {
-                Spacer()
-                Button("Done") { searchFocused = false }
-            }
-        }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            HStack(spacing: 10) {
-                HStack(spacing: 8) {
-                    Image(systemName: "magnifyingglass")
-                        .foregroundStyle(Theme.textDim)
-                        .accessibilityHidden(true)
-                    TextField("Search conversations", text: $model.search)
-                        .focused($searchFocused)
-                        .submitLabel(.search)
-                        .onSubmit { searchFocused = false }
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .accessibilityLabel("Search conversations")
-                    if !model.search.isEmpty {
-                        Button { model.search = "" } label: {
-                            Image(systemName: "xmark.circle.fill")
-                                .foregroundStyle(Theme.textDim)
-                                .frame(minWidth: 44, minHeight: 44)
-                        }
-                        .accessibilityLabel("Clear search")
-                    }
-                }
-                .padding(.leading, 12)
-                .padding(.trailing, model.search.isEmpty ? 12 : 0)
-                .frame(minHeight: 44)
-                .contentShape(Capsule())
-                .onTapGesture { searchFocused = true }
-                .sidebarGlass()
-
-                Button {
-                    searchFocused = false
-                    newChat()
-                } label: {
-                    Image(systemName: "square.and.pencil")
-                        .font(.title3)
-                        .frame(width: 44, height: 44)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(chat.canChangeThread && !selecting ? Theme.accent : Theme.textFaint)
-                .sidebarGlass(interactive: true)
-                .disabled(!chat.canChangeThread || selecting)
-                .accessibilityLabel("New conversation")
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 8)
-        }
         #else
         .searchable(text: $model.search, prompt: "Search conversations")
         #endif
@@ -411,9 +955,6 @@ private struct SidebarView: View {
         let current = forceSelected || (selectionActive && chat.selection == key)
         let runningDot = running || (current && chat.isRunning)
         return Button {
-            #if os(iOS)
-            searchFocused = false
-            #endif
             if selecting, onDelete != nil {
                 if selected.contains(key) { selected.remove(key) } else { selected.insert(key) }
             } else if !selecting { action() }
@@ -513,14 +1054,3 @@ private struct SidebarView: View {
         return buckets
     }
 }
-
-#if os(iOS)
-private extension View {
-    @ViewBuilder
-    func sidebarGlass(interactive: Bool = false) -> some View {
-        self
-            .background(Capsule().fill(Theme.raised))
-            .overlay(Capsule().stroke(Theme.border, lineWidth: 1))
-    }
-}
-#endif

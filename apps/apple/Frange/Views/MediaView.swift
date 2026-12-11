@@ -1,4 +1,5 @@
 import AVFoundation
+import AVKit
 import FrangeKit
 import SwiftUI
 import UniformTypeIdentifiers
@@ -22,6 +23,8 @@ struct MediaBlockView: View {
             MediaImageView(ref: ref)
         } else if ref.isAudio {
             MediaAudioView(ref: ref)
+        } else if ref.isVideo {
+            MediaVideoView(ref: ref)
         } else {
             MediaChipView(ref: ref)
         }
@@ -43,6 +46,11 @@ private func swiftImage(_ image: PlatformImage) -> Image {
 }
 
 private let mediaLabel = Font.system(.footnote, design: .monospaced)
+
+private func mediaFileLabel(_ ref: MediaRef) -> String {
+    let size = MediaRef.formatBytes(ref.size)
+    return size.isEmpty ? ref.name : "\(ref.name) · \(size)"
+}
 
 // ── image ─────────────────────────────────────────────────────────────────
 
@@ -250,6 +258,117 @@ private struct MediaAudioView: View {
     }
 }
 
+// ── video ─────────────────────────────────────────────────────────────────
+
+/// Playable videos render in place with the system transport controls. If AVFoundation
+/// cannot play the container (for example some WebM/MKV files), the view falls back
+/// to the ordinary file chip instead of pretending the video is broken media.
+private struct MediaVideoView: View {
+    let ref: MediaRef
+    @State private var player: AVPlayer?
+    @State private var fileURL: URL?
+    @State private var failed = false
+    @State private var unsupported = false
+    #if os(iOS)
+    @State private var preview = false
+    @State private var exporting = false
+    @State private var exportData: Data?
+    #endif
+
+    var body: some View {
+        if unsupported {
+            MediaChipView(ref: ref)
+        } else {
+            VStack(alignment: .leading, spacing: 8) {
+                Group {
+                    if let player {
+                        VideoPlayer(player: player)
+                            .frame(maxWidth: .infinity)
+                            .aspectRatio(16.0 / 9.0, contentMode: .fit)
+                            .background(Color.black)
+                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .strokeBorder(Theme.border, lineWidth: 1)
+                                    .allowsHitTesting(false))
+                    } else if failed {
+                        mediaError(ref.name)
+                    } else {
+                        LoadingLabel(text: "Loading \(ref.name)…")
+                    }
+                }
+
+                HStack(spacing: 10) {
+                    Text(mediaFileLabel(ref))
+                        .font(mediaLabel)
+                        .foregroundStyle(Theme.textDim)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    Spacer()
+                    Button("Open") { open() }
+                        .font(mediaLabel).buttonStyle(InterfrangeAction(tint: Theme.accent))
+                        .disabled(fileURL == nil)
+                        .accessibilityLabel("Open \(ref.name)")
+                    Button("Save") { save() }
+                        .font(mediaLabel).buttonStyle(InterfrangeAction(tint: Theme.textDim))
+                        .accessibilityLabel("Save \(ref.name)")
+                }
+            }
+            .task(id: ref.id) {
+                guard player == nil, !failed, !unsupported else { return }
+                do {
+                    let url = try await MediaStore.shared.file(ref)
+                    fileURL = url
+                    let asset = AVURLAsset(url: url)
+                    if try await asset.load(.isPlayable) {
+                        player = AVPlayer(playerItem: AVPlayerItem(asset: asset))
+                    } else {
+                        unsupported = true
+                    }
+                } catch {
+                    failed = true
+                }
+            }
+            .onDisappear { player?.pause() }
+            #if os(iOS)
+            .sheet(isPresented: $preview) {
+                if let fileURL { QuickLookView(url: fileURL) }
+            }
+            .fileExporter(
+                isPresented: $exporting,
+                document: exportData.map(MediaDocument.init),
+                contentType: .data,
+                defaultFilename: ref.name
+            ) { _ in }
+            #endif
+        }
+    }
+
+    private func open() {
+        guard let fileURL else { return }
+        player?.pause()
+        #if os(iOS)
+        preview = true
+        #elseif os(macOS)
+        NSWorkspace.shared.open(fileURL)
+        #endif
+    }
+
+    private func save() {
+        player?.pause()
+        #if os(iOS)
+        Task { @MainActor in exportData = try? await MediaStore.shared.data(ref); exporting = exportData != nil }
+        #elseif os(macOS)
+        guard let fileURL else { return }
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = ref.name
+        guard panel.runModal() == .OK, let destination = panel.url else { return }
+        try? FileManager.default.removeItem(at: destination)
+        try? FileManager.default.copyItem(at: fileURL, to: destination)
+        #endif
+    }
+}
+
 // ── files ─────────────────────────────────────────────────────────────────
 
 private struct MediaChipView: View {
@@ -308,8 +427,7 @@ private struct MediaChipView: View {
     }
 
     private var label: String {
-        let size = MediaRef.formatBytes(ref.size)
-        return size.isEmpty ? ref.name : "\(ref.name) · \(size)"
+        mediaFileLabel(ref)
     }
 
     private func open() {

@@ -36,6 +36,51 @@ final class MediaRefTests: XCTestCase {
         XCTAssertEqual(-1, ref?.size)
     }
 
+    func testMissingMimeInfersImageFromFilenameExtension() {
+        let ref = MediaRef.parse("frange-media:abc?n=photo.PNG&s=42")
+        XCTAssertEqual("image/png", ref?.mime)
+        XCTAssertTrue(ref?.isImage ?? false)
+    }
+
+    func testOctetStreamMimeInfersAudioFromFilenameExtension() {
+        let ref = MediaRef.parse("frange-media:abc?n=voice.m4a&t=application%2Foctet-stream")
+        XCTAssertEqual("audio/mp4", ref?.mime)
+        XCTAssertTrue(ref?.isAudio ?? false)
+    }
+
+    func testOctetStreamMimeInfersInlineVideoFromFilenameExtension() {
+        let ref = MediaRef.parse("frange-media:abc?n=clip.mp4&t=application%2Foctet-stream")
+        XCTAssertEqual("video/mp4", ref?.mime)
+        XCTAssertTrue(ref?.isVideo ?? false)
+    }
+
+    func testInfersVideoPdfOfficeAndArchiveTypes() {
+        let cases: [(String, String)] = [
+            ("clip.mov", "video/quicktime"),
+            ("movie.webm", "video/webm"),
+            ("report.pdf", "application/pdf"),
+            ("letter.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
+            ("budget.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
+            ("slides.pptx", "application/vnd.openxmlformats-officedocument.presentationml.presentation"),
+            ("bundle.zip", "application/zip"),
+        ]
+        for (filename, expected) in cases {
+            let encoded = filename.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? filename
+            let ref = MediaRef.parse("frange-media:id?n=\(encoded)")
+            XCTAssertEqual(expected, ref?.mime, filename)
+        }
+    }
+
+    func testExplicitMimeWinsOverFilenameExtension() {
+        let ref = MediaRef.parse("frange-media:id?n=photo.png&t=video%2Fmp4")
+        XCTAssertEqual("video/mp4", ref?.mime)
+    }
+
+    func testUnknownExtensionStillUsesOctetStream() {
+        let ref = MediaRef.parse("frange-media:id?n=data.bin")
+        XCTAssertEqual("application/octet-stream", ref?.mime)
+    }
+
     func testTagMatchesEmbedAndLink() throws {
         let embed = try XCTUnwrap(MediaRef.tag("![chart.png](\(url))"))
         XCTAssertEqual("chart.png", embed.name)

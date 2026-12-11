@@ -29,6 +29,7 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     let client: BridgeClient
     @Bindable var settings: SettingsModel
+    var showsCloseButton = true
     let disconnect: () -> Void
     @State private var connection = "Checking…"
     @State private var machines: [MachineRow]?
@@ -170,7 +171,11 @@ struct SettingsView: View {
             .padding()
             .background { Theme.canvas.ignoresSafeArea() }
             .navigationTitle("Settings")
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .toolbar {
+                if showsCloseButton {
+                    ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+                }
+            }
             #if os(iOS)
             .toolbarBackground(Theme.sidebar, for: .navigationBar)
             .toolbarBackground(.visible, for: .navigationBar)

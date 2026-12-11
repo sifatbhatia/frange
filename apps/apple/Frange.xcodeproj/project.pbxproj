@@ -56,6 +56,8 @@
 		C610C652F901FBFF7DAAA15F /* QRScanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCE3EA505436FC15308D42C4 /* QRScanner.swift */; };
 		28871E960914C9BA78668B48 /* QRScanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCE3EA505436FC15308D42C4 /* QRScanner.swift */; };
 		1106C6B1E6922009CBD65B87 /* WorkspaceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 73DB543AA6D588B2F9BA49BF /* WorkspaceView.swift */; };
+		A71C0DE00000000000000002 /* LiquidTabBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = A71C0DE00000000000000001 /* LiquidTabBar.swift */; };
+		A71C0DE00000000000000003 /* LiquidTabBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = A71C0DE00000000000000001 /* LiquidTabBar.swift */; };
 		F7A000000000000000000021 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F7A000000000000000000020 /* SettingsView.swift */; };
 		F7A000000000000000000022 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F7A000000000000000000020 /* SettingsView.swift */; };
 		F7A000000000000000000024 /* ProvidersView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F7A000000000000000000023 /* ProvidersView.swift */; };
@@ -153,6 +155,7 @@
 		11CFF1242603924CDC278665 /* PairingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairingView.swift; sourceTree = "<group>"; };
 		BCE3EA505436FC15308D42C4 /* QRScanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QRScanner.swift; sourceTree = "<group>"; };
 		73DB543AA6D588B2F9BA49BF /* WorkspaceView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkspaceView.swift; sourceTree = "<group>"; };
+		A71C0DE00000000000000001 /* LiquidTabBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiquidTabBar.swift; sourceTree = "<group>"; };
 		F7A000000000000000000020 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		F7A000000000000000000023 /* ProvidersView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProvidersView.swift; sourceTree = "<group>"; };
 		F7A000000000000000000026 /* RefreshRuntimeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RefreshRuntimeView.swift; sourceTree = "<group>"; };
@@ -254,6 +257,7 @@
 				11CFF1242603924CDC278665 /* PairingView.swift */,
 				BCE3EA505436FC15308D42C4 /* QRScanner.swift */,
 				73DB543AA6D588B2F9BA49BF /* WorkspaceView.swift */,
+				A71C0DE00000000000000001 /* LiquidTabBar.swift */,
 				F7A000000000000000000020 /* SettingsView.swift */,
 				F7A000000000000000000023 /* ProvidersView.swift */,
 				F7A000000000000000000026 /* RefreshRuntimeView.swift */,
@@ -531,6 +535,7 @@
 				7932895FDD5C63D1B1B95D82 /* PairingView.swift in Sources */,
 				28871E960914C9BA78668B48 /* QRScanner.swift in Sources */,
 				1B3A9240EB925AB7116213D0 /* WorkspaceView.swift in Sources */,
+				A71C0DE00000000000000003 /* LiquidTabBar.swift in Sources */,
 				F7A000000000000000000022 /* SettingsView.swift in Sources */,
 				F7A000000000000000000024 /* ProvidersView.swift in Sources */,
 				F7A000000000000000000027 /* RefreshRuntimeView.swift in Sources */,
@@ -568,6 +573,7 @@
 				E5A0A12FF93CC8265B2CE615 /* PairingView.swift in Sources */,
 				C610C652F901FBFF7DAAA15F /* QRScanner.swift in Sources */,
 				1106C6B1E6922009CBD65B87 /* WorkspaceView.swift in Sources */,
+				A71C0DE00000000000000002 /* LiquidTabBar.swift in Sources */,
 				F7A000000000000000000021 /* SettingsView.swift in Sources */,
 				F7A000000000000000000025 /* ProvidersView.swift in Sources */,
 				F7A000000000000000000028 /* RefreshRuntimeView.swift in Sources */,

@@ -16,6 +16,15 @@ enum Theme {
     static let accentPressed = color(0x6F9BC9)
     static let error = color(0xE07B6A)
 
+    /// Liquid redesign tokens: translucent chrome gets one bright specular edge,
+    /// while large content surfaces keep a continuous radius and a very soft lift.
+    static let glassEdge = Color.white.opacity(0.18)
+    static let glassEdgeDim = Color.white.opacity(0.055)
+    static let glassSelection = Theme.accent.opacity(0.18)
+    static let cardShadow = Color.black.opacity(0.34)
+    static let contentCornerRadius: CGFloat = 26
+    static let nestedCornerRadius: CGFloat = 22
+
     static let synKeyword = color(0x8DB8E8)
     static let synString = color(0xB5C99A)
     static let synNumber = color(0xD9A86C)
