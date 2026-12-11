@@ -283,6 +283,7 @@ private struct LiquidWorkspaceShell: View {
     @State private var selectedTab: LiquidTab = .chats
     @State private var showSearch = false
     @State private var chatPath: [WorkspaceRoute] = [WorkspaceRoute(.currentChat)]
+    @State private var selectedBot: BotSummary?
     @State private var keyboardVisible = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -294,25 +295,31 @@ private struct LiquidWorkspaceShell: View {
         reduceMotion ? .easeOut(duration: 0.12) : .spring(response: 0.32, dampingFraction: 1.0)
     }
 
+    private var showingDetail: Bool {
+        (selectedTab == .chats && !chatPath.isEmpty) || (selectedTab == .bots && selectedBot != nil)
+    }
+
     var body: some View {
         ZStack(alignment: .bottom) {
             VStack(spacing: 8) {
-                wordmark
+                if !showingDetail { wordmark }
                 tabSurface
             }
             .padding(.top, 2)
-            .padding(.bottom, keyboardVisible ? 0 : 60)
+            .padding(.bottom, keyboardVisible || showingDetail ? 0 : 60)
 
-            LiquidTabBar(selection: $selectedTab) {
-                showSearch = true
+            if !showingDetail {
+                LiquidTabBar(selection: $selectedTab) {
+                    showSearch = true
+                }
+                .padding(.horizontal, 16)
+                .opacity(keyboardVisible ? 0 : 1)
+                .offset(y: keyboardVisible ? 16 : 0)
+                .accessibilityHidden(keyboardVisible)
+                .allowsHitTesting(!keyboardVisible)
+                .animation(keyboardAnimation, value: keyboardVisible)
+                .ignoresSafeArea(.keyboard, edges: .bottom)
             }
-            .padding(.horizontal, 16)
-            .opacity(keyboardVisible ? 0 : 1)
-            .offset(y: keyboardVisible ? 16 : 0)
-            .accessibilityHidden(keyboardVisible)
-            .allowsHitTesting(!keyboardVisible)
-            .animation(keyboardAnimation, value: keyboardVisible)
-            .ignoresSafeArea(.keyboard, edges: .bottom)
         }
         .background { Theme.canvas.ignoresSafeArea() }
         .sheet(isPresented: $showSearch, onDismiss: {
@@ -345,6 +352,9 @@ private struct LiquidWorkspaceShell: View {
                 activeRoom = nil
                 activeBot = nil
             }
+        }
+        .onChange(of: selectedTab) { _, tab in
+            if tab != .bots { selectedBot = nil }
         }
     }
 
@@ -385,7 +395,7 @@ private struct LiquidWorkspaceShell: View {
     private var currentTab: some View {
         switch selectedTab {
         case .bots:
-            BotsHomeView(model: model, client: client, openDm: openBotDm)
+            BotsHomeView(model: model, client: client, selectedBot: $selectedBot, openDm: openBotDm)
         case .chats:
             chatsTab
         case .automations:
@@ -497,7 +507,7 @@ private struct BotsHomeView: View {
     let client: BridgeClient
     let openDm: (BotSummary) -> Void
 
-    @State private var selectedBot: BotSummary?
+    @Binding var selectedBot: BotSummary?
 
     private var detailPresented: Binding<Bool> {
         Binding(
