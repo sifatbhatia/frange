@@ -50,6 +50,17 @@ if (-not $SkipGatewayRestart) {
         Start-Sleep -Milliseconds 300
     }
     Start-ScheduledTask -TaskName "Hermes_Gateway"
+    # Edge's health tracker probes upstream every 2s — wait for it to first go DOWN
+    # (proves the old process really stopped) before waiting for it to come back UP,
+    # otherwise a stale "gateway: true" probe passes instantly and verification runs mid-boot.
+    $downDeadline = (Get-Date).AddSeconds(15)
+    while ((Get-Date) -lt $downDeadline) {
+        try {
+            $h = Invoke-RestMethod "http://127.0.0.1:8787/health" -TimeoutSec 2
+            if ($h.gateway -eq $false) { break }
+        } catch { break }
+        Start-Sleep -Milliseconds 500
+    }
     $sw = [Diagnostics.Stopwatch]::StartNew()
     $up = $false
     while ($sw.Elapsed.TotalSeconds -lt 140) {

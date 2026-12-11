@@ -20,7 +20,7 @@ function Check($name, [scriptblock]$fn) {
         $sw.Stop()
         Write-Host ("[PASS] {0,-32} ({1,4}ms) {2}" -f $name, $sw.ElapsedMilliseconds, $msg)
     } catch {
-        $failures += "$name : $($_.Exception.Message)"
+        $script:failures += "$name : $($_.Exception.Message)"
         Write-Host ("[FAIL] {0,-32} {1}" -f $name, $_.Exception.Message)
     }
 }
@@ -37,7 +37,7 @@ Check "GET /api/edge/stats" {
 }
 
 Check "GET /api/frange/events (SSE)" {
-    $out = curl.exe -sN --max-time 2 "$BaseUrl/api/frange/events?token=$token"
+    $out = (curl.exe -sN --max-time 2 -H "Authorization: Bearer $token" "$BaseUrl/api/frange/events" 2>$null | Out-String)
     if ($out -notmatch "event: ready") { throw "missing event: ready" }
     "ready received"
 }
