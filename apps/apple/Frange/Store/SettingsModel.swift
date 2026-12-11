@@ -15,6 +15,10 @@ final class SettingsModel {
         didSet { UserDefaults.standard.set(sounds, forKey: "frangeSounds") }
     }
 
+    var experimentalUI = UserDefaults.standard.bool(forKey: "frangeExperimentalUI") {
+        didSet { UserDefaults.standard.set(experimentalUI, forKey: "frangeExperimentalUI") }
+    }
+
     @ObservationIgnored private var players: [Sound: AVAudioPlayer] = [:]
 
     init() {

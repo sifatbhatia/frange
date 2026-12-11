@@ -736,7 +736,10 @@ final class ChatModel {
 
     func loadModels(refresh: Bool = false) async {
         guard !loadingModels else { return }
+        let thread = threadID
         loadingModels = true
+        error = nil
+        modelProviders = []
         fusionStatus = nil
         defer { loadingModels = false }
         do {
@@ -746,17 +749,23 @@ final class ChatModel {
             } else {
                 response = try await client.rpc("model.options", params: refresh ? ["refresh": .bool(true)] : [:], timeoutMs: refresh ? 180_000 : nil)
             }
+            guard !Task.isCancelled, threadID == thread else { return }
             modelProviders = response?.providers ?? []
             if modelName == nil { modelName = response?.model }
-            if agentName == nil { fusionStatus = try? await client.fusionStatus() }
+            if agentName == nil {
+                let status = try? await client.fusionStatus()
+                guard !Task.isCancelled, threadID == thread else { return }
+                fusionStatus = status
+            }
         } catch {
-            if !Task.isCancelled { self.error = BridgeFailure.friendly(error, host: client.host) }
+            if !Task.isCancelled, threadID == thread { self.error = BridgeFailure.friendly(error, host: client.host) }
         }
     }
 
     func selectModel(_ model: String, provider: String?) async {
         guard !isRunning, !completing else { return }
         completing = true
+        error = nil
         defer { completing = false }
         do {
             let result = try await client.setModel(threadId: threadID, model: model, provider: provider)
@@ -773,6 +782,7 @@ final class ChatModel {
     func enableFusion(lead: FusionModel, sidekick: FusionModel) async {
         guard !isRunning, !completing else { return }
         completing = true
+        error = nil
         defer { completing = false }
         do {
             try await client.enableFusion(threadId: threadID, lead: lead, sidekick: sidekick)

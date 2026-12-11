@@ -94,7 +94,7 @@ private struct MediaImageView: View {
             catch { failed = true }
         }
         #if os(iOS)
-        .fullScreenCover(isPresented: $viewer) {
+        .sheet(isPresented: $viewer) {
             if let image { MediaImageViewer(ref: ref, image: image) }
         }
         #elseif os(macOS)
@@ -463,8 +463,28 @@ private struct MediaDocument: FileDocument {
     func fileWrapper(configuration _: WriteConfiguration) throws -> FileWrapper { FileWrapper(regularFileWithContents: data) }
 }
 
-/// QuickLook for opening downloaded files.
-struct QuickLookView: UIViewControllerRepresentable {
+/// A shared sheet for file chips, videos and Markdown links. The sheet keeps
+/// interactive swipe dismissal and supplies an explicit exit for VoiceOver too.
+struct QuickLookView: View {
+    let url: URL
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            QuickLookController(url: url)
+                .navigationTitle(url.lastPathComponent)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done") { dismiss() }
+                    }
+                }
+        }
+        .presentationDragIndicator(.visible)
+    }
+}
+
+private struct QuickLookController: UIViewControllerRepresentable {
     let url: URL
 
     func makeCoordinator() -> Coordinator { Coordinator(url: url) }

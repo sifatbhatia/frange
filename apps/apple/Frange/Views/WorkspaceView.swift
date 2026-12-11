@@ -116,6 +116,7 @@ struct WorkspaceView: View {
     @ViewBuilder
     private var rootWorkspace: some View {
         #if os(iOS)
+        if settings.experimentalUI {
         LiquidWorkspaceShell(
             model: sidebar,
             chat: chat,
@@ -130,6 +131,9 @@ struct WorkspaceView: View {
             openBotDetail: openBotDetail,
             disconnect: disconnect
         )
+        } else {
+            splitWorkspace
+        }
         #else
         splitWorkspace
         #endif
@@ -326,19 +330,17 @@ private struct LiquidWorkspaceShell: View {
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
             keyboardVisible = false
         }
+        .onAppear {
+            if let room = activeRoom {
+                chatPath = [WorkspaceRoute(.room(room))]
+            } else if let bot = activeBot {
+                chatPath = [WorkspaceRoute(.botDetail(bot))]
+            }
+        }
         .onChange(of: chatPath) { _, path in
             if path.isEmpty {
                 activeRoom = nil
                 activeBot = nil
-            }
-        }
-        .onChange(of: chat.selection) { _, selection in
-            // A chat opened from outside the visible list (for example a notification)
-            // takes precedence even while a room or another tab is showing.
-            guard selection != nil else { return }
-            selectedTab = .chats
-            if chatPath.count != 1 || chatPath[0].isCurrentChat == false {
-                chatPath = [WorkspaceRoute(.currentChat)]
             }
         }
     }
@@ -369,6 +371,7 @@ private struct LiquidWorkspaceShell: View {
         .clipShape(cardShape)
         .overlay {
             cardShape.strokeBorder(Theme.border.opacity(0.72), lineWidth: 0.5)
+                .allowsHitTesting(false)
         }
         .shadow(color: Theme.cardShadow, radius: 20, y: 10)
         .padding(.horizontal, 12)
@@ -798,6 +801,9 @@ private struct SidebarView: View {
     @State private var selected: Set<String> = []
     @State private var confirmBulkDelete = false
     @State private var deleting = false
+    #if os(iOS)
+    @FocusState private var searchFocused: Bool
+    #endif
 
     private struct Bucket {
         let title: String
@@ -806,10 +812,17 @@ private struct SidebarView: View {
 
     var body: some View {
         List {
+            #if os(iOS)
+            if !showsBots {
+                Button(action: newChat) { Label("New conversation", systemImage: "plus").imageScale(.large) }
+                    .disabled(!chat.canChangeThread || selecting)
+            }
+            #else
             Button(action: newChat) { Label("New conversation", systemImage: "plus").imageScale(.large) }
                 .disabled(!chat.canChangeThread || selecting)
+            #endif
 
-            if !model.search.isEmpty {
+            if !showsBots && !model.search.isEmpty {
                 HStack(spacing: 8) {
                     Label("Filtering: \(model.search)", systemImage: "line.3.horizontal.decrease.circle")
                         .font(.footnote)
@@ -943,6 +956,63 @@ private struct SidebarView: View {
         }
         #if os(iOS)
         .scrollDismissesKeyboard(.interactively)
+        .toolbar {
+            if showsBots {
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("Done") { searchFocused = false }
+                }
+            }
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if showsBots {
+                HStack(spacing: 10) {
+                    HStack(spacing: 8) {
+                        Image(systemName: "magnifyingglass")
+                            .foregroundStyle(Theme.textDim)
+                            .accessibilityHidden(true)
+                        TextField("Search conversations", text: $model.search)
+                            .focused($searchFocused)
+                            .submitLabel(.search)
+                            .onSubmit { searchFocused = false }
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .accessibilityLabel("Search conversations")
+                        if !model.search.isEmpty {
+                            Button { model.search = "" } label: {
+                                Image(systemName: "xmark.circle.fill")
+                                    .foregroundStyle(Theme.textDim)
+                                    .frame(minWidth: 44, minHeight: 44)
+                            }
+                            .accessibilityLabel("Clear search")
+                        }
+                    }
+                    .padding(.leading, 12)
+                    .padding(.trailing, model.search.isEmpty ? 12 : 0)
+                    .frame(minHeight: 44)
+                    .contentShape(Capsule())
+                    .onTapGesture { searchFocused = true }
+                    .sidebarGlass()
+
+                    Button {
+                        searchFocused = false
+                        newChat()
+                    } label: {
+                        Image(systemName: "square.and.pencil")
+                            .font(.title3)
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(chat.canChangeThread && !selecting ? Theme.accent : Theme.textFaint)
+                    .sidebarGlass()
+                    .disabled(!chat.canChangeThread || selecting)
+                    .accessibilityLabel("New conversation")
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
+            }
+        }
         #else
         .searchable(text: $model.search, prompt: "Search conversations")
         #endif
@@ -955,6 +1025,9 @@ private struct SidebarView: View {
         let current = forceSelected || (selectionActive && chat.selection == key)
         let runningDot = running || (current && chat.isRunning)
         return Button {
+            #if os(iOS)
+            searchFocused = false
+            #endif
             if selecting, onDelete != nil {
                 if selected.contains(key) { selected.remove(key) } else { selected.insert(key) }
             } else if !selecting { action() }
@@ -1054,3 +1127,13 @@ private struct SidebarView: View {
         return buckets
     }
 }
+
+#if os(iOS)
+private extension View {
+    func sidebarGlass() -> some View {
+        self
+            .background(Capsule().fill(Theme.raised))
+            .overlay { Capsule().stroke(Theme.border, lineWidth: 1).allowsHitTesting(false) }
+    }
+}
+#endif

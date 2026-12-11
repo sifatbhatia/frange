@@ -23,7 +23,7 @@ enum BridgeFailure: LocalizedError {
             case .cannotFindHost, .dnsLookupFailed:
                 return "Couldn’t find \(at). If it’s a Tailscale name, check Tailscale is on, or use the PC’s 100.x address."
             case .cannotConnectToHost:
-                return "\(at) answered, but the bridge isn’t running there. Start Interfrange on the PC or run pnpm start."
+                return "Couldn’t connect to \(at). Check that the Interfrange gateway is running on the PC and reachable from this device."
             case .notConnectedToInternet, .networkConnectionLost, .timedOut:
                 return "Couldn’t reach the bridge. Check that it’s running and that this device is on the same network or connected to Tailscale."
             default: break

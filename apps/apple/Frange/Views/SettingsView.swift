@@ -63,6 +63,11 @@ struct SettingsView: View {
                 Section("Sounds") {
                     Toggle("Play sounds", isOn: $settings.sounds)
                 }
+                #if os(iOS)
+                Section("Appearance") {
+                    Toggle("Experimental UI", isOn: $settings.experimentalUI)
+                }
+                #endif
                 Section("Machines & Host") {
                     if !machinesNote.isEmpty {
                         Text(machinesNote).foregroundStyle(Theme.textDim)

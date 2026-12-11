@@ -145,7 +145,7 @@ struct WebCard: View {
         .cardFrame()
         .accessibilityLabel(document.interactive ? "Interactive content" : "Document preview")
         #if os(iOS)
-        .fullScreenCover(isPresented: $fullscreen) {
+        .sheet(isPresented: $fullscreen) {
             DocumentPreviewViewer(document: document, sendPrompt: sendPrompt)
         }
         #elseif os(macOS)

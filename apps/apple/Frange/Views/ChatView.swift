@@ -631,24 +631,29 @@ private struct ModelPicker: View {
                 if model.loadingModels { LoadingLabel(text: refreshVersion > 0 ? "Refreshing providers…" : "Loading models…") }
                 if let error = model.error { Text(error).foregroundStyle(Theme.error) }
                 if !model.modelProviders.isEmpty {
-                    Picker(fusionStep == 1 ? "Choose the lead" : fusionStep == 2 ? "Choose the sidekick" : "Current model", selection: selection) {
-                        if selection.wrappedValue == nil {
-                            Text(fusionStep == 0 ? ModelNames.pretty(model.modelName) : "Choose a model").tag(nil as Choice?)
-                        }
-                        ForEach(Array(model.modelProviders.enumerated()), id: \.offset) { _, provider in
-                            let models = choices(for: provider)
-                            if !models.isEmpty {
-                                Section(provider.name ?? provider.slug ?? "Provider") {
-                                    ForEach(models, id: \.self) { choice in
-                                        Text(display(choice.model, in: provider)).tag(Optional(choice))
-                                            .disabled(fusionStep != 0 && choice.provider == nil)
+                    ForEach(Array(model.modelProviders.enumerated()), id: \.offset) { _, provider in
+                        let models = choices(for: provider)
+                        if !models.isEmpty {
+                            Section(provider.name ?? provider.slug ?? "Provider") {
+                                ForEach(models, id: \.self) { choice in
+                                    Button {
+                                        selection.wrappedValue = choice
+                                    } label: {
+                                        HStack {
+                                            Text(display(choice.model, in: provider))
+                                            Spacer()
+                                            if selection.wrappedValue == choice {
+                                                Image(systemName: "checkmark")
+                                                    .accessibilityLabel("Selected")
+                                            }
+                                        }
+                                        .contentShape(Rectangle())
                                     }
+                                    .disabled(model.completing || (fusionStep != 0 && choice.provider == nil))
                                 }
                             }
                         }
                     }
-                    .pickerStyle(.inline)
-                    .disabled(model.completing)
                 }
                 if model.modelProviders.isEmpty && !model.loadingModels {
                     Text(model.agentName.map { "\($0) doesn't offer a model choice." } ?? "No models available").foregroundStyle(Theme.textDim)

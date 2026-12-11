@@ -49,6 +49,7 @@ public enum HistoryBuilder {
     public static func build(_ messages: [HistoryMessage], limit: Int = 200) -> [ChatItem] {
         var items: [ChatItem] = []
         var tools: [String: (item: Int, entry: Int)] = [:]
+        var prompts: [String: Int] = [:]
         var workIndex: Int?
         var lastAt: Date?
 
@@ -89,6 +90,12 @@ public enum HistoryBuilder {
                     let name = call.function?.name ?? "tool"
                     guard name != "hermes_clarify" else { continue }
                     let callId = call.id ?? UUID().uuidString
+                    if name == "hermes_prompt_approval", callId.hasPrefix("canonical-"), let prompt = Prompt(kind: .approval, json: call.function?.arguments ?? "") {
+                        closeWork(at: at)
+                        prompts[callId] = items.count
+                        items.append(ChatItem(id: callId, content: .prompt(prompt)))
+                        continue
+                    }
                     tools[callId] = appendWork(.tool(id: callId, name: name, args: call.function?.arguments ?? "", done: true), at: at)
                 }
                 if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -100,6 +107,12 @@ public enum HistoryBuilder {
                     _ = appendWork(.init(kind: .reasoning, text: text, done: true), at: at)
                 }
             case "tool":
+                if let callId = message.toolCallId, let index = prompts[callId], !text.isEmpty,
+                   case var .prompt(prompt) = items[index].content {
+                    prompt.answer = text
+                    items[index].content = .prompt(prompt)
+                    continue
+                }
                 if let callId = message.toolCallId, let position = tools[callId], !text.isEmpty || message.contentPending == true,
                    case var .work(work) = items[position.item].content {
                     if text.isEmpty { work.entries[position.entry].pending = true } else { work.entries[position.entry].result = text }
