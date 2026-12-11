@@ -54,6 +54,33 @@ final class PairingModel {
         } catch { self.error = BridgeFailure.friendly(error, host: host) }
     }
 
+    /// Verify the replacement before changing either the saved address or token.
+    func changeAddress(_ input: String, token replacement: String) async throws {
+        guard let address = Pairing.normalizeBaseURL(input) else {
+            throw BridgeFailure.failed("Enter a valid bridge address.")
+        }
+        guard let current = client, let connectionID = connection else {
+            throw BridgeFailure.failed("The current pairing is no longer available.")
+        }
+        let supplied = replacement.trimmingCharacters(in: .whitespacesAndNewlines)
+        let secret = supplied.isEmpty ? current.pairing.token : supplied
+        let next = Pairing(baseURL: address, token: secret)
+        // The test client has no unauthorized callback, so a failed candidate never
+        // clears the existing pairing or signs the user out.
+        let candidate = BridgeClient(pairing: next)
+        let health = try await candidate.health()
+        guard health.ok == true else { throw BridgeFailure.invalidResponse }
+        _ = try await candidate.bots()
+        try Task.checkCancellation()
+        guard connection == connectionID else {
+            throw BridgeFailure.failed("The connection changed while verifying. Try again.")
+        }
+        if !supplied.isEmpty { try TokenStore.save(secret) }
+        host = address.absoluteString
+        UserDefaults.standard.set(host, forKey: "bridgeHost")
+        setBridge(next)
+    }
+
     func disconnect() {
         TokenStore.clear()
         client = nil

@@ -17,13 +17,15 @@ struct WorkspaceView: View {
     let settings: SettingsModel
     let client: BridgeClient
     let roomsClient: RoomsClient
+    let changeAddress: @MainActor (String, String) async throws -> Void
     let disconnect: () -> Void
 
-    init(client: BridgeClient, settings: SettingsModel, disconnect: @escaping () -> Void) {
+    init(client: BridgeClient, settings: SettingsModel, changeAddress: @escaping @MainActor (String, String) async throws -> Void, disconnect: @escaping () -> Void) {
         self.settings = settings
         self.client = client
         self.roomsClient = RoomsClient(pairing: client.pairing, unauthorized: client.unauthorized)
         self.disconnect = disconnect
+        self.changeAddress = changeAddress
         _sidebar = State(initialValue: SidebarModel(client: client))
         _chat = State(initialValue: ChatModel(client: client, settings: settings))
     }
@@ -103,7 +105,7 @@ struct WorkspaceView: View {
             _ = await (pushLoop, backstopLoop)
         }
         .sheet(isPresented: $showSettings) {
-            SettingsView(client: client, settings: settings) {
+            SettingsView(client: client, settings: settings, changeAddress: changeAddress) {
                 showSettings = false
                 disconnect()
             }
@@ -129,6 +131,7 @@ struct WorkspaceView: View {
             newChat: newChat,
             openRoom: openRoom,
             openBotDetail: openBotDetail,
+            changeAddress: changeAddress,
             disconnect: disconnect
         )
         } else {
@@ -274,6 +277,7 @@ private struct LiquidWorkspaceShell: View {
     let newChat: () -> Void
     let openRoom: (RoomSummary) -> Void
     let openBotDetail: (BotSummary) -> Void
+    let changeAddress: @MainActor (String, String) async throws -> Void
     let disconnect: () -> Void
 
     @State private var selectedTab: LiquidTab = .chats
@@ -388,7 +392,7 @@ private struct LiquidWorkspaceShell: View {
         case .automations:
             AutomationView(client: client, showsCloseButton: false)
         case .settings:
-            SettingsView(client: client, settings: settings, showsCloseButton: false, disconnect: disconnect)
+            SettingsView(client: client, settings: settings, showsCloseButton: false, changeAddress: changeAddress, disconnect: disconnect)
         }
     }
 
