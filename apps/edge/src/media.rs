@@ -33,20 +33,17 @@ pub struct MediaService {
     registry_path: PathBuf,
     cache_dir: PathBuf,
     upload_dir: PathBuf,
-    allowed_roots: Vec<PathBuf>,
     registry: RwLock<RegistryCache>,
     webp_locks: std::sync::Mutex<HashMap<String, Arc<Mutex<()>>>>,
 }
 
 impl MediaService {
     pub fn new(cfg: &EdgeConfig) -> Self {
-        let allowed_roots = build_allowed_roots(&cfg.companion_dir, &cfg.hermes_home);
         let _ = fs::create_dir_all(&cfg.upload_dir);
         Self {
             registry_path: cfg.companion_dir.join("media-registry.json"),
             cache_dir: cfg.companion_dir.join("media-cache"),
             upload_dir: cfg.upload_dir.clone(),
-            allowed_roots,
             registry: RwLock::new(RegistryCache {
                 mtime: None,
                 entries: HashMap::new(),
@@ -87,17 +84,35 @@ impl MediaService {
         let Ok(val) = serde_json::from_str::<Value>(&raw) else {
             return;
         };
-        let Some(obj) = val.as_object() else {
-            return;
-        };
-        let mut entries = HashMap::with_capacity(obj.len());
-        for (mid, info) in obj {
-            let path_str = info
-                .as_str()
-                .or_else(|| info.get("path").and_then(|v| v.as_str()));
-            if let Some(p) = path_str {
-                entries.insert(mid.clone(), PathBuf::from(p));
+        let mut entries = HashMap::new();
+        if let Some(obj) = val.as_object() {
+            for (mid, info) in obj {
+                let path_str = info
+                    .as_str()
+                    .or_else(|| info.get("path").and_then(|v| v.as_str()));
+                if let Some(p) = path_str {
+                    entries.insert(mid.clone(), PathBuf::from(p));
+                }
             }
+        } else if let Some(arr) = val.as_array() {
+            // Legacy bridge shape: JSON array of [id, info] pairs.
+            for pair in arr {
+                if let Some(pair_arr) = pair.as_array() {
+                    if pair_arr.len() == 2 {
+                        if let Some(mid) = pair_arr[0].as_str() {
+                            let info = &pair_arr[1];
+                            let path_str = info
+                                .as_str()
+                                .or_else(|| info.get("path").and_then(|v| v.as_str()));
+                            if let Some(p) = path_str {
+                                entries.insert(mid.to_string(), PathBuf::from(p));
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            return;
         }
         if let Ok(mut guard) = self.registry.write() {
             guard.mtime = mtime;
@@ -106,15 +121,96 @@ impl MediaService {
     }
 
     fn is_allowed_path(&self, path: &Path) -> bool {
+        // Default-allow with a credential/system denylist, mirroring Python's
+        // routes_media.is_allowed_media_path (itself mirroring the legacy bridge).
         let Ok(resolved) = fs::canonicalize(path) else {
             return false;
         };
-        if !resolved.is_file() {
+        let Ok(meta) = fs::metadata(&resolved) else {
+            return false;
+        };
+        if !meta.is_file() || meta.len() > 100 * 1024 * 1024 {
             return false;
         }
-        self.allowed_roots
-            .iter()
-            .any(|root| resolved.starts_with(root))
+        let name = resolved
+            .file_name()
+            .and_then(|s| s.to_str())
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        if name == ".env" || name.starts_with(".env.") || name.starts_with(".env-") {
+            return false;
+        }
+        let s = resolved.to_string_lossy().replace('\\', "/");
+        for pfx in ["/etc/", "/proc/", "/sys/", "/dev/", "/root/", "/boot/", "/var/log/", "/var/lib/", "/var/run/"] {
+            if s.starts_with(pfx) || s == pfx.trim_end_matches('/') {
+                return false;
+            }
+        }
+        if s.len() > 2 && s.as_bytes()[1] == b':' && s[2..].to_ascii_lowercase().starts_with(":/windows/") {
+            return false;
+        }
+        let home = user_home_dir();
+        for sub in [".ssh", ".aws", ".gnupg", ".kube", ".docker", ".azure", ".gcloud"] {
+            if resolved.starts_with(home.join(sub)) {
+                return false;
+            }
+        }
+        // Companion data dir holds bridge.json/transcripts: denied except workspace + media cache.
+        let companion = self.registry_path.parent().map(|p| p.to_path_buf()).unwrap_or_default();
+        if resolved.starts_with(companion.join("workspace")) || resolved.starts_with(companion.join("media-cache")) {
+            return true;
+        }
+        if resolved.starts_with(&companion) {
+            return false;
+        }
+        const CRED_FILES: &[&str] = &[
+            ".env", ".op.env", "auth.json", "auth.lock", "credentials", "config.yaml",
+            ".anthropic_oauth.json", "google_token.json", "google_client_secret.json",
+            "google_oauth_pending.json", "webhook_subscriptions.json", "bws_cache.json",
+            "bws_cache.enc.json", "op_cache.json", "photon-sidecar.json",
+            "state.db", "state.db-wal", "state.db-shm", "state.db-journal",
+            "kanban.db", "kanban.db-wal", "kanban.db-shm", "kanban.db-journal",
+        ];
+        const CRED_DIRS: &[&str] = &["mcp-tokens", "vault", "secrets", "pairing", "backend_migration", "webapp", "sessions", "browser-profile"];
+        const CACHE_SUBS: &[&str] = &["images", "audio", "videos", "documents", "screenshots", "generated", "image_cache", "audio_cache", "video_cache", "document_cache", "browser_screenshots"];
+        let mut roots: Vec<PathBuf> = Vec::new();
+        if let Ok(la) = env::var("LOCALAPPDATA") {
+            roots.push(PathBuf::from(la).join("hermes"));
+        }
+        roots.push(home.join(".hermes"));
+        for root in roots {
+            let Ok(canon_root) = fs::canonicalize(&root) else { continue };
+            if !resolved.starts_with(&canon_root) {
+                continue;
+            }
+            let Ok(rel) = resolved.strip_prefix(&canon_root) else { continue };
+            let comps: Vec<String> = rel.components().map(|c| c.as_os_str().to_string_lossy().to_string()).collect();
+            if comps.is_empty() {
+                return false;
+            }
+            if comps.len() >= 2 && comps[0] == "cache" && CACHE_SUBS.contains(&comps[1].as_str()) {
+                return true;
+            }
+            if CRED_DIRS.contains(&comps[0].as_str()) || CRED_FILES.contains(&comps[0].as_str()) {
+                return false;
+            }
+            if comps.len() >= 2 {
+                let two = format!("{}/{}", comps[0], comps[1]);
+                if ["auth/google_oauth.json", "cache/bws_cache.json", "cache/bws_cache.enc.json", "cache/op_cache.json", "runtime/photon-sidecar.json"].contains(&two.as_str()) {
+                    return false;
+                }
+            }
+            if comps.len() >= 3 && comps[0] == "platforms" && ["session", "store", "pairing"].contains(&comps[2].as_str()) {
+                return false;
+            }
+            if comps[0] == "profiles" && comps.len() >= 2 {
+                if CRED_FILES.contains(&comps[1].as_str()) || CRED_DIRS.contains(&comps[1].as_str()) {
+                    return false;
+                }
+            }
+            return true;
+        }
+        true
     }
 
     pub async fn lossless_webp(&self, src: &Path) -> Option<PathBuf> {
@@ -221,6 +317,18 @@ impl MediaService {
     }
 }
 
+fn is_uuid_shape(s: &str) -> bool {
+    let b = s.as_bytes();
+    b.len() == 36
+        && b.iter().enumerate().all(|(i, c)| {
+            if [8usize, 13, 18, 23].contains(&i) {
+                *c == b'-'
+            } else {
+                c.is_ascii_hexdigit()
+            }
+        })
+}
+
 fn sweep_stale_uploads(dir: &Path) {
     let Ok(now) = SystemTime::now().duration_since(UNIX_EPOCH) else {
         return;
@@ -231,6 +339,12 @@ fn sweep_stale_uploads(dir: &Path) {
     };
     for entry in entries.flatten() {
         let path = entry.path();
+        let fname = entry.file_name().to_string_lossy().to_string();
+        // Only sweep files this store owns: bare uuids and their .meta.json sidecars.
+        let stem = fname.strip_suffix(".meta.json").unwrap_or(&fname);
+        if !is_uuid_shape(stem) {
+            continue;
+        }
         if let Ok(meta) = entry.metadata() {
             if let Ok(mod_t) = meta.modified().and_then(|t| t.duration_since(UNIX_EPOCH).map_err(|_| std::io::Error::other("clock"))) {
                 if mod_t.as_secs() < cutoff {
@@ -241,27 +355,6 @@ fn sweep_stale_uploads(dir: &Path) {
     }
 }
 
-fn build_allowed_roots(companion_dir: &Path, hermes_home: &Path) -> Vec<PathBuf> {
-    let home = user_home_dir();
-    let mut candidates: Vec<PathBuf> = vec![
-        hermes_home.to_path_buf(),
-        home.join(".hermes"),
-        companion_dir.to_path_buf(),
-        env::temp_dir(),
-    ];
-    if let Ok(local_app) = env::var("LOCALAPPDATA") {
-        candidates.push(PathBuf::from(local_app).join("hermes"));
-    }
-    let mut roots = Vec::new();
-    for c in candidates {
-        if let Ok(canon) = fs::canonicalize(&c) {
-            if !roots.contains(&canon) {
-                roots.push(canon);
-            }
-        }
-    }
-    roots
-}
 
 fn mime_for(path: &Path) -> &'static str {
     match path
@@ -338,7 +431,9 @@ pub async fn serve_media_handler(
         .and_then(|v| v.to_str().ok())
         .unwrap_or("")
         .to_ascii_lowercase();
-    let serve_path = if accept.contains("image/webp") {
+    let has_range = req.headers().get(header::RANGE).is_some();
+    // Never slice a transcoded WebP for a Range request.
+    let serve_path = if accept.contains("image/webp") && !has_range {
         state
             .media
             .lossless_webp(&orig_path)
@@ -371,8 +466,9 @@ pub async fn serve_media_handler(
         }
         hdrs.insert(
             header::CACHE_CONTROL,
-            HeaderValue::from_static("private, max-age=31536000, immutable"),
+            HeaderValue::from_static("private, no-cache"),
         );
+        hdrs.insert(header::VARY, HeaderValue::from_static("Accept"));
         return (StatusCode::NOT_MODIFIED, hdrs).into_response();
     }
 
@@ -386,10 +482,13 @@ pub async fn serve_media_handler(
     if let Ok(v) = HeaderValue::from_str(&etag) {
         hdrs.insert(header::ETAG, v);
     }
+    // Ids are stable per path while content can change: revalidate every time
+    // (the ETag carries size+mtime so unchanged fetches are cheap 304s).
     hdrs.insert(
         header::CACHE_CONTROL,
-        HeaderValue::from_static("private, max-age=31536000, immutable"),
+        HeaderValue::from_static("private, no-cache"),
     );
+    hdrs.insert(header::VARY, HeaderValue::from_static("Accept"));
     hdrs.insert(header::ACCEPT_RANGES, HeaderValue::from_static("bytes"));
     hdrs.insert(header::CONTENT_TYPE, HeaderValue::from_static(mime));
     if let Ok(v) = HeaderValue::from_str(&format!("inline; filename=\"{}\"", filename)) {
@@ -407,14 +506,22 @@ pub async fn serve_media_handler(
             let mut parts = spec.splitn(2, '-');
             let p0 = parts.next().unwrap_or("").trim();
             let p1 = parts.next().unwrap_or("").trim();
-            if let (Ok(raw_start), Ok(raw_end)) = (
-                if p0.is_empty() { Ok(0u64) } else { p0.parse::<u64>() },
-                if p1.is_empty() {
-                    Ok(size - 1)
-                } else {
-                    p1.parse::<u64>()
-                },
-            ) {
+            // Suffix range `bytes=-500` means the last 500 bytes.
+            let parsed: Option<(u64, u64)> = if p0.is_empty() {
+                p1.parse::<u64>().ok().map(|tail| (size.saturating_sub(tail), size - 1))
+            } else {
+                match (p0.parse::<u64>(), if p1.is_empty() { Ok(size - 1) } else { p1.parse::<u64>() }) {
+                    (Ok(st), Ok(en)) => Some((st, en)),
+                    _ => None,
+                }
+            };
+            if let Some((raw_start, raw_end)) = parsed {
+                if raw_start >= size {
+                    if let Ok(v) = HeaderValue::from_str(&format!("bytes */{}", size)) {
+                        hdrs.insert(header::CONTENT_RANGE, v);
+                    }
+                    return (StatusCode::RANGE_NOT_SATISFIABLE, hdrs).into_response();
+                }
                 let start = raw_start.min(size - 1);
                 let end = raw_end.max(start).min(size - 1);
                 let len = (end - start + 1) as usize;
