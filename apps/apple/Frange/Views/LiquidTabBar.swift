@@ -67,7 +67,7 @@ struct LiquidTabBar: View {
                         .background {
                             if selection == tab {
                                 Capsule()
-                                    .fill(Theme.glassSelection)
+                                    .fill(Color.white.opacity(0.10))
                                     .padding(.horizontal, 3)
                                     .padding(.vertical, 4)
                                     .allowsHitTesting(false)
@@ -102,7 +102,7 @@ private extension View {
     func liquidNavigationSurface<S: Shape>(in shape: S) -> some View {
         #if os(iOS)
         if #available(iOS 26.0, *) {
-            self.glassEffect(.regular.interactive(), in: shape)
+            self.glassEffect(.clear.interactive(), in: shape)
         } else {
             self.background(.regularMaterial, in: shape)
         }

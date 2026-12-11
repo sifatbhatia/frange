@@ -13,3 +13,5 @@ Use a paired gateway with at least two saved conversations and two available mod
 Capture the screen recording and an evidence note containing the build revision, steps, connection, actual outcome, and gateway model confirmation. Never include credentials or conversation content in shared artifacts.
 
 6. Open a PDF or other file preview from a file chip, then close it using Done. Open a video file preview and a Markdown media link preview, and close each using Done. Repeat with swipe-to-dismiss where supported. After each dismissal, return from conversation A to the list and open conversation B, verifying its title and messages. Also open an image and embedded HTML preview, confirm an explicit close path for each, and verify navigation remains usable afterward.
+
+7. On a home-indicator iPhone, confirm the floating bar sits immediately above the bottom safe area with no unnecessary gap, remains tappable, and does not cover content. Open the keyboard and confirm the composer clears it and the hidden bar leaves no reserved blank space. Repeat after dismissing the keyboard and rotating the device.

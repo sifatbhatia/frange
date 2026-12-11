@@ -301,13 +301,12 @@ private struct LiquidWorkspaceShell: View {
                 tabSurface
             }
             .padding(.top, 2)
-            .padding(.bottom, 78)
+            .padding(.bottom, keyboardVisible ? 0 : 60)
 
             LiquidTabBar(selection: $selectedTab) {
                 showSearch = true
             }
             .padding(.horizontal, 16)
-            .padding(.bottom, 12)
             .opacity(keyboardVisible ? 0 : 1)
             .offset(y: keyboardVisible ? 16 : 0)
             .accessibilityHidden(keyboardVisible)
