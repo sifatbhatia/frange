@@ -9,6 +9,7 @@ use serde_json::{json, Value};
 use tokio::sync::broadcast;
 use tokio_stream::wrappers::BroadcastStream;
 
+use crate::swr_cache::SwrEdgeCache;
 use crate::AppState;
 
 #[derive(Clone, Debug)]
@@ -29,6 +30,10 @@ impl SseHub {
 
     pub fn subscribe(&self) -> broadcast::Receiver<SseFrame> {
         self.tx.subscribe()
+    }
+
+    pub fn subscriber_count(&self) -> usize {
+        self.tx.receiver_count()
     }
 
     pub fn publish_raw(&self, event_name: impl Into<String>, data: impl Into<String>) {
@@ -55,6 +60,7 @@ impl SseHub {
 
 pub fn spawn_upstream_sse_relay(
     hub: Arc<SseHub>,
+    cache: Arc<SwrEdgeCache>,
     client: reqwest::Client,
     upstream_base: String,
     token: String,
@@ -79,7 +85,7 @@ pub fn spawn_upstream_sse_relay(
                                 while let Some(idx) = buf.find("\n\n") {
                                     let raw_frame = buf[..idx].to_string();
                                     buf.drain(..idx + 2);
-                                    forward_sse_frame(&hub, &raw_frame);
+                                    forward_sse_frame(&hub, &cache, &raw_frame);
                                 }
                             }
                             Err(_) => break,
@@ -94,7 +100,7 @@ pub fn spawn_upstream_sse_relay(
     });
 }
 
-fn forward_sse_frame(hub: &SseHub, raw: &str) {
+fn forward_sse_frame(hub: &SseHub, cache: &SwrEdgeCache, raw: &str) {
     let mut ev_name = String::new();
     let mut data_lines: Vec<&str> = Vec::new();
     for line in raw.lines() {
@@ -111,12 +117,21 @@ fn forward_sse_frame(hub: &SseHub, raw: &str) {
     if ev_name == "ready" || data_lines.is_empty() {
         return;
     }
+    let payload_str = data_lines.join("\n");
+    if let Ok(val) = serde_json::from_str::<Value>(&payload_str) {
+        if let Some(kind) = val.get("kind").and_then(|v| v.as_str()) {
+            cache.invalidate_tag(kind);
+            if kind == "bots" {
+                cache.invalidate_tag("presence");
+            }
+        }
+    }
     let name = if ev_name.is_empty() {
         "change".to_string()
     } else {
         ev_name
     };
-    hub.publish_raw(name, data_lines.join("\n"));
+    hub.publish_raw(name, payload_str);
 }
 
 pub async fn events_handler(

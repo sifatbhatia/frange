@@ -7,6 +7,7 @@ use axum::response::Json;
 use serde_json::{json, Value};
 
 use crate::sse::SseHub;
+use crate::swr_cache::{spawn_prewarm, SwrEdgeCache};
 use crate::AppState;
 
 pub struct HealthTracker {
@@ -34,8 +35,10 @@ impl HealthTracker {
 pub fn spawn_health_probe(
     tracker: Arc<HealthTracker>,
     sse: Arc<SseHub>,
+    cache: Arc<SwrEdgeCache>,
     client: reqwest::Client,
     upstream_base: String,
+    token: String,
 ) {
     tokio::spawn(async move {
         let url = format!("{}/health", upstream_base);
@@ -51,6 +54,13 @@ pub fn spawn_health_probe(
             };
             let prev = tracker.set_upstream_ok(ok);
             if ok && !prev {
+                cache.invalidate_all();
+                spawn_prewarm(
+                    cache.clone(),
+                    client.clone(),
+                    upstream_base.clone(),
+                    token.clone(),
+                );
                 sse.publish_change("machines", "gateway.reconnected", json!({"upstream": "up"}));
                 sse.publish_change("sessions", "sessions.changed", json!({}));
                 sse.publish_change("rooms", "groups.changed", json!({}));

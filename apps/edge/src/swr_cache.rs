@@ -1,0 +1,263 @@
+use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, RwLock};
+use std::time::{Duration, Instant};
+
+use axum::http::{HeaderName, HeaderValue, StatusCode};
+use axum::response::{IntoResponse, Response};
+use bytes::Bytes;
+use tokio::sync::Mutex;
+
+#[derive(Clone)]
+pub struct CachedEntry {
+    pub status: StatusCode,
+    pub content_type: String,
+    pub body: Bytes,
+    pub stored_at: Instant,
+    pub fresh_for: Duration,
+    pub stale_for: Duration,
+    pub tag: &'static str,
+}
+
+impl CachedEntry {
+    pub fn age(&self) -> Duration {
+        self.stored_at.elapsed()
+    }
+
+    pub fn is_fresh(&self) -> bool {
+        self.age() <= self.fresh_for
+    }
+
+    pub fn is_usable_stale(&self) -> bool {
+        self.age() <= self.stale_for
+    }
+
+    pub fn to_response(&self, cache_state: &'static str) -> Response {
+        let mut builder = Response::builder().status(self.status);
+        if let Some(hdrs) = builder.headers_mut() {
+            if let Ok(ct) = HeaderValue::from_str(&self.content_type) {
+                hdrs.insert(axum::http::header::CONTENT_TYPE, ct);
+            }
+            hdrs.insert(
+                HeaderName::from_static("x-hermes-edge"),
+                HeaderValue::from_static("1"),
+            );
+            hdrs.insert(
+                HeaderName::from_static("x-hermes-edge-cache"),
+                HeaderValue::from_static(cache_state),
+            );
+        }
+        builder
+            .body(axum::body::Body::from(self.body.clone()))
+            .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
+    }
+}
+
+pub struct SwrEdgeCache {
+    entries: RwLock<HashMap<String, CachedEntry>>,
+    revalidating: Mutex<HashSet<String>>,
+    pub hits: AtomicU64,
+    pub stale_hits: AtomicU64,
+    pub misses: AtomicU64,
+    pub invalidations: AtomicU64,
+}
+
+impl SwrEdgeCache {
+    pub fn new() -> Self {
+        Self {
+            entries: RwLock::new(HashMap::new()),
+            revalidating: Mutex::new(HashSet::new()),
+            hits: AtomicU64::new(0),
+            stale_hits: AtomicU64::new(0),
+            misses: AtomicU64::new(0),
+            invalidations: AtomicU64::new(0),
+        }
+    }
+
+    pub fn get(&self, key: &str) -> Option<CachedEntry> {
+        self.entries.read().ok()?.get(key).cloned()
+    }
+
+    pub fn put(&self, key: String, entry: CachedEntry) {
+        if let Ok(mut map) = self.entries.write() {
+            if map.len() > 256 {
+                map.retain(|_, v| v.is_usable_stale());
+            }
+            map.insert(key, entry);
+        }
+    }
+
+    pub fn invalidate_tag(&self, tag: &str) {
+        if let Ok(mut map) = self.entries.write() {
+            let before = map.len();
+            map.retain(|_, v| v.tag != tag);
+            if map.len() < before {
+                self.invalidations.fetch_add(1, Ordering::Relaxed);
+            }
+        }
+    }
+
+    pub fn invalidate_all(&self) {
+        if let Ok(mut map) = self.entries.write() {
+            if !map.is_empty() {
+                map.clear();
+                self.invalidations.fetch_add(1, Ordering::Relaxed);
+            }
+        }
+    }
+
+    pub fn len(&self) -> usize {
+        self.entries.read().map(|m| m.len()).unwrap_or(0)
+    }
+
+    pub async fn try_claim_revalidation(&self, key: &str) -> bool {
+        let mut set = self.revalidating.lock().await;
+        set.insert(key.to_string())
+    }
+
+    pub async fn finish_revalidation(&self, key: &str) {
+        let mut set = self.revalidating.lock().await;
+        set.remove(key);
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct SwrPolicy {
+    pub tag: &'static str,
+    pub fresh_for: Duration,
+    pub stale_for: Duration,
+}
+
+pub fn policy_for_get(path: &str, query: Option<&str>) -> Option<SwrPolicy> {
+    let q = query.unwrap_or("");
+    if q.contains("refresh=1") {
+        return None;
+    }
+    match path {
+        "/api/bots" => Some(SwrPolicy {
+            tag: "bots",
+            fresh_for: Duration::from_secs(15),
+            stale_for: Duration::from_secs(300),
+        }),
+        "/api/bots/presence" => Some(SwrPolicy {
+            tag: "presence",
+            fresh_for: Duration::from_secs(2),
+            stale_for: Duration::from_secs(30),
+        }),
+        "/api/rooms" => Some(SwrPolicy {
+            tag: "rooms",
+            fresh_for: Duration::from_secs(5),
+            stale_for: Duration::from_secs(300),
+        }),
+        "/api/sessions" if !q.contains("cursor=") && !q.contains("query=") => Some(SwrPolicy {
+            tag: "sessions",
+            fresh_for: Duration::from_secs(5),
+            stale_for: Duration::from_secs(300),
+        }),
+        "/api/providers" => Some(SwrPolicy {
+            tag: "providers",
+            fresh_for: Duration::from_secs(60),
+            stale_for: Duration::from_secs(600),
+        }),
+        "/api/automation" => Some(SwrPolicy {
+            tag: "automation",
+            fresh_for: Duration::from_secs(10),
+            stale_for: Duration::from_secs(300),
+        }),
+        "/api/pairing" => Some(SwrPolicy {
+            tag: "pairing",
+            fresh_for: Duration::from_secs(60),
+            stale_for: Duration::from_secs(600),
+        }),
+        _ => None,
+    }
+}
+
+pub fn tags_invalidated_by_mutation(path: &str) -> &'static [&'static str] {
+    if path.starts_with("/api/sessions") || path.starts_with("/api/threads") || path.starts_with("/copilotkit") {
+        &["sessions", "presence"]
+    } else if path.starts_with("/api/bots") {
+        &["bots", "rooms", "presence"]
+    } else if path.starts_with("/api/rooms") {
+        &["rooms", "presence"]
+    } else if path.starts_with("/api/providers") {
+        &["providers", "bots"]
+    } else if path.starts_with("/api/automation") {
+        &["automation"]
+    } else if path == "/api/rpc" {
+        &["sessions", "rooms", "bots", "automation", "providers"]
+    } else {
+        &[]
+    }
+}
+
+pub async fn fetch_upstream_for_cache(
+    client: &reqwest::Client,
+    upstream_base: &str,
+    path_and_query: &str,
+    token: &str,
+    policy: SwrPolicy,
+) -> Result<CachedEntry, String> {
+    let url = format!("{}{}", upstream_base, path_and_query);
+    let mut req = client.get(&url).timeout(Duration::from_secs(20));
+    if !token.is_empty() {
+        req = req.header("Authorization", format!("Bearer {}", token));
+    }
+    let resp = req.send().await.map_err(|e| e.to_string())?;
+    let status = resp.status();
+    let content_type = resp
+        .headers()
+        .get(axum::http::header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/json")
+        .to_string();
+    let body = resp.bytes().await.map_err(|e| e.to_string())?;
+    if !status.is_success() {
+        return Err(format!("upstream returned {}", status));
+    }
+    Ok(CachedEntry {
+        status,
+        content_type,
+        body,
+        stored_at: Instant::now(),
+        fresh_for: policy.fresh_for,
+        stale_for: policy.stale_for,
+        tag: policy.tag,
+    })
+}
+
+pub fn spawn_prewarm(
+    cache: Arc<SwrEdgeCache>,
+    client: reqwest::Client,
+    upstream_base: String,
+    token: String,
+) {
+    tokio::spawn(async move {
+        let targets = [
+            "/api/bots",
+            "/api/bots/presence",
+            "/api/rooms",
+            "/api/sessions",
+            "/api/automation",
+            "/api/providers",
+        ];
+        let mut futs = Vec::with_capacity(targets.len());
+        for pq in targets {
+            let Some(policy) = policy_for_get(pq, None) else {
+                continue;
+            };
+            let cache = cache.clone();
+            let client = client.clone();
+            let base = upstream_base.clone();
+            let tok = token.clone();
+            futs.push(tokio::spawn(async move {
+                if let Ok(entry) = fetch_upstream_for_cache(&client, &base, pq, &tok, policy).await {
+                    cache.put(pq.to_string(), entry);
+                }
+            }));
+        }
+        for f in futs {
+            let _ = f.await;
+        }
+    });
+}

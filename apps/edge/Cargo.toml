@@ -1,8 +1,8 @@
 [package]
 name = "hermes-edge"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
-description = "Hybrid Rust front door for Interfrange + Hermes native gateway"
+description = "Hybrid Rust front door for Interfrange + Hermes native gateway (Phase 1-3)"
 
 [dependencies]
 axum = "0.8.1"
@@ -11,7 +11,7 @@ bytes = "1.9.0"
 futures-util = "0.3.31"
 image = { version = "0.25.5", default-features = false, features = ["png", "bmp", "tiff", "webp"] }
 percent-encoding = "2.3.1"
-reqwest = { version = "0.12.12", default-features = false, features = ["http2", "stream", "json"] }
+reqwest = { version = "0.12.12", default-features = false, features = ["http2", "stream", "json", "rustls-tls"] }
 rusqlite = { version = "0.32.1", features = ["bundled"] }
 serde = { version = "1.0.217", features = ["derive"] }
 serde_json = "1.0.138"
@@ -19,6 +19,7 @@ sha2 = "0.10.8"
 subtle = "2.6.1"
 tokio = { version = "1.43.0", features = ["full"] }
 tokio-stream = { version = "0.1.17", features = ["sync"] }
+tokio-tungstenite = { version = "0.26.1", features = ["rustls-tls-webpki-roots"] }
 tracing = "0.1.41"
 tracing-subscriber = { version = "0.3.19", features = ["env-filter"] }
 uuid = { version = "1.12.1", features = ["v4"] }

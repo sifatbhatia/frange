@@ -2,6 +2,7 @@ use std::net::SocketAddr;
 
 use hermes_edge::config::EdgeConfig;
 use hermes_edge::health::spawn_health_probe;
+use hermes_edge::photon::spawn_photon_connector;
 use hermes_edge::sse::spawn_upstream_sse_relay;
 use hermes_edge::{build_router, AppState};
 use tracing::info;
@@ -31,23 +32,37 @@ async fn main() {
     spawn_health_probe(
         state.health.clone(),
         state.sse.clone(),
-        state.client.clone(),
-        cfg.upstream_base.clone(),
-    );
-    spawn_upstream_sse_relay(
-        state.sse.clone(),
+        state.swr.clone(),
         state.client.clone(),
         cfg.upstream_base.clone(),
         cfg.token.clone(),
     );
+    spawn_upstream_sse_relay(
+        state.sse.clone(),
+        state.swr.clone(),
+        state.client.clone(),
+        cfg.upstream_base.clone(),
+        cfg.token.clone(),
+    );
+    if let Some(q) = &state.photon_queue {
+        spawn_photon_connector(
+            state.photon_config.clone(),
+            q.clone(),
+            state.client.clone(),
+            cfg.upstream_base.clone(),
+            cfg.token.clone(),
+        );
+    }
 
     let app = build_router(state);
     let listener = tokio::net::TcpListener::bind(bind_addr)
         .await
         .expect("bind hermes-edge listener");
     info!(
-        "hermes-edge listening on http://{} -> upstream {}",
-        bind_addr, cfg.upstream_base
+        "hermes-edge v{} listening on http://{} -> upstream {}",
+        env!("CARGO_PKG_VERSION"),
+        bind_addr,
+        cfg.upstream_base
     );
 
     axum::serve(listener, app)
