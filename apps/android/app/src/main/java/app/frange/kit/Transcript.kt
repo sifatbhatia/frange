@@ -88,28 +88,38 @@ data class Work(val startedAt: Double? = null) {
     companion object {
         val KAOMOJI_FRAMES: List<String> = listOf(
             "(ᵔ_ᵔ) reasoning…",
-            "(¬‿¬) brainstorming…",
-            "(•‿•) pondering…",
-            "(◔_◔) inspecting…",
-            "(•̀ᴗ•́)و working…",
-            "(°_°) checking…",
-            "( ˙꒳˙ ) thinking…",
-            "(ง •̀_•́)ง crafting…",
-            "( ˘▾˘ ) tracing…",
-            "(◉_◉) analyzing…",
+            "(¬‿¬) scheming politely…",
+            "(•‿•) consulting the void…",
+            "(◔_◔) squinting at the pixels…",
+            "(•̀ᴗ•́)و flexing both brain cells…",
+            "(°_°) pretending to know what's going on…",
+            "( ˙꒳˙ ) connecting questionable dots…",
+            "(ง •̀_•́)ง overthinking professionally…",
+            "( ˘▾˘ ) brewing a hot take…",
+            "(◉_◉) staring intensely at tokens…",
+            "(☞ﾟヮﾟ)☞ cooking something up…",
+            "(¬_¬\") reading the fine print…",
+            "(✧ω✧) having an idea (dangerous)…",
+            "( •_•)>⌐■-■ locking in…",
+            "(⌐■_■) locked in…",
+            "(づ｡◕‿‿◕｡)づ herding electrons…",
+            "(；一_一) double-checking my own math…",
+            "(´･_･`) asking the rubber duck…",
+            "(╯°□°)╯︵ ┻━┻ debugging reality…",
+            "┬─┬ノ( º _ ºノ) putting the table back…",
         )
 
         fun kaomojiForTool(rawName: String): String {
             val name = rawName.removePrefix("hermes_")
             return when (name) {
-                "read_file", "search_files", "skill_view", "skills_list" -> "(◔_◔) reading…"
-                "terminal", "execute_code" -> "(°_°) running command…"
-                "patch", "write_file" -> "(•̀ᴗ•́)و editing…"
-                "web_search", "web_extract" -> "(•‿•) searching…"
-                "browser_exec", "browser_navigate", "browser_click", "browser_snapshot" -> "(◉_◉) browsing…"
-                "media_watch", "vision_analyze", "video_analyze" -> "(◉_◉) watching…"
-                "image_generate" -> "(ง •̀_•́)ง generating image…"
-                "delegated_agent", "delegate_task" -> "(¬‿¬) coordinating…"
+                "read_file", "search_files", "skill_view", "skills_list" -> "(◔_◔) snooping through files…"
+                "terminal", "execute_code" -> "(°_°) poking the terminal…"
+                "patch", "write_file" -> "(•̀ᴗ•́)و performing code surgery…"
+                "web_search", "web_extract" -> "(•‿•) scouring the internet…"
+                "browser_exec", "browser_navigate", "browser_click", "browser_snapshot" -> "(◉_◉) clicking around in the dark…"
+                "media_watch", "vision_analyze", "video_analyze" -> "(✧ω✧) watching closely…"
+                "image_generate" -> "(ง •̀_•́)ง painting with math…"
+                "delegated_agent", "delegate_task" -> "(¬‿¬) delegating the hard part…"
                 else -> "(ᵔ_ᵔ) ${name.replace('_', ' ')}…"
             }
         }

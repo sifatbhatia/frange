@@ -159,15 +159,25 @@ public sealed partial class WorkItem : ChatItem
     public static readonly string[] KaomojiFrames =
     [
         "(ᵔ_ᵔ) reasoning…",
-        "(¬‿¬) brainstorming…",
-        "(•‿•) pondering…",
-        "(◔_◔) inspecting…",
-        "(•̀ᴗ•́)و working…",
-        "(°_°) checking…",
-        "( ˙꒳˙ ) thinking…",
-        "(ง •̀_•́)ง crafting…",
-        "( ˘▾˘ ) tracing…",
-        "(◉_◉) analyzing…",
+        "(¬‿¬) scheming politely…",
+        "(•‿•) consulting the void…",
+        "(◔_◔) squinting at the pixels…",
+        "(•̀ᴗ•́)و flexing both brain cells…",
+        "(°_°) pretending to know what's going on…",
+        "( ˙꒳˙ ) connecting questionable dots…",
+        "(ง •̀_•́)ง overthinking professionally…",
+        "( ˘▾˘ ) brewing a hot take…",
+        "(◉_◉) staring intensely at tokens…",
+        "(☞ﾟヮﾟ)☞ cooking something up…",
+        "(¬_¬\") reading the fine print…",
+        "(✧ω✧) having an idea (dangerous)…",
+        "( •_•)>⌐■-■ locking in…",
+        "(⌐■_■) locked in…",
+        "(づ｡◕‿‿◕｡)づ herding electrons…",
+        "(；一_一) double-checking my own math…",
+        "(´･_･`) asking the rubber duck…",
+        "(╯°□°)╯︵ ┻━┻ debugging reality…",
+        "┬─┬ノ( º _ ºノ) putting the table back…",
     ];
 
     public static string KaomojiForTool(string rawName)
@@ -175,14 +185,14 @@ public sealed partial class WorkItem : ChatItem
         var name = rawName.StartsWith("hermes_", StringComparison.Ordinal) ? rawName[7..] : rawName;
         return name switch
         {
-            "read_file" or "search_files" or "skill_view" or "skills_list" => "(◔_◔) reading…",
-            "terminal" or "execute_code" => "(°_°) running command…",
-            "patch" or "write_file" => "(•̀ᴗ•́)و editing…",
-            "web_search" or "web_extract" => "(•‿•) searching…",
-            "browser_exec" or "browser_navigate" or "browser_click" or "browser_snapshot" => "(◉_◉) browsing…",
-            "media_watch" or "vision_analyze" or "video_analyze" => "(◉_◉) watching…",
-            "image_generate" => "(ง •̀_•́)ง generating image…",
-            "delegated_agent" or "delegate_task" => "(¬‿¬) coordinating…",
+            "read_file" or "search_files" or "skill_view" or "skills_list" => "(◔_◔) snooping through files…",
+            "terminal" or "execute_code" => "(°_°) poking the terminal…",
+            "patch" or "write_file" => "(•̀ᴗ•́)و performing code surgery…",
+            "web_search" or "web_extract" => "(•‿•) scouring the internet…",
+            "browser_exec" or "browser_navigate" or "browser_click" or "browser_snapshot" => "(◉_◉) clicking around in the dark…",
+            "media_watch" or "vision_analyze" or "video_analyze" => "(✧ω✧) watching closely…",
+            "image_generate" => "(ง •̀_•́)ง painting with math…",
+            "delegated_agent" or "delegate_task" => "(¬‿¬) delegating the hard part…",
             _ => $"(ᵔ_ᵔ) {name.Replace('_', ' ')}…",
         };
     }

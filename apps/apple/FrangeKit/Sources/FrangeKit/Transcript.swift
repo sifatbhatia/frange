@@ -63,28 +63,38 @@ public struct Work: Equatable, Sendable {
 
     public static let kaomojiFrames: [String] = [
         "(ᵔ_ᵔ) reasoning…",
-        "(¬‿¬) brainstorming…",
-        "(•‿•) pondering…",
-        "(◔_◔) inspecting…",
-        "(•̀ᴗ•́)و working…",
-        "(°_°) checking…",
-        "( ˙꒳˙ ) thinking…",
-        "(ง •̀_•́)ง crafting…",
-        "( ˘▾˘ ) tracing…",
-        "(◉_◉) analyzing…",
+        "(¬‿¬) scheming politely…",
+        "(•‿•) consulting the void…",
+        "(◔_◔) squinting at the pixels…",
+        "(•̀ᴗ•́)و flexing both brain cells…",
+        "(°_°) pretending to know what's going on…",
+        "( ˙꒳˙ ) connecting questionable dots…",
+        "(ง •̀_•́)ง overthinking professionally…",
+        "( ˘▾˘ ) brewing a hot take…",
+        "(◉_◉) staring intensely at tokens…",
+        "(☞ﾟヮﾟ)☞ cooking something up…",
+        "(¬_¬\") reading the fine print…",
+        "(✧ω✧) having an idea (dangerous)…",
+        "( •_•)>⌐■-■ locking in…",
+        "(⌐■_■) locked in…",
+        "(づ｡◕‿‿◕｡)づ herding electrons…",
+        "(；一_一) double-checking my own math…",
+        "(´･_･`) asking the rubber duck…",
+        "(╯°□°)╯︵ ┻━┻ debugging reality…",
+        "┬─┬ノ( º _ ºノ) putting the table back…",
     ]
 
     public static func kaomojiForTool(_ rawName: String) -> String {
         let name = rawName.hasPrefix("hermes_") ? String(rawName.dropFirst(7)) : rawName
         switch name {
-        case "read_file", "search_files", "skill_view", "skills_list": return "(◔_◔) reading…"
-        case "terminal", "execute_code": return "(°_°) running command…"
-        case "patch", "write_file": return "(•̀ᴗ•́)و editing…"
-        case "web_search", "web_extract": return "(•‿•) searching…"
-        case "browser_exec", "browser_navigate", "browser_click", "browser_snapshot": return "(◉_◉) browsing…"
-        case "media_watch", "vision_analyze", "video_analyze": return "(◉_◉) watching…"
-        case "image_generate": return "(ง •̀_•́)ง generating image…"
-        case "delegated_agent", "delegate_task": return "(¬‿¬) coordinating…"
+        case "read_file", "search_files", "skill_view", "skills_list": return "(◔_◔) snooping through files…"
+        case "terminal", "execute_code": return "(°_°) poking the terminal…"
+        case "patch", "write_file": return "(•̀ᴗ•́)و performing code surgery…"
+        case "web_search", "web_extract": return "(•‿•) scouring the internet…"
+        case "browser_exec", "browser_navigate", "browser_click", "browser_snapshot": return "(◉_◉) clicking around in the dark…"
+        case "media_watch", "vision_analyze", "video_analyze": return "(✧ω✧) watching closely…"
+        case "image_generate": return "(ง •̀_•́)ง painting with math…"
+        case "delegated_agent", "delegate_task": return "(¬‿¬) delegating the hard part…"
         default: return "(ᵔ_ᵔ) \(name.replacingOccurrences(of: "_", with: " "))…"
         }
     }
