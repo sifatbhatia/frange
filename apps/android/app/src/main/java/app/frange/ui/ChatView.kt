@@ -97,12 +97,6 @@ import app.frange.kit.Work
 import app.frange.store.Attachment
 import app.frange.store.ChatModel
 import app.frange.store.SettingsModel
-import dev.chrisbanes.haze.HazeInput
-import dev.chrisbanes.haze.hazeSource
-import dev.chrisbanes.haze.rememberHazeState
-import dev.chrisbanes.haze.blur.HazeBlurStyle
-import dev.chrisbanes.haze.blur.HazeColorEffect
-import dev.chrisbanes.haze.blur.hazeBlur
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -266,19 +260,13 @@ fun ChatView(model: ChatModel, settings: SettingsModel) {
                 },
             ),
     ) {
-        val haze = rememberHazeState()
         val density = LocalDensity.current
         var composerHeight by remember { mutableStateOf(0.dp) }
         Box(Modifier.fillMaxSize().imePadding()) {
-            Transcript(model, ::copy, Modifier.fillMaxSize().hazeSource(haze), composerHeight)
+            Transcript(model, ::copy, Modifier.fillMaxSize(), composerHeight)
             Column(Modifier.align(Alignment.BottomCenter)
                 .onSizeChanged { composerHeight = with(density) { it.height.toDp() } }
-                .hazeBlur(input = HazeInput.Sources(haze), style = HazeBlurStyle {
-                    blurRadius(20.dp)
-                    backgroundColor(Theme.canvas)
-                    colorEffects(listOf(HazeColorEffect.tint(Theme.canvas.copy(alpha = 0.7f))))
-                    fallbackColorEffect(HazeColorEffect.tint(Theme.canvas.copy(alpha = 0.94f)))
-                })) {
+                .background(Theme.sidebar)) {
                 Hairline()
                 Composer(
                 model = model,

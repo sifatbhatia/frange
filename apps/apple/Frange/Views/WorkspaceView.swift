@@ -518,15 +518,9 @@ private struct SidebarView: View {
 private extension View {
     @ViewBuilder
     func sidebarGlass(interactive: Bool = false) -> some View {
-        if #available(iOS 26, *) {
-            if interactive {
-                glassEffect(.regular.interactive(), in: Capsule())
-            } else {
-                glassEffect(.regular, in: Capsule())
-            }
-        } else {
-            background(.ultraThinMaterial, in: Capsule())
-        }
+        self
+            .background(Capsule().fill(Theme.raised))
+            .overlay(Capsule().stroke(Theme.border, lineWidth: 1))
     }
 }
 #endif

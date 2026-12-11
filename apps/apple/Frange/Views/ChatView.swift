@@ -38,7 +38,7 @@ struct ChatView: View {
                 Hairline()
                 composer
             }
-            .background(.ultraThinMaterial, ignoresSafeAreaEdges: .bottom)
+            .background(Theme.sidebar.ignoresSafeArea(edges: .bottom))
         }
         .font(.system(size: bodySize))
         .foregroundStyle(Theme.text)

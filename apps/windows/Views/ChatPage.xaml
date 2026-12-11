@@ -615,10 +615,8 @@
             <Grid
                 x:Name="ComposerPanel"
                 Grid.Row="2"
+                Background="{StaticResource HermesSidebar}"
                 Visibility="{x:Bind local:Ui.Hide(ViewModel.IsTerminal), Mode=OneWay}">
-                <Grid.Background>
-                    <AcrylicBrush TintColor="#151515" TintOpacity="0.75" FallbackColor="#171717" />
-                </Grid.Background>
                 <StackPanel>
                     <Border Height="1" Background="{StaticResource HermesBorder}" />
                     <StackPanel

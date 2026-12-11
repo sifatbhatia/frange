@@ -252,10 +252,7 @@
         </ScrollViewer>
 
         <!-- Composer. Stop is deliberately never here. -->
-        <Grid Grid.Row="3">
-            <Grid.Background>
-                <AcrylicBrush TintColor="#151515" TintOpacity="0.75" FallbackColor="#171717" />
-            </Grid.Background>
+        <Grid Grid.Row="3" Background="{StaticResource HermesSidebar}">
             <StackPanel>
                 <Border Height="1" Background="{StaticResource HermesBorder}" />
                 <StackPanel MaxWidth="780" Padding="24,8,24,10" HorizontalAlignment="Stretch">

@@ -31,7 +31,7 @@ struct RoomViewScreen: View {
                         Hairline()
                         RoomComposer(model: model, copying: copying)
                     }
-                    .background(.ultraThinMaterial, ignoresSafeAreaEdges: .bottom)
+                    .background(Theme.sidebar.ignoresSafeArea(edges: .bottom))
                 }
         }
         .background { Theme.canvas.ignoresSafeArea() }
