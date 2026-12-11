@@ -25,3 +25,7 @@ __pycache__/
 
 # turbo task cache
 .turbo/
+
+# Rust build output
+apps/edge/target/
+
