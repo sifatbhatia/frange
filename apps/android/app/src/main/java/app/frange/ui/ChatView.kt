@@ -440,7 +440,7 @@ private fun TranscriptRow(item: ChatItem, model: ChatModel, copy: (String) -> Un
         is ChatItem.Content.Assistant -> {
             if (content.text.isNotEmpty() || content.streaming) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    MarkdownView(content.text, copy)
+                    MarkdownView(content.text, copy, live = content.streaming)
                     // Fixed-height footer: the row is reserved for the bubble's whole life, so the
                     // streaming pulse and the copy action fade through each other without a pixel
                     // of layout shift when the reply starts or finishes.
@@ -584,7 +584,7 @@ private fun WorkFold(work: Work, copy: (String) -> Unit, loadOutput: suspend (St
             Column(verticalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.padding(start = 12.dp)) {
                 for (entry in work.entries) {
                     when (val kind = entry.kind) {
-                        Work.Entry.Kind.Reasoning -> MarkdownView(entry.text, copy)
+                        Work.Entry.Kind.Reasoning -> MarkdownView(entry.text, copy, live = work.live)
                         is Work.Entry.Kind.Tool -> ToolWorkEntry(entry, kind.name, loadOutput)
                     }
                 }

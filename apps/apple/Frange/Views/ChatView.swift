@@ -114,7 +114,7 @@ struct ChatView: View {
     private var transcript: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
+                LazyVStack(alignment: .leading, spacing: 20) {
                     if model.opening {
                         if settings.experimentalUI {
                             DelayedExperimentalConversationLoading()
@@ -349,7 +349,7 @@ private struct TranscriptRow: View {
         case let .assistant(text, streaming):
             if !text.isEmpty || streaming {
                 VStack(alignment: .leading, spacing: 8) {
-                    MarkdownView(text: text, copy: copy)
+                    MarkdownView(text: text, copy: copy, live: streaming)
                     if streaming {
                         LoadingLabel(text: "Reply arriving…")
                     } else {
@@ -461,7 +461,7 @@ private struct WorkFold: View {
                             VStack(alignment: .leading, spacing: 5) {
                                 switch entry.kind {
                                 case .reasoning:
-                                    MarkdownView(text: entry.text, copy: copy)
+                                    MarkdownView(text: entry.text, copy: copy, live: work.live)
                                 case let .tool(name):
                                     ToolWorkEntry(entry: entry, name: name, model: model)
                                 }

@@ -14,6 +14,7 @@ struct WorkspaceView: View {
     @State private var showAutomation = false
     @State private var activeRoom: RoomSummary?
     @State private var activeBot: BotSummary?
+    @State private var sseDown = true
     let settings: SettingsModel
     let client: BridgeClient
     let roomsClient: RoomsClient
@@ -89,6 +90,7 @@ struct WorkspaceView: View {
                 while !Task.isCancelled && scenePhase == .active {
                     do {
                         try await client.streamFrangeEvents { kind in
+                            sseDown = false
                             switch kind {
                             case "sessions":
                                 Task {
@@ -101,9 +103,11 @@ struct WorkspaceView: View {
                                 break
                             }
                         }
+                        sseDown = true
                         backoff = 2
                     } catch {
                         // Older bridge or transient disconnect: back off quietly.
+                        sseDown = true
                     }
                     try? await Task.sleep(for: .seconds(backoff))
                     backoff = min(backoff * 2, 30)
@@ -113,6 +117,8 @@ struct WorkspaceView: View {
                 while !Task.isCancelled {
                     try? await Task.sleep(for: .seconds(60))
                     if Task.isCancelled || scenePhase != .active { break }
+                    // The backstop only polls while the push stream is down.
+                    guard sseDown else { continue }
                     async let cat: Void = sidebar.refreshCatalogue()
                     async let ses: Void = sidebar.searchSessions(debounce: false)
                     _ = await (cat, ses)

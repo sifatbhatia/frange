@@ -21,10 +21,16 @@ enum Clipboard {
 struct MarkdownView: View {
     let text: String
     let copy: (String) -> Void
+    /// While a reply streams, reparses are coalesced (~16 Hz) instead of per delta.
+    var live: Bool = false
+    @State private var blocks: [MarkdownBlock]?
+    @State private var parsedText: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            ForEach(Array(Markdown.parse(text).enumerated()), id: \.offset) { _, block in
+        // Until the first parse lands, render synchronously so static rows never flash empty.
+        let rendered = blocks ?? Markdown.parse(text)
+        return VStack(alignment: .leading, spacing: 10) {
+            ForEach(Array(rendered.enumerated()), id: \.offset) { _, block in
                 switch block {
                 case let .paragraph(text):
                     inline(text)
@@ -65,6 +71,15 @@ struct MarkdownView: View {
         }
         .tint(Theme.accent)
         .textSelection(.enabled)
+        .task(id: text) {
+            guard parsedText != text else { return }
+            if live {
+                try? await Task.sleep(for: .milliseconds(60))
+                if Task.isCancelled { return }
+            }
+            blocks = Markdown.parse(text)
+            parsedText = text
+        }
         #if os(iOS)
         .sheet(item: $mediaPreview) { file in
             QuickLookView(url: file.url)

@@ -124,7 +124,8 @@ public sealed partial class ChatPage : Page
         _refreshTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(60) };
         _refreshTimer.Tick += (_, _) =>
         {
-            if (_sidebarOpen && App.IsActive) _ = Sidebar.LoadAsync(isPeriodic: true);
+            // The backstop only polls while the push stream is down; SSE is the primary path.
+            if (_sidebarOpen && App.IsActive && !_pushAlive) _ = Sidebar.LoadAsync(isPeriodic: true);
         };
         _refreshTimer.Start();
 
@@ -155,6 +156,8 @@ public sealed partial class ChatPage : Page
         }
     }
 
+    private bool _pushAlive;
+
     private async Task RunPushSyncAsync(BridgeClient bridge, CancellationToken ct)
     {
         var backoffMs = 2000;
@@ -164,6 +167,7 @@ public sealed partial class ChatPage : Page
             {
                 await foreach (var kind in bridge.StreamPushEventsAsync(ct))
                 {
+                    _pushAlive = true;
                     backoffMs = 2000;
                     if (App.IsActive && (_sidebarOpen || kind == "sessions"))
                     {
@@ -184,6 +188,7 @@ public sealed partial class ChatPage : Page
             {
                 // Older bridge without /api/frange/events or transient disconnect: back off quietly.
             }
+            _pushAlive = false;
             try { await Task.Delay(backoffMs, ct); } catch (OperationCanceledException) { return; }
             backoffMs = Math.Min(backoffMs * 2, 30_000);
         }
@@ -530,6 +535,8 @@ public sealed partial class ChatPage : Page
         ViewModel.NewChat();
         Input.Focus(FocusState.Programmatic);
     }
+
+    private void OnLoadEarlier(object sender, RoutedEventArgs e) => ViewModel.LoadEarlier();
 
     /// <summary>Right-click on a history or agent-thread row: the single delete affordance.</summary>
     private void OnSidebarRowRightTapped(object sender, RightTappedRoutedEventArgs e)

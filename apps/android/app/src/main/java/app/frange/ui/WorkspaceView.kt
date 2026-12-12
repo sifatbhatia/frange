@@ -332,6 +332,7 @@ private fun SidebarContent(
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
+    var sseDown by remember { mutableStateOf(true) }
     LaunchedEffect(foreground) {
         if (!foreground) return@LaunchedEffect
         if (model.bots.isEmpty()) {
@@ -343,6 +344,7 @@ private fun SidebarContent(
             while (foreground) {
                 runCatching {
                     model.streamPushEvents { kind ->
+                        sseDown = false
                         backoffMs = 2_000L
                         when (kind) {
                             "sessions" -> launch {
@@ -353,7 +355,8 @@ private fun SidebarContent(
                             "presence" -> launch { model.refreshBotPresence(force = true) }
                         }
                     }
-                }
+                }.onFailure { sseDown = true }
+                sseDown = true
                 kotlinx.coroutines.delay(backoffMs)
                 backoffMs = (backoffMs * 2).coerceAtMost(30_000L)
             }
@@ -361,9 +364,12 @@ private fun SidebarContent(
         while (foreground) {
             kotlinx.coroutines.delay(60_000)
             if (!foreground) break
-            kotlinx.coroutines.coroutineScope {
-                launch { model.refreshCatalogue() }
-                launch { model.searchSessions(debounce = false) }
+            // The backstop only polls while the push stream is down.
+            if (sseDown) {
+                kotlinx.coroutines.coroutineScope {
+                    launch { model.refreshCatalogue() }
+                    launch { model.searchSessions(debounce = false) }
+                }
             }
         }
     }

@@ -90,6 +90,29 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
     public bool HasSuggestions => Suggestions.Count > 0;
     private int _slashVersion;
 
+    /// <summary>
+    /// The realized tail of the transcript. WinUI's ItemsControl does not virtualize, so
+    /// rendering every history row (each with a markdown tree) is expensive; only the last
+    /// <see cref="_windowCount"/> items are bound, and "Load earlier" widens the window.
+    /// </summary>
+    public ObservableCollection<ChatItem> WindowedItems { get; } = [];
+    private int _windowCount = 60;
+    public bool CanLoadEarlier => WindowedItems.Count < Items.Count;
+
+    public void LoadEarlier()
+    {
+        _windowCount = Math.Min(Items.Count, _windowCount + 60);
+        SyncWindow();
+    }
+
+    private void SyncWindow()
+    {
+        var start = Math.Max(0, Items.Count - _windowCount);
+        WindowedItems.Clear();
+        for (var i = start; i < Items.Count; i++) WindowedItems.Add(Items[i]);
+        OnPropertyChanged(nameof(CanLoadEarlier));
+    }
+
     /// <summary>Raised after a suggestion rewrites the draft so the page can put the caret at the end.</summary>
     public event Action? DraftReplaced;
 
@@ -263,6 +286,7 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
         {
             OnPropertyChanged(nameof(IsEmpty));
             OnPropertyChanged(nameof(ShowEmpty));
+            SyncWindow();
         };
         Suggestions.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasSuggestions));
         Attachments.CollectionChanged += (_, _) =>
@@ -281,6 +305,7 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
         _remoteCts?.Cancel();
         _remoteCts = null;
         SetWorkingSubagents(null);
+        _windowCount = 60;
         Items.Clear();
         Attachments.Clear();
         _messages.Clear();

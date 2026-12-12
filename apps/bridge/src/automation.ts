@@ -20,7 +20,13 @@ export interface AutomationRpcGateway {
 }
 
 export interface AutomationDeps {
-  core: { gateway: AutomationRpcGateway }
+  core: {
+    gateway: AutomationRpcGateway
+    readCache?: {
+      get<T>(key: string, freshMs: number, staleMs: number, load: () => Promise<T>): Promise<T>
+      invalidate(prefix: string): void
+    }
+  }
   readBody: (req: IncomingMessage, maxBytes?: number) => Promise<string>
   json: (res: ServerResponse, status: number, body: unknown) => void
   hermesHome?: string
@@ -203,23 +209,30 @@ export async function handleAutomation(
     const includeArchivedParam = url.searchParams.get('includeArchived')
     const includeArchived = includeArchivedParam === '1' || includeArchivedParam === 'true'
 
-    const [cron, kanban] = await Promise.all([
-      listCronSafe(core.gateway, profile),
-      Promise.resolve(readKanbanAutomation({ hermesHome, includeArchived })),
-    ])
-
-    const response: AutomationListResponse = {
-      items: [...cron.items, ...kanban.items],
-      sources: {
-        cron: cron.status,
-        kanban: {
-          available: kanban.available,
-          mode: 'local-readonly',
-          error: kanban.error,
+    const load = async (): Promise<AutomationListResponse> => {
+      const [cron, kanban] = await Promise.all([
+        listCronSafe(core.gateway, profile),
+        Promise.resolve(readKanbanAutomation({ hermesHome, includeArchived })),
+      ])
+      return {
+        items: [...cron.items, ...kanban.items],
+        sources: {
+          cron: cron.status,
+          kanban: {
+            available: kanban.available,
+            mode: 'local-readonly',
+            error: kanban.error,
+          },
         },
-      },
-      boards: kanban.boards,
+        boards: kanban.boards,
+      }
     }
+    // Poll-heavy list: serve sub-ms from SWR while revalidating in the background;
+    // cron mutations invalidate immediately.
+    const key = `automation:${profile ?? ''}:${includeArchived}`
+    const response = core.readCache
+      ? await core.readCache.get(key, 5_000, 30_000, load)
+      : await load()
     json(res, 200, response)
     return true
   }
@@ -268,6 +281,7 @@ export async function handleAutomation(
 
       const scoped = nonEmptyString(result.scoped)
       const jobs = Array.isArray(result.jobs) ? result.jobs : undefined
+      core.readCache?.invalidate('automation')
       json(res, 200, {
         source: 'cron',
         scoped,

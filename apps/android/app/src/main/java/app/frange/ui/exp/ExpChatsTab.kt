@@ -76,6 +76,7 @@ fun ExpChatsTab(
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
+    var sseDown by remember { mutableStateOf(true) }
     LaunchedEffect(foreground) {
         if (!foreground) return@LaunchedEffect
         if (sidebar.sessions.isEmpty()) sidebar.searchSessions(debounce = false)
@@ -84,6 +85,7 @@ fun ExpChatsTab(
             while (foreground) {
                 runCatching {
                     sidebar.streamPushEvents { kind ->
+                        sseDown = false
                         backoffMs = 2_000L
                         when (kind) {
                             "sessions" -> launch {
@@ -94,7 +96,8 @@ fun ExpChatsTab(
                             "presence" -> launch { sidebar.refreshBotPresence(force = true) }
                         }
                     }
-                }
+                }.onFailure { sseDown = true }
+                sseDown = true
                 delay(backoffMs)
                 backoffMs = (backoffMs * 2).coerceAtMost(30_000L)
             }
@@ -102,7 +105,8 @@ fun ExpChatsTab(
         while (foreground) {
             delay(60_000)
             if (!foreground) break
-            sidebar.searchSessions(debounce = false)
+            // The backstop only polls while the push stream is down.
+            if (sseDown) sidebar.searchSessions(debounce = false)
         }
     }
     // A conversation opened elsewhere (notification, bot DM) lands in the detail view.

@@ -47,10 +47,20 @@ import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
 
 @Composable
-fun MarkdownView(text: String, copy: (String) -> Unit, modifier: Modifier = Modifier) {
+fun MarkdownView(text: String, copy: (String) -> Unit, modifier: Modifier = Modifier, live: Boolean = false) {
     // Parse only when the text itself changes: while a reply streams, unrelated rows and
     // recompositions (copy state, scroll rebinding) must not reparse a finished message.
-    val blocks = remember(text) { Markdown.parse(text) }
+    // While live, deltas are coalesced (~16 Hz) so a long reply is not reparsed per token.
+    var shown by remember { mutableStateOf(text) }
+    LaunchedEffect(text, live) {
+        if (live) {
+            kotlinx.coroutines.delay(60)
+            shown = text
+        } else {
+            shown = text
+        }
+    }
+    val blocks = remember(shown) { Markdown.parse(shown) }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         for (block in blocks) {
             when (block) {
