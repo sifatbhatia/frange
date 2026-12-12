@@ -1,32 +1,26 @@
-@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@file:OptIn(
+    androidx.compose.foundation.layout.ExperimentalLayoutApi::class,
+    androidx.compose.material3.ExperimentalMaterial3Api::class,
+    androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class,
+)
 
 package app.frange.ui.exp
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.isImeVisible
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialExpressiveTheme
+import androidx.compose.material3.MotionScheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -34,30 +28,35 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import app.frange.mobile.R
 import app.frange.store.SettingsModel
 import app.frange.store.WorkspaceViewModel
-import app.frange.ui.InterfrangeIconAction
 import app.frange.ui.SettingsSheet
 import app.frange.ui.Theme
 import app.frange.ui.WorkspaceView
 
-private val CardCorner = 26.dp
-private val CardMarginHorizontal = 18.dp
-private val CardMarginBottom = 96.dp
-private val CapsuleBottomMargin = 16.dp
+/** M3 dark scheme built on the app palette so native chrome and content agree. */
+private val ExpColors = darkColorScheme(
+    primary = Theme.accent,
+    onPrimary = Theme.expCanvas,
+    secondaryContainer = Theme.raised,
+    onSecondaryContainer = Theme.textBright,
+    background = Theme.canvas,
+    onBackground = Theme.text,
+    surface = Theme.canvas,
+    onSurface = Theme.text,
+    surfaceVariant = Theme.raised,
+    onSurfaceVariant = Theme.textDim,
+    surfaceContainer = Theme.bg,
+    outline = Theme.borderStrong,
+)
 
 /**
- * The opt-in shell owns only navigation chrome. Existing chats, bots and automation
- * screens remain the source of truth for their data and actions.
+ * The experimental root is a standard Material 3 scaffold: top app bar, native
+ * navigation bar, system insets. Existing chats/bots/automation screens are
+ * embedded unchanged; the shell owns only navigation chrome and lifecycle.
  */
 @Composable
 fun ExpShell(
@@ -70,8 +69,7 @@ fun ExpShell(
     var showSettings by remember { mutableStateOf(false) }
     val imeVisible = WindowInsets.isImeVisible
 
-    // ChatModel is still alive when another tab is visible, so the shell owns the
-    // foreground hint instead of relying on the embedded classic root.
+    // ChatModel stays alive on other tabs, so the shell owns the foreground hint.
     val lifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
@@ -85,112 +83,61 @@ fun ExpShell(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    // Notification taps and bot DMs always land in Chats, not behind another tab.
-    LaunchedEffect(vm.chat.threadID, vm.chat.selection) {
-        tab = ExpTab.Chats
-    }
+    // Notification taps and bot DMs always land in Chats.
+    LaunchedEffect(vm.chat.threadID, vm.chat.selection) { tab = ExpTab.Chats }
     BackHandler(enabled = tab != ExpTab.Chats) { tab = ExpTab.Chats }
 
-    Box(Modifier.fillMaxSize().background(Theme.expCanvas)) {
-        Column(Modifier.fillMaxSize()) {
-            ExpHeader(onSettings = { showSettings = true })
+    MaterialExpressiveTheme(
+        colorScheme = ExpColors,
+        motionScheme = MotionScheme.expressive(),
+    ) {
+        Scaffold(
+            containerColor = Theme.canvas,
+            topBar = {
+                TopAppBar(
+                    title = { Text(tab.label) },
+                    actions = {
+                        IconButton(onClick = { showSettings = true }) {
+                            Icon(painterResource(R.drawable.ic_settings_thin), contentDescription = "Settings")
+                        }
+                    },
+                )
+            },
+            bottomBar = {
+                // The composer owns the keyboard; the bar steps aside while typing.
+                if (!imeVisible) {
+                    LiquidTabBar(selected = tab, onSelect = { tab = it })
+                }
+            },
+        ) { padding ->
             Box(
                 Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .navigationBarsPadding(),
+                    .fillMaxSize()
+                    .padding(padding)
+                    .consumeWindowInsets(padding),
             ) {
-                val cardBottom by animateDpAsState(
-                    targetValue = if (imeVisible) 0.dp else CardMarginBottom,
-                    animationSpec = tween(220),
-                    label = "experimental-card-bottom",
-                )
-                val hairline = with(LocalDensity.current) { (1f / density).dp }
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = CardMarginHorizontal)
-                        .padding(bottom = cardBottom)
-                        .clip(RoundedCornerShape(CardCorner))
-                        .background(Theme.expCard)
-                        .border(hairline, Theme.expCardBorder, RoundedCornerShape(CardCorner)),
-                ) {
-                    when (tab) {
-                        ExpTab.Chats -> Box(
-                            Modifier.fillMaxSize().padding(horizontal = 8.dp),
-                        ) {
-                            WorkspaceView(
-                                vm = vm,
-                                settings = settings,
-                                disconnect = disconnect,
-                                embedded = true,
-                                changeAddress = changeAddress,
-                            )
-                        }
-                        ExpTab.Bots -> ExpBotsTab(vm, openChats = { tab = ExpTab.Chats })
-                        ExpTab.Automations -> ExpAutomationTab(client = vm.client)
-                    }
-                }
-
-                androidx.compose.animation.AnimatedVisibility(
-                    visible = !imeVisible,
-                    modifier = Modifier.align(Alignment.BottomCenter),
-                    enter = slideInVertically(initialOffsetY = { it / 2 }) + fadeIn(),
-                    exit = slideOutVertically(targetOffsetY = { it / 2 }) + fadeOut(),
-                ) {
-                    LiquidTabBar(
-                        selected = tab,
-                        onSelect = { tab = it },
-                        modifier = Modifier.padding(bottom = CapsuleBottomMargin),
+                when (tab) {
+                    ExpTab.Chats -> WorkspaceView(
+                        vm = vm,
+                        settings = settings,
+                        disconnect = disconnect,
+                        embedded = true,
+                        changeAddress = changeAddress,
                     )
+                    ExpTab.Bots -> ExpBotsTab(vm, openChats = { tab = ExpTab.Chats })
+                    ExpTab.Automations -> ExpAutomationTab(client = vm.client)
                 }
             }
         }
-    }
 
-    if (showSettings) {
-        SettingsSheet(
-            client = vm.client,
-            settings = settings,
-            onDismiss = { showSettings = false },
-            disconnect = disconnect,
-            onChangeAddress = changeAddress,
-        )
-    }
-}
-
-@Composable
-private fun ExpHeader(onSettings: () -> Unit) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .statusBarsPadding()
-            .height(56.dp)
-            .padding(horizontal = 20.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Image(
-            painterResource(R.drawable.emblem),
-            contentDescription = null,
-            modifier = Modifier.width(23.dp).height(22.3.dp),
-        )
-        Spacer(Modifier.width(10.dp))
-        androidx.compose.material3.Text(
-            "Interfrange",
-            style = Theme.body.copy(
-                fontSize = 20.sp,
-                fontWeight = FontWeight.Light,
-                color = Theme.textBright,
-                letterSpacing = 0.1.sp,
-            ),
-            maxLines = 1,
-        )
-        Spacer(Modifier.weight(1f))
-        InterfrangeIconAction(
-            icon = R.drawable.ic_settings_thin,
-            label = "Settings",
-            onClick = onSettings,
-            tint = Theme.text,
-        )
+        if (showSettings) {
+            SettingsSheet(
+                client = vm.client,
+                settings = settings,
+                onDismiss = { showSettings = false },
+                disconnect = disconnect,
+                onChangeAddress = changeAddress,
+            )
+        }
     }
 }

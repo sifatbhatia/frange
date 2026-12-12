@@ -1,27 +1,29 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+
 package app.frange.ui.exp
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Icon
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -33,26 +35,13 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import app.frange.bridge.BridgeClient
 import app.frange.bridge.BridgeFailure
 import app.frange.kit.AutomationItem
 import app.frange.kit.AutomationParser
 import app.frange.kit.KanbanTaskDetail
 import app.frange.kit.jsonString
-import app.frange.mobile.R
-import app.frange.ui.InterfrangeAction
-import app.frange.ui.InterfrangeField
-import app.frange.ui.Theme
 import kotlinx.coroutines.launch
 
 private val AUTOMATION_GROUPS = listOf(
@@ -66,9 +55,9 @@ private val AUTOMATION_GROUPS = listOf(
 )
 
 /**
- * Automation inside the experimental shell. The logic mirrors AutomationScreen, but the
- * presentation drops the second app bar and uses the shell's quiet controls instead of
- * default Material checkbox/chip chrome.
+ * Automation inside the experimental shell, built from standard Material 3
+ * components: filter chips, a switch, tonal cards with list rows. Data and
+ * actions mirror the classic AutomationScreen exactly.
  */
 @Composable
 fun ExpAutomationTab(client: BridgeClient) {
@@ -113,35 +102,33 @@ fun ExpAutomationTab(client: BridgeClient) {
         AutomationParser.filterByGroup(allItems, selectedGroup)
     }
 
-    Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         Row(
-            Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 8.dp),
+            Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
                 "Automation",
-                style = Theme.body.copy(fontSize = 17.sp, fontWeight = FontWeight.Light, color = Theme.textBright),
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.weight(1f),
             )
-            InterfrangeAction(onClick = { showNewJob = true }, tint = Theme.text) {
-                Text("+ New job", style = Theme.body.copy(fontSize = 13.sp, color = Theme.text))
-            }
-            InterfrangeAction(onClick = { scope.launch { load() } }, tint = Theme.textDim) {
-                Text("Refresh", style = Theme.body.copy(fontSize = 13.sp, color = Theme.textDim))
-            }
+            FilledTonalButton(onClick = { showNewJob = true }) { Text("New job") }
+            TextButton(onClick = { scope.launch { load() } }) { Text("Refresh") }
         }
 
         Text(
             sourceSummary,
-            style = Theme.monoLabel.copy(fontSize = 11.sp, color = Theme.textFaint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
         )
         error?.let {
             Text(
                 it,
-                style = Theme.body.copy(fontSize = 13.sp, color = Theme.error),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error,
                 modifier = Modifier.padding(top = 6.dp),
             )
         }
@@ -154,59 +141,88 @@ fun ExpAutomationTab(client: BridgeClient) {
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             for ((key, label) in AUTOMATION_GROUPS) {
-                ExpFilterChip(
-                    label = label,
-                    active = selectedGroup == key,
+                FilterChip(
+                    selected = selectedGroup == key,
                     onClick = { selectedGroup = key },
+                    label = { Text(label) },
                 )
             }
         }
 
-        ExpCheckRow(
-            checked = includeArchived,
-            label = "Show archived",
-            onChange = { includeArchived = it },
-            modifier = Modifier.padding(top = 10.dp, bottom = 8.dp),
-        )
+        Row(
+            Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Switch(checked = includeArchived, onCheckedChange = { includeArchived = it })
+            Text(
+                "Show archived",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        }
 
-        ExpHairline()
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
         if (!loading && filtered.isEmpty()) {
             Text(
                 "No automation items in this view.",
-                style = Theme.monoLabel.copy(color = Theme.textFaint),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(vertical = 22.dp),
             )
         } else {
             LazyColumn(
-                Modifier.weight(1f).padding(top = 8.dp),
+                Modifier.weight(1f).padding(top = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 items(filtered, key = { it.id }) { item ->
-                    ExpAutomationRow(
-                        item = item,
+                    Card(
                         onClick = { selectedItem = item },
-                        onToggle = {
-                            if (!mutating) {
-                                mutating = true
-                                scope.launch {
-                                    try {
-                                        val params = mutableMapOf(
-                                            "action" to jsonString(if (item.enabled) "pause" else "resume"),
-                                            "job_id" to jsonString(item.jobId.orEmpty()),
-                                        )
-                                        item.scopedProfile?.let { params["profile"] = jsonString(it) }
-                                        client.automationCron(params)
-                                        load()
-                                    } catch (e: Exception) {
-                                        error = "Couldn’t update job — ${BridgeFailure.friendly(e, client.host)}"
-                                    } finally {
-                                        mutating = false
-                                    }
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                    ) {
+                        ListItem(
+                            headlineContent = { Text(item.title, maxLines = 1) },
+                            supportingContent = {
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(
+                                        "${item.sourceBadge}  ·  ${item.statusBadge}",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = if (item.needsAttention) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    Text(item.subtitle, style = MaterialTheme.typography.bodySmall, maxLines = 2)
                                 }
-                            }
-                        },
-                    )
+                            },
+                            trailingContent = {
+                                if (item.isCron && item.jobId != null) {
+                                    TextButton(
+                                        enabled = !mutating,
+                                        onClick = {
+                                            if (!mutating) {
+                                                mutating = true
+                                                scope.launch {
+                                                    try {
+                                                        val params = mutableMapOf(
+                                                            "action" to jsonString(if (item.enabled) "pause" else "resume"),
+                                                            "job_id" to jsonString(item.jobId.orEmpty()),
+                                                        )
+                                                        item.scopedProfile?.let { params["profile"] = jsonString(it) }
+                                                        client.automationCron(params)
+                                                        load()
+                                                    } catch (e: Exception) {
+                                                        error = "Couldn’t update job — ${BridgeFailure.friendly(e, client.host)}"
+                                                    } finally {
+                                                        mutating = false
+                                                    }
+                                                }
+                                            }
+                                        },
+                                    ) { Text(item.toggleLabel) }
+                                }
+                            },
+                            colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                        )
+                    }
                 }
             }
         }
@@ -215,47 +231,46 @@ fun ExpAutomationTab(client: BridgeClient) {
     selectedItem?.let { item ->
         AlertDialog(
             onDismissRequest = { selectedItem = null },
-            containerColor = Theme.expRow,
-            title = { Text(item.title, color = Theme.textBright) },
+            title = { Text(item.title) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("${item.sourceBadge}  ·  ${item.statusBadge}", style = Theme.monoLabel.copy(color = Theme.textFaint))
+                    Text("${item.sourceBadge}  ·  ${item.statusBadge}", style = MaterialTheme.typography.labelMedium)
                     if (item.isCron) {
-                        Text(item.subtitle, style = Theme.monoLabel.copy(color = Theme.text))
+                        Text(item.subtitle, style = MaterialTheme.typography.bodyMedium)
                         item.promptPreview?.let {
-                            Text("Prompt preview (read-only):", style = Theme.monoLabel.copy(color = Theme.textFaint))
-                            Text(it, style = Theme.body.copy(fontSize = 13.sp, color = Theme.textDim))
+                            Text("Prompt preview (read-only):", style = MaterialTheme.typography.labelMedium)
+                            Text(it, style = MaterialTheme.typography.bodyMedium)
                         }
-                        Text("Cron actions: pause, resume, remove.", style = Theme.monoLabel.copy(fontSize = 11.sp, color = Theme.textFaint))
+                        Text("Cron actions: pause, resume, remove.", style = MaterialTheme.typography.bodySmall)
                     } else {
                         val detail = selectedDetail
                         if (detail != null) {
-                            if (detail.base.parentIds.isNotEmpty()) Text("Parents: ${detail.base.parentIds.joinToString(", ")}", style = Theme.monoLabel)
-                            if (detail.base.childIds.isNotEmpty()) Text("Children: ${detail.base.childIds.joinToString(", ")}", style = Theme.monoLabel)
-                            detail.body?.let { Text(it, style = Theme.body.copy(fontSize = 13.sp, color = Theme.text)) }
-                            detail.result?.let { Text("Result: $it", style = Theme.body.copy(fontSize = 13.sp, color = Theme.textDim)) }
+                            if (detail.base.parentIds.isNotEmpty()) Text("Parents: ${detail.base.parentIds.joinToString(", ")}", style = MaterialTheme.typography.bodySmall)
+                            if (detail.base.childIds.isNotEmpty()) Text("Children: ${detail.base.childIds.joinToString(", ")}", style = MaterialTheme.typography.bodySmall)
+                            detail.body?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+                            detail.result?.let { Text("Result: $it", style = MaterialTheme.typography.bodyMedium) }
                             for (run in detail.runs) {
-                                Text("${run.header}: ${run.detail}", style = Theme.monoLabel.copy(fontSize = 11.sp, color = Theme.textDim))
+                                Text("${run.header}: ${run.detail}", style = MaterialTheme.typography.bodySmall)
                             }
                         } else {
-                            Text("Loading task detail…", style = Theme.monoLabel.copy(color = Theme.textFaint))
+                            Text("Loading task detail…", style = MaterialTheme.typography.bodySmall)
                         }
-                        Text("Local read-only kanban view.", style = Theme.monoLabel.copy(fontSize = 11.sp, color = Theme.textFaint))
+                        Text("Local read-only kanban view.", style = MaterialTheme.typography.bodySmall)
                     }
                 }
             },
             confirmButton = {
                 if (item.isCron) {
                     TextButton(onClick = { if (!mutating) { confirmRemove = item; selectedItem = null } }) {
-                        Text("Remove", color = Theme.error)
+                        Text("Remove", color = MaterialTheme.colorScheme.error)
                     }
                 } else {
-                    TextButton(onClick = { selectedItem = null }) { Text("Close", color = Theme.accent) }
+                    TextButton(onClick = { selectedItem = null }) { Text("Close") }
                 }
             },
             dismissButton = {
                 if (item.isCron) {
-                    TextButton(onClick = { selectedItem = null }) { Text("Close", color = Theme.textDim) }
+                    TextButton(onClick = { selectedItem = null }) { Text("Close") }
                 }
             },
         )
@@ -264,9 +279,8 @@ fun ExpAutomationTab(client: BridgeClient) {
     confirmRemove?.let { item ->
         AlertDialog(
             onDismissRequest = { confirmRemove = null },
-            containerColor = Theme.expRow,
-            title = { Text("Remove “${item.title}”?", color = Theme.textBright) },
-            text = { Text("This removes the scheduled job from Hermes.", color = Theme.textDim) },
+            title = { Text("Remove “${item.title}”?") },
+            text = { Text("This removes the scheduled job from Hermes.") },
             confirmButton = {
                 TextButton(onClick = {
                     if (mutating) return@TextButton
@@ -285,9 +299,9 @@ fun ExpAutomationTab(client: BridgeClient) {
                             mutating = false
                         }
                     }
-                }) { Text("Remove", color = Theme.error) }
+                }) { Text("Remove", color = MaterialTheme.colorScheme.error) }
             },
-            dismissButton = { TextButton(onClick = { confirmRemove = null }) { Text("Cancel", color = Theme.textDim) } },
+            dismissButton = { TextButton(onClick = { confirmRemove = null }) { Text("Cancel") } },
         )
     }
 
@@ -298,14 +312,13 @@ fun ExpAutomationTab(client: BridgeClient) {
         var prompt by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { showNewJob = false },
-            containerColor = Theme.expRow,
-            title = { Text("New scheduled job", color = Theme.textBright) },
+            title = { Text("New scheduled job") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    InterfrangeField(value = name, onValueChange = { name = it }, placeholder = "Name (optional)", singleLine = true)
-                    InterfrangeField(value = schedule, onValueChange = { schedule = it }, placeholder = "Schedule (e.g. 0 9 * * *)", singleLine = true)
-                    InterfrangeField(value = deliver, onValueChange = { deliver = it }, placeholder = "Deliver (local or inbox)", singleLine = true)
-                    InterfrangeField(value = prompt, onValueChange = { prompt = it }, placeholder = "Prompt")
+                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Name (optional)") }, singleLine = true)
+                    OutlinedTextField(value = schedule, onValueChange = { schedule = it }, label = { Text("Schedule (e.g. 0 9 * * *)") }, singleLine = true)
+                    OutlinedTextField(value = deliver, onValueChange = { deliver = it }, label = { Text("Deliver (local or inbox)") }, singleLine = true)
+                    OutlinedTextField(value = prompt, onValueChange = { prompt = it }, label = { Text("Prompt") })
                 }
             },
             confirmButton = {
@@ -327,124 +340,9 @@ fun ExpAutomationTab(client: BridgeClient) {
                             error = "Couldn’t create job — ${BridgeFailure.friendly(e, client.host)}"
                         }
                     }
-                }) { Text("Create", color = Theme.accent) }
+                }) { Text("Create") }
             },
-            dismissButton = { TextButton(onClick = { showNewJob = false }) { Text("Cancel", color = Theme.textDim) } },
+            dismissButton = { TextButton(onClick = { showNewJob = false }) { Text("Cancel") } },
         )
     }
-}
-
-@Composable
-private fun ExpFilterChip(label: String, active: Boolean, onClick: () -> Unit) {
-    val hairline = with(LocalDensity.current) { (1f / density).dp }
-    Box(
-        Modifier
-            .clip(CircleShape)
-            .background(if (active) Theme.expPill else Color.Transparent)
-            .border(hairline, if (active) Theme.expGlassBorder else Color.Transparent, CircleShape)
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onClick,
-            )
-            .padding(horizontal = 11.dp, vertical = 6.dp),
-    ) {
-        Text(
-            label,
-            style = Theme.monoLabel.copy(fontSize = 11.sp, color = if (active) Theme.textBright else Theme.textDim),
-            maxLines = 1,
-        )
-    }
-}
-
-@Composable
-private fun ExpCheckRow(checked: Boolean, label: String, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier) {
-    val hairline = with(LocalDensity.current) { (1f / density).dp }
-    Row(
-        modifier
-            .clip(RoundedCornerShape(6.dp))
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = { onChange(!checked) },
-            )
-            .padding(vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(9.dp),
-    ) {
-        Box(
-            Modifier
-                .size(18.dp)
-                .clip(RoundedCornerShape(5.dp))
-                .background(if (checked) Theme.expPill else Color.Transparent)
-                .border(hairline, Theme.borderStrong, RoundedCornerShape(5.dp)),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (checked) {
-                Icon(
-                    painterResource(R.drawable.ic_check),
-                    contentDescription = null,
-                    tint = Theme.accent,
-                    modifier = Modifier.size(13.dp),
-                )
-            }
-        }
-        Text(
-            label,
-            style = Theme.body.copy(fontSize = 13.sp, color = Theme.textDim),
-            modifier = Modifier.semantics { contentDescription = label },
-        )
-    }
-}
-
-@Composable
-private fun ExpAutomationRow(item: AutomationItem, onClick: () -> Unit, onToggle: () -> Unit) {
-    val hairline = with(LocalDensity.current) { (1f / density).dp }
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(Theme.expRow)
-            .border(hairline, Theme.expCardBorder, RoundedCornerShape(14.dp))
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onClick,
-            )
-            .padding(horizontal = 14.dp, vertical = 13.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(
-                "${item.sourceBadge}  ·  ${item.statusBadge}",
-                style = Theme.monoLabel.copy(fontSize = 11.sp, color = if (item.needsAttention) Theme.accent else Theme.textFaint),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                item.title,
-                style = Theme.body.copy(fontSize = 14.sp, color = Theme.textBright),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                item.subtitle,
-                style = Theme.monoLabel.copy(fontSize = 11.sp, color = Theme.textDim),
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        if (item.isCron && item.jobId != null) {
-            InterfrangeAction(onClick = onToggle, tint = Theme.text) {
-                Text(item.toggleLabel, style = Theme.body.copy(fontSize = 12.sp, color = Theme.text))
-            }
-        }
-    }
-}
-
-@Composable
-private fun ExpHairline() {
-    val thickness = with(LocalDensity.current) { (1f / density).dp }
-    Box(Modifier.fillMaxWidth().height(thickness).background(Theme.expCardBorder))
 }

@@ -3,11 +3,8 @@ package app.frange.ui.exp
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -15,7 +12,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -28,10 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import app.frange.kit.BotDetailParser
 import app.frange.kit.BotPresenceState
 import app.frange.kit.BotSummary
@@ -39,11 +38,13 @@ import app.frange.store.BotDetailModel
 import app.frange.store.ChatModel
 import app.frange.store.WorkspaceViewModel
 import app.frange.ui.BotDetailScreen
-import app.frange.ui.InterfrangeAction
-import app.frange.ui.Theme
 import app.frange.ui.presenceColor
 import kotlinx.coroutines.launch
 
+/**
+ * Bots tab as a standard Material 3 list: headline/supporting text rows on the
+ * theme surface, tonal dividers, and the existing native bot detail screen.
+ */
 @Composable
 fun ExpBotsTab(vm: WorkspaceViewModel, openChats: () -> Unit) {
     val sidebar = vm.sidebar
@@ -83,91 +84,54 @@ fun ExpBotsTab(vm: WorkspaceViewModel, openChats: () -> Unit) {
         return
     }
 
-    Column(Modifier.fillMaxSize()) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp),
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
+        androidx.compose.foundation.layout.Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
                 "Bots",
-                style = Theme.body.copy(
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Light,
-                    color = Theme.textBright,
-                ),
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.weight(1f),
             )
-            InterfrangeAction(onClick = { scope.launch { sidebar.refreshCatalogue() } }) {
-                Text("Refresh", style = Theme.body.copy(fontSize = 12.sp, color = Theme.textDim))
-            }
+            TextButton(onClick = { scope.launch { sidebar.refreshCatalogue() } }) { Text("Refresh") }
         }
         val bots = sidebar.bots.filter { it.name != null }
         when {
             bots.isEmpty() -> Text(
                 if (loaded) "No bots reported." else "Loading bots…",
-                style = Theme.body.copy(fontSize = 13.sp, color = Theme.textFaint),
-                modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
             )
             else -> LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
                 items(bots, key = { it.name!! }) { entry ->
                     val name = entry.name ?: return@items
-                    ExpBotRow(
-                        bot = entry,
-                        presence = sidebar.botPresence[name] ?: BotPresenceState.Unknown,
-                        onClick = { activeBot = entry },
+                    val presence = sidebar.botPresence[name] ?: BotPresenceState.Unknown
+                    ListItem(
+                        headlineContent = { Text(entry.title ?: name, maxLines = 1) },
+                        supportingContent = {
+                            val subtitle = entry.description?.ifBlank { null } ?: entry.preview?.ifBlank { null }
+                            if (subtitle != null) Text(subtitle, maxLines = 2)
+                        },
+                        trailingContent = {
+                            if (presence != BotPresenceState.None && presence != BotPresenceState.Unknown) {
+                                Box(
+                                    Modifier
+                                        .size(10.dp)
+                                        .clip(CircleShape)
+                                        .background(presenceColor(presence))
+                                        .semantics { contentDescription = BotDetailParser.presenceLabel(presence) },
+                                )
+                            }
+                        },
+                        colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surface),
+                        modifier = Modifier.clickable { activeBot = entry },
                     )
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun ExpBotRow(
-    bot: BotSummary,
-    presence: BotPresenceState,
-    onClick: () -> Unit,
-) {
-    val title = bot.title ?: bot.name ?: "Bot"
-    val subtitle = bot.description?.ifBlank { null } ?: bot.preview?.ifBlank { null }
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onClick,
-            )
-            .padding(horizontal = 20.dp, vertical = 17.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(
-                title,
-                style = Theme.body.copy(fontSize = 15.sp, color = Theme.text),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (subtitle != null) {
-                Text(
-                    subtitle,
-                    style = Theme.body.copy(fontSize = 12.sp, color = Theme.textFaint),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-        if (presence != BotPresenceState.None && presence != BotPresenceState.Unknown) {
-            Box(
-                Modifier
-                    .padding(start = 12.dp)
-                    .size(9.dp)
-                    .clip(CircleShape)
-                    .background(presenceColor(presence))
-                    .semantics {
-                        contentDescription = BotDetailParser.presenceLabel(presence)
-                    },
-            )
         }
     }
 }
