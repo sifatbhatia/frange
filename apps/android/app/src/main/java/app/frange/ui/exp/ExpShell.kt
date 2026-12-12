@@ -81,7 +81,12 @@ private val ExpMaterialColors = darkColorScheme(
  * Everything inside the card is an existing screen — the shell only reframes navigation.
  */
 @Composable
-fun ExpShell(vm: WorkspaceViewModel, settings: SettingsModel, disconnect: () -> Unit) {
+fun ExpShell(
+    vm: WorkspaceViewModel,
+    settings: SettingsModel,
+    disconnect: () -> Unit,
+    changeAddress: suspend (String, String) -> Unit,
+) {
     var tab by remember { mutableStateOf(ExpTab.Chats) }
     var showSettings by remember { mutableStateOf(false) }
     val imeVisible = WindowInsets.isImeVisible
@@ -146,7 +151,7 @@ fun ExpShell(vm: WorkspaceViewModel, settings: SettingsModel, disconnect: () -> 
                             when (tab) {
                                 ExpTab.Bots -> ExpBotsTab(vm, openChats = { tab = ExpTab.Chats })
                                 ExpTab.Chats -> Box(Modifier.fillMaxSize().padding(horizontal = 8.dp)) {
-                                    WorkspaceView(vm, settings, disconnect, embedded = true)
+                                    WorkspaceView(vm, settings, disconnect, embedded = true, changeAddress = changeAddress)
                                 }
                                 ExpTab.Automations -> ExpAutomationTab(client = vm.client)
                             }
@@ -176,6 +181,7 @@ fun ExpShell(vm: WorkspaceViewModel, settings: SettingsModel, disconnect: () -> 
                 settings = settings,
                 onDismiss = { showSettings = false },
                 disconnect = disconnect,
+                onChangeAddress = changeAddress,
             )
         }
     }

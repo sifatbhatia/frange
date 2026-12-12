@@ -28,6 +28,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.rememberDrawerState
@@ -78,7 +79,13 @@ import kotlinx.coroutines.launch
  * identical to the classic standalone layout.
  */
 @Composable
-fun WorkspaceView(vm: WorkspaceViewModel, settings: SettingsModel, disconnect: () -> Unit, embedded: Boolean = false) {
+fun WorkspaceView(
+    vm: WorkspaceViewModel,
+    settings: SettingsModel,
+    disconnect: () -> Unit,
+    embedded: Boolean = false,
+    changeAddress: suspend (String, String) -> Unit,
+) {
     val scope = rememberCoroutineScope()
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     var showSettings by remember { mutableStateOf(false) }
@@ -242,6 +249,7 @@ fun WorkspaceView(vm: WorkspaceViewModel, settings: SettingsModel, disconnect: (
             settings = settings,
             onDismiss = { showSettings = false },
             disconnect = disconnect,
+            onChangeAddress = changeAddress,
         )
     }
 }
@@ -323,7 +331,10 @@ private fun SidebarContent(
                     model.streamPushEvents { kind ->
                         backoffMs = 2_000L
                         when (kind) {
-                            "sessions" -> launch { model.searchSessions(debounce = false) }
+                            "sessions" -> launch {
+                                model.searchSessions(debounce = false)
+                                chat.updateTitle(model.sessions)
+                            }
                             "bots", "presence" -> launch { model.refreshCatalogue() }
                         }
                     }
@@ -378,6 +389,11 @@ private fun SidebarContent(
         }
         Hairline()
         var deleteTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
+        var renameTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
+        var renameSnapshot by remember { mutableStateOf<app.frange.bridge.RenameSnapshot?>(null) }
+        var renameText by remember { mutableStateOf("") }
+        var renameError by remember { mutableStateOf<String?>(null) }
+        var renameBusy by remember { mutableStateOf(false) }
         LazyColumn(Modifier.weight(1f).padding(vertical = 8.dp)) {
             if (!selecting && model.bots.isNotEmpty()) {
                 item { SectionHeader("Bots") }
@@ -442,7 +458,12 @@ private fun SidebarContent(
                     val id = session.id ?: return@items
                     val title = session.title?.ifBlank { null } ?: session.preview?.ifBlank { null } ?: "Untitled conversation"
                     val key = "session:$id"
-                    SidebarRow(title, key, session.preview, chat, running = session.running == true, onDelete = { deleteTarget = id to title }, selecting = selecting, checked = key in selected, enabled = !deleting, selectionActive = activeRoomId == null) {
+                    SidebarRow(title, key, session.preview, chat, running = session.running == true, onRename = if (title == "Bot Chat") null else {{
+                        scope.launch {
+                            try { val snapshot = model.renameSnapshot(id); renameSnapshot = snapshot; renameText = snapshot.title?.takeIf { it.isNotBlank() } ?: title; renameError = null; renameTarget = id to title }
+                            catch (e: Exception) { model.error = e.message ?: "Couldn’t prepare rename." }
+                        }
+                    }}, onDelete = { deleteTarget = id to title }, selecting = selecting, checked = key in selected, enabled = !deleting, selectionActive = activeRoomId == null) {
                         if (selecting) { selected = if (key in selected) selected - key else selected + key; return@SidebarRow }
                         open(ChatModel.Destination.Session(id, title))
                     }
@@ -470,6 +491,40 @@ private fun SidebarContent(
                     Text(it, style = Theme.body.copy(fontSize = 13.sp, color = Theme.error), modifier = Modifier.padding(16.dp))
                 }
             }
+        }
+        renameTarget?.let { (id, _) ->
+            AlertDialog(
+                onDismissRequest = { if (!renameBusy) renameTarget = null },
+                title = { Text("Rename conversation") },
+                text = { Column {
+                    OutlinedTextField(value = renameText, onValueChange = { renameText = it }, label = { Text("Conversation name") }, singleLine = true)
+                    renameError?.let {
+                        Text(it, color = Theme.error)
+                        InterfrangeAction(onClick = {
+                            renameBusy = true
+                            scope.launch {
+                                try { renameSnapshot = model.renameSnapshot(id); renameError = "Conversation refreshed. Review your name and select Save." }
+                                catch (e: Exception) { renameError = e.message ?: "Couldn’t refresh conversation." }
+                                finally { renameBusy = false }
+                            }
+                        }, enabled = !renameBusy) { Text("Refresh conversation") }
+                    }
+                } },
+                confirmButton = { InterfrangeAction(onClick = {
+                    val name = renameText.trim()
+                    val snapshot = renameSnapshot
+                    if (name.isEmpty() || name.length > 200) renameError = "Enter a name of 1 to 200 characters."
+                    else if (snapshot != null) {
+                        renameBusy = true
+                        scope.launch {
+                            try { val saved = model.renameSession(snapshot, name); chat.applyRenamedTitle(id, saved); renameTarget = null; model.searchSessions(debounce = false) }
+                            catch (e: Exception) { renameError = e.message ?: "Couldn’t rename. Try again." }
+                            finally { renameBusy = false }
+                        }
+                    }
+                }, enabled = !renameBusy) { Text("Save") } },
+                dismissButton = { InterfrangeAction(onClick = { renameTarget = null }, enabled = !renameBusy) { Text("Cancel") } },
+            )
         }
         deleteTarget?.let { (id, _) ->
             AlertDialog(
@@ -549,6 +604,7 @@ private fun SidebarRow(
     available: Boolean = true,
     running: Boolean = false,
     onDelete: (() -> Unit)? = null,
+    onRename: (() -> Unit)? = null,
     selecting: Boolean = false,
     checked: Boolean = false,
     enabled: Boolean = true,
@@ -627,6 +683,7 @@ private fun SidebarRow(
                 onDismissRequest = { menu = false },
                 containerColor = Theme.raised,
             ) {
+                if (onRename != null) DropdownMenuItem(text = { Text("Rename conversation") }, onClick = { menu = false; onRename() })
                 DropdownMenuItem(
                     text = { Text("Delete conversation", color = Theme.error) },
                     enabled = !(chat.isRunning && selected),

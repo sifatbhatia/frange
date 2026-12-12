@@ -357,6 +357,19 @@ public sealed partial class ProvidersPage : Page
                 body["name"] = existingName;
                 body["originalName"] = existingName;
             }
+            else
+            {
+                var uri = new Uri(url.Text.Trim(), UriKind.Absolute);
+                if (uri.Scheme is not ("http" or "https") || uri.UserInfo.Length != 0)
+                    throw new FormatException("Enter an HTTP or HTTPS URL without credentials.");
+                var names = (await bridge.CustomProvidersAsync())["providers"]!.AsArray()
+                    .Select(p => p?["name"]?.GetValue<string>()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                var stem = System.Text.RegularExpressions.Regex.Replace(uri.IdnHost.ToLowerInvariant(), "[^a-z0-9-]+", "-").Trim('-');
+                if (stem.Length == 0) stem = "custom";
+                var name = stem;
+                for (int i = 2; names.Contains(name); i++) name = $"{stem}-{i}";
+                body["name"] = name;
+            }
             await bridge.SaveCustomProviderAsync(body);
             await LoadAllAsync(refresh: true);
         }

@@ -167,6 +167,25 @@ struct BridgeClient: Sendable {
         let _: OKResponse = try await post("/api/sessions/delete", ["sessionId": .string(sessionId)])
     }
 
+    struct RenameSnapshot: Decodable {
+        let sessionId: String
+        let title: String?
+        let revision: Int
+        let generation: Int?
+    }
+    struct RenameResult: Decodable { let title: String }
+
+    func renameSnapshot(_ sessionId: String) async throws -> RenameSnapshot {
+        try await get("/api/threads/rename", query: [.init(name: "sessionId", value: sessionId)])
+    }
+
+    func renameSession(_ snapshot: RenameSnapshot, title: String) async throws -> String {
+        var body: [String: JSONValue] = ["sessionId": .string(snapshot.sessionId), "title": .string(title), "revision": .number(Double(snapshot.revision))]
+        if let generation = snapshot.generation { body["generation"] = .number(Double(generation)) }
+        let result: RenameResult = try await post("/api/threads/rename", body)
+        return result.title
+    }
+
     func bots() async throws -> BotsResponse { try await get("/api/bots") }
 
     func openBot(profile: String, statusOnly: Bool = false) async throws -> OpenThreadResponse {
@@ -305,7 +324,25 @@ struct BridgeClient: Sendable {
 
     func saveCustomEndpoint(_ endpoint: CustomEndpoint, originalName: String? = nil, apiKey: String? = nil) async throws -> [CustomEndpoint] {
         var body: [String: JSONValue] = [:]
-        if !endpoint.name.isEmpty { body["name"] = .string(endpoint.name) }
+        var name = endpoint.name.isEmpty ? (originalName ?? "") : endpoint.name
+        if name.isEmpty {
+            guard let url = URLComponents(string: endpoint.baseUrl ?? ""),
+                  ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
+                  url.user == nil, url.password == nil, let host = url.host, !host.isEmpty
+            else { throw URLError(.badURL) }
+            let slug = host.lowercased().replacingOccurrences(of: "[^a-z0-9-]+", with: "-", options: .regularExpression)
+                .trimmingCharacters(in: CharacterSet(charactersIn: "-"))
+            let stem = slug.isEmpty ? "custom" : slug
+            let existing = try await customEndpoints()
+            let names = Set(existing.map { $0.name.lowercased() })
+            name = stem
+            var suffix = 2
+            while names.contains(name) {
+                name = "\(stem)-\(suffix)"
+                suffix += 1
+            }
+        }
+        body["name"] = .string(name)
         if let baseUrl = endpoint.baseUrl { body["base_url"] = .string(baseUrl) }
         if let keyEnv = endpoint.keyEnv { body["key_env"] = .string(keyEnv) }
         if let model = endpoint.model { body["model"] = .string(model) }

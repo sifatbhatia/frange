@@ -228,6 +228,18 @@ public sealed class BridgeClient
     public Task<JsonNode> SystemMachinesAsync(CancellationToken ct = default) =>
         SendAsync(HttpMethod.Get, "/api/system/machines", null, ct);
 
+    public Task RestartGatewayAsync(CancellationToken ct = default) =>
+        SendAsync(HttpMethod.Post, "/api/restart", new JsonObject(), ct);
+
+    public Task<JsonNode> RenameSnapshotAsync(string sessionId, CancellationToken ct = default) =>
+        SendAsync(HttpMethod.Get, $"/api/threads/rename?sessionId={Uri.EscapeDataString(sessionId)}", null, ct);
+
+    public Task<JsonNode> RenameSessionAsync(string sessionId, string title, int revision, int? generation, CancellationToken ct = default) =>
+        SendAsync(HttpMethod.Post, "/api/threads/rename", new JsonObject
+        {
+            ["sessionId"] = sessionId, ["title"] = title, ["revision"] = revision, ["generation"] = generation,
+        }, ct);
+
     public Task<JsonNode> RefreshRuntimeAsync(string threadId, string mode, bool confirm, CancellationToken ct = default) =>
         SendAsync(HttpMethod.Post, $"/api/threads/{Uri.EscapeDataString(threadId)}/refresh-runtime", new JsonObject { ["mode"] = mode, ["confirm"] = confirm }, ct);
 

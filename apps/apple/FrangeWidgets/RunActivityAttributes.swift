@@ -13,5 +13,8 @@ struct RunActivityAttributes: ActivityAttributes {
 
     let startedAt: Date
     let agent: String?
+    let experimentalUI: Bool?
+    let threadID: String?
+    let selection: String?
 }
 #endif

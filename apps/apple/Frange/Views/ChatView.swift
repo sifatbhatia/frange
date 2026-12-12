@@ -116,10 +116,14 @@ struct ChatView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     if model.opening {
-                        LoadingLabel(text: "Opening conversation…")
+                        if settings.experimentalUI {
+                            DelayedExperimentalConversationLoading()
+                        } else {
+                            LoadingLabel(text: "Opening conversation…")
+                        }
                     } else {
                         ForEach(Array(model.transcript.items.suffix(200))) { item in
-                            TranscriptRow(item: item, model: model, copy: copy)
+                            TranscriptRow(item: item, model: model, experimental: settings.experimentalUI, copy: copy)
                         }
                     }
                     Color.clear.frame(height: 1).id("transcript-end").accessibilityHidden(true)
@@ -308,6 +312,7 @@ struct ChatView: View {
 private struct TranscriptRow: View {
     let item: ChatItem
     let model: ChatModel
+    let experimental: Bool
     let copy: (String) -> Void
 
     var body: some View {
@@ -345,7 +350,7 @@ private struct TranscriptRow: View {
                 }
             }
         case let .work(work):
-            WorkFold(work: work, copy: copy, model: model)
+            WorkFold(work: work, copy: copy, model: model, experimental: experimental)
         case let .note(text, isError):
             Text(text)
                 .font(.callout)
@@ -402,6 +407,7 @@ private struct WorkFold: View {
     let work: Work
     let copy: (String) -> Void
     let model: ChatModel
+    let experimental: Bool
     @State private var expanded = false
 
     @State private var kaomojiIdx = 0
@@ -417,7 +423,14 @@ private struct WorkFold: View {
     var body: some View {
         Group {
             if work.entries.isEmpty {
-                LoadingLabel(text: headerLabel)
+                if experimental && work.live && model.isRunning && model.connection == .connected {
+                    HStack(spacing: 8) {
+                        ExperimentalMotionView(kind: .phase, label: "Waiting for the agent")
+                        Text(headerLabel).font(.system(.footnote, design: .monospaced)).foregroundStyle(Theme.textDim)
+                    }
+                } else {
+                    LoadingLabel(text: headerLabel)
+                }
             } else {
                 VStack(alignment: .leading, spacing: 7) {
                     Hairline()

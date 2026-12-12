@@ -22,6 +22,7 @@
     <Compile Include="..\windows\Services\ModelNames.cs" Link="Linked\ModelNames.cs" />
     <Compile Include="..\windows\Services\Pairing.cs" Link="Linked\Pairing.cs" />
     <Compile Include="..\windows\Services\Sounds.cs" Link="Linked\Sounds.cs" />
+    <Compile Include="..\windows\Services\RestartResume.cs" Link="Linked\RestartResume.cs" />
     <Compile Include="..\windows\Services\StreamRecovery.cs" Link="Linked\StreamRecovery.cs" />
     <Compile Include="..\windows\Services\QrGeometry.cs" Link="Linked\QrGeometry.cs" />
   </ItemGroup>

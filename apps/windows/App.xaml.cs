@@ -44,6 +44,9 @@ public partial class App : Application
     /// <summary>The paired bridge, once connected.</summary>
     public static Hermes.Services.BridgeClient? Bridge { get; set; }
 
+    /// <summary>The conversation currently open in chat, if any; used by restart-and-resume.</summary>
+    public static string? ActiveThreadId { get; set; }
+
     /// <summary>
     /// The UI thread dispatcher. Use <c>App.DispatcherQueue</c> to marshal calls
     /// to the UI thread. Fully qualified to avoid CS0104 ambiguity with

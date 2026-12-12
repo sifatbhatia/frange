@@ -12,6 +12,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.job
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
@@ -59,6 +60,9 @@ sealed class BridgeFailure(message: String) : Exception(message) {
         }
     }
 }
+
+@Serializable data class RenameSnapshot(val sessionId: String, val revision: Int, val generation: Int? = null, val title: String? = null)
+@Serializable data class RenameResult(val title: String)
 
 class BridgeClient(
     private val baseURL: String,
@@ -266,6 +270,18 @@ class BridgeClient(
         if (name.isNotBlank()) body["name"] = jsonString(name)
         if (remove) body["remove"] = jsonBool(true)
         else {
+            if (name.isBlank()) {
+                val uri = java.net.URI(baseUrl.trim())
+                require(uri.scheme?.lowercase() in listOf("https", "http") && uri.host != null && uri.userInfo == null) {
+                    "Enter an HTTP or HTTPS URL without credentials."
+                }
+                val stem = uri.host.lowercase().replace(Regex("[^a-z0-9-]+"), "-").trim('-').ifBlank { "custom" }
+                val names = requireNotNull(customProviders().providers).map { it.name.lowercase() }.toSet()
+                var candidate = stem
+                var suffix = 2
+                while (candidate in names) candidate = "$stem-${suffix++}"
+                body["name"] = jsonString(originalName?.takeIf { it.isNotBlank() } ?: candidate)
+            }
             body["base_url"] = jsonString(baseUrl)
             keyEnv?.takeIf { it.isNotBlank() }?.let { body["key_env"] = jsonString(it) }
             apiKey?.takeIf { it.isNotBlank() }?.let { body["api_key"] = jsonString(it) }
@@ -392,6 +408,16 @@ class BridgeClient(
 
     suspend fun deleteSession(sessionId: String) {
         post("/api/sessions/delete", jsonObject("sessionId" to jsonString(sessionId)))
+    }
+
+    suspend fun renameSnapshot(sessionId: String): RenameSnapshot =
+        decode(get("/api/threads/rename", listOf("sessionId" to sessionId)))
+
+    suspend fun renameSession(snapshot: RenameSnapshot, title: String): String {
+        val fields = mutableMapOf("sessionId" to jsonString(snapshot.sessionId), "title" to jsonString(title), "revision" to jsonNumber(snapshot.revision))
+        snapshot.generation?.let { fields["generation"] = jsonNumber(it) }
+        val result: RenameResult = decode(post("/api/threads/rename", jsonObjectOf(fields)))
+        return result.title
     }
 
     suspend fun automationList(includeArchived: Boolean = false): AutomationSnapshot {

@@ -246,7 +246,9 @@ final class ChatModel {
                     transcript.beginRun(at: .now)
                     remoteRunning = true
                     #if os(iOS)
-                    startLiveActivity(title: label)
+                    // Reattach an activity from this run if the app was relaunched. A
+                    // run started elsewhere has no authoritative start timestamp here.
+                    adoptLiveActivity(thread: threadId)
                     #endif
                     watchRemote(destination, client: client, thread: threadId)
                 }
@@ -296,7 +298,8 @@ final class ChatModel {
                         self.transcript = Transcript(items: HistoryBuilder.build(finished.messages ?? []))
                         self.remoteRunning = false
                         #if os(iOS)
-                        self.endLiveActivity(phase: .done)
+                        // Polling only tells us the run stopped, not whether it succeeded.
+                        self.endLiveActivity(phase: .stopped)
                         #endif
                         self.lastSteer = nil
                         self.finishedRuns += 1
@@ -485,7 +488,9 @@ final class ChatModel {
                     setWorkingSubagents([])
                     transcript.endRun(at: .now)
                     #if os(iOS)
-                    endLiveActivity(phase: .done)
+                    // A terminal stream event already ended successful activities. If the
+                    // stream vanished without one, do not present it as a success.
+                    endLiveActivity(phase: .stopped)
                     #endif
                     finishedRuns += 1
                 }
@@ -686,6 +691,10 @@ final class ChatModel {
         uploadTasks = [:]
     }
 
+    func applyRenamedTitle(_ title: String, sessionID: String) {
+        if selection == "session:" + sessionID || storedSessionID == sessionID { self.title = title }
+    }
+
     func updateTitle(from rows: [SessionSummary]) async {
         let thread = threadID
         if storedSessionID == nil, selection == nil, exists,
@@ -852,14 +861,25 @@ final class ChatModel {
     }
 
     #if os(iOS)
+    private func adoptLiveActivity(thread: String) {
+        guard liveActivity == nil else { return }
+        guard let activity = Activity<RunActivityAttributes>.activities.first(where: {
+            $0.attributes.threadID == thread && $0.activityState == .active && $0.content.state.endedAt == nil
+        }) else { return }
+        liveActivity = activity
+        liveState = activity.content.state
+    }
+
     private func startLiveActivity(title: String) {
+        adoptLiveActivity(thread: threadID)
         guard liveActivity == nil, ActivityAuthorizationInfo().areActivitiesEnabled else { return }
-        let state = RunActivityAttributes.ContentState(phase: .thinking, detail: nil, title: String(title.prefix(100)), endedAt: nil)
+        let experimental = UserDefaults.standard.bool(forKey: "frangeExperimentalUI")
+        let state = RunActivityAttributes.ContentState(phase: .thinking, detail: nil, title: experimental ? "Interfrange" : String(title.prefix(100)), endedAt: nil)
         liveState = state
-        let attributes = RunActivityAttributes(startedAt: .now, agent: agentName)
+        let attributes = RunActivityAttributes(startedAt: .now, agent: agentName, experimentalUI: experimental, threadID: threadID, selection: selection)
         liveActivity = try? Activity.request(
             attributes: attributes,
-            content: ActivityContent(state: state, staleDate: nil),
+            content: ActivityContent(state: state, staleDate: experimental ? .now.addingTimeInterval(8 * 60 * 60) : nil),
             pushType: nil
         )
     }
@@ -868,10 +888,11 @@ final class ChatModel {
     private func mutateLiveActivity(_ mutate: (inout RunActivityAttributes.ContentState) -> Void, alert: AlertConfiguration? = nil) {
         guard let activity = liveActivity, var state = liveState else { return }
         mutate(&state)
+        if activity.attributes.experimentalUI == true { state.detail = nil; state.title = "Interfrange" }
         guard state != liveState || alert != nil else { return }
         liveState = state
         let previous = liveActivityUpdate
-        let content = ActivityContent(state: state, staleDate: nil)
+        let content = ActivityContent(state: state, staleDate: activity.attributes.experimentalUI == true ? .now.addingTimeInterval(8 * 60 * 60) : nil)
         let id = activity.id
         liveActivityUpdate = Task.detached {
             await previous?.value
@@ -895,6 +916,7 @@ final class ChatModel {
         var state = liveState ?? RunActivityAttributes.ContentState(phase: .thinking, detail: nil, title: String(title.prefix(100)), endedAt: nil)
         state.phase = phase
         state.detail = detail
+        if activity.attributes.experimentalUI == true { state.detail = nil; state.title = "Interfrange" }
         state.endedAt = .now
         liveState = nil
         let previous = liveActivityUpdate

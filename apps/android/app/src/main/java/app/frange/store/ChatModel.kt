@@ -806,6 +806,10 @@ class ChatModel(
         uploadJobs.clear()
     }
 
+    fun applyRenamedTitle(sessionId: String, newTitle: String) {
+        if (selection == "session:$sessionId") title = newTitle
+    }
+
     suspend fun updateTitle(from: List<SessionSummary>) {
         val thread = threadID
         if (storedSessionID == null && selection == null && exists) {

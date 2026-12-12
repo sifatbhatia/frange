@@ -80,6 +80,14 @@
 
             <Button
                 Margin="0,6,0,0"
+                Click="OnChangeAddress"
+                Padding="0,4"
+                Style="{StaticResource QuietButtonStyle}">
+                <TextBlock FontSize="14" Foreground="{StaticResource HermesLink}" Text="Change address or token" />
+            </Button>
+
+            <Button
+                Margin="0,6,0,0"
                 Click="OnDisconnect"
                 Padding="0,4"
                 Style="{StaticResource QuietButtonStyle}">
@@ -101,6 +109,34 @@
                 Style="{StaticResource QuietButtonStyle}">
                 <TextBlock FontSize="14" Foreground="{StaticResource HermesLink}" Text="Refresh a chat’s tools and prompt" />
             </Button>
+
+            <TextBlock Margin="0,28,0,4" FontSize="12" Foreground="{StaticResource HermesTextFaint}" Text="RESTART" />
+            <ToggleSwitch
+                x:Name="RestartResumeToggle"
+                OffContent="Off"
+                OnContent="On"
+                Toggled="OnRestartResumeToggled"
+                Header="Resume current chat after restart" />
+            <TextBlock
+                FontSize="13"
+                Foreground="{StaticResource HermesTextFaint}"
+                Text="Restart the Hermes gateway, then reopen this conversation."
+                TextWrapping="Wrap" />
+            <Button
+                x:Name="RestartButton"
+                Margin="0,8,0,0"
+                Click="OnRestartHermes"
+                HorizontalAlignment="Left"
+                Padding="0,4"
+                Style="{StaticResource QuietButtonStyle}">
+                <TextBlock FontSize="14" Foreground="{StaticResource HermesLink}" Text="Restart Hermes" />
+            </Button>
+            <TextBlock
+                x:Name="RestartStatusText"
+                FontSize="13"
+                Foreground="{StaticResource HermesError}"
+                TextWrapping="Wrap"
+                Visibility="Collapsed" />
 
             <TextBlock Margin="0,28,0,4" FontSize="12" Foreground="{StaticResource HermesTextFaint}" Text="SOUNDS" />
             <ToggleSwitch

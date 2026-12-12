@@ -17,15 +17,17 @@ struct WorkspaceView: View {
     let settings: SettingsModel
     let client: BridgeClient
     let roomsClient: RoomsClient
+    @Binding var pendingActivityURL: URL?
     let changeAddress: @MainActor (String, String) async throws -> Void
     let disconnect: () -> Void
 
-    init(client: BridgeClient, settings: SettingsModel, changeAddress: @escaping @MainActor (String, String) async throws -> Void, disconnect: @escaping () -> Void) {
+    init(client: BridgeClient, settings: SettingsModel, pendingActivityURL: Binding<URL?>, changeAddress: @escaping @MainActor (String, String) async throws -> Void, disconnect: @escaping () -> Void) {
         self.settings = settings
         self.client = client
         self.roomsClient = RoomsClient(pairing: client.pairing, unauthorized: client.unauthorized)
         self.disconnect = disconnect
         self.changeAddress = changeAddress
+        _pendingActivityURL = pendingActivityURL
         _sidebar = State(initialValue: SidebarModel(client: client))
         _chat = State(initialValue: ChatModel(client: client, settings: settings))
     }
@@ -78,7 +80,10 @@ struct WorkspaceView: View {
                         try await client.streamFrangeEvents { kind in
                             switch kind {
                             case "sessions":
-                                Task { await sidebar.searchSessions(debounce: false) }
+                                Task {
+                                    await sidebar.searchSessions(debounce: false)
+                                    await chat.updateTitle(from: sidebar.sessions)
+                                }
                             case "bots", "presence":
                                 Task { await sidebar.refreshCatalogue() }
                             default:
@@ -127,6 +132,7 @@ struct WorkspaceView: View {
             settings: settings,
             activeRoom: $activeRoom,
             activeBot: $activeBot,
+            pendingActivityURL: $pendingActivityURL,
             open: open,
             newChat: newChat,
             openRoom: openRoom,
@@ -273,6 +279,7 @@ private struct LiquidWorkspaceShell: View {
     let settings: SettingsModel
     @Binding var activeRoom: RoomSummary?
     @Binding var activeBot: BotSummary?
+    @Binding var pendingActivityURL: URL?
     let open: (ChatModel.Destination) -> Void
     let newChat: () -> Void
     let openRoom: (RoomSummary) -> Void
@@ -356,6 +363,42 @@ private struct LiquidWorkspaceShell: View {
         .onChange(of: selectedTab) { _, tab in
             if tab != .bots { selectedBot = nil }
         }
+        .onChange(of: pendingActivityURL, initial: true) { _, url in
+            guard let url else { return }
+            openActivity(url)
+        }
+    }
+
+    private func openActivity(_ url: URL) {
+        guard let parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              parts.scheme == "hermescompanion", parts.host == "activity",
+              let thread = parts.queryItems?.first(where: { $0.name == "thread" })?.value,
+              !thread.isEmpty else { pendingActivityURL = nil; return }
+        let selection = parts.queryItems?.first(where: { $0.name == "selection" })?.value
+        pendingActivityURL = nil
+        selectedTab = .chats
+        if thread == chat.threadID {
+            activeRoom = nil
+            activeBot = nil
+            chatPath = [WorkspaceRoute(.currentChat)]
+            return
+        }
+        guard chat.canChangeThread else {
+            chat.error = "Finish or stop the current reply before opening another conversation."
+            return
+        }
+        let destination: ChatModel.Destination
+        if let selection, selection.hasPrefix("bot:") {
+            let profile = String(selection.dropFirst(4))
+            destination = .bot(profile: profile, title: profile)
+        } else if let selection, selection.hasPrefix("agentThread:") {
+            destination = .agentThread(id: String(selection.dropFirst(12)), title: "Conversation", name: nil)
+        } else if let selection, selection.hasPrefix("session:") {
+            destination = .session(id: String(selection.dropFirst(8)), title: "Conversation")
+        } else {
+            destination = .session(id: thread, title: "Conversation")
+        }
+        openChatAndPush(destination)
     }
 
     private var wordmark: some View {
@@ -810,6 +853,11 @@ private struct SidebarView: View {
     let openBotDetail: (BotSummary) -> Void
     let showsBots: Bool
     @State private var deleteTarget: String?
+    @State private var renameTarget: String?
+    @State private var renameText = ""
+    @State private var renameSnapshot: BridgeClient.RenameSnapshot?
+    @State private var renameError: String?
+    @State private var renameBusy = false
     @State private var selecting = false
     @State private var selected: Set<String> = []
     @State private var confirmBulkDelete = false
@@ -929,7 +977,7 @@ private struct SidebarView: View {
                     ForEach(group.rows, id: \.id) { session in
                         if let id = session.id {
                             let title = [session.title, session.preview].compactMap { $0?.trimmingCharacters(in: .whitespaces) }.first { !$0.isEmpty } ?? "Untitled conversation"
-                            row(title, key: "session:" + id, subtitle: session.preview, running: session.running == true, selectionActive: activeRoomId == nil, onDelete: { deleteTarget = "session:" + id }) { open(.session(id: id, title: title)) }
+                            row(title, key: "session:" + id, subtitle: session.preview, running: session.running == true, selectionActive: activeRoomId == nil, onRename: title == "Bot Chat" ? nil : { prepareRename(id: id, title: title) }, onDelete: { deleteTarget = "session:" + id }) { open(.session(id: id, title: title)) }
                         }
                     }
                 }
@@ -966,6 +1014,24 @@ private struct SidebarView: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("These conversations are removed from Hermes for good.")
+        }
+        .sheet(isPresented: Binding(get: { renameTarget != nil }, set: { if !$0 && !renameBusy { renameTarget = nil } })) {
+            NavigationStack {
+                Form {
+                    TextField("Conversation name", text: $renameText)
+                        .accessibilityLabel("Conversation name")
+                    if let renameError {
+                        Text(renameError).foregroundStyle(Theme.error)
+                        Button("Refresh conversation") { refreshRename() }.disabled(renameBusy)
+                    }
+                }
+                .navigationTitle("Rename conversation")
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { renameTarget = nil }.disabled(renameBusy) }
+                    ToolbarItem(placement: .confirmationAction) { Button("Save") { saveRename() }.disabled(renameBusy || renameText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) }
+                }
+            }
+            .interactiveDismissDisabled(renameBusy)
         }
         #if os(iOS)
         .scrollDismissesKeyboard(.interactively)
@@ -1034,7 +1100,47 @@ private struct SidebarView: View {
         .background { Theme.sidebar.ignoresSafeArea() }
     }
 
-    private func row(_ title: String, key: String, subtitle: String?, available: Bool = true, running: Bool = false, selectionActive: Bool = true, forceSelected: Bool = false, presence: BotPresenceState? = nil, onDelete: (() -> Void)? = nil, action: @escaping () -> Void) -> some View {
+    private func prepareRename(id: String, title: String) {
+        Task {
+            do {
+                let snapshot = try await chat.bridgeClient.renameSnapshot(id)
+                renameText = snapshot.title.flatMap { $0.isEmpty ? nil : $0 } ?? title
+                renameSnapshot = snapshot
+                renameError = nil
+                renameTarget = id
+            } catch { model.error = BridgeFailure.friendly(error, host: chat.bridgeHost) }
+        }
+    }
+
+    private func saveRename() {
+        guard let snapshot = renameSnapshot, let target = renameTarget else { return }
+        let value = renameText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !value.isEmpty, value.count <= 200 else { renameError = "Enter a name of 1 to 200 characters."; return }
+        renameBusy = true
+        Task {
+            defer { renameBusy = false }
+            do {
+                let saved = try await chat.bridgeClient.renameSession(snapshot, title: value)
+                chat.applyRenamedTitle(saved, sessionID: target)
+                renameTarget = nil
+                await model.searchSessions(debounce: false)
+            } catch { renameError = BridgeFailure.friendly(error, host: chat.bridgeHost) }
+        }
+    }
+
+    private func refreshRename() {
+        guard let target = renameTarget else { return }
+        renameBusy = true
+        Task {
+            defer { renameBusy = false }
+            do {
+                renameSnapshot = try await chat.bridgeClient.renameSnapshot(target)
+                renameError = "Conversation refreshed. Review your name and select Save."
+            } catch { renameError = BridgeFailure.friendly(error, host: chat.bridgeHost) }
+        }
+    }
+
+    private func row(_ title: String, key: String, subtitle: String?, available: Bool = true, running: Bool = false, selectionActive: Bool = true, forceSelected: Bool = false, presence: BotPresenceState? = nil, onRename: (() -> Void)? = nil, onDelete: (() -> Void)? = nil, action: @escaping () -> Void) -> some View {
         let current = forceSelected || (selectionActive && chat.selection == key)
         let runningDot = running || (current && chat.isRunning)
         return Button {
@@ -1075,6 +1181,7 @@ private struct SidebarView: View {
         .disabled(!chat.canChangeThread || !available || deleting || (selecting && onDelete == nil))
         .accessibilityAddTraits((selecting ? selected.contains(key) : current) ? .isSelected : [])
         .contextMenu {
+            if !selecting, let onRename { Button("Rename conversation", action: onRename) }
             if !selecting, let onDelete {
                 Button("Delete conversation", role: .destructive, action: onDelete)
                     .disabled(current && chat.isRunning)

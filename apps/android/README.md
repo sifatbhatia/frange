@@ -29,7 +29,7 @@ adb install -r app\build\outputs\apk\debug\app-debug.apk
 
 You can also open a `hermescompanion://pair?host=…&token=…` or `hc://pair?…` link on the phone (for example via `adb shell am start -a android.intent.action.VIEW -d '<link>' app.frange.mobile`); the app picks it up through its intent filters.
 
-Interfrange stores the bridge token in the Android Keystore: an AES/GCM key encrypts the token, and the ciphertext lives in private shared preferences that are excluded from backups (`allowBackup=false` plus a data-extraction rule). **Settings → Disconnect bridge** clears the saved token. Treat the pairing QR, link, and token like a password.
+Interfrange stores the bridge token in the Android Keystore: an AES/GCM key encrypts the token, and the ciphertext lives in private shared preferences that are excluded from backups (`allowBackup=false` plus a data-extraction rule). **Settings → Disconnect bridge** clears the saved token. **Settings → Change address or token** verifies a replacement address + token before replacing the current pairing; leave **New token** blank to keep the current token, and no separate disconnect is required. Failed checks leave existing pairing unchanged. Treat the pairing QR, link, and token like a password.
 
 The bridge is plain HTTP on your LAN or Tailscale network, so the app's network security config permits cleartext as its base configuration. Pair only networks you trust.
 
@@ -38,7 +38,9 @@ The bridge is plain HTTP on your LAN or Tailscale network, so the app's network 
 - Stream Hermes and supported coding-agent replies; open and search history, switch bots, and reopen agent threads.
 - Inspect tool calls and reasoning, respond to approvals and questions, and stop or steer an active turn.
 - Pick Hermes models, use slash commands, and add photos or files (up to 25 MB, base64 upload like the other clients).
-- Read and copy Markdown and code. Interactive generated cards and HTML/SVG previews use a restricted WebView (no file or content access, external links open the browser); the app interface is native Compose.
+- Configure supported providers + API keys + fallbacks; add/edit custom OpenAI-compatible endpoints with validated HTTP(S) URLs, automatic naming, discovered models, originalName retained on edit, and no key echo. Custom endpoints require a native Hermes version exposing `name` + `originalName` + `base_url` + `api_key` + model discovery on `/api/providers/custom`.
+- Rename eligible saved conversations with revision/generation conflict handling; **Bot Chat**, coding-agent, local-draft and unknown-title sessions are excluded.
+- Read and copy Markdown and code. Interactive generated cards and HTML/SVG previews use a restricted WebView (no file or content access, external links open the browser); the app interface is native Compose. Inline and delivered media use authenticated `frange-media` delivery when supplied by Hermes/coding agents.
 - Configure sounds in Settings; sending and prompt responses also vibrate like iOS haptics.
 - Rotate the phone mid-run: the stream lives in a `ViewModel` scope, so it survives configuration changes.
 - A 401 from the bridge takes you back to the pairing screen, same as the other clients.

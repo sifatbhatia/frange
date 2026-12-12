@@ -16,14 +16,17 @@ Open `apps/apple/Frange.xcodeproj`. Choose **Frange iOS** and an iPhone simulato
 2. On **Connect**, choose **Scan QR** on iOS and point at the bridge's pairing QR, paste its pairing link and tap **Use pairing link**, or enter the host and token manually. Examples: `192.168.1.50:8787` on local Wi-Fi or the host's Tailscale IP or MagicDNS name with port `8787`. Don't use `localhost` on the phone to reach your PC.
 3. Tap **Connect**. Allow local network access and, if scanning, camera access. Interfrange checks reachability and authenticates before saving the connection.
 
-Interfrange stores the bridge token in Keychain by default, with a private app-file fallback if a re-signed build lacks the entitlement. **Settings → Disconnect bridge** clears the saved token. Treat the pairing QR, link, and token like a password.
+Interfrange stores the bridge token in Keychain by default, with a private app-file fallback if a re-signed build lacks the entitlement. **Settings → Disconnect bridge** clears the saved token. **Settings → Change address or token** verifies a replacement address + token before replacing the current pairing; leave **New token** blank to keep the current token, and no separate disconnect is required. Failed checks leave existing pairing unchanged. Treat the pairing QR, link, and token like a password.
 
 ## Features
 
 - Stream Hermes and supported coding-agent replies; open and search history, switch bots, and reopen agent threads.
 - Inspect tool calls and reasoning, respond to approvals and questions, and stop or steer an active turn.
-- Pick Hermes models, use slash commands, and add photos or files where supported.
+- Pick Hermes models, use slash commands, and add photos or files where supported. Model picker selections persist per conversation and are used on send.
+- Configure supported providers + API keys + fallbacks; add/edit custom OpenAI-compatible endpoints with validated HTTP(S) URLs, automatic naming + collision handling, discovered/configured models, originalName retained on edit, and no key echo. Requires native Hermes custom-provider support.
+- Rename eligible saved conversations with revision/generation conflict refresh; **Bot Chat**, coding-agent, local-draft and unknown-title sessions are excluded.
 - Read and copy Markdown and code. Interactive generated cards and HTML/SVG previews use restricted WebKit; the app interface is native SwiftUI.
+- Classic remains the default; Experimental UI stays opt-in where exposed. Navigation, preview dismissal + keyboard recovery, native glass/spacing and experimental animation/Live Activity rendering require current Apple-host + device verification.
 - Configure sounds in Settings. iOS also uses haptics for sending and responding to prompts.
 
 ### Dynamic Island and Lock Screen

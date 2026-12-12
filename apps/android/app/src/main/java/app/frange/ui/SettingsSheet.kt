@@ -14,7 +14,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -29,10 +31,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import app.frange.bridge.BridgeClient
+import app.frange.bridge.BridgeFailure
 import app.frange.kit.jsonString
 import app.frange.store.SettingsModel
 import java.time.ZonedDateTime
@@ -74,6 +78,7 @@ fun SettingsSheet(
     settings: SettingsModel,
     onDismiss: () -> Unit,
     disconnect: () -> Unit,
+    onChangeAddress: suspend (String, String) -> Unit,
 ) {
     var connection by remember { mutableStateOf("Checking…") }
     var jobs by remember { mutableStateOf<List<Job>?>(null) }
@@ -217,6 +222,64 @@ fun SettingsSheet(
                 "${client.host}  ·  $connection",
                 style = Theme.body.copy(fontSize = 14.sp, color = if (connection == "Connected") Theme.textDim else Theme.error),
             )
+            var showAddressEditor by remember { mutableStateOf(false) }
+            InterfrangeAction(onClick = { showAddressEditor = true }) {
+                Text("Change address or token", style = Theme.body.copy(fontSize = 15.sp))
+            }
+
+            if (showAddressEditor) {
+                var bridgeAddress by remember(showAddressEditor) { mutableStateOf(client.host) }
+                var newToken by remember(showAddressEditor) { mutableStateOf("") }
+                var changeBusy by remember { mutableStateOf(false) }
+                var changeError by remember { mutableStateOf<String?>(null) }
+                AlertDialog(
+                    onDismissRequest = { if (!changeBusy) showAddressEditor = false },
+                    title = { Text("Change connection") },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            OutlinedTextField(
+                                value = bridgeAddress,
+                                onValueChange = { bridgeAddress = it },
+                                label = { Text("Bridge address") },
+                                placeholder = { Text("100.x.x.x:8787 or name.ts.net:8787") },
+                                singleLine = true,
+                                enabled = !changeBusy,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            OutlinedTextField(
+                                value = newToken,
+                                onValueChange = { newToken = it },
+                                label = { Text("New token (optional)") },
+                                supportingText = { Text("Leave blank to keep the current token.") },
+                                singleLine = true,
+                                enabled = !changeBusy,
+                                visualTransformation = PasswordVisualTransformation(),
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            Text("The new connection is checked before it replaces your existing pairing.", style = Theme.body.copy(fontSize = 13.sp, color = Theme.textDim))
+                            changeError?.let { Text(it, style = Theme.body.copy(fontSize = 14.sp, color = Theme.error)) }
+                        }
+                    },
+                    confirmButton = {
+                        InterfrangeAction(onClick = {
+                            changeBusy = true
+                            changeError = null
+                            scope.launch {
+                                try {
+                                    onChangeAddress(bridgeAddress, newToken)
+                                    newToken = ""
+                                    showAddressEditor = false
+                                } catch (e: Exception) {
+                                    changeError = BridgeFailure.friendly(e, bridgeAddress) + " Your existing pairing is unchanged."
+                                } finally {
+                                    changeBusy = false
+                                }
+                            }
+                        }, enabled = !changeBusy && bridgeAddress.isNotBlank()) { Text("Connect") }
+                    },
+                    dismissButton = { InterfrangeAction(onClick = { showAddressEditor = false }, enabled = !changeBusy) { Text("Cancel") } },
+                )
+            }
 
             SectionLabel("PROVIDERS & MODELS")
             InterfrangeAction(onClick = { showProviders = true }) {

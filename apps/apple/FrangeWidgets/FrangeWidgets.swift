@@ -172,6 +172,7 @@ struct FrangeWidgets: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: RunActivityAttributes.self) { context in
             banner(context)
+                .widgetURL(activityURL(context.attributes))
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
@@ -256,7 +257,7 @@ struct FrangeWidgets: Widget {
                 }
             } compactLeading: {
                 HStack(spacing: 4) {
-                    Emblem(scale: 0.76, tint: context.state.keylineColor)
+                    Emblem(scale: 0.76, tint: context.attributes.experimentalUI == true ? WidgetTheme.accent : context.state.keylineColor)
                 }
                 .padding(.leading, 2)
                 .dynamicTypeSize(...DynamicTypeSize.large)
@@ -266,7 +267,11 @@ struct FrangeWidgets: Widget {
                     .dynamicTypeSize(...DynamicTypeSize.large)
             } minimal: {
                 Group {
-                    if context.state.needsAttention {
+                    if context.attributes.experimentalUI == true {
+                        Emblem(scale: 0.76, tint: WidgetTheme.accent)
+                            .accessibilityHidden(false)
+                            .accessibilityLabel("Interfrange, \(context.state.phaseText)")
+                    } else if context.state.needsAttention {
                         Image(systemName: context.state.phaseSymbol)
                             .font(.system(size: 12, weight: .semibold))
                             .foregroundStyle(WidgetTheme.attention)
@@ -285,28 +290,45 @@ struct FrangeWidgets: Widget {
                 .dynamicTypeSize(...DynamicTypeSize.large)
             }
             .keylineTint(context.state.keylineColor)
+            .widgetURL(activityURL(context.attributes))
         }
+    }
+
+    private func activityURL(_ attributes: RunActivityAttributes) -> URL? {
+        guard attributes.experimentalUI == true, let thread = attributes.threadID, !thread.isEmpty else { return nil }
+        var url = URLComponents()
+        url.scheme = "hermescompanion"
+        url.host = "activity"
+        url.queryItems = [URLQueryItem(name: "thread", value: thread)]
+        if let selection = attributes.selection {
+            url.queryItems?.append(URLQueryItem(name: "selection", value: selection))
+        }
+        return url.url
     }
 
     @ViewBuilder
     private func compactTrailing(_ context: ActivityViewContext<RunActivityAttributes>) -> some View {
         switch context.state.phase {
         case .approval, .question:
-            Image(systemName: context.state.phaseSymbol)
+            Image(systemName: context.attributes.experimentalUI == true ? "exclamationmark" : context.state.phaseSymbol)
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(WidgetTheme.attention)
+                .accessibilityLabel(context.state.phaseText)
         case .done:
-            Image(systemName: "checkmark.circle.fill")
+            Image(systemName: context.attributes.experimentalUI == true ? "checkmark" : "checkmark.circle.fill")
                 .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(WidgetTheme.success)
+                .foregroundStyle(context.attributes.experimentalUI == true ? WidgetTheme.accent : WidgetTheme.success)
+                .accessibilityLabel("Result ready")
         case .failed:
             Image(systemName: "exclamationmark.triangle.fill")
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(WidgetTheme.error)
+                .accessibilityLabel("Run failed")
         case .stopped:
             Image(systemName: "stop.circle.fill")
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(WidgetTheme.faint)
+                .accessibilityLabel("Run stopped")
         default:
             Clock(
                 startedAt: context.attributes.startedAt,

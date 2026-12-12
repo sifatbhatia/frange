@@ -34,6 +34,10 @@ credential vault. A token the bridge refuses sends you back to this screen.
 - Attachments: picker, paste, drag-drop; files over 25 MB are refused.
 - Interactive generated cards in an isolated WebView2 (`ui-spec`), approvals and questions inline.
 - Model picker grouped by provider, per conversation. Settings: connection, sounds, scheduled jobs, skills.
+- **Change address or token** verifies a replacement address + token before replacing existing pairing; blank token keeps current; failed checks leave current pairing unchanged; no separate disconnect required.
+- Conversation rename with revision/generation conflicts; **Bot Chat**, coding-agent, local-draft and unknown-title sessions excluded.
+- Custom OpenAI-compatible provider add/edit: validated HTTP(S) base URL + optional key, automatic name + collision avoidance + model discovery, existing name retained on edit, secrets not echoed; requires native Hermes provider contract.
+- **Restart Hermes** (Settings): restart local Hermes gateway; optional resume reopens only the previously active valid conversation after successful restart; no replay of partially executed turns; requires native Hermes `POST /api/restart`.
 - Quiet sounds (send tick, done chime when you are in another window, bell when Hermes needs you).
 
 ## Test

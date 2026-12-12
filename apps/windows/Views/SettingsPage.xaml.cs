@@ -22,9 +22,49 @@ public sealed partial class SettingsPage : Page
         var bridge = App.Bridge;
         if (bridge is null) return;
         AddressText.Text = bridge.Pairing.BaseUrl;
+        RestartResumeToggle.IsOn = RestartResume.Enabled;
         SoundsToggle.IsOn = Sounds.Enabled;
         NotificationsToggle.IsOn = Notifications.Enabled;
         await Task.WhenAll(CheckAsync(bridge), LoadMachinesAsync(bridge), LoadMcpAsync(bridge), LoadJobsAsync(bridge), LoadSkillsAsync(bridge));
+    }
+
+    private void OnRestartResumeToggled(object sender, RoutedEventArgs e) => RestartResume.Enabled = RestartResumeToggle.IsOn;
+
+    private async void OnRestartHermes(object sender, RoutedEventArgs e)
+    {
+        var bridge = App.Bridge;
+        if (bridge is null) return;
+
+        var plan = RestartResume.Plan(RestartResumeToggle.IsOn, App.ActiveThreadId);
+        Notifications.PendingThreadId = null;
+        RestartResume.Enabled = RestartResumeToggle.IsOn;
+        RestartButton.IsEnabled = false;
+        RestartStatusText.Visibility = Visibility.Collapsed;
+        RestartStatusText.Text = "";
+        try
+        {
+            await bridge.RestartGatewayAsync();
+        }
+        catch (Exception ex)
+        {
+            RestartStatusText.Text = $"Couldn’t restart Hermes. {Errors.Friendly(ex, bridge)}";
+            RestartStatusText.Visibility = Visibility.Visible;
+            RestartButton.IsEnabled = true;
+            return;
+        }
+        if (plan.Resume && plan.ThreadId is { } threadId) Notifications.PendingThreadId = threadId;
+        try
+        {
+            if (Frame.CanGoBack && Frame.BackStack.Last().SourcePageType == typeof(ChatPage)) Frame.GoBack();
+            else if (!Frame.Navigate(typeof(ChatPage))) throw new InvalidOperationException("The conversation view could not be opened.");
+        }
+        catch (Exception ex)
+        {
+            Notifications.PendingThreadId = null;
+            RestartStatusText.Text = $"Hermes restarted, but the conversation view couldn’t open. Select it from the conversation list. {Errors.Friendly(ex, bridge)}";
+            RestartStatusText.Visibility = Visibility.Visible;
+            RestartButton.IsEnabled = true;
+        }
     }
 
     private void OnSoundsToggled(object sender, RoutedEventArgs e)
@@ -208,6 +248,73 @@ public sealed partial class SettingsPage : Page
     {
         var dialog = new ContentDialog { XamlRoot = XamlRoot, Content = new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap, FontSize = 14 }, CloseButtonText = "OK" };
         await dialog.ShowAsync();
+    }
+
+    private async void OnChangeAddress(object sender, RoutedEventArgs e)
+    {
+        var currentBridge = App.Bridge;
+        if (currentBridge is null) return;
+
+        var current = currentBridge.Pairing;
+        var address = new TextBox { Text = current.BaseUrl, PlaceholderText = "localhost:8787 or name.ts.net:8787", Header = "Bridge address" };
+        var token = new PasswordBox { PlaceholderText = "Leave blank to keep the current token", Header = "New token (optional)" };
+        var message = new TextBlock { Foreground = Res("HermesError"), TextWrapping = TextWrapping.Wrap };
+        var panel = new StackPanel { Spacing = 10, Width = 380 };
+        panel.Children.Add(address);
+        panel.Children.Add(token);
+        panel.Children.Add(new TextBlock { FontSize = 12, Foreground = Res("HermesTextFaint"), TextWrapping = TextWrapping.Wrap,
+            Text = "The new connection is checked before it replaces your existing pairing." });
+        panel.Children.Add(message);
+        var dialog = new ContentDialog
+        {
+            XamlRoot = XamlRoot,
+            Title = "Change connection",
+            Content = panel,
+            PrimaryButtonText = "Connect",
+            CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Primary,
+        };
+
+        while (true)
+        {
+            if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+            message.Text = "";
+
+            var baseUrl = Pairing.NormalizeBaseUrl(address.Text);
+            if (baseUrl is null)
+            {
+                message.Text = "Enter a valid bridge address.";
+                continue;
+            }
+            var suppliedToken = token.Password.Trim();
+            var secret = suppliedToken.Length == 0 ? current.Token : suppliedToken;
+            if (secret.Length == 0)
+            {
+                message.Text = "Enter the bridge token.";
+                continue;
+            }
+
+            var next = new PairingInfo(baseUrl, secret);
+            try
+            {
+                var candidate = new BridgeClient(next); // no Unauthorized hook: failed checks cannot clear active pairing
+                var health = await candidate.HealthAsync();
+                if (health["ok"]?.GetValue<bool>() != true) throw new InvalidOperationException("The bridge is not healthy.");
+                await candidate.SessionsAsync(limit: 1); // verify authenticated route before saving
+                if (!ReferenceEquals(App.Bridge, currentBridge))
+                    throw new InvalidOperationException("The connection changed while verifying. Try again.");
+
+                Pairing.Save(next);
+                App.Bridge = candidate;
+                AddressText.Text = baseUrl;
+                return;
+            }
+            catch (Exception ex)
+            {
+                message.Text = $"Couldn’t change connection. {Errors.Friendly(ex, currentBridge)} Your existing pairing is unchanged.";
+                // Keep the dialog open, retaining the user's address/token for correction.
+            }
+        }
     }
 
     private void OnDisconnect(object sender, RoutedEventArgs e)

@@ -41,6 +41,7 @@ public sealed partial class SidebarViewModel(BridgeClient bridge) : ObservableOb
 
     /// <summary>The loaded row for a conversation id, or null (used to name toasts).</summary>
     public SidebarRow? FindRow(string id) => _rows.FirstOrDefault(r => r.Id == id) ?? _agentThreads.FirstOrDefault(r => r.Id == id);
+    public bool CanRename(SidebarRow row) => _rows.Contains(row) && row.Title != "Bot Chat";
 
     /// <summary>The loaded room row by its bare room id or sidebar row id.</summary>
     public SidebarRow? FindRoom(string roomId) => _rooms.FirstOrDefault(r => r.RoomId == roomId || r.Id == roomId || r.Id == "room:" + roomId);

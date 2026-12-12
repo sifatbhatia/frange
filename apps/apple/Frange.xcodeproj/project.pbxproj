@@ -24,6 +24,10 @@
 		F7B000000000000000000002 /* BrowserLiveView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F7B000000000000000000001 /* BrowserLiveView.swift */; };
 		F7B000000000000000000003 /* BrowserLiveView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F7B000000000000000000001 /* BrowserLiveView.swift */; };
 		10720E5BDE3DF84740C79B1C /* FrangeStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9D0FF9B6ABF9DF377F9A169 /* FrangeStyle.swift */; };
+		F5A000000000000000000001 /* ExperimentalMotion.swift in Sources */ = {isa = PBXBuildFile; fileRef = F5A000000000000000000003 /* ExperimentalMotion.swift */; };
+		F5A000000000000000000002 /* ExperimentalMotion.swift in Sources */ = {isa = PBXBuildFile; fileRef = F5A000000000000000000003 /* ExperimentalMotion.swift */; };
+		F5A000000000000000000004 /* ExperimentalAssets in Resources */ = {isa = PBXBuildFile; fileRef = F5A000000000000000000006 /* ExperimentalAssets */; };
+		F5A000000000000000000005 /* ExperimentalAssets in Resources */ = {isa = PBXBuildFile; fileRef = F5A000000000000000000006 /* ExperimentalAssets */; };
 		B339259BFD253101130D9532 /* FrangeStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9D0FF9B6ABF9DF377F9A169 /* FrangeStyle.swift */; };
 		37C5EB153010CDFBBB3E3F57 /* ChatModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAEEE695D42801BD96709EC4 /* ChatModel.swift */; };
 		0C39239C12888BD986475E22 /* ChatModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAEEE695D42801BD96709EC4 /* ChatModel.swift */; };
@@ -132,6 +136,8 @@
 /* Begin PBXFileReference section */
 		BAF34177177E2B6298FB9806 /* BridgeClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BridgeClient.swift; sourceTree = "<group>"; };
 		A9D0FF9B6ABF9DF377F9A169 /* FrangeStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FrangeStyle.swift; sourceTree = "<group>"; };
+		F5A000000000000000000003 /* ExperimentalMotion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExperimentalMotion.swift; sourceTree = "<group>"; };
+		F5A000000000000000000006 /* ExperimentalAssets */ = {isa = PBXFileReference; lastKnownFileType = folder; path = ExperimentalAssets; sourceTree = "<group>"; };
 		FAEEE695D42801BD96709EC4 /* ChatModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatModel.swift; sourceTree = "<group>"; };
 		8B4F7AD31B4415483A7037F0 /* PairingModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairingModel.swift; sourceTree = "<group>"; };
 		89E3E63FA900BA8633E81EB3 /* SettingsModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsModel.swift; sourceTree = "<group>"; };
@@ -228,6 +234,8 @@
 			isa = PBXGroup;
 			children = (
 				A9D0FF9B6ABF9DF377F9A169 /* FrangeStyle.swift */,
+				F5A000000000000000000003 /* ExperimentalMotion.swift */,
+				F5A000000000000000000006 /* ExperimentalAssets */,
 			);
 			path = Design;
 			sourceTree = "<group>";
@@ -465,6 +473,7 @@
 				9C77DE84AF182378765CC337 /* AppIcon60x60@2x.png in Resources */,
 				4C8694E2FDB5C296987F0C62 /* AppIcon60x60@3x.png in Resources */,
 				EAE0F0A2F22309561AB8BD67 /* attention.wav in Resources */,
+				F5A000000000000000000004 /* ExperimentalAssets in Resources */,
 				14BF420F0C106D90054AC5AF /* bot.wav in Resources */,
 				76E878DE35BF8E355D17A0F7 /* connected.wav in Resources */,
 				A7AEF46BAC7499D718ADA231 /* copy.wav in Resources */,
@@ -487,6 +496,7 @@
 				E8737ED2B73EECDF92304FDE /* AppIcon60x60@2x.png in Resources */,
 				2380465D8E7E452E66077A93 /* AppIcon60x60@3x.png in Resources */,
 				F209C71E0F3498FF3957150E /* attention.wav in Resources */,
+				F5A000000000000000000005 /* ExperimentalAssets in Resources */,
 				00ED8CD7DC5FA6E1F1AA36AA /* bot.wav in Resources */,
 				72AE6870D413BA4E4359F726 /* connected.wav in Resources */,
 				AF1A5958C9D9E23D48970238 /* copy.wav in Resources */,
@@ -512,6 +522,7 @@
 				AF865A959754E98396E6E4E1 /* FrangeApp.swift in Sources */,
 				7EDDC54B3499CD259B7693C6 /* BridgeClient.swift in Sources */,
 				B339259BFD253101130D9532 /* FrangeStyle.swift in Sources */,
+				F5A000000000000000000001 /* ExperimentalMotion.swift in Sources */,
 				0C39239C12888BD986475E22 /* ChatModel.swift in Sources */,
 				571DEA1FB21A348F496D97D3 /* PairingModel.swift in Sources */,
 				2B67AC91C1EAD50AC198B0A9 /* SettingsModel.swift in Sources */,
@@ -550,6 +561,7 @@
 				F7A000000000000000000001 /* RunActivityAttributes.swift in Sources */,
 				DF30014396B7BAB42D61A07F /* BridgeClient.swift in Sources */,
 				10720E5BDE3DF84740C79B1C /* FrangeStyle.swift in Sources */,
+				F5A000000000000000000002 /* ExperimentalMotion.swift in Sources */,
 				37C5EB153010CDFBBB3E3F57 /* ChatModel.swift in Sources */,
 				9999BDEAADF5108B89EEBBB5 /* PairingModel.swift in Sources */,
 				D8AB562FA35C6DF7E5A2FF39 /* SettingsModel.swift in Sources */,

@@ -61,6 +61,11 @@ public sealed partial class ChatPage : Page
         // Coming back from Settings or a bot detail page: nothing to rebuild unless the bridge changed.
         if (ViewModel is not null && ViewModel.Bridge == App.Bridge)
         {
+            if (Notifications.PendingThreadId is { } restartPending)
+            {
+                Notifications.PendingThreadId = null;
+                await ReopenAfterRestartAsync(restartPending);
+            }
             await OpenQueuedBotAsync();
             return;
         }
@@ -86,6 +91,7 @@ public sealed partial class ChatPage : Page
         ViewModel.ModelPickerRequested += () => DispatcherQueue.TryEnqueue(() => OnModelClick(this, new RoutedEventArgs()));
         ViewModel.SessionChanged += id =>
         {
+            App.ActiveThreadId = id;
             // A Hermes/agent conversation and a room are mutually exclusive occupants of the main pane.
             CloseRoomSurface();
             Sidebar.SetActive(id);
@@ -118,7 +124,7 @@ public sealed partial class ChatPage : Page
         if (Notifications.PendingThreadId is { } pending)
         {
             Notifications.PendingThreadId = null;
-            OnToastOpenThread(pending);
+            await ReopenAfterRestartAsync(pending);
         }
         await OpenQueuedBotAsync();
     }
@@ -133,9 +139,14 @@ public sealed partial class ChatPage : Page
                 await foreach (var kind in bridge.StreamPushEventsAsync(ct))
                 {
                     backoffMs = 2000;
-                    if (_sidebarOpen && App.IsActive)
+                    if (App.IsActive && (_sidebarOpen || kind == "sessions"))
                     {
-                        DispatcherQueue.TryEnqueue(() => _ = Sidebar.RefreshKindAsync(kind));
+                        DispatcherQueue.TryEnqueue(async () =>
+                        {
+                            await Sidebar.RefreshKindAsync(kind);
+                            if (kind == "sessions" && ViewModel.SessionId is { } id && Sidebar.FindRow(id) is { } row)
+                                ViewModel.ThreadTitle = row.Title;
+                        });
                     }
                 }
             }
@@ -218,6 +229,16 @@ public sealed partial class ChatPage : Page
             await ViewModel.OpenAsync(threadId);
             Input.Focus(FocusState.Programmatic);
         });
+    }
+
+    private async Task ReopenAfterRestartAsync(string threadId)
+    {
+        ViewModel.ThreadTitle = Sidebar.FindRow(threadId)?.Title ?? ViewModel.ThreadTitle;
+        var botProfile = threadId.StartsWith("bot:", StringComparison.Ordinal) ? threadId[4..] : null;
+        await ViewModel.OpenAsync(threadId, botProfile);
+        if (ViewModel.HasError)
+            ViewModel.Error = $"Hermes restarted, but the conversation couldn’t reopen. Select it from the conversation list to try again. {ViewModel.Error}";
+        Input.Focus(FocusState.Programmatic);
     }
 
     private DispatcherTimer? _refreshTimer;
@@ -330,6 +351,7 @@ public sealed partial class ChatPage : Page
     {
         if (room.StableId.Length == 0) return;
         CloseRoomSurface();
+        App.ActiveThreadId = null;
         Sidebar.SetActive("room:" + room.StableId);
         RoomSurface.Open(room, Sidebar.Rooms);
         ChatSurface.Visibility = Visibility.Collapsed;
@@ -465,6 +487,12 @@ public sealed partial class ChatPage : Page
         if (sender is not FrameworkElement el || el.DataContext is not SidebarRow row || !row.Deletable) return;
         e.Handled = true;
         var flyout = new MenuFlyout();
+        if (Sidebar.CanRename(row))
+        {
+            var rename = new MenuFlyoutItem { Text = "Rename conversation" };
+            rename.Click += async (_, _) => await RenameConversationAsync(row);
+            flyout.Items.Add(rename);
+        }
         var item = new MenuFlyoutItem
         {
             Text = "Delete conversation",
@@ -493,6 +521,51 @@ public sealed partial class ChatPage : Page
     }
 
     private bool IsRowRunning(SidebarRow row) => ViewModel.IsRunning && (row.Id == ViewModel.ThreadId || row.Id == Sidebar.ActiveId);
+
+    private async Task RenameConversationAsync(SidebarRow row)
+    {
+        JsonNode snapshot;
+        try { snapshot = await ViewModel.Bridge.RenameSnapshotAsync(row.Id); }
+        catch (Exception ex) { ViewModel.Error = $"Couldn’t prepare rename. {Errors.Friendly(ex, ViewModel.Bridge)}"; return; }
+        var revision = snapshot["revision"]?.GetValue<int>();
+        if (revision is null) { ViewModel.Error = "Couldn’t read the conversation revision. Try again."; return; }
+        var input = new TextBox { Text = snapshot["title"]?.GetValue<string>() is { Length: > 0 } existing ? existing : row.Title, MaxLength = 200, Header = "Conversation name" };
+        var message = new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = (Brush)Application.Current.Resources["HermesError"] };
+        var content = new StackPanel { Spacing = 8 };
+        content.Children.Add(input);
+        content.Children.Add(message);
+        var dialog = new ContentDialog { XamlRoot = XamlRoot, Title = "Rename conversation", Content = content,
+            PrimaryButtonText = "Save", SecondaryButtonText = "Refresh", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Primary };
+        dialog.SecondaryButtonClick += async (_, args) =>
+        {
+            var deferral = args.GetDeferral();
+            args.Cancel = true;
+            try { snapshot = await ViewModel.Bridge.RenameSnapshotAsync(row.Id); revision = snapshot["revision"]?.GetValue<int>(); message.Text = "Conversation refreshed. Review your name and select Save."; }
+            catch (Exception ex) { message.Text = Errors.Friendly(ex, ViewModel.Bridge); }
+            finally { deferral.Complete(); }
+        };
+        dialog.PrimaryButtonClick += async (_, args) =>
+        {
+            var deferral = args.GetDeferral();
+            try
+            {
+                var title = input.Text.Trim();
+                if (title.Length == 0) { args.Cancel = true; message.Text = "Enter a conversation name."; return; }
+                if (revision is null) { args.Cancel = true; message.Text = "Refresh to read the conversation revision."; return; }
+                var result = await ViewModel.Bridge.RenameSessionAsync(row.Id, title, revision.Value, snapshot["generation"]?.GetValue<int>());
+                var saved = result["title"]?.GetValue<string>() ?? throw new InvalidOperationException("Hermes did not return the saved title. Refresh the conversation list.");
+                if (row.Id == ViewModel.SessionId || row.Id == ViewModel.ThreadId || row.Id == Sidebar.ActiveId) ViewModel.ThreadTitle = saved;
+                await Sidebar.LoadAsync();
+            }
+            catch (Exception ex)
+            {
+                args.Cancel = true;
+                message.Text = $"Couldn’t rename. Your text is kept here. {Errors.Friendly(ex, ViewModel.Bridge)}";
+            }
+            finally { deferral.Complete(); }
+        };
+        await dialog.ShowAsync();
+    }
 
     private async Task DeleteConversationAsync(SidebarRow row)
     {

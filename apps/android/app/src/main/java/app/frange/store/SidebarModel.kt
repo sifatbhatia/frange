@@ -139,6 +139,9 @@ class SidebarModel(private val client: BridgeClient, private val scope: Coroutin
         }
     }
 
+    suspend fun renameSnapshot(id: String) = client.renameSnapshot(id)
+    suspend fun renameSession(snapshot: app.frange.bridge.RenameSnapshot, title: String): String = client.renameSession(snapshot, title)
+
     suspend fun refreshAgentThreads() {
         runCatching { client.agentThreads() }.getOrNull()?.let {
             agentThreads = it.threads.orEmpty()
