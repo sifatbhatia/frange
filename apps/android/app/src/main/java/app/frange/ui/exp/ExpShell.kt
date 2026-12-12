@@ -35,7 +35,6 @@ import app.frange.store.SettingsModel
 import app.frange.store.WorkspaceViewModel
 import app.frange.ui.SettingsSheet
 import app.frange.ui.Theme
-import app.frange.ui.WorkspaceView
 
 /** M3 dark scheme built on the app palette so native chrome and content agree. */
 private val ExpColors = darkColorScheme(
@@ -67,6 +66,7 @@ fun ExpShell(
 ) {
     var tab by remember { mutableStateOf(ExpTab.Chats) }
     var showSettings by remember { mutableStateOf(false) }
+    var chatDetail by remember { mutableStateOf(false) }
     val imeVisible = WindowInsets.isImeVisible
 
     // ChatModel stays alive on other tabs, so the shell owns the foreground hint.
@@ -95,7 +95,23 @@ fun ExpShell(
             containerColor = Theme.canvas,
             topBar = {
                 TopAppBar(
-                    title = { Text(tab.label) },
+                    title = {
+                        Text(
+                            if (tab == ExpTab.Chats && chatDetail) vm.chat.title else tab.label,
+                            maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        )
+                    },
+                    navigationIcon = {
+                        if (tab == ExpTab.Chats && chatDetail) {
+                            IconButton(onClick = { chatDetail = false }) {
+                                Icon(
+                                    painterResource(R.drawable.ic_back),
+                                    contentDescription = "Back to conversations",
+                                )
+                            }
+                        }
+                    },
                     actions = {
                         IconButton(onClick = { showSettings = true }) {
                             Icon(painterResource(R.drawable.ic_settings_thin), contentDescription = "Settings")
@@ -106,7 +122,13 @@ fun ExpShell(
             bottomBar = {
                 // The composer owns the keyboard; the bar steps aside while typing.
                 if (!imeVisible) {
-                    LiquidTabBar(selected = tab, onSelect = { tab = it })
+                    LiquidTabBar(
+                        selected = tab,
+                        onSelect = {
+                            // Tapping Chats again returns from a conversation to the list.
+                            if (it == ExpTab.Chats && tab == ExpTab.Chats) chatDetail = false else tab = it
+                        },
+                    )
                 }
             },
         ) { padding ->
@@ -117,14 +139,13 @@ fun ExpShell(
                     .consumeWindowInsets(padding),
             ) {
                 when (tab) {
-                    ExpTab.Chats -> WorkspaceView(
+                    ExpTab.Chats -> ExpChatsTab(
                         vm = vm,
                         settings = settings,
-                        disconnect = disconnect,
-                        embedded = true,
-                        changeAddress = changeAddress,
+                        detail = chatDetail,
+                        onDetail = { chatDetail = it },
                     )
-                    ExpTab.Bots -> ExpBotsTab(vm, openChats = { tab = ExpTab.Chats })
+                    ExpTab.Bots -> ExpBotsTab(vm, openChats = { tab = ExpTab.Chats; chatDetail = true })
                     ExpTab.Automations -> ExpAutomationTab(client = vm.client)
                 }
             }

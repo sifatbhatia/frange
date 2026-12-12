@@ -29,14 +29,20 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -77,6 +83,9 @@ import app.frange.store.WorkspaceViewModel
 import java.util.Calendar
 import kotlinx.coroutines.launch
 
+/** True inside the experimental shell's drawer: rows/controls use Material 3 styling. */
+private val LocalMaterialSidebar = compositionLocalOf { false }
+
 @Composable
 fun WorkspaceView(
     vm: WorkspaceViewModel,
@@ -84,9 +93,12 @@ fun WorkspaceView(
     disconnect: () -> Unit,
     embedded: Boolean = false,
     changeAddress: suspend (String, String) -> Unit = { _, _ -> },
+    menuRequest: Int = 0,
 ) {
     val scope = rememberCoroutineScope()
     val drawerState = rememberDrawerState(DrawerValue.Closed)
+    // The shell's app bar owns the menu button; it asks for the drawer by bumping this.
+    LaunchedEffect(menuRequest) { if (menuRequest > 0) drawerState.open() }
     var showSettings by remember { mutableStateOf(false) }
     val wide = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() } >= 840.dp
     val chat = vm.chat
@@ -151,7 +163,9 @@ fun WorkspaceView(
     }
 
     val sidebarContent: @Composable () -> Unit = {
-        SidebarContent(sidebar, chat, open, newChat, roomsApi, activeRoom?.stableId, activeBot?.name, openRoom, openBotDetail)
+        CompositionLocalProvider(LocalMaterialSidebar provides embedded) {
+            SidebarContent(sidebar, chat, open, newChat, roomsApi, activeRoom?.stableId, activeBot?.name, openRoom, openBotDetail)
+        }
     }
 
     val detail: @Composable () -> Unit = {
@@ -192,27 +206,8 @@ fun WorkspaceView(
                 embedded = embedded,
             )
         } else if (embedded) {
-            Column(Modifier.fillMaxSize()) {
-                Row(
-                    Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (!wide) {
-                        InterfrangeIconAction(
-                            icon = R.drawable.ic_menu,
-                            label = "Conversations",
-                            onClick = { scope.launch { drawerState.open() } },
-                        )
-                    }
-                    Text(
-                        chat.title,
-                        style = Theme.body.copy(color = Theme.textBright),
-                        maxLines = 1,
-                        modifier = Modifier.weight(1f).padding(start = 8.dp),
-                    )
-                }
-                ChatView(chat, settings)
-            }
+            // The shell's top app bar carries the title and menu button; no second header here.
+            ChatView(chat, settings)
         } else {
             Column(Modifier.fillMaxSize().background(Theme.canvas)) {
                 TopBar(
@@ -233,7 +228,7 @@ fun WorkspaceView(
                 Modifier
                     .width(300.dp)
                     .fillMaxHeight()
-                    .background(Theme.sidebar)
+                    .background(if (embedded) MaterialTheme.colorScheme.surfaceContainerLow else Theme.sidebar)
             ) { sidebarContent() }
             Box(Modifier.width(1.dp).fillMaxHeight().background(Theme.border))
             Box(Modifier.weight(1f)) { detail() }
@@ -243,8 +238,10 @@ fun WorkspaceView(
             drawerState = drawerState,
             drawerContent = {
                 ModalDrawerSheet(
-                    modifier = Modifier.width(300.dp),
-                    drawerContainerColor = Theme.sidebar,
+                    modifier = Modifier
+                        .width(if (embedded) 320.dp else 300.dp)
+                        .then(if (embedded) Modifier.imePadding() else Modifier),
+                    drawerContainerColor = if (embedded) MaterialTheme.colorScheme.surfaceContainerLow else Theme.sidebar,
                 ) {
                     Column(
                         Modifier
@@ -378,34 +375,63 @@ private fun SidebarContent(
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
+    val material = LocalMaterialSidebar.current
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            InterfrangeAction(onClick = newChat, enabled = chat.canChangeThread && !selecting) {
-                Text("+ New conversation", style = Theme.body.copy(fontSize = 15.sp))
+            if (material) {
+                FilledTonalButton(
+                    onClick = newChat,
+                    enabled = chat.canChangeThread && !selecting,
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("New conversation") }
+                OutlinedTextField(
+                    value = model.search,
+                    onValueChange = { model.search = it },
+                    placeholder = { Text("Search conversations") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { focus.clearFocus(); keyboard?.hide() }),
+                )
+            } else {
+                InterfrangeAction(onClick = newChat, enabled = chat.canChangeThread && !selecting) {
+                    Text("+ New conversation", style = Theme.body.copy(fontSize = 15.sp))
+                }
+                InterfrangeField(
+                    value = model.search,
+                    onValueChange = { model.search = it },
+                    placeholder = "Search conversations",
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { focus.clearFocus(); keyboard?.hide() }),
+                )
             }
-            InterfrangeField(
-                value = model.search,
-                onValueChange = { model.search = it },
-                placeholder = "Search conversations",
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { focus.clearFocus(); keyboard?.hide() }),
-            )
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 if (selecting) {
-                    InterfrangeAction(onClick = { selecting = false; selected = emptySet() }, enabled = !deleting) {
-                        Text("Cancel", style = Theme.monoLabel)
-                    }
-                    InterfrangeAction(onClick = { confirmBulkDelete = true }, enabled = selected.isNotEmpty() && !deleting && chat.canChangeThread, tint = Theme.error) {
-                        Text("Delete (${selected.size})", style = Theme.monoLabel)
+                    if (material) {
+                        TextButton(onClick = { selecting = false; selected = emptySet() }, enabled = !deleting) { Text("Cancel") }
+                        TextButton(onClick = { confirmBulkDelete = true }, enabled = selected.isNotEmpty() && !deleting && chat.canChangeThread) {
+                            Text("Delete (${selected.size})", color = MaterialTheme.colorScheme.error)
+                        }
+                    } else {
+                        InterfrangeAction(onClick = { selecting = false; selected = emptySet() }, enabled = !deleting) {
+                            Text("Cancel", style = Theme.monoLabel)
+                        }
+                        InterfrangeAction(onClick = { confirmBulkDelete = true }, enabled = selected.isNotEmpty() && !deleting && chat.canChangeThread, tint = Theme.error) {
+                            Text("Delete (${selected.size})", style = Theme.monoLabel)
+                        }
                     }
                 } else {
-                    InterfrangeAction(onClick = { focus.clearFocus(); keyboard?.hide(); selecting = true }, enabled = chat.canChangeThread) {
-                        Text("Select conversations", style = Theme.monoLabel)
+                    if (material) {
+                        TextButton(onClick = { focus.clearFocus(); keyboard?.hide(); selecting = true }, enabled = chat.canChangeThread) { Text("Select conversations") }
+                    } else {
+                        InterfrangeAction(onClick = { focus.clearFocus(); keyboard?.hide(); selecting = true }, enabled = chat.canChangeThread) {
+                            Text("Select conversations", style = Theme.monoLabel)
+                        }
                     }
                 }
             }
         }
-        Hairline()
+        if (material) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant) else Hairline()
         var deleteTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
         var renameTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
         var renameSnapshot by remember { mutableStateOf<app.frange.bridge.RenameSnapshot?>(null) }
@@ -606,9 +632,11 @@ private fun SidebarContent(
 
 @Composable
 private fun SectionHeader(title: String) {
+    val material = LocalMaterialSidebar.current
     Text(
         title,
-        style = Theme.monoLabel.copy(color = Theme.textFaint),
+        style = if (material) MaterialTheme.typography.labelLarge else Theme.monoLabel,
+        color = if (material) MaterialTheme.colorScheme.onSurfaceVariant else Theme.textFaint,
         modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp).padding(top = 8.dp),
     )
 }
@@ -631,6 +659,7 @@ private fun SidebarRow(
     presence: BotPresenceState? = null,
     action: () -> Unit,
 ) {
+    val material = LocalMaterialSidebar.current
     val selected = forceSelected || (selectionActive && chat.selection == key)
     val runningDot = running || (selected && chat.isRunning)
     var menu by remember { mutableStateOf(false) }
@@ -638,7 +667,11 @@ private fun SidebarRow(
         Row(
             Modifier
                 .fillMaxWidth()
-                .background(if (selected && !selecting) Theme.raised else androidx.compose.ui.graphics.Color.Transparent)
+                .background(
+                    if (selected && !selecting) {
+                        if (material) MaterialTheme.colorScheme.secondaryContainer else Theme.raised
+                    } else androidx.compose.ui.graphics.Color.Transparent,
+                )
                 .then(if (selecting) Modifier.semantics { stateDescription = if (checked) "Selected" else "Not selected" } else Modifier)
                 .then(
                     if (onDelete != null && !selecting) {
@@ -664,8 +697,14 @@ private fun SidebarRow(
                     else -> "› "
                 }
                 Text(
-                    icon + title,
-                    style = Theme.body.copy(
+                    if (material) title else icon + title,
+                    style = if (material) {
+                        MaterialTheme.typography.bodyLarge.copy(
+                            color = if (available) {
+                                if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface
+                            } else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    } else Theme.body.copy(
                         fontSize = 14.sp,
                         color = if (available) (if (selected) Theme.textBright else Theme.text) else Theme.textFaint,
                     ),
@@ -673,7 +712,13 @@ private fun SidebarRow(
                     overflow = TextOverflow.Ellipsis,
                 )
                 if (!subtitle.isNullOrEmpty()) {
-                    Text(subtitle, style = Theme.body.copy(fontSize = 12.sp, color = Theme.textFaint), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        subtitle,
+                        style = if (material) MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        else Theme.body.copy(fontSize = 12.sp, color = Theme.textFaint),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
             if (presence != null && presence != BotPresenceState.None && presence != BotPresenceState.Unknown) {
@@ -700,7 +745,7 @@ private fun SidebarRow(
             DropdownMenu(
                 expanded = menu,
                 onDismissRequest = { menu = false },
-                containerColor = Theme.raised,
+                containerColor = if (material) MaterialTheme.colorScheme.surfaceContainerHigh else Theme.raised,
             ) {
                 if (onRename != null) DropdownMenuItem(text = { Text("Rename conversation") }, onClick = { menu = false; onRename() })
                 DropdownMenuItem(
@@ -754,7 +799,7 @@ private fun Modifier.clickablePlain(enabled: Boolean, onClick: () -> Unit): Modi
         )
     )
 
-private fun groupedSessions(sessions: List<SessionSummary>): List<Pair<String, List<SessionSummary>>> {
+internal fun groupedSessions(sessions: List<SessionSummary>): List<Pair<String, List<SessionSummary>>> {
     val calendar = Calendar.getInstance()
     calendar.set(Calendar.HOUR_OF_DAY, 0)
     calendar.set(Calendar.MINUTE, 0)
