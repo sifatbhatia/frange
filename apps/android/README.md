@@ -44,7 +44,7 @@ The bridge is plain HTTP on your LAN or Tailscale network, so the app's network 
 - Configure sounds in Settings; sending and prompt responses also vibrate like iOS haptics.
 - Rotate the phone mid-run: the stream lives in a `ViewModel` scope, so it survives configuration changes.
 - A 401 from the bridge takes you back to the pairing screen, same as the other clients.
-- **Experimental UI** (Settings → Interface, off by default): a redesigned shell — real Interfrange emblem and quiet wordmark header with the settings gear, the existing screens embedded in one large rounded card, and a floating glass capsule with Bots / Chats / Automations tabs. The capsule slides out of the way while the keyboard is open. The redesign is navigation chrome only; every screen inside it is the classic one.
+- **Experimental UI** (Settings → Interface, off by default): a redesigned shell — real Interfrange emblem and quiet wordmark header with the settings gear, existing screens embedded in one large rounded card, and a **Material 3 Expressive** `HorizontalFloatingToolbar` + `ToggleButton` tabs (Bots / Chats / Automations) with expressive motion/shape states. The toolbar slides out of the way while the keyboard is open. `MaterialExpressiveTheme` + `MotionScheme.expressive()` applies Material 3 Expressive theming inside Experimental only; Classic remains available. The redesign is navigation chrome only; screens inside it retain classic functionality.
 
 The spinner is the Interfrange three-by-three block animation; it renders statically when system animations are disabled (`ANIMATOR_DURATION_SCALE == 0`).
 

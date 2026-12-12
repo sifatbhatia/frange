@@ -1,4 +1,7 @@
-@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@file:OptIn(
+    androidx.compose.foundation.layout.ExperimentalLayoutApi::class,
+    androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class,
+)
 
 package app.frange.ui.exp
 
@@ -29,7 +32,8 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MaterialExpressiveTheme
+import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
@@ -112,7 +116,10 @@ fun ExpShell(
 
     BackHandler(enabled = tab != ExpTab.Chats) { tab = ExpTab.Chats }
 
-    MaterialTheme(colorScheme = ExpMaterialColors) {
+    MaterialExpressiveTheme(
+        colorScheme = ExpMaterialColors,
+        motionScheme = MotionScheme.expressive(),
+    ) {
         Box(Modifier.fillMaxSize().background(Theme.expCanvas)) {
             Column(Modifier.fillMaxSize()) {
                 ExpHeader(onSettings = { showSettings = true })
