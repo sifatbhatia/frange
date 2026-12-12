@@ -177,6 +177,8 @@ final class ChatModel {
         fusionActive = false
         fusionRoutingActive = false
         fusionRouteStatus = nil
+        turnMetricsStatus = nil
+        openSessionID = nil
         setWorkingSubagents([])
         agentName = nil
         isTerminal = false
@@ -247,6 +249,7 @@ final class ChatModel {
                     // Reattach an activity from this run if the app was relaunched. A
                     // run started elsewhere has no authoritative start timestamp here.
                     adoptLiveActivity(thread: threadId)
+                    if liveActivity == nil { startLiveActivity(title: label) }
                     #endif
                     watchRemote(destination, client: client, thread: threadId)
                 }
@@ -469,6 +472,7 @@ final class ChatModel {
     private func startRun(_ text: String, files: [Attachment]) {
         error = nil
         fusionRouteStatus = nil
+        turnMetricsStatus = nil
         if title == "Interfrange", !text.isEmpty { title = String(text.prefix(55)) }
         transcript.appendUser(text, files: files.map(\.name))
         transcript.beginRun(at: .now)
@@ -847,6 +851,29 @@ final class ChatModel {
                 transcript.appendNote(output ?? "\(text) ran.")
             }
         } catch { transcript.appendNote(BridgeFailure.friendly(error, host: client.host), isError: true) }
+    }
+
+    /// Resolve a Live Activity link without treating a client thread handle as a Hermes session id.
+    func openActivity(thread: String, selection: String?) async {
+        if thread == threadID { return }
+        guard canChangeThread else {
+            error = "Finish or stop the current reply before opening another conversation."
+            return
+        }
+        let destination: Destination
+        if let selection, selection.hasPrefix("bot:") {
+            destination = .bot(profile: String(selection.dropFirst(4)), title: "Conversation")
+        } else if let selection, selection.hasPrefix("agentThread:") {
+            destination = .agentThread(id: String(selection.dropFirst(12)), title: "Conversation", name: nil)
+        } else if let selection, selection.hasPrefix("session:") {
+            destination = .session(id: String(selection.dropFirst(8)), title: "Conversation")
+        } else if let resolved = await resolveDestination(thread: thread) {
+            destination = resolved
+        } else {
+            error = "That conversation is no longer available."
+            return
+        }
+        await open(destination)
     }
 
     #if os(iOS)

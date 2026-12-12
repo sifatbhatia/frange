@@ -295,7 +295,7 @@ struct FrangeWidgets: Widget {
     }
 
     private func activityURL(_ attributes: RunActivityAttributes) -> URL? {
-        guard attributes.experimentalUI == true, let thread = attributes.threadID, !thread.isEmpty else { return nil }
+        guard let thread = attributes.threadID, !thread.isEmpty else { return nil }
         var url = URLComponents()
         url.scheme = "hermescompanion"
         url.host = "activity"

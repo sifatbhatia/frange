@@ -124,7 +124,7 @@
                     Spacing="12"
                     Visibility="{x:Bind local:Ui.Show(HasFooter), Mode=OneWay}">
                     <Button
-                        Command="{x:Bind CopyCommand}"
+                        Command="{x:Bind CopyCommand, Mode=OneWay}"
                         Style="{StaticResource QuietButtonStyle}"
                         VerticalAlignment="Center"
                         Visibility="{x:Bind local:Ui.Show(HasText), Mode=OneWay}">
@@ -151,7 +151,7 @@
         <!-- The work Hermes did, folded into one line. -->
         <DataTemplate x:Key="WorkTemplate" x:DataType="models:WorkItem">
             <StackPanel Spacing="12">
-                <Button Command="{x:Bind ToggleCommand}" Style="{StaticResource QuietButtonStyle}">
+                <Button Command="{x:Bind ToggleCommand, Mode=OneWay}" Style="{StaticResource QuietButtonStyle}">
                     <StackPanel Orientation="Horizontal" Spacing="10">
                         <views:BlocksSpinner
                             VerticalAlignment="Center"
@@ -165,14 +165,14 @@
                             Glyph="{x:Bind local:Ui.Chevron(IsExpanded), Mode=OneWay}" />
                     </StackPanel>
                 </Button>
-                <ItemsControl ItemsSource="{x:Bind Entries}" Visibility="{x:Bind local:Ui.Show(IsExpanded), Mode=OneWay}">
+                <ItemsControl ItemsSource="{x:Bind Entries, Mode=OneWay}" Visibility="{x:Bind local:Ui.Show(IsExpanded), Mode=OneWay}">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="models:WorkEntry">
                             <Grid Margin="0,0,0,10">
                                 <views:MarkdownView Markdown="{x:Bind Text, Mode=OneWay}"
                                     Visibility="{x:Bind local:Ui.Show(IsThought)}" />
                                 <StackPanel Spacing="2" Visibility="{x:Bind local:Ui.Show(IsTool)}">
-                                    <Button Command="{x:Bind ToggleDetailsCommand}" Style="{StaticResource QuietButtonStyle}">
+                                    <Button Command="{x:Bind ToggleDetailsCommand, Mode=OneWay}" Style="{StaticResource QuietButtonStyle}">
                                         <TextBlock FontFamily="Cascadia Mono" FontSize="13" Foreground="{StaticResource HermesText}"
                                                    Text="{x:Bind DetailsTitle, Mode=OneWay}" />
                                     </Button>
@@ -181,7 +181,7 @@
                                                    IsTextSelectionEnabled="True" Text="{x:Bind Text, Mode=OneWay}" MaxLines="{x:Bind DetailMaxLines, Mode=OneWay}" TextWrapping="Wrap" />
                                         <TextBlock FontFamily="Cascadia Mono" FontSize="12" Foreground="{StaticResource HermesTextDim}"
                                                    IsTextSelectionEnabled="True" Text="{x:Bind Result, Mode=OneWay}" MaxLines="{x:Bind DetailMaxLines, Mode=OneWay}" TextWrapping="Wrap" />
-                                        <Button Command="{x:Bind ToggleMoreDetailsCommand}" Style="{StaticResource QuietButtonStyle}"
+                                        <Button Command="{x:Bind ToggleMoreDetailsCommand, Mode=OneWay}" Style="{StaticResource QuietButtonStyle}"
                                                 Visibility="{x:Bind local:Ui.Show(HasLongDetails), Mode=OneWay}">
                                             <TextBlock Text="{x:Bind MoreDetailsLabel, Mode=OneWay}" Foreground="{StaticResource HermesLink}" />
                                         </Button>
@@ -207,7 +207,7 @@
                         Text="{x:Bind Detail}"
                         TextWrapping="Wrap"
                         Visibility="{x:Bind local:Ui.Show(HasDetail)}" />
-                    <ItemsControl ItemsSource="{x:Bind Choices}" Visibility="{x:Bind local:Ui.Show(IsOpen), Mode=OneWay}">
+                    <ItemsControl ItemsSource="{x:Bind Choices, Mode=OneWay}" Visibility="{x:Bind local:Ui.Show(IsOpen), Mode=OneWay}">
                         <ItemsControl.ItemsPanel>
                             <ItemsPanelTemplate>
                                 <StackPanel Orientation="Horizontal" Spacing="20" />
@@ -230,7 +230,7 @@
                             Visibility="{x:Bind local:Ui.Show(IsOpen), Mode=OneWay}" />
                         <Button
                             Grid.Column="1"
-                            Command="{x:Bind SendFreeTextCommand}"
+                            Command="{x:Bind SendFreeTextCommand, Mode=OneWay}"
                             Content="Send"
                             Style="{StaticResource QuietButtonStyle}"
                             Visibility="{x:Bind local:Ui.Show(IsOpen), Mode=OneWay}" />
@@ -253,7 +253,7 @@
         <DataTemplate x:Key="SystemTemplate" x:DataType="models:SystemItem">
             <StackPanel Spacing="5">
                 <Button
-                    Command="{x:Bind ToggleCommand}"
+                    Command="{x:Bind ToggleCommand, Mode=OneWay}"
                     IsEnabled="{x:Bind HasDetail}"
                     Style="{StaticResource QuietButtonStyle}"
                     AutomationProperties.Name="System notice">
@@ -618,7 +618,7 @@
                             Text="opening" />
                     </StackPanel>
                     <StackPanel Spacing="28">
-                        <ItemsControl ItemTemplateSelector="{StaticResource ChatTemplates}" ItemsSource="{x:Bind ViewModel.Items}">
+                        <ItemsControl ItemTemplateSelector="{StaticResource ChatTemplates}" ItemsSource="{x:Bind ViewModel.Items, Mode=OneWay}">
                             <ItemsControl.ItemsPanel>
                                 <ItemsPanelTemplate>
                                     <StackPanel Spacing="28" />
@@ -651,7 +651,7 @@
                         HorizontalAlignment="Stretch">
                 <ItemsControl
                     Margin="0,0,0,8"
-                    ItemsSource="{x:Bind ViewModel.Suggestions}"
+                    ItemsSource="{x:Bind ViewModel.Suggestions, Mode=OneWay}"
                     Visibility="{x:Bind local:Ui.Show(ViewModel.HasSuggestions), Mode=OneWay}">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="models:SlashSuggestion">
@@ -695,7 +695,7 @@
                 <ItemsControl
                     Margin="0,0,0,10"
                     ItemTemplate="{StaticResource AttachmentTemplate}"
-                    ItemsSource="{x:Bind ViewModel.Attachments}"
+                    ItemsSource="{x:Bind ViewModel.Attachments, Mode=OneWay}"
                     Visibility="{x:Bind local:Ui.Show(ViewModel.HasAttachments), Mode=OneWay}">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>
@@ -744,7 +744,7 @@
                     <Button
                         Grid.Column="2"
                         VerticalAlignment="Top"
-                        Command="{x:Bind ViewModel.SendCommand}"
+                        Command="{x:Bind ViewModel.SendCommand, Mode=OneWay}"
                         IsEnabled="{x:Bind ViewModel.CanSend, Mode=OneWay}"
                         Style="{StaticResource QuietButtonStyle}"
                         Visibility="{x:Bind local:Ui.Hide(ViewModel.ShowStop), Mode=OneWay}">
@@ -753,7 +753,7 @@
                     <Button
                         Grid.Column="2"
                         VerticalAlignment="Top"
-                        Command="{x:Bind ViewModel.StopCommand}"
+                        Command="{x:Bind ViewModel.StopCommand, Mode=OneWay}"
                         Style="{StaticResource QuietButtonStyle}"
                         Visibility="{x:Bind local:Ui.Show(ViewModel.ShowStop), Mode=OneWay}">
                         <TextBlock FontSize="15" Foreground="{StaticResource HermesLink}" Text="Stop" />

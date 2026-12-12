@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -28,6 +30,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Text
 import androidx.compose.material3.DrawerValue
@@ -53,6 +56,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
@@ -175,6 +179,7 @@ fun WorkspaceView(
                 livePresence = sidebar.botPresence[profile],
                 onBack = { activeBot = null },
                 onOpenDm = { open(ChatModel.Destination.Bot(profile, title)) },
+                embedded = embedded,
             )
         } else if (room != null && rooms != null) {
             RoomViewScreen(
@@ -184,6 +189,7 @@ fun WorkspaceView(
                 showMenu = !wide,
                 onMenu = { scope.launch { drawerState.open() } },
                 onSettings = { showSettings = true },
+                embedded = embedded,
             )
         } else if (embedded) {
             Column(Modifier.fillMaxSize()) {
@@ -222,7 +228,7 @@ fun WorkspaceView(
     }
 
     if (wide) {
-        Row(Modifier.fillMaxSize().background(Theme.canvas)) {
+        Row(Modifier.fillMaxSize().background(Theme.canvas).then(if (embedded) Modifier else Modifier.navigationBarsPadding())) {
             Column(
                 Modifier
                     .width(300.dp)
@@ -236,17 +242,20 @@ fun WorkspaceView(
         ModalNavigationDrawer(
             drawerState = drawerState,
             drawerContent = {
-                Column(
-                    Modifier
-                        .width(300.dp)
-                        .fillMaxHeight()
-                        .background(Theme.sidebar)
-                        .statusBarsPadding()
-                ) { sidebarContent() }
+                ModalDrawerSheet(
+                    modifier = Modifier.width(300.dp),
+                    drawerContainerColor = Theme.sidebar,
+                ) {
+                    Column(
+                        Modifier
+                            .fillMaxHeight()
+                            .then(if (embedded) Modifier else Modifier.statusBarsPadding().navigationBarsPadding())
+                    ) { sidebarContent() }
+                }
             },
             scrimColor = androidx.compose.ui.graphics.Color(0xAA000000),
         ) {
-            detail()
+            Box(Modifier.fillMaxSize().then(if (embedded) Modifier else Modifier.navigationBarsPadding().imePadding())) { detail() }
         }
         BackHandler(enabled = drawerState.isOpen) { scope.launch { drawerState.close() } }
     }
@@ -343,7 +352,8 @@ private fun SidebarContent(
                                 model.searchSessions(debounce = false)
                                 chat.updateTitle(model.sessions)
                             }
-                            "bots", "presence" -> launch { model.refreshCatalogue() }
+                            "bots" -> launch { model.refreshCatalogue() }
+                            "presence" -> launch { model.refreshBotPresence(force = true) }
                         }
                     }
                 }
@@ -660,12 +670,13 @@ private fun SidebarRow(
                         color = if (available) (if (selected) Theme.textBright else Theme.text) else Theme.textFaint,
                     ),
                     maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 if (!subtitle.isNullOrEmpty()) {
-                    Text(subtitle, style = Theme.body.copy(fontSize = 12.sp, color = Theme.textFaint), maxLines = 1)
+                    Text(subtitle, style = Theme.body.copy(fontSize = 12.sp, color = Theme.textFaint), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
-            if (presence != null && presence != BotPresenceState.None) {
+            if (presence != null && presence != BotPresenceState.None && presence != BotPresenceState.Unknown) {
                 Box(
                     Modifier
                         .padding(start = 8.dp)

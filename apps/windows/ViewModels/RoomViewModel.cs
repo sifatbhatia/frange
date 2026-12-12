@@ -415,7 +415,7 @@ public sealed partial class RoomViewModel : ObservableObject
     private RoomRowItem Dress(RoomTranscriptRow row, int index)
     {
         var key = RoomTranscriptProjection.RowKey(row, index);
-        RoomRowItem? Create()
+        RoomRowItem Create()
         {
             if (row.Role == "user") return new RoomUserRowItem(key, row);
             if (row.Role == "assistant")
@@ -451,7 +451,7 @@ public sealed partial class RoomViewModel : ObservableObject
         }
 
         var fresh = Create();
-        if (_rowItems.TryGetValue(key, out var existing) && existing.GetType() == fresh.GetType())
+        if (_rowItems.TryGetValue(key, out var existing) && RoomRowReuse.CanReuse(existing, fresh, row))
         {
             if (existing is RoomSystemRowItem system)
             {
@@ -459,14 +459,16 @@ public sealed partial class RoomViewModel : ObservableObject
                     row.Retry?.TaskId is { } taskId && _retryingTasks.Contains(taskId),
                     row.ContinueDiscussion?.DiscussionEventId is { } discussion && _continuingDiscussions.Contains(discussion),
                     row.ContinueDiscussion?.DiscussionEventId is { } done && _continuedDiscussions.Contains(done));
+                return existing;
             }
-            else if (existing is RoomApprovalRowItem approvalItem && fresh is RoomApprovalRowItem freshApproval)
+            if (existing is RoomApprovalRowItem approvalItem && fresh is RoomApprovalRowItem freshApproval)
             {
                 var promptId = freshApproval.Approval.Prompt.PromptId;
                 approvalItem.Answer = _approvalAnswers.TryGetValue(promptId, out var answer) ? answer : null;
                 approvalItem.Error = _approvalErrors.TryGetValue(promptId, out var error) ? error : null;
                 approvalItem.Responding = _respondingApprovals.Contains(promptId);
                 _approvalItems[promptId] = approvalItem;
+                return existing;
             }
             return existing;
         }

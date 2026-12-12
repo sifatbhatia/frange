@@ -260,6 +260,10 @@ struct SettingsView: View {
     private func loadJobs() async {
         do {
             let result: JSONValue? = try await client.rpc("cron.manage", params: ["action": .string("list"), "include_disabled": .bool(true)])
+            let message = result?["error"]?.string
+            if result?["success"]?.bool == false || !(message ?? "").isEmpty {
+                throw BridgeFailure.badStatus(502, message ?? "Cron list failed.")
+            }
             let rows = result?["jobs"]?.array ?? []
             jobs = rows.compactMap { row in
                 guard let id = row["job_id"]?.string else { return nil }
@@ -278,9 +282,18 @@ struct SettingsView: View {
 
     private func toggle(_ job: Job) {
         Task {
-            let _: JSONValue? = try? await client.rpc("cron.manage", params: [
-                "action": .string(job.paused ? "resume" : "pause"), "name": .string(job.id),
-            ])
+            do {
+                let result: JSONValue? = try await client.rpc("cron.manage", params: [
+                    "action": .string(job.paused ? "resume" : "pause"), "name": .string(job.id),
+                ])
+                let message = result?["error"]?.string
+                if result?["success"]?.bool == false || !(message ?? "").isEmpty {
+                    throw BridgeFailure.badStatus(502, message ?? "Cron update failed.")
+                }
+                jobsNote = ""
+            } catch {
+                jobsNote = "Couldn’t update job — \(BridgeFailure.friendly(error, host: client.host))"
+            }
             await loadJobs()
         }
     }

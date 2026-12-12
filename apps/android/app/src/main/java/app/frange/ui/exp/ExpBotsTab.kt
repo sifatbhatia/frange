@@ -78,6 +78,7 @@ fun ExpBotsTab(vm: WorkspaceViewModel, openChats: () -> Unit) {
                 vm.chat.open(ChatModel.Destination.Bot(profile, title))
                 openChats()
             },
+            embedded = true,
         )
         return
     }
@@ -151,12 +152,12 @@ private fun ExpBotRow(
                 Text(
                     subtitle,
                     style = Theme.body.copy(fontSize = 12.sp, color = Theme.textFaint),
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
         }
-        if (presence != BotPresenceState.None) {
+        if (presence != BotPresenceState.None && presence != BotPresenceState.Unknown) {
             Box(
                 Modifier
                     .padding(start = 12.dp)

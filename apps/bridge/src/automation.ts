@@ -71,9 +71,9 @@ export interface AutomationListResponse {
 const CRON_ALLOWED_KEYS: Record<string, string[]> = {
   list: ['action', 'include_disabled', 'profile'],
   add: ['action', 'name', 'schedule', 'prompt', 'repeat', 'continuity', 'deliver', 'profile'],
-  remove: ['action', 'name', 'profile'],
-  pause: ['action', 'name', 'profile'],
-  resume: ['action', 'name', 'profile'],
+  remove: ['action', 'job_id', 'name', 'profile'],
+  pause: ['action', 'job_id', 'name', 'profile'],
+  resume: ['action', 'job_id', 'name', 'profile'],
 }
 
 function nonEmptyString(v: unknown): string | null {
@@ -247,14 +247,20 @@ export async function handleAutomation(
       if (
         !keys ||
         Object.keys(input).some(k => !keys.includes(k)) ||
-        ((action === 'remove' || action === 'pause' || action === 'resume') && !nonEmptyString(input.name)) ||
+        ((action === 'remove' || action === 'pause' || action === 'resume') && !nonEmptyString(input.job_id) && !nonEmptyString(input.name)) ||
         (action === 'add' && (!nonEmptyString(input.schedule) || !nonEmptyString(input.prompt)))
       ) {
         json(res, 400, { error: 'invalid cron action or parameters' })
         return true
       }
 
-      const result = await core.gateway.rpc<CronManageResult>('cron.manage', input, 60_000)
+      const rpcInput = { ...input }
+      const jobId = nonEmptyString(rpcInput.job_id) ?? nonEmptyString(rpcInput.name)
+      if (action === 'remove' || action === 'pause' || action === 'resume') {
+        rpcInput.name = jobId
+        delete rpcInput.job_id
+      }
+      const result = await core.gateway.rpc<CronManageResult>('cron.manage', rpcInput, 60_000)
       if (result.error || result.success === false) {
         json(res, 502, { error: result.error ?? 'cron action failed' })
         return true

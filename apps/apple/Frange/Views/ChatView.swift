@@ -121,6 +121,16 @@ struct ChatView: View {
                         } else {
                             LoadingLabel(text: "Opening conversation…")
                         }
+                    } else if model.transcript.items.isEmpty {
+                        VStack(alignment: .center, spacing: 8) {
+                            Text(model.selection == nil ? "Start a conversation" : "No messages yet")
+                                .font(.system(.title3, design: .rounded))
+                                .foregroundStyle(Theme.textBright)
+                            Text(model.selection == nil ? "Send a message below to talk with Hermes." : "Your messages will appear here.")
+                                .font(.system(.footnote, design: .monospaced))
+                                .foregroundStyle(Theme.textDim)
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 240, alignment: .center)
                     } else {
                         ForEach(Array(model.transcript.items.suffix(200))) { item in
                             TranscriptRow(item: item, model: model, experimental: settings.experimentalUI, copy: copy)
@@ -408,6 +418,7 @@ private struct WorkFold: View {
     let copy: (String) -> Void
     let model: ChatModel
     let experimental: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var expanded = false
 
     @State private var kaomojiIdx = 0
@@ -415,7 +426,7 @@ private struct WorkFold: View {
     private var headerLabel: String {
         if work.live {
             if let live = work.liveStatus, !live.isEmpty { return live }
-            return Work.kaomojiFrames[kaomojiIdx % Work.kaomojiFrames.count]
+            return reduceMotion ? "Working…" : Work.kaomojiFrames[kaomojiIdx % Work.kaomojiFrames.count]
         }
         return work.label
     }
@@ -464,7 +475,7 @@ private struct WorkFold: View {
             }
         }
         .task(id: "\(work.live)-\(work.liveStatus ?? "")") {
-            guard work.live else { return }
+            guard work.live, !reduceMotion else { return }
             if let live = work.liveStatus, !live.isEmpty {
                 try? await Task.sleep(for: .seconds(5))
             }
@@ -483,8 +494,10 @@ private struct ToolWorkEntry: View {
     @State private var expanded = false
     @State private var showAll = false
     @State private var fetched: String?
+    @State private var fetchFailed = false
+    @State private var fetching = false
 
-    private var waiting: Bool { entry.pending && (entry.result ?? "").isEmpty && fetched == nil }
+    private var waiting: Bool { entry.pending && (entry.result ?? "").isEmpty && fetched == nil && !fetchFailed }
     private var output: String? { (entry.result ?? "").isEmpty ? fetched : entry.result }
 
     private var longDetails: Bool {
@@ -503,8 +516,18 @@ private struct ToolWorkEntry: View {
                 if !entry.text.isEmpty {
                     Text(entry.text).lineLimit(showAll ? nil : 8).textSelection(.enabled)
                 }
-                if waiting {
+                if waiting || fetching {
                     Text("Loading output…").foregroundStyle(Theme.textFaint)
+                }
+                if fetchFailed {
+                    Text("Couldn’t load this tool output.")
+                        .foregroundStyle(Theme.error)
+                    Button("Retry") {
+                        fetchFailed = false
+                        fetched = nil
+                        Task { await loadOutput() }
+                    }
+                    .buttonStyle(InterfrangeAction(tint: Theme.accent))
                 }
                 if let result = output, !result.isEmpty {
                     Text(result).lineLimit(showAll ? nil : 8).textSelection(.enabled)
@@ -518,7 +541,20 @@ private struct ToolWorkEntry: View {
         .font(.system(.footnote, design: .monospaced))
         // Reopened threads leave tool output on the bridge; it loads the first time the entry opens.
         .task(id: expanded) {
-            if expanded, waiting { fetched = await model.toolOutput(entry.id) ?? "" }
+            if expanded, waiting { await loadOutput() }
+        }
+    }
+
+    private func loadOutput() async {
+        guard !fetching else { return }
+        fetching = true
+        defer { fetching = false }
+        if let value = await model.toolOutput(entry.id) {
+            fetched = value
+            fetchFailed = false
+        } else {
+            fetched = nil
+            fetchFailed = true
         }
     }
 }

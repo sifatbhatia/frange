@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -54,6 +56,7 @@ fun BotDetailScreen(
     livePresence: BotPresenceState?,
     onBack: () -> Unit,
     onOpenDm: () -> Unit,
+    embedded: Boolean = false,
 ) {
     val scope = rememberCoroutineScope()
     var skillsExpanded by remember { mutableStateOf(false) }
@@ -64,20 +67,22 @@ fun BotDetailScreen(
     var editorExpanded by remember { mutableStateOf(false) }
     var createExpanded by remember { mutableStateOf(false) }
 
-    LaunchedEffect(model.profile) {
-        model.load(refreshPresence = livePresence == null)
+    val provenLivePresence = livePresence?.takeIf { it != BotPresenceState.Unknown && it != BotPresenceState.None }
+    LaunchedEffect(model.profile, provenLivePresence) {
+        model.load(refreshPresence = provenLivePresence == null)
     }
-    LaunchedEffect(livePresence) {
-        if (livePresence != null) model.presence = livePresence
+    LaunchedEffect(provenLivePresence) {
+        if (provenLivePresence != null) model.presence = provenLivePresence
     }
 
-    val effectivePresence = livePresence ?: model.presence
+    val effectivePresence = provenLivePresence ?: model.presence
 
     Column(
         Modifier
             .fillMaxSize()
             .background(Theme.canvas)
-            .statusBarsPadding()
+            .then(if (embedded) Modifier else Modifier.statusBarsPadding().navigationBarsPadding())
+            .imePadding()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -88,13 +93,15 @@ fun BotDetailScreen(
 
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Box(
-                    Modifier
-                        .size(10.dp)
-                        .clip(CircleShape)
-                        .background(presenceColor(effectivePresence))
-                        .semantics { contentDescription = BotDetailParser.presenceLabel(effectivePresence) },
-                )
+                if (effectivePresence != BotPresenceState.Unknown && effectivePresence != BotPresenceState.None) {
+                    Box(
+                        Modifier
+                            .size(10.dp)
+                            .clip(CircleShape)
+                            .background(presenceColor(effectivePresence))
+                            .semantics { contentDescription = BotDetailParser.presenceLabel(effectivePresence) },
+                    )
+                }
                 Text(
                     model.title,
                     style = Theme.body.copy(fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = Theme.textBright),

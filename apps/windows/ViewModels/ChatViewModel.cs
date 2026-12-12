@@ -8,12 +8,13 @@ using Hermes.Services;
 namespace Hermes.ViewModels;
 
 /// <summary>One conversation: turns the bridge's AG-UI event stream into the items the page shows.</summary>
-public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObject
+public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObject, IDisposable
 {
     private static string NewId() => "c-" + Guid.NewGuid().ToString("N")[..16];
 
     private CancellationTokenSource? _cts;
     private CancellationTokenSource? _remoteCts;
+    private int _runVersion;
     private readonly HashSet<string> _workingSubagents = [];
     private WorkItem? _work;
     private WorkEntry? _thought;
@@ -166,6 +167,7 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
     public partial string? Error { get; set; }
 
     public bool CanSend => !string.IsNullOrWhiteSpace(Draft) || (!IsRunning && Attachments.Count > 0);
+    public bool CanChangeThread => !IsRunning && !IsOpening;
 
     /// <summary>While a reply runs and nothing is typed, the button is Stop; typing turns it back into Send (steer).</summary>
     public bool ShowStop => IsRunning && string.IsNullOrWhiteSpace(Draft);
@@ -206,7 +208,11 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
         OnPropertyChanged(nameof(ConnectionAutomation));
     }
 
-    partial void OnIsOpeningChanged(bool value) => OnPropertyChanged(nameof(ShowEmpty));
+    partial void OnIsOpeningChanged(bool value)
+    {
+        OnPropertyChanged(nameof(ShowEmpty));
+        OnPropertyChanged(nameof(CanChangeThread));
+    }
 
     partial void OnDraftChanged(string value)
     {
@@ -224,6 +230,7 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
     partial void OnIsRunningChanged(bool value)
     {
         OnPropertyChanged(nameof(CanSend));
+        OnPropertyChanged(nameof(CanChangeThread));
         OnPropertyChanged(nameof(Placeholder));
         OnPropertyChanged(nameof(ShowStop));
         OnPropertyChanged(nameof(CanRedirect));
@@ -233,6 +240,20 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
             _lastSteer = null;
             SteerNote = null;
         }
+    }
+
+    public void Dispose()
+    {
+        _runVersion++;
+        _cts?.Cancel();
+        _cts?.Dispose();
+        _cts = null;
+        _remoteCts?.Cancel();
+        _remoteCts?.Dispose();
+        _remoteCts = null;
+        StopKaomojiLoop();
+        _monitor.Changed -= OnMonitorChanged;
+        _monitor.Dispose();
     }
 
     public async Task InitAsync()
@@ -254,7 +275,9 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
 
     private void ResetTranscript()
     {
+        _runVersion++;
         _cts?.Cancel();
+        _cts = null;
         _remoteCts?.Cancel();
         _remoteCts = null;
         SetWorkingSubagents(null);
@@ -269,6 +292,11 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
         FusionActive = false;
         FusionRoutingActive = false;
         FusionRouteStatus = "";
+        TurnMetricsStatus = "";
+        SessionId = null;
+        _botProfile = null;
+        _lastSteer = null;
+        SteerNote = null;
         StopKaomojiLoop();
         _work = null;
         _thought = null;
@@ -279,6 +307,7 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
 
     public void NewChat()
     {
+        if (!CanChangeThread) return;
         Sounds.Play("newchat");
         _openVersion++;
         IsOpening = false;
@@ -297,6 +326,7 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
     /// <summary>Start a new thread with a coding-agent CLI. The agent works in the bridge's scratch folder.</summary>
     public async Task StartAgentAsync(string agentId, string name)
     {
+        if (!CanChangeThread) return;
         var version = ++_openVersion;
         AgentName = null;
         IsTerminal = false;
@@ -330,6 +360,7 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
 
     public async Task OpenAsync(string sessionId, string? botProfile = null)
     {
+        if (!CanChangeThread) return;
         // Only the latest open may fill the transcript: a double-click otherwise appends the history twice.
         var version = ++_openVersion;
         AgentName = null;
@@ -523,14 +554,7 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
             await RunSlashAsync(text);
             return;
         }
-        Draft = "";
         Error = null;
-        Attachments.Clear();
-        // Stage the bytes under synthetic local ids before anything leaves the machine: the
-        // bubble renders the real media at once — no upload wait, no filename-only badges.
-        var media = files.Select(f => MediaService.StageLocal(f.Name, f.MimeType, f.Bytes)).ToList();
-        Items.Add(new UserItem { Text = text, Media = media });
-        Sounds.Play("send");
         IsRunning = true;
         Updated?.Invoke();
 
@@ -560,11 +584,23 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
         }
         catch (Exception e)
         {
+            // Nothing is committed until every upload succeeds. Restore the exact draft and
+            // attachment snapshot, while preserving anything the user added during the upload.
+            if (Draft.Length == 0) Draft = text;
+            foreach (var file in files)
+                if (!Attachments.Contains(file)) Attachments.Add(file);
             Error = $"Couldn’t upload — {Errors.Friendly(e, Bridge)}";
             IsRunning = false;
+            Updated?.Invoke();
             return;
         }
 
+        Draft = "";
+        foreach (var file in files) Attachments.Remove(file);
+        var media = files.Select(f => MediaService.StageLocal(f.Name, f.MimeType, f.Bytes)).ToList();
+        Items.Add(new UserItem { Text = text, Media = media });
+        Sounds.Play("send");
+        Updated?.Invoke();
         Exists = true;
         EnsureWork();
         await RunAsync(content);
@@ -688,10 +724,31 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
         if (_lastSteer is not { } last) return;
         _lastSteer = null;
         SteerNote = "redirecting…";
-        Items.Remove(last.Item);
         _cts?.Cancel();
-        try { await Bridge.InterruptAsync(ThreadId); } catch { /* the local cancel already ended the stream */ }
+        try
+        {
+            await Bridge.InterruptAsync(ThreadId);
+        }
+        catch (Exception e)
+        {
+            _lastSteer = last;
+            SteerNote = "couldn’t stop the original reply";
+            Draft = last.Text;
+            Error = $"Couldn’t stop the original reply — {Errors.Friendly(e, Bridge)}";
+            OnPropertyChanged(nameof(CanRedirect));
+            return;
+        }
         for (var i = 0; i < 60 && IsRunning; i++) await Task.Delay(100);
+        if (IsRunning)
+        {
+            _lastSteer = last;
+            SteerNote = "couldn’t stop the original reply";
+            Draft = last.Text;
+            Error = "The original reply is still running; your message was not sent.";
+            OnPropertyChanged(nameof(CanRedirect));
+            return;
+        }
+        Items.Remove(last.Item);
         SteerNote = null;
         Draft = last.Text;
         await SendAsync();
@@ -805,6 +862,10 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
 
     private async Task RunAsync(JsonNode content)
     {
+        var runVersion = ++_runVersion;
+        var openVersion = _openVersion;
+        var threadId = ThreadId;
+        bool Current() => runVersion == _runVersion && openVersion == _openVersion && threadId == ThreadId;
         var finished = false;
         FusionRouteStatus = "";
         _heardReply = false;
@@ -814,8 +875,9 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
         _resumed = false;
         try
         {
-            await foreach (var ev in Bridge.RunAsync(ThreadId, content, _cts.Token))
+            await foreach (var ev in Bridge.RunAsync(threadId, content, _cts.Token))
             {
+                if (!Current()) return;
                 Handle(ev);
                 Updated?.Invoke();
             }
@@ -827,6 +889,7 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
         }
         catch (Exception e)
         {
+            if (!Current()) return;
             if (!await TryResumeAsync(e))
             {
                 Error = Errors.Friendly(e, Bridge);
@@ -835,6 +898,8 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
         }
         finally
         {
+            if (Current())
+            {
             if (_resumedToRemote)
             {
                 // The reply is still being written on the PC; WatchRemoteAsync ends it instead —
@@ -855,13 +920,25 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
                 if (finished) Sounds.Play("done", App.IsActive ? 0.14 : 0.3);
                 // The session is minted lazily by the first run; pick it up so toasts can reopen the chat.
                 if (SessionId is null && AgentName is null)
-                    try { SessionId = await Bridge.SessionIdForAsync(ThreadId); } catch { }
+                {
+                    try
+                    {
+                        var learned = await Bridge.SessionIdForAsync(threadId);
+                        if (Current() && learned is { Length: > 0 })
+                        {
+                            SessionId = learned;
+                            SessionChanged?.Invoke(learned);
+                        }
+                    }
+                    catch { }
+                }
                 // And a toast when the window is not in front (stopped runs say nothing).
                 if (!App.IsActive)
                 {
                     if (finished) Notifications.Show($"Done · {ToastTitle()}", ReplyPreview(), OpenId());
                     else if (Error is not null) Notifications.Show($"Error · {ToastTitle()}", null, OpenId());
                 }
+            }
             }
         }
     }

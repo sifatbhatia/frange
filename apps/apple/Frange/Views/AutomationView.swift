@@ -22,6 +22,10 @@ struct AutomationView: View {
     @State private var sourceSummary = "Loading automation sources…"
     @State private var error: String?
     @State private var loading = false
+    @State private var hasLoaded = false
+    @State private var loadFailed = false
+    @State private var busy = false
+    @State private var loadVersion = 0
     @State private var selectedItem: AutomationItem?
     @State private var selectedDetail: KanbanTaskDetail?
     @State private var showNewJob = false
@@ -57,7 +61,18 @@ struct AutomationView: View {
                 .padding(.vertical, 10)
                 Hairline()
 
-                if !loading && filtered.isEmpty {
+                if loadFailed && allItems.isEmpty {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Automation couldn’t load.")
+                            .font(.caption.monospaced())
+                            .foregroundStyle(Theme.error)
+                        Button("Retry") { Task { await load() } }
+                            .font(.footnote)
+                            .foregroundStyle(Theme.accent)
+                    }
+                    .padding(20)
+                    Spacer()
+                } else if hasLoaded && !loading && filtered.isEmpty {
                     Text("No automation items in this view.")
                         .font(.caption.monospaced())
                         .foregroundStyle(Theme.textFaint)
@@ -84,6 +99,7 @@ struct AutomationView: View {
                                 Button(item.toggleLabel) {
                                     Task { await toggleCron(item, jobId: jobId) }
                                 }
+                                .disabled(busy)
                                 .font(.footnote)
                                 .foregroundStyle(Theme.accent)
                             }
@@ -124,23 +140,34 @@ struct AutomationView: View {
     }
 
     private func load() async {
+        let version = loadVersion + 1
+        loadVersion = version
+        let archived = includeArchived
         loading = true
         error = nil
         do {
-            let snap = try await client.automationList(includeArchived: includeArchived)
+            let snap = try await client.automationList(includeArchived: archived)
+            guard version == loadVersion else { return }
             allItems = snap.items
             sourceSummary = AutomationParser.buildSourceSummary(snap)
+            hasLoaded = true
+            loadFailed = false
         } catch let err {
+            guard version == loadVersion else { return }
+            loadFailed = true
             error = "Couldn’t load automation — \(BridgeFailure.friendly(err, host: client.host))"
         }
-        loading = false
+        if version == loadVersion { loading = false }
     }
 
     private func toggleCron(_ item: AutomationItem, jobId: String) async {
+        guard !busy else { return }
+        busy = true
+        defer { busy = false }
         do {
             var params: [String: JSONValue] = [
                 "action": .string(item.enabled ? "pause" : "resume"),
-                "name": .string(jobId),
+                "job_id": .string(jobId),
             ]
             if let scoped = item.scopedProfile { params["profile"] = .string(scoped) }
             try await client.automationCron(params)
@@ -157,6 +184,8 @@ private struct AutomationDetailSheet: View {
     let onChanged: () -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var detail: KanbanTaskDetail?
+    @State private var detailLoading = false
+    @State private var detailFailed = false
     @State private var error: String?
 
     var body: some View {
@@ -203,8 +232,21 @@ private struct AutomationDetailSheet: View {
                                 .font(.caption.monospaced())
                                 .foregroundStyle(Theme.textDim)
                         }
-                    } else {
+                    } else if detailLoading {
                         Text("Loading task detail…")
+                            .font(.caption.monospaced())
+                            .foregroundStyle(Theme.textFaint)
+                    } else if detailFailed {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("Couldn’t load task detail.")
+                                .font(.caption.monospaced())
+                                .foregroundStyle(Theme.error)
+                            Button("Retry") { Task { await loadDetail() } }
+                                .font(.footnote)
+                                .foregroundStyle(Theme.accent)
+                        }
+                    } else {
+                        Text("No task detail is available.")
                             .font(.caption.monospaced())
                             .foregroundStyle(Theme.textFaint)
                     }
@@ -217,17 +259,27 @@ private struct AutomationDetailSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } }
             }
-            .task {
-                if item.isKanban, let board = item.boardSlug, let tid = item.taskId {
-                    detail = try? await client.automationKanbanTaskDetail(boardSlug: board, taskId: tid)
-                }
-            }
+            .task { await loadDetail() }
+        }
+    }
+
+    private func loadDetail() async {
+        guard item.isKanban, let board = item.boardSlug, let tid = item.taskId else { return }
+        detailLoading = true
+        detailFailed = false
+        error = nil
+        defer { detailLoading = false }
+        do {
+            detail = try await client.automationKanbanTaskDetail(boardSlug: board, taskId: tid)
+        } catch let err {
+            detailFailed = true
+            error = "Couldn’t load task detail — \(BridgeFailure.friendly(err, host: client.host))"
         }
     }
 
     private func removeJob(_ jobId: String) async {
         do {
-            var params: [String: JSONValue] = ["action": .string("remove"), "name": .string(jobId)]
+            var params: [String: JSONValue] = ["action": .string("remove"), "job_id": .string(jobId)]
             if let scoped = item.scopedProfile { params["profile"] = .string(scoped) }
             try await client.automationCron(params)
             onChanged()

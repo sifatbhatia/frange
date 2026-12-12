@@ -223,7 +223,7 @@ public enum AutomationParser {
             title: str(obj["title"]) ?? id,
             group: str(obj["group"]) ?? "paused",
             needsAttention: obj["needsAttention"]?.bool ?? false,
-            jobId: str(obj["jobId"]),
+            jobId: cronJobId(obj),
             enabled: obj["enabled"]?.bool ?? false,
             state: str(obj["state"]),
             schedule: str(obj["schedule"]),
@@ -250,6 +250,16 @@ public enum AutomationParser {
             childIds: strList(obj["childIds"]),
             sessionId: str(obj["sessionId"])
         )
+    }
+
+    /// Accept the unified field plus native/gateway aliases without treating a display name as an id.
+    private static func cronJobId(_ obj: [String: JSONValue]) -> String? {
+        if let value = str(obj["jobId"]) ?? str(obj["job_id"]) { return value }
+        if let raw = obj["raw"]?.object {
+            if let value = str(raw["job_id"]) ?? str(raw["id"]) { return value }
+        }
+        guard let id = str(obj["id"]), id.hasPrefix("cron:") else { return nil }
+        return String(id.dropFirst(5))
     }
 
     private static func parseSource(_ v: JSONValue?, defaultMode: String) -> AutomationSourceStatus {

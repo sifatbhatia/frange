@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using Hermes.Models;
+using Hermes.Services;
 using Xunit;
 
 namespace Frange.Tests;
@@ -139,5 +140,50 @@ public sealed class AutomationTests
         Assert.Single(detail.Runs);
         Assert.Equal("Run #7 · builder · done", detail.Runs[0].Header);
         Assert.Equal("Built cleanly", detail.Runs[0].Detail);
+    }
+
+    [Fact]
+    public void CronMutationUsesCanonicalJobIdAndProfile()
+    {
+        var item = new AutomationItem(
+            Kind: "cron", Id: "cron:j1", Title: "Pulse", Group: "paused", NeedsAttention: false,
+            JobId: " j1 ", Enabled: false, State: "paused", Schedule: null, Repeat: null, Deliver: null,
+            NextRunAt: null, LastRunAt: null, LastStatus: null, LastError: null, PromptPreview: null,
+            Skills: [], Continuity: false, ScopedProfile: " ops ", BoardSlug: null, BoardName: null,
+            TaskId: null, KanbanStatus: null, Assignee: null, Priority: 0, ConsecutiveFailures: 0,
+            LastFailureError: null, BlockKind: null, ParentIds: [], ChildIds: [], SessionId: null);
+
+        var body = CronContract.Mutation(item, "remove");
+        Assert.Equal("remove", body["action"]!.GetValue<string>());
+        Assert.Equal("j1", body["job_id"]!.GetValue<string>());
+        Assert.Equal("ops", body["profile"]!.GetValue<string>());
+        Assert.Null(body["name"]);
+        Assert.Throws<InvalidOperationException>(() => CronContract.Mutation(item with { JobId = null }, "remove"));
+
+        var create = CronContract.Create(" morning ", " 0 9 * * * ", " Say hello ", " local ");
+        Assert.Equal("add", create["action"]!.GetValue<string>());
+        Assert.Equal("morning", create["name"]!.GetValue<string>());
+        Assert.Equal("0 9 * * *", create["schedule"]!.GetValue<string>());
+        Assert.Equal("Say hello", create["prompt"]!.GetValue<string>());
+        Assert.Equal("local", create["deliver"]!.GetValue<string>());
+        Assert.Throws<ArgumentException>(() => CronContract.Create(null, " ", "prompt", null));
+    }
+
+    [Fact]
+    public void NativeCronRowsRecoverJobIdWithoutUsingDisplayName()
+    {
+        var json = JsonNode.Parse("""
+        {
+          "items": [
+            { "kind": "cron", "id": "cron:j_native", "title": "Pulse", "raw": { "id": "j_native" } },
+            { "kind": "cron", "id": "cron:j_alias", "title": "Alias", "job_id": "j_alias" }
+          ],
+          "sources": { "cron": { "available": true }, "kanban": { "available": false } },
+          "boards": []
+        }
+        """);
+        var items = AutomationParser.ParseSnapshot(json).Items;
+        Assert.Equal("j_native", items[0].JobId);
+        Assert.Equal("j_alias", items[1].JobId);
     }
 }

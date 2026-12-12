@@ -13,7 +13,7 @@
         <!-- You: a line that starts with the prompt marker. -->
         <DataTemplate x:Key="UserTemplate" x:DataType="models:RoomUserRowItem">
             <StackPanel Spacing="8">
-                <Grid ColumnSpacing="12" Visibility="{x:Bind local:Ui.Show(HasText)}">
+                <Grid ColumnSpacing="12" Visibility="{x:Bind local:Ui.Show(HasText), Mode=OneWay}">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
@@ -21,8 +21,8 @@
                     <TextBlock FontFamily="Cascadia Mono" FontSize="16" Foreground="{StaticResource HermesLink}" Text="›" />
                     <TextBlock Grid.Column="1" FontSize="17" Foreground="{StaticResource HermesTextBright}" IsTextSelectionEnabled="True" Text="{x:Bind Text}" TextWrapping="Wrap" />
                 </Grid>
-                <views:RoomAttachmentsPanel Margin="24,0,0,0" ItemsSource="{x:Bind MediaAttachments}" Visibility="{x:Bind local:Ui.Show(HasMediaAttachments)}" />
-                <ItemsControl Margin="24,0,0,0" ItemsSource="{x:Bind Files}" Visibility="{x:Bind local:Ui.Show(HasFiles)}">
+                <views:RoomAttachmentsPanel Margin="24,0,0,0" ItemsSource="{x:Bind MediaAttachments, Mode=OneWay}" Visibility="{x:Bind local:Ui.Show(HasMediaAttachments), Mode=OneWay}" />
+                <ItemsControl Margin="24,0,0,0" ItemsSource="{x:Bind Files, Mode=OneWay}" Visibility="{x:Bind local:Ui.Show(HasFiles), Mode=OneWay}">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>
                             <StackPanel Orientation="Horizontal" Spacing="12" />
@@ -45,21 +45,21 @@
                     <TextBlock VerticalAlignment="Center" FontFamily="Cascadia Mono" FontSize="12" FontWeight="SemiBold" Foreground="{x:Bind local:Ui.RoomBrush(ColorIndex)}" Text="{x:Bind SpeakerName}" />
                     <TextBlock VerticalAlignment="Center" FontFamily="Cascadia Mono" FontSize="11" Foreground="{StaticResource HermesTextFaint}" Text="{x:Bind RoundText}" Visibility="{x:Bind local:Ui.Show(HasRound)}" />
                 </StackPanel>
-                <views:MarkdownView Markdown="{x:Bind Text}" Visibility="{x:Bind local:Ui.Show(HasText)}" />
-                <views:RoomAttachmentsPanel ItemsSource="{x:Bind MediaAttachments}" Visibility="{x:Bind local:Ui.Show(HasMediaAttachments)}" />
-                <Button Command="{x:Bind CopyCommand}" Style="{StaticResource QuietButtonStyle}" Visibility="{x:Bind local:Ui.Show(HasText)}">
+                <views:MarkdownView Markdown="{x:Bind Text, Mode=OneWay}" Visibility="{x:Bind local:Ui.Show(HasText), Mode=OneWay}" />
+                <views:RoomAttachmentsPanel ItemsSource="{x:Bind MediaAttachments, Mode=OneWay}" Visibility="{x:Bind local:Ui.Show(HasMediaAttachments), Mode=OneWay}" />
+                <Button Command="{x:Bind CopyCommand, Mode=OneWay}" Style="{StaticResource QuietButtonStyle}" Visibility="{x:Bind local:Ui.Show(HasText), Mode=OneWay}">
                     <TextBlock FontFamily="Cascadia Mono" FontSize="12" Foreground="{StaticResource HermesTextFaint}" Text="{x:Bind CopyLabel, Mode=OneWay}" />
                 </Button>
-                <TextBlock FontFamily="Cascadia Mono" FontSize="12" Foreground="{StaticResource HermesTextFaint}" Text="{x:Bind ToolSummary}" Visibility="{x:Bind local:Ui.Show(HasToolSummary)}" />
+                <TextBlock FontFamily="Cascadia Mono" FontSize="12" Foreground="{StaticResource HermesTextFaint}" Text="{x:Bind ToolSummary, Mode=OneWay}" Visibility="{x:Bind local:Ui.Show(HasToolSummary), Mode=OneWay}" />
             </StackPanel>
         </DataTemplate>
 
         <!-- Machinery: one dim mono line, raw detail behind a chevron. -->
         <DataTemplate x:Key="SystemTemplate" x:DataType="models:RoomSystemRowItem">
             <StackPanel Spacing="5">
-                <Button Command="{x:Bind ToggleCommand}" IsEnabled="{x:Bind HasDetail}" Style="{StaticResource QuietButtonStyle}" AutomationProperties.Name="Room notice">
+                <Button Command="{x:Bind ToggleCommand, Mode=OneWay}" IsEnabled="{x:Bind HasDetail, Mode=OneWay}" Style="{StaticResource QuietButtonStyle}" AutomationProperties.Name="Room notice">
                     <StackPanel Orientation="Horizontal" Spacing="8">
-                        <FontIcon VerticalAlignment="Center" FontSize="10" Foreground="{x:Bind local:Ui.RoomToneBrush(Tone)}" Glyph="{x:Bind local:Ui.Chevron(IsExpanded), Mode=OneWay}" Visibility="{x:Bind local:Ui.Show(HasDetail)}" />
+                        <FontIcon VerticalAlignment="Center" FontSize="10" Foreground="{x:Bind local:Ui.RoomToneBrush(Tone)}" Glyph="{x:Bind local:Ui.Chevron(IsExpanded), Mode=OneWay}" Visibility="{x:Bind local:Ui.Show(HasDetail), Mode=OneWay}" />
                         <TextBlock VerticalAlignment="Center" FontFamily="Cascadia Mono" FontSize="12" Foreground="{x:Bind local:Ui.RoomToneBrush(Tone)}" Text="{x:Bind Summary}" TextWrapping="Wrap" />
                     </StackPanel>
                 </Button>
@@ -67,11 +67,11 @@
                 <StackPanel Margin="18,0,0,0" Orientation="Horizontal" Spacing="14" Visibility="{x:Bind local:Ui.Show(HasActions), Mode=OneWay}">
                     <StackPanel Orientation="Horizontal" Spacing="6" Visibility="{x:Bind local:Ui.Show(HasRetry), Mode=OneWay}">
                         <views:BlocksSpinner Size="12" VerticalAlignment="Center" Visibility="{x:Bind local:Ui.Show(Retrying), Mode=OneWay}" />
-                        <Button Command="{x:Bind RetryNowCommand}" IsEnabled="{x:Bind CanRetry, Mode=OneWay}" Style="{StaticResource QuietButtonStyle}">
+                        <Button Command="{x:Bind RetryNowCommand, Mode=OneWay}" IsEnabled="{x:Bind CanRetry, Mode=OneWay}" Style="{StaticResource QuietButtonStyle}">
                             <TextBlock FontFamily="Cascadia Mono" FontSize="12" Foreground="{StaticResource HermesLink}" Text="{x:Bind RetryLabel, Mode=OneWay}" />
                         </Button>
                     </StackPanel>
-                    <Button Command="{x:Bind ContinueNowCommand}" IsEnabled="{x:Bind CanContinue, Mode=OneWay}" Style="{StaticResource QuietButtonStyle}" Visibility="{x:Bind local:Ui.Show(HasContinuation), Mode=OneWay}">
+                    <Button Command="{x:Bind ContinueNowCommand, Mode=OneWay}" IsEnabled="{x:Bind CanContinue, Mode=OneWay}" Style="{StaticResource QuietButtonStyle}" Visibility="{x:Bind local:Ui.Show(HasContinuation), Mode=OneWay}">
                         <TextBlock FontFamily="Cascadia Mono" FontSize="12" Foreground="{StaticResource HermesLink}" Text="{x:Bind ContinueLabel, Mode=OneWay}" />
                     </Button>
                 </StackPanel>
@@ -97,7 +97,7 @@
                 <StackPanel Spacing="10">
                     <TextBlock FontFamily="Cascadia Mono" FontSize="12" Foreground="{StaticResource HermesLink}" Text="{x:Bind Header}" />
                     <TextBlock FontSize="17" Foreground="{StaticResource HermesTextBright}" Text="{x:Bind Question}" TextWrapping="Wrap" />
-                    <TextBlock FontFamily="Cascadia Mono" FontSize="13" Foreground="{StaticResource HermesTextDim}" IsTextSelectionEnabled="True" Text="{x:Bind Detail}" TextWrapping="Wrap" Visibility="{x:Bind local:Ui.Show(HasDetail)}" />
+                    <TextBlock FontFamily="Cascadia Mono" FontSize="13" Foreground="{StaticResource HermesTextDim}" IsTextSelectionEnabled="True" Text="{x:Bind Detail}" TextWrapping="Wrap" Visibility="{x:Bind local:Ui.Show(HasDetail), Mode=OneWay}" />
                     <ItemsControl ItemsSource="{x:Bind Choices}" Visibility="{x:Bind local:Ui.Show(IsOpen), Mode=OneWay}">
                         <ItemsControl.ItemsPanel>
                             <ItemsPanelTemplate>

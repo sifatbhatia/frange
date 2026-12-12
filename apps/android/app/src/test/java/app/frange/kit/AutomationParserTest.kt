@@ -57,4 +57,23 @@ class AutomationParserTest {
         assertTrue(summary.contains("Cron: launch-profile store"))
         assertTrue(summary.contains("3 archived"))
     }
+
+    @Test
+    fun recoversNativeCronJobIdWithoutUsingDisplayName() {
+        val el = json.parseToJsonElement(
+            """
+            {
+              "items": [
+                { "kind": "cron", "id": "cron:j_native", "title": "Pulse", "raw": { "id": "j_native" } },
+                { "kind": "cron", "id": "cron:j_alias", "title": "Alias", "job_id": "j_alias" }
+              ],
+              "sources": { "cron": { "available": true }, "kanban": { "available": false } },
+              "boards": []
+            }
+            """.trimIndent(),
+        )
+        val items = AutomationParser.parseSnapshot(el).items
+        assertEquals("j_native", items[0].jobId)
+        assertEquals("j_alias", items[1].jobId)
+    }
 }

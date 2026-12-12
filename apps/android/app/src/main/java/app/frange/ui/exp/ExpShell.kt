@@ -45,7 +45,6 @@ import androidx.compose.ui.unit.sp
 import app.frange.mobile.R
 import app.frange.store.SettingsModel
 import app.frange.store.WorkspaceViewModel
-import app.frange.ui.AutomationScreen
 import app.frange.ui.InterfrangeIconAction
 import app.frange.ui.SettingsSheet
 import app.frange.ui.Theme
@@ -129,11 +128,7 @@ fun ExpShell(
                             )
                         }
                         ExpTab.Bots -> ExpBotsTab(vm, openChats = { tab = ExpTab.Chats })
-                        ExpTab.Automations -> AutomationScreen(
-                            client = vm.client,
-                            onBack = { tab = ExpTab.Chats },
-                            embedded = true,
-                        )
+                        ExpTab.Automations -> ExpAutomationTab(client = vm.client)
                     }
                 }
 

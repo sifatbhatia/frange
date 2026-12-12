@@ -372,6 +372,29 @@ private fun Transcript(model: ChatModel, copy: (String) -> Unit, modifier: Modif
     ) {
         if (model.opening) {
             item { LoadingLabel("Opening conversation…") }
+        } else if (items.isEmpty()) {
+            item(key = "transcript-empty") {
+                Column(
+                    Modifier
+                        .fillParentMaxSize()
+                        .padding(horizontal = 20.dp, vertical = 24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        if (model.selection == null) "Start a conversation" else "No messages yet",
+                        style = Theme.body.copy(fontSize = 18.sp, color = Theme.textBright),
+                    )
+                    Text(
+                        if (model.selection == null) {
+                            "Send a message below to talk with Hermes."
+                        } else {
+                            "Your messages will appear here."
+                        },
+                        style = Theme.monoLabel.copy(color = Theme.textDim),
+                    )
+                }
+            }
         } else {
             items(items, key = { it.id }) { item ->
                 TranscriptRow(item, model, copy)

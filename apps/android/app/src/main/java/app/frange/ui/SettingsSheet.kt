@@ -46,6 +46,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 
 /** One scheduled job row as Hermes reports it. */
@@ -118,20 +120,24 @@ fun SettingsSheet(
                     "cron.manage",
                     mapOf("action" to jsonString("list"), "include_disabled" to kotlinx.serialization.json.JsonPrimitive(true)),
                 )
-                val list = ((result as? JsonObject)?.get("jobs") as? JsonArray) ?: JsonArray(emptyList())
+                val resultObject = result as? JsonObject
+                val cronError = resultObject?.get("error")?.jsonPrimitive?.contentOrNull
+                val cronFailed = resultObject?.get("success")?.jsonPrimitive?.booleanOrNull == false
+                if (cronFailed || !cronError.isNullOrBlank()) throw IllegalStateException(cronError ?: "Cron list failed.")
+                val list = (resultObject?.get("jobs") as? JsonArray) ?: JsonArray(emptyList())
                 list.mapNotNull { item ->
                     val job = item as? JsonObject ?: return@mapNotNull null
-                    val id = job["job_id"]?.jsonPrimitive?.content ?: return@mapNotNull null
-                    val name = job["name"]?.jsonPrimitive?.content ?: id
-                    val paused = job["enabled"]?.jsonPrimitive?.content?.equals("false") == true ||
-                        job["state"]?.jsonPrimitive?.content == "paused"
-                    val next = job["next_run_at"]?.jsonPrimitive?.content?.let { raw ->
+                    val id = job["job_id"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+                    val name = job["name"]?.jsonPrimitive?.contentOrNull ?: id
+                    val paused = job["enabled"]?.jsonPrimitive?.booleanOrNull == false ||
+                        job["state"]?.jsonPrimitive?.contentOrNull == "paused"
+                    val next = job["next_run_at"]?.jsonPrimitive?.contentOrNull?.let { raw ->
                         try {
                             ZonedDateTime.parse(raw).format(DateTimeFormatter.ofPattern("EEE HH:mm"))
                         } catch (_: Exception) { null }
                     }
-                    val last = job["last_status"]?.jsonPrimitive?.content
-                    val schedule = job["schedule"]?.jsonPrimitive?.content ?: ""
+                    val last = job["last_status"]?.jsonPrimitive?.contentOrNull
+                    val schedule = job["schedule"]?.jsonPrimitive?.contentOrNull ?: ""
                     val detail = buildString {
                         append(schedule)
                         append("  ·  ")
@@ -401,14 +407,20 @@ fun SettingsSheet(
                                 scope.launch {
                                     withContext(Dispatchers.IO) {
                                         try {
-                                            client.rpcResult(
+                                            val result = client.rpcResult(
                                                 "cron.manage",
                                                 mapOf(
                                                     "action" to jsonString(if (job.paused) "resume" else "pause"),
                                                     "name" to jsonString(job.id),
                                                 ),
                                             )
-                                        } catch (_: Exception) { /* the list reloads either way */ }
+                                            val obj = result as? JsonObject
+                                            val cronError = obj?.get("error")?.jsonPrimitive?.contentOrNull
+                                            val cronFailed = obj?.get("success")?.jsonPrimitive?.booleanOrNull == false
+                                            if (cronFailed || !cronError.isNullOrBlank()) throw IllegalStateException(cronError ?: "Cron update failed.")
+                                        } catch (e: Exception) {
+                                            jobsNote = "Couldn’t update job — ${e.message?.substringBefore('\n') ?: "unknown error"}"
+                                        }
                                     }
                                     reloadTick++
                                 }

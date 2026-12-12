@@ -220,7 +220,7 @@ object AutomationParser {
             title = obj["title"].asStr() ?: id,
             group = obj["group"].asStr() ?: "paused",
             needsAttention = obj["needsAttention"].asBool(),
-            jobId = obj["jobId"].asStr(),
+            jobId = cronJobId(obj),
             enabled = obj["enabled"].asBool(),
             state = obj["state"].asStr(),
             schedule = obj["schedule"].asStr(),
@@ -247,6 +247,17 @@ object AutomationParser {
             childIds = obj["childIds"].asStrList(),
             sessionId = obj["sessionId"].asStr(),
         )
+    }
+
+    /** Accept the unified field plus native/gateway aliases without treating a display name as an id. */
+    private fun cronJobId(obj: JsonObject): String? {
+        obj["jobId"].asStr()?.let { return it }
+        obj["job_id"].asStr()?.let { return it }
+        (obj["raw"] as? JsonObject)?.let { raw ->
+            raw["job_id"].asStr()?.let { return it }
+            raw["id"].asStr()?.let { return it }
+        }
+        return obj["id"].asStr()?.takeIf { it.startsWith("cron:") }?.removePrefix("cron:")
     }
 
     private fun parseSource(el: JsonElement?, defaultMode: String): AutomationSourceStatus {

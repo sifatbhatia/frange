@@ -30,6 +30,14 @@ public static class Notifications
     /// <summary>A restart handoff is kept separate from a toast-open handoff.</summary>
     public static string? PendingRestartThreadId { get; set; }
 
+    /// <summary>Pairing changes invalidate every in-memory conversation handoff.</summary>
+    public static void ClearTransientHandoffs()
+    {
+        PendingThreadId = null;
+        PendingRestartThreadId = null;
+        App.ActiveThreadId = null;
+    }
+
     /// <summary>Packaged apps register once at startup; toasts then survive the window going to the background.</summary>
     public static void Register()
     {

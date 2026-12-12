@@ -12,6 +12,10 @@ public sealed partial class BotDetailViewModel : ObservableObject
     private readonly BridgeClient _bridge;
     private readonly BotPresenceService _presence;
     private string? _cronMutationProfile;
+    private JsonArray? _loadedFallbacks;
+    private string _loadedFallbackProvider = "";
+    private string _loadedFallbackModel = "";
+    private bool _configLoaded;
 
     public BotDetailViewModel(BridgeClient bridge, string profile, string title, string? canonicalId)
     {
@@ -68,7 +72,7 @@ public sealed partial class BotDetailViewModel : ObservableObject
     public bool HasError => !string.IsNullOrWhiteSpace(Error);
     public bool HasConfigStatus => !string.IsNullOrWhiteSpace(ConfigStatus);
     public bool HasCreateStatus => !string.IsNullOrWhiteSpace(CreateStatus);
-    public bool CanSaveConfig => !IsSavingConfig;
+    public bool CanSaveConfig => !IsSavingConfig && _configLoaded;
     public bool CanCreateBot => !IsCreatingBot && !string.IsNullOrWhiteSpace(NewBotName);
     public bool HasDescription => Description.Trim().Length > 0;
     public bool HasSoul => Soul.Trim().Length > 0;
@@ -120,7 +124,8 @@ public sealed partial class BotDetailViewModel : ObservableObject
             EditModel = cfg["model"]?.GetValue<string>() ?? "";
             EditSoul = cfg["soul"]?.GetValue<string>() ?? Soul;
             EditSeatable = cfg["seatable"]?.GetValue<bool>() ?? true;
-            if (cfg["fallbackProviders"] is JsonArray arr && arr.Count > 0 && arr[0] is JsonObject fb)
+            _loadedFallbacks = cfg["fallbackProviders"] is JsonArray arr ? (JsonArray)arr.DeepClone() : new JsonArray();
+            if (_loadedFallbacks.Count > 0 && _loadedFallbacks[0] is JsonObject fb)
             {
                 EditFallbackProvider = fb["provider"]?.GetValue<string>() ?? "";
                 EditFallbackModel = fb["model"]?.GetValue<string>() ?? "";
@@ -130,13 +135,22 @@ public sealed partial class BotDetailViewModel : ObservableObject
                 EditFallbackProvider = "";
                 EditFallbackModel = "";
             }
+            _loadedFallbackProvider = EditFallbackProvider;
+            _loadedFallbackModel = EditFallbackModel;
+            _configLoaded = true;
+            OnPropertyChanged(nameof(CanSaveConfig));
         }
-        catch { /* older bridge or read failure: keep defaults */ }
+        catch (Exception e)
+        {
+            _configLoaded = false;
+            Error = $"Couldn’t load bot settings — {Errors.Friendly(e, _bridge)}";
+            OnPropertyChanged(nameof(CanSaveConfig));
+        }
     }
 
     public async Task SaveConfigAsync()
     {
-        if (IsSavingConfig) return;
+        if (!CanSaveConfig) return;
         IsSavingConfig = true;
         ConfigStatus = null;
         Error = null;
@@ -150,16 +164,10 @@ public sealed partial class BotDetailViewModel : ObservableObject
                 ["model"] = EditModel.Trim(),
                 ["seatable"] = EditSeatable,
             };
-            var fallbacks = new JsonArray();
-            if (!string.IsNullOrWhiteSpace(EditFallbackProvider) && !string.IsNullOrWhiteSpace(EditFallbackModel))
-            {
-                fallbacks.Add(new JsonObject
-                {
-                    ["provider"] = EditFallbackProvider.Trim(),
-                    ["model"] = EditFallbackModel.Trim(),
-                });
-            }
-            body["fallbackProviders"] = fallbacks;
+            if (BotControlContracts.FallbacksForSave(
+                    _configLoaded, _loadedFallbacks, _loadedFallbackProvider, _loadedFallbackModel,
+                    EditFallbackProvider, EditFallbackModel) is { } fallbacks)
+                body["fallbackProviders"] = fallbacks;
             await _bridge.SaveBotConfigAsync(body);
             Soul = EditSoul;
             ConfigStatus = "Saved persona, model & fallback.";
@@ -265,6 +273,7 @@ public sealed partial class BotDetailViewModel : ObservableObject
             {
                 result = await _bridge.RpcAsync("cron.manage", list, null, 60_000);
             }
+            BotControlContracts.EnsureCronSuccess(result, "list");
             Replace(CronJobs, BotDetailParser.ParseCronJobs(result));
             var scoped = result["scoped"]?.GetValue<string>();
             // `scoped` is the only proof that the gateway understood profile scoping. Merely
@@ -304,7 +313,8 @@ public sealed partial class BotDetailViewModel : ObservableObject
                 ["name"] = job.Id,
             };
             if (_cronMutationProfile is not null) mutation["profile"] = _cronMutationProfile;
-            await _bridge.RpcAsync("cron.manage", mutation, null, 60_000);
+            var result = await _bridge.RpcAsync("cron.manage", mutation, null, 60_000);
+            BotControlContracts.EnsureCronSuccess(result, job.ActionLabel);
             await LoadCronAsync();
         }
         catch (Exception e)

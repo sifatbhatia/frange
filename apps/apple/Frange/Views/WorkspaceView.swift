@@ -65,6 +65,19 @@ struct WorkspaceView: View {
             activeRoom = nil
             activeBot = nil
         }
+        .onChange(of: pendingActivityURL, initial: true) { _, url in
+            guard let url else { return }
+            pendingActivityURL = nil
+            guard let parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
+                  parts.scheme == "hermescompanion", parts.host == "activity",
+                  let thread = parts.queryItems?.first(where: { $0.name == "thread" })?.value,
+                  !thread.isEmpty else { return }
+            let selection = parts.queryItems?.first(where: { $0.name == "selection" })?.value
+            activeRoom = nil
+            activeBot = nil
+            compactColumn = .detail
+            Task { await chat.openActivity(thread: thread, selection: selection) }
+        }
         // Push-first sync via `/api/frange/events` with a quiet 60s backstop while active.
         .task(id: scenePhase) {
             guard scenePhase == .active else { return }
@@ -343,43 +356,10 @@ private struct LiquidWorkspaceShell: View {
                 activeBot = nil
             }
         }
-        .onChange(of: pendingActivityURL, initial: true) { _, url in
-            guard let url else { return }
-            openActivity(url)
-        }
+
     }
 
-    private func openActivity(_ url: URL) {
-        guard let parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
-              parts.scheme == "hermescompanion", parts.host == "activity",
-              let thread = parts.queryItems?.first(where: { $0.name == "thread" })?.value,
-              !thread.isEmpty else { pendingActivityURL = nil; return }
-        let selection = parts.queryItems?.first(where: { $0.name == "selection" })?.value
-        pendingActivityURL = nil
-        selectedTab = .chats
-        if thread == chat.threadID {
-            activeRoom = nil
-            activeBot = nil
-            chatPath = [WorkspaceRoute(.currentChat)]
-            return
-        }
-        guard chat.canChangeThread else {
-            chat.error = "Finish or stop the current reply before opening another conversation."
-            return
-        }
-        let destination: ChatModel.Destination
-        if let selection, selection.hasPrefix("bot:") {
-            let profile = String(selection.dropFirst(4))
-            destination = .bot(profile: profile, title: profile)
-        } else if let selection, selection.hasPrefix("agentThread:") {
-            destination = .agentThread(id: String(selection.dropFirst(12)), title: "Conversation", name: nil)
-        } else if let selection, selection.hasPrefix("session:") {
-            destination = .session(id: String(selection.dropFirst(8)), title: "Conversation")
-        } else {
-            destination = .session(id: thread, title: "Conversation")
-        }
-        openChatAndPush(destination)
-    }
+
 
     private var wordmark: some View {
         HStack(spacing: 8) {

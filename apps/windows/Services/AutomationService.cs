@@ -20,42 +20,12 @@ public sealed class AutomationService(BridgeClient bridge)
         return AutomationParser.ParseKanbanTaskDetail(node);
     }
 
-    public Task<JsonNode> CreateCronAsync(string? name, string schedule, string prompt, string? deliver = null, CancellationToken ct = default)
-    {
-        var body = new JsonObject
-        {
-            ["action"] = "add",
-            ["schedule"] = schedule.Trim(),
-            ["prompt"] = prompt.Trim(),
-        };
-        if (!string.IsNullOrWhiteSpace(name)) body["name"] = name.Trim();
-        if (!string.IsNullOrWhiteSpace(deliver)) body["deliver"] = deliver.Trim();
-        return bridge.SendAsync(HttpMethod.Post, "/api/automation/cron", body, ct);
-    }
+    public Task<JsonNode> CreateCronAsync(string? name, string schedule, string prompt, string? deliver = null, CancellationToken ct = default) =>
+        bridge.SendAsync(HttpMethod.Post, "/api/automation/cron", CronContract.Create(name, schedule, prompt, deliver), ct);
 
-    public Task<JsonNode> ToggleCronAsync(AutomationItem item, CancellationToken ct = default)
-    {
-        if (!item.IsCron || string.IsNullOrWhiteSpace(item.JobId))
-            throw new InvalidOperationException("Only cron items can be paused or resumed.");
-        var body = new JsonObject
-        {
-            ["action"] = item.Enabled ? "pause" : "resume",
-            ["name"] = item.JobId,
-        };
-        if (!string.IsNullOrWhiteSpace(item.ScopedProfile)) body["profile"] = item.ScopedProfile;
-        return bridge.SendAsync(HttpMethod.Post, "/api/automation/cron", body, ct);
-    }
+    public Task<JsonNode> ToggleCronAsync(AutomationItem item, CancellationToken ct = default) =>
+        bridge.SendAsync(HttpMethod.Post, "/api/automation/cron", CronContract.Mutation(item, item.Enabled ? "pause" : "resume"), ct);
 
-    public Task<JsonNode> RemoveCronAsync(AutomationItem item, CancellationToken ct = default)
-    {
-        if (!item.IsCron || string.IsNullOrWhiteSpace(item.JobId))
-            throw new InvalidOperationException("Only cron items can be removed.");
-        var body = new JsonObject
-        {
-            ["action"] = "remove",
-            ["name"] = item.JobId,
-        };
-        if (!string.IsNullOrWhiteSpace(item.ScopedProfile)) body["profile"] = item.ScopedProfile;
-        return bridge.SendAsync(HttpMethod.Post, "/api/automation/cron", body, ct);
-    }
+    public Task<JsonNode> RemoveCronAsync(AutomationItem item, CancellationToken ct = default) =>
+        bridge.SendAsync(HttpMethod.Post, "/api/automation/cron", CronContract.Mutation(item, "remove"), ct);
 }

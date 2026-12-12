@@ -87,6 +87,7 @@ fun RoomViewScreen(
     showMenu: Boolean,
     onMenu: () -> Unit,
     onSettings: () -> Unit,
+    embedded: Boolean = false,
 ) {
     val scope = rememberCoroutineScope()
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -117,7 +118,7 @@ fun RoomViewScreen(
     }
 
     Column(Modifier.fillMaxSize().background(Theme.canvas).imePadding()) {
-        RoomHeader(model, showMenu, onMenu, onSettings)
+        RoomHeader(model, showMenu, onMenu, onSettings, embedded)
         PresenceStrip(model)
         Box(Modifier.weight(1f).fillMaxWidth()) {
             val density = LocalDensity.current
@@ -142,13 +143,14 @@ private fun RoomHeader(
     showMenu: Boolean,
     onMenu: () -> Unit,
     onSettings: () -> Unit,
+    embedded: Boolean = false,
 ) {
     Column {
         Row(
             Modifier
                 .fillMaxWidth()
                 .background(Theme.canvas)
-                .statusBarsPadding()
+                .then(if (embedded) Modifier else Modifier.statusBarsPadding())
                 .height(48.dp)
                 .padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,

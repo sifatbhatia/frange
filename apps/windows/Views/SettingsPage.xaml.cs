@@ -261,6 +261,7 @@ public sealed partial class SettingsPage : Page
 
     private void OnDisconnect(object sender, RoutedEventArgs e)
     {
+        ChatPage.ClearTransientHandoffs();
         Pairing.Clear();
         App.Bridge = null;
         Frame.BackStack.Clear();
@@ -288,6 +289,9 @@ public sealed partial class SettingsPage : Page
         try
         {
             var result = await bridge.RpcAsync("cron.manage", new JsonObject { ["action"] = "list", ["include_disabled"] = true });
+            var cronError = result["error"]?.GetValue<string>();
+            if (!string.IsNullOrWhiteSpace(cronError) || result["success"]?.GetValue<bool>() == false)
+                throw new InvalidOperationException(string.IsNullOrWhiteSpace(cronError) ? "Cron list failed." : cronError);
             var jobs = result["jobs"]?.AsArray() ?? [];
             JobsPanel.Children.Clear();
             JobsNote.Visibility = jobs.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -296,7 +300,8 @@ public sealed partial class SettingsPage : Page
         }
         catch (Exception ex)
         {
-            JobsNote.Text = $"Couldn’t load jobs — {ex.Message}";
+            JobsNote.Text = $"Couldn’t load jobs — {Errors.Friendly(ex, bridge)}";
+            JobsNote.Visibility = Visibility.Visible;
         }
     }
 
@@ -325,7 +330,18 @@ public sealed partial class SettingsPage : Page
         };
         toggle.Click += async (_, _) =>
         {
-            try { await bridge.RpcAsync("cron.manage", new JsonObject { ["action"] = paused ? "resume" : "pause", ["name"] = id }); } catch { /* the list reloads either way */ }
+            try
+            {
+                var result = await bridge.RpcAsync("cron.manage", new JsonObject { ["action"] = paused ? "resume" : "pause", ["name"] = id });
+                var cronError = result["error"]?.GetValue<string>();
+                if (!string.IsNullOrWhiteSpace(cronError) || result["success"]?.GetValue<bool>() == false)
+                    throw new InvalidOperationException(string.IsNullOrWhiteSpace(cronError) ? "Cron update failed." : cronError);
+            }
+            catch (Exception ex)
+            {
+                JobsNote.Text = $"Couldn’t update job — {Errors.Friendly(ex, bridge)}";
+                JobsNote.Visibility = Visibility.Visible;
+            }
             await LoadJobsAsync(bridge);
         };
         Grid.SetColumn(toggle, 1);

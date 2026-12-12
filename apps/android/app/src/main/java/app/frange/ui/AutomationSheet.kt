@@ -64,6 +64,7 @@ fun AutomationScreen(
     var sourceSummary by remember { mutableStateOf("Loading automation sources…") }
     var error by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(false) }
+    var mutating by remember { mutableStateOf(false) }
     var selectedItem by remember { mutableStateOf<AutomationItem?>(null) }
     var selectedDetail by remember { mutableStateOf<KanbanTaskDetail?>(null) }
     var showNewJob by remember { mutableStateOf(false) }
@@ -167,17 +168,22 @@ fun AutomationScreen(
                         if (item.isCron && item.jobId != null) {
                             InterfrangeAction(
                                 onClick = {
-                                    scope.launch {
-                                        try {
-                                            val params = mutableMapOf(
-                                                "action" to jsonString(if (item.enabled) "pause" else "resume"),
-                                                "name" to jsonString(item.jobId),
-                                            )
-                                            item.scopedProfile?.let { params["profile"] = jsonString(it) }
-                                            client.automationCron(params)
-                                            load()
-                                        } catch (e: Exception) {
-                                            error = "Couldn’t update job — ${BridgeFailure.friendly(e, client.host)}"
+                                    if (!mutating) {
+                                        mutating = true
+                                        scope.launch {
+                                            try {
+                                                val params = mutableMapOf(
+                                                    "action" to jsonString(if (item.enabled) "pause" else "resume"),
+                                                    "job_id" to jsonString(item.jobId),
+                                                )
+                                                item.scopedProfile?.let { params["profile"] = jsonString(it) }
+                                                client.automationCron(params)
+                                                load()
+                                            } catch (e: Exception) {
+                                                error = "Couldn’t update job — ${BridgeFailure.friendly(e, client.host)}"
+                                            } finally {
+                                                mutating = false
+                                            }
                                         }
                                     }
                                 },
@@ -226,7 +232,7 @@ fun AutomationScreen(
             },
             confirmButton = {
                 if (item.isCron) {
-                    TextButton(onClick = { confirmRemove = item; selectedItem = null }) {
+                    TextButton(onClick = { if (!mutating) { confirmRemove = item; selectedItem = null } }) {
                         Text("Remove", color = Theme.error)
                     }
                 } else {
@@ -249,16 +255,20 @@ fun AutomationScreen(
             text = { Text("This removes the scheduled job from Hermes.", color = Theme.textDim) },
             confirmButton = {
                 TextButton(onClick = {
+                    if (mutating) return@TextButton
                     val target = item
                     confirmRemove = null
+                    mutating = true
                     scope.launch {
                         try {
-                            val params = mutableMapOf("action" to jsonString("remove"), "name" to jsonString(target.jobId.orEmpty()))
+                            val params = mutableMapOf("action" to jsonString("remove"), "job_id" to jsonString(target.jobId.orEmpty()))
                             target.scopedProfile?.let { params["profile"] = jsonString(it) }
                             client.automationCron(params)
                             load()
                         } catch (e: Exception) {
                             error = "Couldn’t remove job — ${BridgeFailure.friendly(e, client.host)}"
+                        } finally {
+                            mutating = false
                         }
                     }
                 }) { Text("Remove", color = Theme.error) }

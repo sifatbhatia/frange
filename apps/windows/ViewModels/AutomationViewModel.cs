@@ -10,6 +10,8 @@ public sealed partial class AutomationViewModel : ObservableObject
     private readonly BridgeClient _bridge;
     private readonly AutomationService _service;
     private IReadOnlyList<AutomationItem> _allItems = [];
+    private int _loadVersion;
+    private int _detailVersion;
 
     public ObservableCollection<AutomationItem> Items { get; } = [];
     public ObservableCollection<KanbanTaskRunSummary> SelectedRuns { get; } = [];
@@ -104,6 +106,7 @@ public sealed partial class AutomationViewModel : ObservableObject
     partial void OnErrorChanged(string? value) => OnPropertyChanged(nameof(HasError));
     partial void OnDetailErrorChanged(string? value) => OnPropertyChanged(nameof(HasDetailError));
     partial void OnIsLoadingChanged(bool value) => OnPropertyChanged(nameof(IsEmpty));
+    partial void OnIsBusyChanged(bool value) => OnPropertyChanged(nameof(IsEmpty));
 
     partial void OnSelectedItemChanged(AutomationItem? value)
     {
@@ -112,7 +115,9 @@ public sealed partial class AutomationViewModel : ObservableObject
         SelectedRuns.Clear();
         NotifyDetailChanged();
         if (value is { IsKanban: true, BoardSlug: not null, TaskId: not null })
-            _ = LoadKanbanDetailAsync(value.BoardSlug, value.TaskId);
+            _ = LoadKanbanDetailAsync(value.BoardSlug, value.TaskId, ++_detailVersion);
+        else
+            _detailVersion++;
     }
 
     partial void OnSelectedKanbanDetailChanged(KanbanTaskDetail? value)
@@ -142,29 +147,37 @@ public sealed partial class AutomationViewModel : ObservableObject
 
     public async Task LoadAsync()
     {
+        var version = ++_loadVersion;
+        var includeArchived = IncludeArchived;
         IsLoading = true;
         Error = null;
         try
         {
             var selectedId = SelectedItem?.Id;
-            var snapshot = await _service.ListAsync(IncludeArchived);
+            var snapshot = await _service.ListAsync(includeArchived);
+            if (version != _loadVersion) return;
             _allItems = snapshot.Items;
             SourceSummary = AutomationParser.BuildSourceSummary(snapshot);
             ApplyFilter(selectedId);
         }
         catch (Exception ex)
         {
+            if (version != _loadVersion) return;
             Error = $"Couldn’t load automation — {Errors.Friendly(ex, _bridge)}";
         }
         finally
         {
-            IsLoading = false;
-            OnPropertyChanged(nameof(IsEmpty));
+            if (version == _loadVersion)
+            {
+                IsLoading = false;
+                OnPropertyChanged(nameof(IsEmpty));
+            }
         }
     }
 
     public async Task CreateCronAsync(string? name, string schedule, string prompt, string? deliver)
     {
+        if (IsBusy) return;
         IsBusy = true;
         Error = null;
         try
@@ -184,6 +197,7 @@ public sealed partial class AutomationViewModel : ObservableObject
 
     public async Task ToggleCronAsync(AutomationItem item)
     {
+        if (IsBusy) return;
         IsBusy = true;
         Error = null;
         try
@@ -203,6 +217,7 @@ public sealed partial class AutomationViewModel : ObservableObject
 
     public async Task RemoveCronAsync(AutomationItem item)
     {
+        if (IsBusy) return;
         IsBusy = true;
         Error = null;
         try
@@ -221,23 +236,24 @@ public sealed partial class AutomationViewModel : ObservableObject
         }
     }
 
-    private async Task LoadKanbanDetailAsync(string boardSlug, string taskId)
+    private async Task LoadKanbanDetailAsync(string boardSlug, string taskId, int version)
     {
         IsLoadingDetail = true;
         DetailError = null;
         try
         {
             var detail = await _service.GetKanbanTaskDetailAsync(boardSlug, taskId);
-            if (SelectedItem?.BoardSlug == boardSlug && SelectedItem?.TaskId == taskId)
-                SelectedKanbanDetail = detail;
+            if (version != _detailVersion || SelectedItem?.BoardSlug != boardSlug || SelectedItem?.TaskId != taskId) return;
+            SelectedKanbanDetail = detail;
         }
         catch (Exception ex)
         {
+            if (version != _detailVersion || SelectedItem?.BoardSlug != boardSlug || SelectedItem?.TaskId != taskId) return;
             DetailError = $"Couldn’t load task details — {Errors.Friendly(ex, _bridge)}";
         }
         finally
         {
-            IsLoadingDetail = false;
+            if (version == _detailVersion) IsLoadingDetail = false;
         }
     }
 

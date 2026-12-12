@@ -92,5 +92,6 @@ public sealed class ConnectionMonitor : IDisposable
     {
         BridgeClient.ReachabilityNoted -= OnReachabilityNoted;
         _cts.Cancel();
+        _cts.Dispose();
     }
 }

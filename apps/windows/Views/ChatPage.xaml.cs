@@ -1,6 +1,7 @@
 using Hermes.Models;
 using Hermes.Services;
 using Hermes.ViewModels;
+using System.Runtime.InteropServices.WindowsRuntime;
 using System.Text.Json.Nodes;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -39,6 +40,13 @@ public sealed partial class ChatPage : Page
         _pendingBotTitle = title;
     }
 
+    public static void ClearTransientHandoffs()
+    {
+        _pendingBotProfile = null;
+        _pendingBotTitle = null;
+        Notifications.ClearTransientHandoffs();
+    }
+
     // Follow the newest line while the user is at the bottom; stop following once they scroll up.
     private bool _stick = true;
     private bool _sidebarOpen = true;
@@ -59,18 +67,19 @@ public sealed partial class ChatPage : Page
     {
         base.OnNavigatedTo(e);
         // Coming back from Settings or a bot detail page: nothing to rebuild unless the bridge changed.
+        if (ViewModel is not null && ViewModel.Bridge != App.Bridge)
+        {
+            ClearTransientHandoffs();
+            _refreshTimer?.Stop();
+            _pushCts?.Cancel();
+            _pushCts?.Dispose();
+            _pushCts = null;
+            Notifications.OpenThread -= OnToastOpenThread;
+            ViewModel.Dispose();
+        }
         if (ViewModel is not null && ViewModel.Bridge == App.Bridge)
         {
-            if (Notifications.PendingRestartThreadId is { } restartPending)
-            {
-                Notifications.PendingRestartThreadId = null;
-                await ReopenAfterRestartAsync(restartPending);
-            }
-            if (Notifications.PendingThreadId is { } pending)
-            {
-                Notifications.PendingThreadId = null;
-                await ReopenAfterRestartAsync(pending);
-            }
+            await ConsumePendingHandoffsAsync();
             await OpenQueuedBotAsync();
             return;
         }
@@ -80,6 +89,7 @@ public sealed partial class ChatPage : Page
         // An invalid token anywhere means pairing is the only way forward.
         App.Bridge!.Unauthorized += () => DispatcherQueue.TryEnqueue(() =>
         {
+            ClearTransientHandoffs();
             Pairing.Clear();
             App.Bridge = null;
             Frame.BackStack.Clear();
@@ -126,6 +136,13 @@ public sealed partial class ChatPage : Page
         await Sidebar.LoadAsync();
         Input.Focus(FocusState.Programmatic);
         HookPaging();
+        await ConsumePendingHandoffsAsync();
+        await OpenQueuedBotAsync();
+    }
+
+    /// <summary>Consume restart and toast handoffs independently, in that order.</summary>
+    private async Task ConsumePendingHandoffsAsync()
+    {
         if (Notifications.PendingRestartThreadId is { } restartPending)
         {
             Notifications.PendingRestartThreadId = null;
@@ -136,7 +153,6 @@ public sealed partial class ChatPage : Page
             Notifications.PendingThreadId = null;
             await ReopenAfterRestartAsync(pending);
         }
-        await OpenQueuedBotAsync();
     }
 
     private async Task RunPushSyncAsync(BridgeClient bridge, CancellationToken ct)
@@ -219,7 +235,7 @@ public sealed partial class ChatPage : Page
     /// <summary>The only path that opens a bot DM: BotDetailPage navigates back, this page uses the existing flow.</summary>
     private async Task OpenQueuedBotAsync()
     {
-        if (_pendingBotProfile is not { } profile) return;
+        if (!ViewModel.CanChangeThread || _pendingBotProfile is not { } profile) return;
         var title = _pendingBotTitle;
         _pendingBotProfile = null;
         _pendingBotTitle = null;
@@ -235,14 +251,20 @@ public sealed partial class ChatPage : Page
     {
         DispatcherQueue.TryEnqueue(async () =>
         {
-            ViewModel.ThreadTitle = Sidebar.FindRow(threadId)?.Title ?? ViewModel.ThreadTitle;
-            await ViewModel.OpenAsync(threadId);
-            Input.Focus(FocusState.Programmatic);
+            if (!ViewModel.CanChangeThread) return;
+            try
+            {
+                ViewModel.ThreadTitle = Sidebar.FindRow(threadId)?.Title ?? ViewModel.ThreadTitle;
+                await ViewModel.OpenAsync(threadId);
+                Input.Focus(FocusState.Programmatic);
+            }
+            catch (Exception ex) { ViewModel.Error = Errors.Friendly(ex, ViewModel.Bridge); }
         });
     }
 
     private async Task ReopenAfterRestartAsync(string threadId)
     {
+        if (!ViewModel.CanChangeThread) return;
         ViewModel.ThreadTitle = Sidebar.FindRow(threadId)?.Title ?? ViewModel.ThreadTitle;
         var botProfile = threadId.StartsWith("bot:", StringComparison.Ordinal) ? threadId[4..] : null;
         await ViewModel.OpenAsync(threadId, botProfile);
@@ -381,15 +403,19 @@ public sealed partial class ChatPage : Page
     private async void OnSidebarHeaderAction(object sender, RoutedEventArgs e)
     {
         if (sender is not FrameworkElement { DataContext: SidebarHeader header } || header.ActionLabel != "+ New room") return;
-        var created = await Views.CreateRoomDialog.CreateAsync(XamlRoot, Sidebar.Rooms, Sidebar.SeatableProfiles);
-        if (created is null) return;
-        await Sidebar.LoadAsync();
-        OpenRoomSurface(Sidebar.FindRoom(created.StableId)?.Room ?? created);
+        try
+        {
+            var created = await Views.CreateRoomDialog.CreateAsync(XamlRoot, Sidebar.Rooms, Sidebar.SeatableProfiles);
+            if (created is null) return;
+            await Sidebar.LoadAsync();
+            OpenRoomSurface(Sidebar.FindRoom(created.StableId)?.Room ?? created);
+        }
+        catch (Exception ex) { ViewModel.Error = Errors.Friendly(ex, ViewModel.Bridge); }
     }
 
     private async void OnSessionClick(object sender, ItemClickEventArgs e)
     {
-        if (e.ClickedItem is not SidebarRow row) return;
+        if (e.ClickedItem is not SidebarRow row || !ViewModel.CanChangeThread) return;
         if (row.RoomId is not null)
         {
             if (row.Room is not null) OpenRoomSurface(row.Room);
@@ -402,10 +428,14 @@ public sealed partial class ChatPage : Page
         }
         CloseRoomSurface();
         ViewModel.ThreadTitle = row.Title;
-        if (row.AgentId is { } agent) await ViewModel.StartAgentAsync(agent, row.Title);
-        else await ViewModel.OpenAsync(row.Id);
-        if (!_wide) SetSidebar(false);
-        Input.Focus(FocusState.Programmatic);
+        try
+        {
+            if (row.AgentId is { } agent) await ViewModel.StartAgentAsync(agent, row.Title);
+            else await ViewModel.OpenAsync(row.Id);
+            if (!_wide) SetSidebar(false);
+            Input.Focus(FocusState.Programmatic);
+        }
+        catch (Exception ex) { ViewModel.Error = Errors.Friendly(ex, ViewModel.Bridge); }
     }
 
     private void OnSelectConversations(object sender, RoutedEventArgs e)
@@ -450,6 +480,8 @@ public sealed partial class ChatPage : Page
 
     private async void OnDeleteSelected(object sender, RoutedEventArgs e)
     {
+        try
+        {
         var rows = SessionList.SelectedItems.OfType<SidebarRow>().Where(row => row.Deletable && !IsRowRunning(row)).ToArray();
         if (rows.Length == 0 || _deletingConversations) return;
         var dialog = new ContentDialog
@@ -483,6 +515,14 @@ public sealed partial class ChatPage : Page
         SessionList.IsEnabled = true;
         OnCancelSelection(sender, e);
         if (failed > 0) Sidebar.Error = $"Couldn’t delete {failed} conversation(s). Try again.";
+        }
+        catch (Exception ex)
+        {
+            _deletingConversations = false;
+            CancelSelectionButton.IsEnabled = true;
+            SessionList.IsEnabled = true;
+            ViewModel.Error = Errors.Friendly(ex, ViewModel.Bridge);
+        }
     }
 
     private void OnNewChat(object sender, RoutedEventArgs e)
@@ -517,6 +557,8 @@ public sealed partial class ChatPage : Page
     /// <summary>Delete key on a focused sidebar row.</summary>
     private async void OnSessionListKeyDown(object sender, KeyRoutedEventArgs e)
     {
+        try
+        {
         if (e.Key != VirtualKey.Delete) return;
         if (FocusManager.GetFocusedElement(XamlRoot) is not DependencyObject focused) return;
         for (DependencyObject? d = focused; d is not null; d = VisualTreeHelper.GetParent(d))
@@ -528,6 +570,8 @@ public sealed partial class ChatPage : Page
                 return;
             }
         }
+        }
+        catch (Exception ex) { ViewModel.Error = Errors.Friendly(ex, ViewModel.Bridge); }
     }
 
     private bool IsRowRunning(SidebarRow row) => ViewModel.IsRunning && (row.Id == ViewModel.ThreadId || row.Id == Sidebar.ActiveId);
@@ -574,7 +618,8 @@ public sealed partial class ChatPage : Page
             }
             finally { deferral.Complete(); }
         };
-        await dialog.ShowAsync();
+        try { await dialog.ShowAsync(); }
+        catch (Exception ex) { ViewModel.Error = Errors.Friendly(ex, ViewModel.Bridge); }
     }
 
     private async Task DeleteConversationAsync(SidebarRow row)
@@ -597,9 +642,9 @@ public sealed partial class ChatPage : Page
                 },
             },
         };
-        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
         try
         {
+            if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
             await Sidebar.DeleteAsync(row);
             if (row.Id == ViewModel.ThreadId || row.Id == Sidebar.ActiveId) ViewModel.NewChat();
         }
@@ -660,17 +705,21 @@ public sealed partial class ChatPage : Page
         var shift = Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Shift).HasFlag(CoreVirtualKeyStates.Down);
         if (shift) return;
         e.Handled = true;
-        if (ViewModel.SendCommand.CanExecute(null)) ViewModel.SendCommand.Execute(null);
-        else if (ViewModel.CanRedirect) ViewModel.RedirectCommand.Execute(null);
+        if (ViewModel.CanRedirect) ViewModel.RedirectCommand.Execute(null);
+        else if (ViewModel.CanSend && ViewModel.SendCommand.CanExecute(null)) ViewModel.SendCommand.Execute(null);
     }
 
     private async void OnAttach(object sender, RoutedEventArgs e)
     {
-        var picker = new FileOpenPicker();
-        WinRT.Interop.InitializeWithWindow.Initialize(picker, App.WindowHandle);
-        picker.FileTypeFilter.Add("*");
-        var files = await picker.PickMultipleFilesAsync();
-        if (files is not null) await AddItemsAsync(files);
+        try
+        {
+            var picker = new FileOpenPicker();
+            WinRT.Interop.InitializeWithWindow.Initialize(picker, App.WindowHandle);
+            picker.FileTypeFilter.Add("*");
+            var files = await picker.PickMultipleFilesAsync();
+            if (files is not null) await AddItemsAsync(files);
+        }
+        catch (Exception ex) { ViewModel.Error = $"Couldn’t attach files — {ex.Message}"; }
     }
 
     private void OnRemoveAttachment(object sender, RoutedEventArgs e)
@@ -698,21 +747,32 @@ public sealed partial class ChatPage : Page
     /// <summary>Pasting files or a screenshot attaches them; pasting text works as usual.</summary>
     private async void OnPaste(object sender, TextControlPasteEventArgs e)
     {
-        var view = Clipboard.GetContent();
-        if (view.Contains(StandardDataFormats.StorageItems))
+        try
         {
-            e.Handled = true;
-            await AddItemsAsync(await view.GetStorageItemsAsync());
+            var view = Clipboard.GetContent();
+            if (view.Contains(StandardDataFormats.StorageItems))
+            {
+                e.Handled = true;
+                await AddItemsAsync(await view.GetStorageItemsAsync());
+            }
+            else if (view.Contains(StandardDataFormats.Bitmap))
+            {
+                e.Handled = true;
+                var reference = await view.GetBitmapAsync();
+                using var source = await reference.OpenReadAsync();
+                var decoder = await Windows.Graphics.Imaging.BitmapDecoder.CreateAsync(source);
+                using var bitmap = await decoder.GetSoftwareBitmapAsync();
+                using var output = new Windows.Storage.Streams.InMemoryRandomAccessStream();
+                var encoder = await Windows.Graphics.Imaging.BitmapEncoder.CreateAsync(Windows.Graphics.Imaging.BitmapEncoder.PngEncoderId, output);
+                encoder.SetSoftwareBitmap(bitmap);
+                await encoder.FlushAsync();
+                var bytes = new byte[output.Size];
+                output.Seek(0);
+                await output.ReadAsync(bytes.AsBuffer(), (uint)bytes.Length, Windows.Storage.Streams.InputStreamOptions.None);
+                ViewModel.AddAttachment($"pasted-{DateTime.Now:HHmmss}.png", "image/png", bytes);
+            }
         }
-        else if (view.Contains(StandardDataFormats.Bitmap))
-        {
-            e.Handled = true;
-            var reference = await view.GetBitmapAsync();
-            using var stream = await reference.OpenReadAsync();
-            var bytes = new byte[stream.Size];
-            await stream.AsStreamForRead().ReadExactlyAsync(bytes);
-            ViewModel.AddAttachment($"pasted-{DateTime.Now:HHmmss}.png", "image/png", bytes);
-        }
+        catch (Exception ex) { ViewModel.Error = $"Couldn’t paste attachment — {ex.Message}"; }
     }
 
     private void OnDragOver(object sender, DragEventArgs e)
@@ -725,6 +785,7 @@ public sealed partial class ChatPage : Page
     private async void OnDrop(object sender, DragEventArgs e)
     {
         if (!e.DataView.Contains(StandardDataFormats.StorageItems)) return;
-        await AddItemsAsync(await e.DataView.GetStorageItemsAsync());
+        try { await AddItemsAsync(await e.DataView.GetStorageItemsAsync()); }
+        catch (Exception ex) { ViewModel.Error = $"Couldn’t attach dropped files — {ex.Message}"; }
     }
 }

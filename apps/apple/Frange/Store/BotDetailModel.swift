@@ -10,6 +10,10 @@ final class BotDetailModel {
     private let client: BridgeClient
     private let presenceService: BotPresenceService
     private var cronMutationProfile: String?
+    private var loadedFallbacks: [JSONValue]?
+    private var loadedFallbackProvider = ""
+    private var loadedFallbackModel = ""
+    private var configLoaded = false
 
     var presence: BotPresenceState
     private(set) var description = ""
@@ -79,41 +83,40 @@ final class BotDetailModel {
                 editModel = map["model"]?.string ?? ""
                 editSoul = map["soul"]?.string ?? soul
                 editSeatable = map["seatable"]?.bool ?? true
-                if case .array(let fbs) = map["fallbackProviders"],
-                   case .object(let first) = fbs.first {
+                let fbs = map["fallbackProviders"]?.array ?? []
+                loadedFallbacks = fbs
+                if case .object(let first) = fbs.first {
                     editFallbackProvider = first["provider"]?.string ?? ""
                     editFallbackModel = first["model"]?.string ?? ""
                 } else {
                     editFallbackProvider = ""
                     editFallbackModel = ""
                 }
+                loadedFallbackProvider = editFallbackProvider
+                loadedFallbackModel = editFallbackModel
+                configLoaded = true
             }
-        } catch {
-            // Older bridge or read failure: keep defaults.
+        } catch let err {
+            configLoaded = false
+            error = "Couldn’t load bot settings — \(BridgeFailure.friendly(err, host: client.host))"
         }
     }
 
     func saveConfig() async {
-        guard !savingConfig else { return }
+        guard !savingConfig, configLoaded else { return }
         savingConfig = true
         configStatus = nil
         error = nil
         defer { savingConfig = false }
         do {
-            var fbs: [JSONValue] = []
-            let fp = editFallbackProvider.trimmingCharacters(in: .whitespacesAndNewlines)
-            let fm = editFallbackModel.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !fp.isEmpty && !fm.isEmpty {
-                fbs.append(.object(["provider": .string(fp), "model": .string(fm)]))
-            }
-            let body: [String: JSONValue] = [
+            var body: [String: JSONValue] = [
                 "profile": .string(profile),
                 "soul": .string(editSoul),
                 "provider": .string(editProvider.trimmingCharacters(in: .whitespacesAndNewlines)),
                 "model": .string(editModel.trimmingCharacters(in: .whitespacesAndNewlines)),
                 "seatable": .bool(editSeatable),
-                "fallbackProviders": .array(fbs),
             ]
+            if let fallbacks = fallbacksForSave() { body["fallbackProviders"] = .array(fallbacks) }
             _ = try await client.saveBotConfig(body)
             soul = editSoul
             configStatus = "Saved persona, model & fallback."
@@ -184,6 +187,7 @@ final class BotDetailModel {
                     throw scopedErr
                 }
             }
+            try ensureCronSuccess(result, action: "list")
             cronJobs = BotDetailParser.parseCronJobs(result)
             let scoped = BotDetailParser.cronScoped(result)
             cronMutationProfile = scoped
@@ -202,6 +206,7 @@ final class BotDetailModel {
     }
 
     func toggleCron(_ job: BotCronJob) async {
+        error = nil
         do {
             var params: [String: JSONValue] = [
                 "action": .string(job.paused ? "resume" : "pause"),
@@ -210,10 +215,32 @@ final class BotDetailModel {
             if let scoped = cronMutationProfile {
                 params["profile"] = .string(scoped)
             }
-            let _: JSONValue? = try await client.rpc("cron.manage", params: params, timeoutMs: 60_000)
+            let result: JSONValue? = try await client.rpc("cron.manage", params: params, timeoutMs: 60_000)
+            try ensureCronSuccess(result, action: job.paused ? "resume" : "pause")
             await loadCron()
         } catch let err {
             error = "Couldn’t update cron job — \(BridgeFailure.friendly(err, host: client.host))"
+        }
+    }
+
+    private func fallbacksForSave() -> [JSONValue]? {
+        guard configLoaded else { return nil }
+        let fp = editFallbackProvider.trimmingCharacters(in: .whitespacesAndNewlines)
+        let fm = editFallbackModel.trimmingCharacters(in: .whitespacesAndNewlines)
+        if fp == loadedFallbackProvider.trimmingCharacters(in: .whitespacesAndNewlines),
+           fm == loadedFallbackModel.trimmingCharacters(in: .whitespacesAndNewlines) {
+            return loadedFallbacks ?? []
+        }
+        guard !fp.isEmpty, !fm.isEmpty else { return [] }
+        return [.object(["provider": .string(fp), "model": .string(fm)])]
+    }
+
+    private func ensureCronSuccess(_ result: JSONValue?, action: String) throws {
+        guard let result else { return }
+        let message = result["error"]?.string
+        let failed = result["success"]?.bool == false
+        if failed || !(message ?? "").isEmpty {
+            throw BridgeFailure.badStatus(502, message ?? "Cron \(action) failed.")
         }
     }
 

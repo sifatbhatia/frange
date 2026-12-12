@@ -48,4 +48,20 @@ final class AutomationParserTests: XCTestCase {
         XCTAssertTrue(summary.contains("Cron: launch-profile store"))
         XCTAssertTrue(summary.contains("3 archived"))
     }
+
+    func testRecoversNativeCronJobIdWithoutUsingDisplayName() throws {
+        let val = try JSONDecoder().decode(JSONValue.self, from: Data("""
+        {
+          "items": [
+            { "kind": "cron", "id": "cron:j_native", "title": "Pulse", "raw": { "id": "j_native" } },
+            { "kind": "cron", "id": "cron:j_alias", "title": "Alias", "job_id": "j_alias" }
+          ],
+          "sources": { "cron": { "available": true }, "kanban": { "available": false } },
+          "boards": []
+        }
+        """.utf8))
+        let items = AutomationParser.parseSnapshot(val).items
+        XCTAssertEqual(items[0].jobId, "j_native")
+        XCTAssertEqual(items[1].jobId, "j_alias")
+    }
 }

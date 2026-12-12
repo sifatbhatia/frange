@@ -466,6 +466,8 @@ public sealed partial class ProvidersPage : Page
 
     private async void OnAddFallback(object sender, RoutedEventArgs e)
     {
+        try
+        {
         var providerChoices = _providers.Where(p => p is not null).Select(p => p!).ToList();
         if (providerChoices.Count == 0) { Status("No providers available.", true); return; }
         var providerBox = new ComboBox { MinWidth = 220, ItemsSource = providerChoices.Select(p => p["name"]?.GetValue<string>() ?? p["slug"]?.GetValue<string>() ?? "Provider").ToList() };
@@ -498,19 +500,22 @@ public sealed partial class ProvidersPage : Page
             Background = Res("HermesRaised"),
         };
         if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
-        var provider = providerChoices[providerBox.SelectedIndex];
+        var selectedIndex = providerBox.SelectedIndex;
         var model = modelBox.SelectedItem as string;
-        if (providerBox.SelectedIndex < 0 || string.IsNullOrWhiteSpace(model))
+        if (selectedIndex < 0 || selectedIndex >= providerChoices.Count || string.IsNullOrWhiteSpace(model))
         {
             Status("Choose a provider and a model.", true);
             return;
         }
+        var provider = providerChoices[selectedIndex];
         _fallback.Add(new JsonObject
         {
             ["provider"] = provider["slug"]?.GetValue<string>() ?? "",
             ["model"] = model,
         });
         RenderFallback();
+        }
+        catch (Exception ex) { Status($"Couldn’t add fallback — {ex.Message}", true); }
     }
 
     private async void OnSaveFallback(object sender, RoutedEventArgs e)

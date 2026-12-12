@@ -14,8 +14,11 @@
     <Compile Include="..\windows\Models\ChatItems.cs" Link="Linked\ChatItems.cs" />
     <Compile Include="..\windows\Models\RoomCadence.cs" Link="Linked\RoomCadence.cs" />
     <Compile Include="..\windows\Models\RoomModels.cs" Link="Linked\RoomModels.cs" />
+    <Compile Include="..\windows\Models\RoomItems.cs" Link="Linked\RoomItems.cs" />
     <Compile Include="..\windows\Services\BrowserTakeoverLayout.cs" Link="Linked\BrowserTakeoverLayout.cs" />
     <Compile Include="..\windows\Services\CardDocument.cs" Link="Linked\CardDocument.cs" />
+    <Compile Include="..\windows\Services\CronContract.cs" Link="Linked\CronContract.cs" />
+    <Compile Include="..\windows\Services\BotControlContracts.cs" Link="Linked\BotControlContracts.cs" />
     <Compile Include="..\windows\Services\Highlight.cs" Link="Linked\Highlight.cs" />
     <Compile Include="..\windows\Services\MediaRef.cs" Link="Linked\MediaRef.cs" />
     <Compile Include="..\windows\Services\HistoryBuilder.cs" Link="Linked\HistoryBuilder.cs" />

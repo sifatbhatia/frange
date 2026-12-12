@@ -280,6 +280,21 @@ async function run() {
       assert.equal(toolErr.status, 502)
       assert.equal(toolErr.body.error, 'job not found')
 
+      const calls: Array<Record<string, unknown>> = []
+      const canonicalGw: AutomationRpcGateway = {
+        async rpc(_m, params) {
+          calls.push(params ?? {})
+          return { success: true } as any
+        },
+      }
+      const canonicalRemove = await invoke('POST', '/api/automation/cron', canonicalGw, {
+        body: { action: 'remove', job_id: 'j_real', profile: 'ops' },
+      })
+      assert.equal(canonicalRemove.status, 200)
+      assert.deepEqual(calls[0], { action: 'remove', name: 'j_real', profile: 'ops' })
+      const missingJob = await invoke('POST', '/api/automation/cron', canonicalGw, { body: { action: 'remove' } })
+      assert.equal(missingJob.status, 400)
+
       const okAdd = await invoke('POST', '/api/automation/cron', gw, {
         body: { action: 'add', name: 'smoke', schedule: '0 9 * * *', prompt: 'Say hello' },
       })

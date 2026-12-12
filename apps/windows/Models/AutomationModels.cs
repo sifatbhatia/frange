@@ -260,7 +260,7 @@ public static class AutomationParser
             Title: Str(obj["title"]) ?? id,
             Group: Str(obj["group"]) ?? "paused",
             NeedsAttention: Bool(obj["needsAttention"]),
-            JobId: Str(obj["jobId"]),
+            JobId: CronJobId(obj),
             Enabled: Bool(obj["enabled"]),
             State: Str(obj["state"]),
             Schedule: Str(obj["schedule"]),
@@ -286,6 +286,18 @@ public static class AutomationParser
             ParentIds: StrList(obj["parentIds"]),
             ChildIds: StrList(obj["childIds"]),
             SessionId: Str(obj["sessionId"]));
+    }
+
+    /// <summary>Accept both the unified field and the gateway/native row aliases.</summary>
+    private static string? CronJobId(JsonObject obj)
+    {
+        var direct = Str(obj["jobId"]) ?? Str(obj["job_id"]);
+        if (!string.IsNullOrWhiteSpace(direct)) return direct;
+        var raw = obj["raw"] as JsonObject;
+        var fromRaw = raw is null ? null : Str(raw["job_id"]) ?? Str(raw["id"]);
+        if (!string.IsNullOrWhiteSpace(fromRaw)) return fromRaw;
+        var id = Str(obj["id"]);
+        return id?.StartsWith("cron:", StringComparison.Ordinal) == true ? id[5..] : null;
     }
 
     private static AutomationSourceStatus ParseSource(JsonNode? node, string defaultMode) =>

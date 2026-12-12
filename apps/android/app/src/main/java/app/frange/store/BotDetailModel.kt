@@ -37,6 +37,10 @@ class BotDetailModel(
 ) {
     private val presenceService = BotPresenceService(client)
     private var cronMutationProfile: String? = null
+    private var loadedFallbacks: JsonArray? = null
+    private var loadedFallbackProvider = ""
+    private var loadedFallbackModel = ""
+    private var configLoaded = false
 
     var presence by mutableStateOf(initialPresence)
     var description by mutableStateOf("")
@@ -104,34 +108,41 @@ class BotDetailModel(
             editModel = cfg["model"]?.jsonPrimitive?.contentOrNull.orEmpty()
             editSoul = cfg["soul"]?.jsonPrimitive?.contentOrNull ?: soul
             editSeatable = cfg["seatable"]?.jsonPrimitive?.booleanOrNull ?: true
-            val fbs = cfg["fallbackProviders"] as? JsonArray
-            val first = fbs?.firstOrNull() as? JsonObject
+            val fbs = cfg["fallbackProviders"] as? JsonArray ?: JsonArray(emptyList())
+            loadedFallbacks = fbs
+            val first = fbs.firstOrNull() as? JsonObject
             editFallbackProvider = first?.get("provider")?.jsonPrimitive?.contentOrNull.orEmpty()
             editFallbackModel = first?.get("model")?.jsonPrimitive?.contentOrNull.orEmpty()
+            loadedFallbackProvider = editFallbackProvider
+            loadedFallbackModel = editFallbackModel
+            configLoaded = true
         } catch (_: CancellationException) {
             throw CancellationException()
-        } catch (_: Exception) {
-            // Older bridge or unreadable config: keep defaults.
+        } catch (e: Exception) {
+            configLoaded = false
+            error = "Couldn’t load bot settings — ${BridgeFailure.friendly(e, client.host)}"
         }
     }
 
     suspend fun saveConfig() {
-        if (savingConfig) return
+        if (savingConfig || !configLoaded) return
         savingConfig = true
         configStatus = null
         error = null
         try {
-            val fbs = if (editFallbackProvider.isNotBlank() && editFallbackModel.isNotBlank()) {
-                listOf(jsonObject("provider" to jsonString(editFallbackProvider.trim()), "model" to jsonString(editFallbackModel.trim())))
-            } else emptyList()
-            val body = JsonObject(mapOf(
+            val fields = mutableMapOf(
                 "profile" to jsonString(profile),
                 "soul" to jsonString(editSoul),
                 "provider" to jsonString(editProvider.trim()),
                 "model" to jsonString(editModel.trim()),
                 "seatable" to jsonBool(editSeatable),
-                "fallbackProviders" to jsonArrayOf(fbs),
-            ))
+            )
+            val fallbacks = fallbacksForSave(
+                configLoaded, loadedFallbacks, loadedFallbackProvider, loadedFallbackModel,
+                editFallbackProvider, editFallbackModel,
+            )
+            if (fallbacks != null) fields["fallbackProviders"] = fallbacks
+            val body = JsonObject(fields)
             client.saveBotConfig(body)
             soul = editSoul
             configStatus = "Saved persona, model & fallback."
@@ -205,6 +216,7 @@ class BotDetailModel(
                     throw e
                 }
             }
+            ensureCronSuccess(res, "list")
             cronJobs = BotDetailParser.parseCronJobs(res)
             val scoped = BotDetailParser.cronScoped(res)
             cronMutationProfile = scoped
@@ -222,19 +234,46 @@ class BotDetailModel(
     }
 
     suspend fun toggleCron(job: BotCronJob) {
+        error = null
         try {
             val params = mutableMapOf(
                 "action" to jsonString(if (job.paused) "resume" else "pause"),
                 "name" to jsonString(job.id),
             )
             cronMutationProfile?.let { params["profile"] = jsonString(it) }
-            client.rpcResult("cron.manage", params, timeoutMs = 60_000)
+            val result = client.rpcResult("cron.manage", params, timeoutMs = 60_000)
+            ensureCronSuccess(result, if (job.paused) "resume" else "pause")
             loadCron()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             error = "Couldn’t update cron job — ${BridgeFailure.friendly(e, client.host)}"
         }
+    }
+
+    private fun ensureCronSuccess(result: kotlinx.serialization.json.JsonElement?, action: String) {
+        val obj = result as? JsonObject ?: return
+        val message = obj["error"]?.jsonPrimitive?.contentOrNull
+        val failed = obj["success"]?.jsonPrimitive?.booleanOrNull == false
+        if (!message.isNullOrBlank() || failed) throw IllegalStateException(message ?: "Cron $action failed.")
+    }
+
+    private fun fallbacksForSave(
+        loaded: Boolean,
+        original: JsonArray?,
+        oldProvider: String,
+        oldModel: String,
+        provider: String,
+        model: String,
+    ): kotlinx.serialization.json.JsonElement? {
+        if (!loaded) return null
+        val cleanProvider = provider.trim()
+        val cleanModel = model.trim()
+        if (cleanProvider == oldProvider.trim() && cleanModel == oldModel.trim()) return original ?: JsonArray(emptyList())
+        val entries = if (cleanProvider.isNotEmpty() && cleanModel.isNotEmpty()) {
+            listOf(jsonObject("provider" to jsonString(cleanProvider), "model" to jsonString(cleanModel)))
+        } else emptyList()
+        return jsonArrayOf(entries)
     }
 
     private fun formatModel(model: String?, provider: String?): String {

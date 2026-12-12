@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Windows.Input;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -240,4 +241,28 @@ public sealed partial class RoomApprovalRowItem : RoomRowItem
 public sealed class RoomUnreadableApprovalRowItem(string key, RoomTranscriptRow row) : RoomRowItem(key, row)
 {
     public string Text => "This approval request could not be read.";
+}
+
+/// <summary>Keep a dressed row only when its rendered source is still current.</summary>
+public static class RoomRowReuse
+{
+    public static bool CanReuse(RoomRowItem existing, RoomRowItem fresh, RoomTranscriptRow row)
+    {
+        if (existing.GetType() != fresh.GetType()) return false;
+        if (existing is RoomApprovalRowItem oldApproval && fresh is RoomApprovalRowItem newApproval)
+            return SameApproval(oldApproval.Approval, newApproval.Approval);
+        return ReferenceEquals(existing.Row, row) || SameContent(existing.Row, row);
+    }
+
+    /// <summary>Compare rendered fields; JSON node identity is not stable across polls.</summary>
+    public static bool SameContent(RoomTranscriptRow a, RoomTranscriptRow b) =>
+        JsonSerializer.Serialize(a) == JsonSerializer.Serialize(b);
+
+    private static bool SameApproval(RoomApproval a, RoomApproval b) =>
+        a.MemberId == b.MemberId && a.TaskId == b.TaskId && a.RequestId == b.RequestId && a.Generation == b.Generation &&
+        a.Prompt.PromptId == b.Prompt.PromptId && a.Prompt.Generation == b.Prompt.Generation &&
+        a.Prompt.Question == b.Prompt.Question && a.Prompt.Detail == b.Prompt.Detail &&
+        a.Prompt.Choices.Select(c => (c.Label, c.Value)).SequenceEqual(b.Prompt.Choices.Select(c => (c.Label, c.Value))) &&
+        (a.Speaker?.MemberId, a.Speaker?.DisplayName, a.Speaker?.Handle, a.Speaker?.ColorIndex) ==
+        (b.Speaker?.MemberId, b.Speaker?.DisplayName, b.Speaker?.Handle, b.Speaker?.ColorIndex);
 }

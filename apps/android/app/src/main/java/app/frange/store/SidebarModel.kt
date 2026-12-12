@@ -156,9 +156,9 @@ class SidebarModel(private val client: BridgeClient, private val scope: Coroutin
         if (targets.isEmpty()) return
         val now = System.currentTimeMillis()
         if (!force && now - lastPresenceProbeMs < 30_000L) return
-        lastPresenceProbeMs = now
         runCatching { presenceService.readMany(targets, allowColdOpen = false) }.getOrNull()?.let {
             botPresence = it
+            lastPresenceProbeMs = System.currentTimeMillis()
         }
     }
 
