@@ -27,6 +27,9 @@ public static class Notifications
     /// <summary>A toast can also cold-start the app; the page asks for this once it is ready.</summary>
     public static string? PendingThreadId { get; set; }
 
+    /// <summary>A restart handoff is kept separate from a toast-open handoff.</summary>
+    public static string? PendingRestartThreadId { get; set; }
+
     /// <summary>Packaged apps register once at startup; toasts then survive the window going to the background.</summary>
     public static void Register()
     {

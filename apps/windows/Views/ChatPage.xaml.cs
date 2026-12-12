@@ -61,10 +61,15 @@ public sealed partial class ChatPage : Page
         // Coming back from Settings or a bot detail page: nothing to rebuild unless the bridge changed.
         if (ViewModel is not null && ViewModel.Bridge == App.Bridge)
         {
-            if (Notifications.PendingThreadId is { } restartPending)
+            if (Notifications.PendingRestartThreadId is { } restartPending)
+            {
+                Notifications.PendingRestartThreadId = null;
+                await ReopenAfterRestartAsync(restartPending);
+            }
+            if (Notifications.PendingThreadId is { } pending)
             {
                 Notifications.PendingThreadId = null;
-                await ReopenAfterRestartAsync(restartPending);
+                await ReopenAfterRestartAsync(pending);
             }
             await OpenQueuedBotAsync();
             return;
@@ -121,6 +126,11 @@ public sealed partial class ChatPage : Page
         await Sidebar.LoadAsync();
         Input.Focus(FocusState.Programmatic);
         HookPaging();
+        if (Notifications.PendingRestartThreadId is { } restartPending)
+        {
+            Notifications.PendingRestartThreadId = null;
+            await ReopenAfterRestartAsync(restartPending);
+        }
         if (Notifications.PendingThreadId is { } pending)
         {
             Notifications.PendingThreadId = null;

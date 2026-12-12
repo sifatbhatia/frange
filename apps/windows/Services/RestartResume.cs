@@ -16,7 +16,11 @@ public static class RestartResume
     public static RestartResumePlan Plan(bool autoResume, string? activeThreadId)
     {
         var threadId = activeThreadId?.Trim();
-        var resume = autoResume && !string.IsNullOrWhiteSpace(threadId);
+        // ChatPage uses this marker for ACP/coding-agent threads. They are not
+        // Hermes sessions and must not be reopened through the Hermes route.
+        var resumable = !string.IsNullOrWhiteSpace(threadId) &&
+            !threadId.StartsWith("agent:", StringComparison.OrdinalIgnoreCase);
+        var resume = autoResume && resumable;
         return new RestartResumePlan(resume, resume ? threadId : null);
     }
 }

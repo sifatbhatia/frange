@@ -78,7 +78,7 @@ fun SettingsSheet(
     settings: SettingsModel,
     onDismiss: () -> Unit,
     disconnect: () -> Unit,
-    onChangeAddress: suspend (String, String) -> Unit,
+    onChangeAddress: suspend (String, String) -> Unit = { _, _ -> },
 ) {
     var connection by remember { mutableStateOf("Checking…") }
     var jobs by remember { mutableStateOf<List<Job>?>(null) }
@@ -226,7 +226,6 @@ fun SettingsSheet(
             InterfrangeAction(onClick = { showAddressEditor = true }) {
                 Text("Change address or token", style = Theme.body.copy(fontSize = 15.sp))
             }
-
             if (showAddressEditor) {
                 var bridgeAddress by remember(showAddressEditor) { mutableStateOf(client.host) }
                 var newToken by remember(showAddressEditor) { mutableStateOf("") }
@@ -256,28 +255,42 @@ fun SettingsSheet(
                                 visualTransformation = PasswordVisualTransformation(),
                                 modifier = Modifier.fillMaxWidth(),
                             )
-                            Text("The new connection is checked before it replaces your existing pairing.", style = Theme.body.copy(fontSize = 13.sp, color = Theme.textDim))
-                            changeError?.let { Text(it, style = Theme.body.copy(fontSize = 14.sp, color = Theme.error)) }
+                            Text(
+                                "The new connection is checked before replacing the current pairing.",
+                                style = Theme.body.copy(fontSize = 13.sp, color = Theme.textDim),
+                            )
+                            changeError?.let {
+                                Text(it, style = Theme.body.copy(fontSize = 14.sp, color = Theme.error))
+                            }
                         }
                     },
                     confirmButton = {
-                        InterfrangeAction(onClick = {
-                            changeBusy = true
-                            changeError = null
-                            scope.launch {
-                                try {
-                                    onChangeAddress(bridgeAddress, newToken)
-                                    newToken = ""
-                                    showAddressEditor = false
-                                } catch (e: Exception) {
-                                    changeError = BridgeFailure.friendly(e, bridgeAddress) + " Your existing pairing is unchanged."
-                                } finally {
-                                    changeBusy = false
+                        InterfrangeAction(
+                            onClick = {
+                                changeBusy = true
+                                changeError = null
+                                scope.launch {
+                                    try {
+                                        onChangeAddress(bridgeAddress, newToken)
+                                        newToken = ""
+                                        showAddressEditor = false
+                                    } catch (e: Exception) {
+                                        changeError = BridgeFailure.friendly(e, bridgeAddress) +
+                                            " Your existing pairing is unchanged."
+                                    } finally {
+                                        changeBusy = false
+                                    }
                                 }
-                            }
-                        }, enabled = !changeBusy && bridgeAddress.isNotBlank()) { Text("Connect") }
+                            },
+                            enabled = !changeBusy && bridgeAddress.isNotBlank(),
+                        ) { Text("Connect") }
                     },
-                    dismissButton = { InterfrangeAction(onClick = { showAddressEditor = false }, enabled = !changeBusy) { Text("Cancel") } },
+                    dismissButton = {
+                        InterfrangeAction(
+                            onClick = { showAddressEditor = false },
+                            enabled = !changeBusy,
+                        ) { Text("Cancel") }
+                    },
                 )
             }
 
@@ -293,7 +306,7 @@ fun SettingsSheet(
             SettingSwitch(
                 "Experimental UI",
                 settings.experimentalUi,
-                subtitle = "Experimental — a redesigned shell with floating tabs. Work in progress.",
+                subtitle = "A quieter shell with floating tabs. Work in progress.",
             ) { settings.experimentalUi = it }
 
             SectionLabel("SOUNDS")

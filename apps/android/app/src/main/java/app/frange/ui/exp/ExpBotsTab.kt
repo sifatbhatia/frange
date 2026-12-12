@@ -44,11 +44,6 @@ import app.frange.ui.Theme
 import app.frange.ui.presenceColor
 import kotlinx.coroutines.launch
 
-/**
- * The Bots tab: a simple list of the bridge's bots opening the existing BotDetailScreen.
- * The catalogue refresh is driven here because the sidebar's own refresh loop lives in the
- * Chats tab and is not composed while this tab is showing.
- */
 @Composable
 fun ExpBotsTab(vm: WorkspaceViewModel, openChats: () -> Unit) {
     val sidebar = vm.sidebar
@@ -94,7 +89,11 @@ fun ExpBotsTab(vm: WorkspaceViewModel, openChats: () -> Unit) {
         ) {
             Text(
                 "Bots",
-                style = Theme.body.copy(fontSize = 17.sp, fontWeight = FontWeight.Light, color = Theme.textBright),
+                style = Theme.body.copy(
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Light,
+                    color = Theme.textBright,
+                ),
                 modifier = Modifier.weight(1f),
             )
             InterfrangeAction(onClick = { scope.launch { sidebar.refreshCatalogue() } }) {
@@ -123,7 +122,11 @@ fun ExpBotsTab(vm: WorkspaceViewModel, openChats: () -> Unit) {
 }
 
 @Composable
-private fun ExpBotRow(bot: BotSummary, presence: BotPresenceState, onClick: () -> Unit) {
+private fun ExpBotRow(
+    bot: BotSummary,
+    presence: BotPresenceState,
+    onClick: () -> Unit,
+) {
     val title = bot.title ?: bot.name ?: "Bot"
     val subtitle = bot.description?.ifBlank { null } ?: bot.preview?.ifBlank { null }
     Row(
@@ -160,7 +163,9 @@ private fun ExpBotRow(bot: BotSummary, presence: BotPresenceState, onClick: () -
                     .size(9.dp)
                     .clip(CircleShape)
                     .background(presenceColor(presence))
-                    .semantics { contentDescription = BotDetailParser.presenceLabel(presence) },
+                    .semantics {
+                        contentDescription = BotDetailParser.presenceLabel(presence)
+                    },
             )
         }
     }

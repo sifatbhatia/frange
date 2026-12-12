@@ -25,4 +25,13 @@ public class RestartResumeTests
         Assert.False(plan.Resume);
         Assert.Null(plan.ThreadId);
     }
+
+    [Fact]
+    public void CodingAgentMarkerIsNotAResumableHermesSession()
+    {
+        var plan = RestartResume.Plan(autoResume: true, activeThreadId: " agent:opencode ");
+
+        Assert.False(plan.Resume);
+        Assert.Null(plan.ThreadId);
+    }
 }

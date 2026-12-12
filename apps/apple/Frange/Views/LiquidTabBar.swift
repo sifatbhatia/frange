@@ -1,4 +1,4 @@
-import SwiftUI
+﻿import SwiftUI
 
 /// Root destinations in the optional iPhone interface.
 enum LiquidTab: String, CaseIterable, Identifiable {
@@ -67,7 +67,7 @@ struct LiquidTabBar: View {
                         .background {
                             if selection == tab {
                                 Capsule()
-                                    .fill(Color.white.opacity(0.10))
+                                    .fill(Theme.glassSelection)
                                     .padding(.horizontal, 3)
                                     .padding(.vertical, 4)
                                     .allowsHitTesting(false)
@@ -102,7 +102,7 @@ private extension View {
     func liquidNavigationSurface<S: Shape>(in shape: S) -> some View {
         #if os(iOS)
         if #available(iOS 26.0, *) {
-            self.glassEffect(.clear.interactive(), in: shape)
+            self.glassEffect(.regular.interactive(), in: shape)
         } else {
             self.background(.regularMaterial, in: shape)
         }

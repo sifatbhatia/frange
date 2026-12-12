@@ -569,51 +569,39 @@ private struct ModelPicker: View {
         let provider: String?
     }
 
-    private struct Entry {
-        let choice: Choice
-        let label: String
-    }
-
-    private struct Group: Identifiable {
-        let id: Int
-        let title: String
-        let entries: [Entry]
-    }
-
     let model: ChatModel
     @Environment(\.dismiss) private var dismiss
     @State private var search = ""
     @State private var refreshVersion = 0
     @State private var fusionStep = 0
     @State private var fusionLead: Choice?
-    @State private var groups: [Group] = []
-    @State private var selectedChoice: Choice?
 
-    private func rebuildGroups() {
-        groups = model.modelProviders.enumerated().map { index, provider in
-            let values = provider.models ?? []
-            let labels = ModelNames.labels(values, names: provider.names ?? [:])
-            return Group(id: index, title: provider.name ?? provider.slug ?? "Provider", entries: values.map { value in
-                Entry(choice: Choice(model: value, provider: provider.slug), label: labels[value] ?? value)
-            })
-        }
-        updateSelection()
+    private func display(_ value: String, in provider: ModelProvider) -> String {
+        ModelNames.labels(provider.models ?? [], names: provider.names ?? [:])[value] ?? ModelNames.pretty(value)
     }
 
-    private func updateSelection() {
-        selectedChoice = groups.lazy.flatMap(\.entries)
-            .first { $0.choice.model == model.modelName || $0.label == model.modelName }?.choice
+    private func choices(for provider: ModelProvider) -> [Choice] {
+        (provider.models ?? []).filter {
+            search.isEmpty || $0.localizedCaseInsensitiveContains(search) || display($0, in: provider).localizedCaseInsensitiveContains(search)
+        }.map { Choice(model: $0, provider: provider.slug) }
     }
 
-    private func select(_ choice: Choice) {
-        if fusionStep == 1, choice.provider != nil {
-            fusionLead = choice
-            fusionStep = 2
-            search = ""
-        } else if fusionStep == 2, let lead = fusionLead, let leadProvider = lead.provider, let sideProvider = choice.provider {
-            Task { await model.enableFusion(lead: FusionModel(model: lead.model, provider: leadProvider), sidekick: FusionModel(model: choice.model, provider: sideProvider)) }
-        } else if fusionStep == 0 {
-            Task { await model.selectModel(choice.model, provider: choice.provider) }
+    private var selection: Binding<Choice?> {
+        Binding {
+            if fusionStep != 0 { return nil }
+            return model.modelProviders.lazy.flatMap { provider in choices(for: provider).map { (choice: $0, display: display($0.model, in: provider)) } }
+                .first { $0.choice.model == model.modelName || $0.display == model.modelName }?.choice
+        } set: { choice in
+            guard let choice else { return }
+            if fusionStep == 1, choice.provider != nil {
+                fusionLead = choice
+                fusionStep = 2
+                search = ""
+            } else if fusionStep == 2, let lead = fusionLead, let leadProvider = lead.provider, let sideProvider = choice.provider {
+                Task { await model.enableFusion(lead: FusionModel(model: lead.model, provider: leadProvider), sidekick: FusionModel(model: choice.model, provider: sideProvider)) }
+            } else if fusionStep == 0 {
+                Task { await model.selectModel(choice.model, provider: choice.provider) }
+            }
         }
     }
 
@@ -632,7 +620,7 @@ private struct ModelPicker: View {
                             // Hold the pair's rows while it loads so the model list below does not jump when it arrives.
                             Text("Hermes pair: …").font(.footnote).foregroundStyle(Theme.textDim)
                             Button("Use Hermes pair") {}.disabled(true)
-                            Text(model.loadingModels || model.loadingFusion ? "Checking Fusion setup…" : "Couldn’t check Fusion setup. Refresh to try again.")
+                            Text(model.loadingModels ? "Checking Fusion setup…" : "Couldn’t check Fusion setup. Refresh to try again.")
                                 .font(.footnote).foregroundStyle(Theme.textDim)
                         } else if model.fusionStatus?.available == false {
                             Text("Add an OpenRouter key to the bridge to enable routing.")
@@ -655,26 +643,26 @@ private struct ModelPicker: View {
                 }
                 if model.loadingModels { LoadingLabel(text: refreshVersion > 0 ? "Refreshing providers…" : "Loading models…") }
                 if let error = model.error { Text(error).foregroundStyle(Theme.error) }
-                if !groups.isEmpty {
-                    ForEach(groups) { group in
-                        let models = group.entries.filter { search.isEmpty || $0.choice.model.localizedCaseInsensitiveContains(search) || $0.label.localizedCaseInsensitiveContains(search) }
+                if !model.modelProviders.isEmpty {
+                    ForEach(Array(model.modelProviders.enumerated()), id: \.offset) { _, provider in
+                        let models = choices(for: provider)
                         if !models.isEmpty {
-                            Section(group.title) {
-                                ForEach(models, id: \.choice) { entry in
+                            Section(provider.name ?? provider.slug ?? "Provider") {
+                                ForEach(models, id: \.self) { choice in
                                     Button {
-                                        select(entry.choice)
+                                        selection.wrappedValue = choice
                                     } label: {
                                         HStack {
-                                            Text(entry.label)
+                                            Text(display(choice.model, in: provider))
                                             Spacer()
-                                            if fusionStep == 0 && selectedChoice == entry.choice {
+                                            if selection.wrappedValue == choice {
                                                 Image(systemName: "checkmark")
                                                     .accessibilityLabel("Selected")
                                             }
                                         }
                                         .contentShape(Rectangle())
                                     }
-                                    .disabled(model.completing || (fusionStep != 0 && entry.choice.provider == nil))
+                                    .disabled(model.completing || (fusionStep != 0 && choice.provider == nil))
                                 }
                             }
                         }
@@ -703,8 +691,6 @@ private struct ModelPicker: View {
         }
         .background { Theme.canvas.ignoresSafeArea() }
         .task(id: refreshVersion) { await model.loadModels(refresh: refreshVersion > 0) }
-        .onChange(of: model.modelProviders, initial: true) { _, _ in rebuildGroups() }
-        .onChange(of: model.modelName) { _, _ in updateSelection() }
         #if os(iOS)
         .presentationBackground(Theme.canvas)
         #endif

@@ -270,18 +270,6 @@ class BridgeClient(
         if (name.isNotBlank()) body["name"] = jsonString(name)
         if (remove) body["remove"] = jsonBool(true)
         else {
-            if (name.isBlank()) {
-                val uri = java.net.URI(baseUrl.trim())
-                require(uri.scheme?.lowercase() in listOf("https", "http") && uri.host != null && uri.userInfo == null) {
-                    "Enter an HTTP or HTTPS URL without credentials."
-                }
-                val stem = uri.host.lowercase().replace(Regex("[^a-z0-9-]+"), "-").trim('-').ifBlank { "custom" }
-                val names = requireNotNull(customProviders().providers).map { it.name.lowercase() }.toSet()
-                var candidate = stem
-                var suffix = 2
-                while (candidate in names) candidate = "$stem-${suffix++}"
-                body["name"] = jsonString(originalName?.takeIf { it.isNotBlank() } ?: candidate)
-            }
             body["base_url"] = jsonString(baseUrl)
             keyEnv?.takeIf { it.isNotBlank() }?.let { body["key_env"] = jsonString(it) }
             apiKey?.takeIf { it.isNotBlank() }?.let { body["api_key"] = jsonString(it) }

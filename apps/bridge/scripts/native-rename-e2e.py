@@ -46,11 +46,7 @@ routes.dispatch_rpc = rpc
 routes.get_registry = lambda: Registry()
 routes.learn_fences = lambda *_: None
 registered = []
-import inspect
-extras = {}
-if "external_agents" in inspect.signature(routes.register_thread_routes).parameters:
-    extras = dict(external_agents=Sink(), delete_external=Sink())
-routes.register_thread_routes(registered, cache=Sink(), hub=Sink(), **extras)
+routes.register_thread_routes(registered, cache=Sink(), hub=Sink())
 app = Starlette(routes=registered)
 with TestClient(app) as client:
     snapshot = client.get("/api/threads/rename", params={"sessionId": "one"}).json()

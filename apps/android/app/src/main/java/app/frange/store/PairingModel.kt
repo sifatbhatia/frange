@@ -82,13 +82,15 @@ class PairingModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Verify a replacement address/token before changing either saved pairing or active connections. */
+    /** Verify a replacement before changing the active or persisted pairing. */
     suspend fun changeAddress(input: String, replacement: String) {
         check(!busy) { "A connection check is already in progress. Try again." }
         val address = Pairing.normalizeBaseURL(input)
             ?: throw IllegalArgumentException("Enter a valid bridge address.")
-        check(client != null && connection != null) { "The current pairing is no longer available." }
         val currentConnection = connection
+        check(client != null && currentConnection != null) {
+            "The current pairing is no longer available."
+        }
         val supplied = replacement.trim()
         val secret = supplied.ifEmpty {
             TokenStore.load(getApplication()).orEmpty().trim()
@@ -101,7 +103,9 @@ class PairingModel(app: Application) : AndroidViewModel(app) {
             val testClient = BridgeClient(address, secret)
             check(testClient.health().ok == true) { "The bridge is not healthy." }
             testClient.bots()
-            check(connection == currentConnection) { "The connection changed while verifying. Try again." }
+            check(connection == currentConnection) {
+                "The connection changed while verifying. Try again."
+            }
             if (supplied.isNotEmpty()) TokenStore.save(getApplication(), supplied)
             host = address
             prefs.edit().putString("bridgeHost", host).apply()

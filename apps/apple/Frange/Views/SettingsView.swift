@@ -30,9 +30,7 @@ struct SettingsView: View {
     let client: BridgeClient
     @Bindable var settings: SettingsModel
     var showsCloseButton = true
-    let changeAddress: @MainActor (String, String) async throws -> Void
     let disconnect: () -> Void
-    @State private var showAddressEditor = false
     @State private var connection = "Checking…"
     @State private var machines: [MachineRow]?
     @State private var machinesNote = ""
@@ -49,8 +47,6 @@ struct SettingsView: View {
                 Section("Connection") {
                     Text("\(client.host)  ·  \(connection)")
                         .foregroundStyle(connection == "Connected" ? Theme.textDim : Theme.error)
-                    Button("Change address or token") { showAddressEditor = true }
-                        .foregroundStyle(Theme.accent)
                 }
                 Section {
                     NavigationLink {
@@ -198,9 +194,6 @@ struct SettingsView: View {
         .frame(minWidth: 380, minHeight: 420)
         #endif
         .task { await load() }
-        .sheet(isPresented: $showAddressEditor) {
-            ChangeBridgeAddressView(currentAddress: client.pairing.baseURL.absoluteString, changeAddress: changeAddress)
-        }
     }
 
     private func load() async {
@@ -300,78 +293,5 @@ struct SettingsView: View {
         let out = DateFormatter()
         out.dateFormat = "EEE HH:mm"
         return out.string(from: date)
-    }
-}
-
-private struct ChangeBridgeAddressView: View {
-    @Environment(\.dismiss) private var dismiss
-    @State private var address: String
-    @State private var token = ""
-    @State private var busy = false
-    @State private var error: String?
-    let changeAddress: @MainActor (String, String) async throws -> Void
-
-    init(currentAddress: String, changeAddress: @escaping @MainActor (String, String) async throws -> Void) {
-        _address = State(initialValue: currentAddress)
-        self.changeAddress = changeAddress
-    }
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section("Bridge address") {
-                    TextField("100.x.x.x:8787 or name.ts.net:8787", text: $address)
-                        .autocorrectionDisabled()
-                        #if os(iOS)
-                        .textInputAutocapitalization(.never)
-                        .keyboardType(.URL)
-                        #endif
-                }
-                Section {
-                    SecureField("New token (optional)", text: $token)
-                        .autocorrectionDisabled()
-                        #if os(iOS)
-                        .textInputAutocapitalization(.never)
-                        #endif
-                } footer: {
-                    Text("Leave the token blank to keep the current one. The new connection is checked before it replaces your existing pairing.")
-                }
-                if let error {
-                    Section { Text(error).foregroundStyle(Theme.error) }
-                }
-                if busy { Section { ProgressView("Checking connection…") } }
-            }
-            .scrollContentBackground(.hidden)
-            .background { Theme.canvas.ignoresSafeArea() }
-            .navigationTitle("Change connection")
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }.disabled(busy)
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Connect") { Task { await save() } }
-                        .disabled(busy || address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                }
-            }
-        }
-        #if os(iOS)
-        .presentationBackground(Theme.canvas)
-        #endif
-    }
-
-    private func save() async {
-        busy = true
-        error = nil
-        defer { busy = false }
-        do {
-            try await changeAddress(address, token)
-            dismiss()
-        } catch {
-            if let failure = error as? BridgeFailure, case .unauthorized = failure {
-                self.error = "The token wasn't accepted. Your existing pairing is unchanged."
-            } else {
-                self.error = "\(BridgeFailure.friendly(error, host: address)) Your existing pairing is unchanged."
-            }
-        }
     }
 }

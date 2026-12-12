@@ -52,7 +52,11 @@ private val AUTOMATION_GROUPS = listOf(
 )
 
 @Composable
-fun AutomationScreen(client: BridgeClient, onBack: () -> Unit) {
+fun AutomationScreen(
+    client: BridgeClient,
+    onBack: () -> Unit,
+    embedded: Boolean = false,
+) {
     val scope = rememberCoroutineScope()
     var allItems by remember { mutableStateOf<List<AutomationItem>>(emptyList()) }
     var selectedGroup by remember { mutableStateOf("all") }
@@ -96,16 +100,18 @@ fun AutomationScreen(client: BridgeClient, onBack: () -> Unit) {
     Column(
         Modifier
             .fillMaxSize()
-            .background(Theme.canvas)
-            .statusBarsPadding(),
+            .background(if (embedded) androidx.compose.ui.graphics.Color.Transparent else Theme.canvas)
+            .then(if (embedded) Modifier else Modifier.statusBarsPadding()),
     ) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            InterfrangeAction(onClick = onBack) {
-                Text("‹ back", style = Theme.body.copy(fontSize = 14.sp, color = Theme.textDim))
+            if (!embedded) {
+                InterfrangeAction(onClick = onBack) {
+                    Text("‹ back", style = Theme.body.copy(fontSize = 14.sp, color = Theme.textDim))
+                }
             }
             Text("Automation", style = Theme.body.copy(fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Theme.textBright), modifier = Modifier.weight(1f))
             InterfrangeAction(onClick = { showNewJob = true }, tint = Theme.accent) {

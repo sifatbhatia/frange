@@ -324,25 +324,7 @@ struct BridgeClient: Sendable {
 
     func saveCustomEndpoint(_ endpoint: CustomEndpoint, originalName: String? = nil, apiKey: String? = nil) async throws -> [CustomEndpoint] {
         var body: [String: JSONValue] = [:]
-        var name = endpoint.name.isEmpty ? (originalName ?? "") : endpoint.name
-        if name.isEmpty {
-            guard let url = URLComponents(string: endpoint.baseUrl ?? ""),
-                  ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
-                  url.user == nil, url.password == nil, let host = url.host, !host.isEmpty
-            else { throw URLError(.badURL) }
-            let slug = host.lowercased().replacingOccurrences(of: "[^a-z0-9-]+", with: "-", options: .regularExpression)
-                .trimmingCharacters(in: CharacterSet(charactersIn: "-"))
-            let stem = slug.isEmpty ? "custom" : slug
-            let existing = try await customEndpoints()
-            let names = Set(existing.map { $0.name.lowercased() })
-            name = stem
-            var suffix = 2
-            while names.contains(name) {
-                name = "\(stem)-\(suffix)"
-                suffix += 1
-            }
-        }
-        body["name"] = .string(name)
+        if !endpoint.name.isEmpty { body["name"] = .string(endpoint.name) }
         if let baseUrl = endpoint.baseUrl { body["base_url"] = .string(baseUrl) }
         if let keyEnv = endpoint.keyEnv { body["key_env"] = .string(keyEnv) }
         if let model = endpoint.model { body["model"] = .string(model) }

@@ -59,9 +59,19 @@ class MainActivity : ComponentActivity() {
                         WorkspaceViewModel(client, settings)
                     }
                     if (settings.experimentalUi) {
-                        ExpShell(workspace, settings, disconnect = pairing::disconnect, changeAddress = pairing::changeAddress)
+                        ExpShell(
+                            vm = workspace,
+                            settings = settings,
+                            disconnect = pairing::disconnect,
+                            changeAddress = pairing::changeAddress,
+                        )
                     } else {
-                        WorkspaceView(workspace, settings, disconnect = pairing::disconnect, changeAddress = pairing::changeAddress)
+                        WorkspaceView(
+                            workspace,
+                            settings,
+                            disconnect = pairing::disconnect,
+                            changeAddress = pairing::changeAddress,
+                        )
                     }
                 } else {
                     PairingView(pairing)

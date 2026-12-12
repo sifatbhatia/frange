@@ -80,14 +80,6 @@
 
             <Button
                 Margin="0,6,0,0"
-                Click="OnChangeAddress"
-                Padding="0,4"
-                Style="{StaticResource QuietButtonStyle}">
-                <TextBlock FontSize="14" Foreground="{StaticResource HermesLink}" Text="Change address or token" />
-            </Button>
-
-            <Button
-                Margin="0,6,0,0"
                 Click="OnDisconnect"
                 Padding="0,4"
                 Style="{StaticResource QuietButtonStyle}">

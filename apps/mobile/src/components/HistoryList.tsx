@@ -54,7 +54,11 @@ export function HistoryList({ activeId, version, onSelect, onDeleted }: Props) {
   const [agents, setAgents] = useState<AgentInfo[]>([])
   // bot name -> the thread its permanent chat opened as, so the open bot can be highlighted
   const [botThreads, setBotThreads] = useState<Record<string, string>>({})
-  const [confirm, setConfirm] = useState<{ id: string; running: boolean } | null>(null)
+  const [confirm, setConfirm] = useState<{ id: string; running: boolean; title?: string; renameable?: boolean } | null>(null)
+  const [rename, setRename] = useState<{ snapshot: { sessionId: string; revision: number; generation?: number }; id: string } | null>(null)
+  const [renameText, setRenameText] = useState('')
+  const [renameError, setRenameError] = useState<string | null>(null)
+  const [renameBusy, setRenameBusy] = useState(false)
   const gen = useRef(0)
 
   const load = useCallback(async (q: string) => {
@@ -159,6 +163,32 @@ export function HistoryList({ activeId, version, onSelect, onDeleted }: Props) {
     }
   }
 
+  const prepareRename = async () => {
+    const target = confirm
+    if (!target || !pairing) return
+    try {
+      const snapshot = await bridge.renameSnapshot(pairing, target.id)
+      setRenameText(snapshot.title || target.title || '')
+      setRenameError(null)
+      setRename({ snapshot, id: target.id })
+      setConfirm(null)
+    } catch (e) { setError((e as Error).message); setConfirm(null) }
+  }
+
+  const saveRename = async () => {
+    if (!rename || !pairing || renameBusy) return
+    const title = renameText.trim()
+    if (!title || title.length > 200) { setRenameError('Enter a name of 1 to 200 characters.'); return }
+    setRenameBusy(true)
+    try {
+      const result = await bridge.renameSession(pairing, rename.snapshot, title)
+      if (typeof result.title !== 'string') throw new Error('Hermes did not return the saved title. Refresh the conversation list.')
+      setRows(prev => prev?.map(row => row.id === rename.id ? { ...row, title: result.title } : row) ?? null)
+      setRename(null)
+      void load(query)
+    } catch (e) { setRenameError((e as Error).message) } finally { setRenameBusy(false) }
+  }
+
   return (
     <>
       <FlatList
@@ -214,8 +244,8 @@ export function HistoryList({ activeId, version, onSelect, onDeleted }: Props) {
         return (
           <Pressable
             onPress={() => onSelect(item.row.id)}
-            onLongPress={() => setConfirm({ id: item.row.id, running: !!item.row.running })}
-            {...(Platform.OS === 'web' ? { onContextMenu: (e: any) => { e.preventDefault(); setConfirm({ id: item.row.id, running: !!item.row.running }) } } : {})}
+            onLongPress={() => setConfirm({ id: item.row.id, running: !!item.row.running, title, renameable: item.row.source !== 'agent' && title !== 'Bot Chat' })}
+            {...(Platform.OS === 'web' ? { onContextMenu: (e: any) => { e.preventDefault(); setConfirm({ id: item.row.id, running: !!item.row.running, title, renameable: item.row.source !== 'agent' && title !== 'Bot Chat' }) } } : {})}
             style={({ hovered }: any) => [styles.row, (active || hovered) && styles.rowOn]}>
             <Text numberOfLines={1} style={[styles.title, active && styles.titleOn]}>{title}</Text>
             {foreign ? <Text style={styles.source}>{foreign}</Text> : null}
@@ -223,21 +253,40 @@ export function HistoryList({ activeId, version, onSelect, onDeleted }: Props) {
         )
       }}
       />
-      <HistoryDeleteConfirm confirm={confirm} onCancel={() => setConfirm(null)} onDelete={() => void doDelete()} />
+      <HistoryDeleteConfirm confirm={confirm} onCancel={() => setConfirm(null)} onDelete={() => void doDelete()} onRename={confirm?.renameable ? () => void prepareRename() : undefined} />
+      {rename && <Modal transparent animationType="fade" visible onRequestClose={() => { if (!renameBusy) setRename(null) }}>
+        <View style={styles.backdrop}><View style={styles.dialog}>
+          <Text style={styles.dialogTitle}>Rename conversation</Text>
+          <TextInput value={renameText} onChangeText={setRenameText} accessibilityLabel="Conversation name" maxLength={200} style={styles.search} />
+          {renameError && <><Text style={styles.dialogBody}>{renameError}</Text>
+            <Pressable disabled={renameBusy} onPress={() => {
+              if (!pairing) return
+              setRenameBusy(true)
+              void bridge.renameSnapshot(pairing, rename.id).then(snapshot => {
+                setRename({ ...rename, snapshot }); setRenameError('Conversation refreshed. Review your name and select Save.')
+              }).catch(e => setRenameError((e as Error).message)).finally(() => setRenameBusy(false))
+            }}><Text style={styles.titleOn}>Refresh conversation</Text></Pressable></>}
+          <View style={styles.dialogActions}>
+            <Pressable onPress={() => setRename(null)} disabled={renameBusy}><Text style={styles.dialogCancel}>Cancel</Text></Pressable>
+            <Pressable onPress={() => void saveRename()} disabled={renameBusy}><Text style={styles.titleOn}>Save</Text></Pressable>
+          </View>
+        </View></View>
+      </Modal>}
     </>
   )
 }
 
-export function HistoryDeleteConfirm({ confirm, onCancel, onDelete }: { confirm: { id: string; running: boolean } | null; onCancel: () => void; onDelete: () => void }) {
+export function HistoryDeleteConfirm({ confirm, onCancel, onDelete, onRename }: { confirm: { id: string; running: boolean } | null; onCancel: () => void; onDelete: () => void; onRename?: () => void }) {
   if (!confirm) return null
   return (
     <Modal transparent animationType="fade" visible onRequestClose={onCancel}>
       <Pressable style={styles.backdrop} onPress={onCancel}>
         <Pressable style={styles.dialog} onPress={e => e.stopPropagation()}>
-          <Text style={styles.dialogTitle}>Delete this conversation?</Text>
-          <Text style={styles.dialogBody}>It is removed from Hermes for good.</Text>
+          <Text style={styles.dialogTitle}>{onRename ? 'Conversation actions' : 'Delete this conversation?'}</Text>
+          <Text style={styles.dialogBody}>{onRename ? 'Choose an action for this conversation.' : 'It is removed from Hermes for good.'}</Text>
           <View style={styles.dialogActions}>
             <Pressable onPress={onCancel} hitSlop={8}><Text style={styles.dialogCancel}>Cancel</Text></Pressable>
+            {onRename && <Pressable onPress={onRename} hitSlop={8}><Text style={styles.titleOn}>Rename</Text></Pressable>}
             <Pressable onPress={onDelete} hitSlop={8} disabled={confirm.running}>
               <Text style={[styles.dialogDelete, confirm.running && { color: colors.textFaint }]}>Delete</Text>
             </Pressable>

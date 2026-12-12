@@ -35,6 +35,7 @@ import { handleBotsAdmin } from './bots-admin.js'
 import { handleHermesV1 } from './hermes-v1.js'
 import { terminalHtml, terminalJs } from './terminal-page.js'
 import { runtimeRequire } from './runtime-require.js'
+import { restartGateway as restartGatewayProcess } from './restart.js'
 
 
 function tokenMatches(header: string | undefined, token: string): boolean {
@@ -58,7 +59,11 @@ function json(res: ServerResponse, status: number, body: unknown) {
   res.end(text)
 }
 
-export function startServer(config: BridgeConfig, injected?: { core?: BridgeCore; startGateway?: boolean }) {
+export function startServer(config: BridgeConfig, injected?: {
+  core?: BridgeCore
+  startGateway?: boolean
+  restartGateway?: () => Promise<void>
+}) {
   configureMedia(config.token, config.dataDir)
   const core = injected?.core ?? new BridgeCore(config.dataDir)
   if (injected?.startGateway !== false) core.start()
@@ -83,6 +88,8 @@ export function startServer(config: BridgeConfig, injected?: { core?: BridgeCore
   // Resolved per request (and cached once found) so rebuilding the web app never needs a restart.
   let cachedRoot: string | null = null
   const getWebRoot = () => (cachedRoot && existsSync(cachedRoot) ? cachedRoot : (cachedRoot = findWebRoot()))
+  let restarting = false
+  const sessionChangeListeners = new Set<() => void>()
 
   const server = createServer(async (req, res) => {
     // The web build is served from a different origin — every response carries CORS.
@@ -143,6 +150,60 @@ export function startServer(config: BridgeConfig, injected?: { core?: BridgeCore
     }
 
     // ── Control API ──────────────────────────────────────────────────────────
+
+    if (path === '/api/restart' && req.method === 'POST') {
+      if (restarting) { json(res, 502, { error: 'Hermes restart is already in progress' }); return }
+      restarting = true
+      try {
+        await (injected?.restartGateway
+          ? injected.restartGateway()
+          : restartGatewayProcess(core.gateway))
+        json(res, 200, { ok: true })
+      } catch (e) {
+        json(res, 502, { error: (e as Error).message })
+      } finally {
+        restarting = false
+      }
+      return
+    }
+
+    if (path === '/api/threads/rename' && (req.method === 'GET' || req.method === 'POST')) {
+      try {
+        const body = req.method === 'POST' ? JSON.parse(await readBody(req)) : {}
+        const tid = String(body.sessionId ?? url.searchParams.get('sessionId') ?? '').trim()
+        if (!tid) { json(res, 400, { error: 'sessionId required' }); return }
+        const rec = core.registry.get(tid) ?? core.registry.bySession(tid)
+        if (rec?.agent) { json(res, 400, { error: 'Renaming coding-agent threads is not supported.' }); return }
+        const sid = rec?.sessionId ?? tid
+        const gateway = core.gatewayFor(rec?.profile)
+        const snapshot = await gateway.rpc<Record<string, unknown>>('session.resume', { session_id: sid, omit_messages: true })
+        const info = snapshot.info as { title?: unknown } | undefined
+        if (typeof info?.title !== 'string') { json(res, 409, { error: 'The conversation title could not be verified.' }); return }
+        if (info?.title === 'Bot Chat') { json(res, 400, { error: 'Bot Chat cannot be renamed.' }); return }
+        if (req.method === 'GET') {
+          if (typeof snapshot.revision !== 'number') { json(res, 502, { error: 'Hermes did not provide a conversation revision.' }); return }
+          json(res, 200, { sessionId: snapshot.session_id ?? sid, title: info?.title, revision: snapshot.revision, generation: snapshot.execution_generation })
+          return
+        }
+        const title = typeof body.title === 'string' ? body.title.trim() : ''
+        if (!title || title.length > 200 || !Number.isInteger(body.revision)) {
+          json(res, 400, { error: 'Enter a title of 1 to 200 characters.' }); return
+        }
+        const result = await gateway.rpc<Record<string, unknown>>('session.mutate', {
+          session_id: sid, request_id: randomUUID(), expected_revision: body.revision,
+          ...(Number.isInteger(body.generation) ? { expected_generation: body.generation } : {}),
+          operation: 'rename', payload: { title },
+        })
+        core.readCache.invalidate('sessions')
+        for (const listener of sessionChangeListeners) listener()
+        if (typeof result.title !== 'string') { json(res, 502, { error: 'Hermes accepted the change but did not return its title. Refresh the conversation list.' }); return }
+        json(res, 200, result)
+      } catch (e) {
+        const message = (e as Error).message
+        json(res, /revision_conflict|stale_generation|unknown_execution|session_busy/i.test(message) ? 409 : 502, { error: message })
+      }
+      return
+    }
 
     // Generic RPC proxy: the full hermes-gateway-v1 method catalog. `threadId` is
     // resolved to the live hermes session so the app never handles runtime session ids.
@@ -243,6 +304,8 @@ export function startServer(config: BridgeConfig, injected?: { core?: BridgeCore
           cleanup()
         }
       }
+      const sessionChanged = () => safeWrite(`event: change\ndata: ${JSON.stringify({ kind: 'sessions', event: 'sessions.changed', ts: Date.now() })}\n\n`)
+      sessionChangeListeners.add(sessionChanged)
       const off = core.gateway.onEvent(ev => {
         const name = String((ev as { event?: string; type?: string }).event ?? (ev as { type?: string }).type ?? '')
         const kind = kindMap[name]
@@ -257,6 +320,7 @@ export function startServer(config: BridgeConfig, injected?: { core?: BridgeCore
       const cleanup = () => {
         if (cleaned) return
         cleaned = true
+        sessionChangeListeners.delete(sessionChanged)
         clearInterval(keepalive)
         off()
       }

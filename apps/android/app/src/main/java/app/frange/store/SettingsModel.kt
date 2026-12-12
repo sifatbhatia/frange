@@ -52,9 +52,11 @@ class SettingsModel(app: Application) : AndroidViewModel(app) {
             RunService.sync(appContext)
         }
 
-    private val experimentalUiState = mutableStateOf(prefs.getBoolean("frangeExperimentalUi", false))
+    private val experimentalUiState = mutableStateOf(
+        prefs.getBoolean("frangeExperimentalUi", false),
+    )
 
-    /** Opt-in redesigned shell (ui/exp). Off keeps the classic workspace root untouched. */
+    /** Opt-in shell. Classic remains the default and keeps the existing workspace root. */
     var experimentalUi: Boolean
         get() = experimentalUiState.value
         set(value) {

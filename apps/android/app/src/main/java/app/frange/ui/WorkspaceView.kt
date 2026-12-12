@@ -27,8 +27,8 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Text
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.rememberDrawerState
@@ -73,18 +73,13 @@ import app.frange.store.WorkspaceViewModel
 import java.util.Calendar
 import kotlinx.coroutines.launch
 
-/**
- * The connected root. With [embedded] the experimental shell (`ui/exp`) owns the settings
- * and automation chrome, so the detail top bar drops its duplicates; behavior is otherwise
- * identical to the classic standalone layout.
- */
 @Composable
 fun WorkspaceView(
     vm: WorkspaceViewModel,
     settings: SettingsModel,
     disconnect: () -> Unit,
     embedded: Boolean = false,
-    changeAddress: suspend (String, String) -> Unit,
+    changeAddress: suspend (String, String) -> Unit = { _, _ -> },
 ) {
     val scope = rememberCoroutineScope()
     val drawerState = rememberDrawerState(DrawerValue.Closed)
@@ -139,14 +134,16 @@ fun WorkspaceView(
         if (activeBot != null) activeBot = null
     }
 
-    val lifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
-    androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
-        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
-            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) chat.setForeground(true)
-            if (event == androidx.lifecycle.Lifecycle.Event.ON_PAUSE) chat.setForeground(false)
+    if (!embedded) {
+        val lifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+        androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
+            val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+                if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) chat.setForeground(true)
+                if (event == androidx.lifecycle.Lifecycle.Event.ON_PAUSE) chat.setForeground(false)
+            }
+            lifecycleOwner.lifecycle.addObserver(observer)
+            onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
         }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     val sidebarContent: @Composable () -> Unit = {
@@ -189,13 +186,24 @@ fun WorkspaceView(
                 onSettings = { showSettings = true },
             )
         } else if (embedded) {
-            // The shell owns the app chrome, but the conversation drawer still needs an entry.
             Column(Modifier.fillMaxSize()) {
-                Row(Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     if (!wide) {
-                        InterfrangeIconAction(icon = R.drawable.ic_menu, label = "Conversations", onClick = { scope.launch { drawerState.open() } })
+                        InterfrangeIconAction(
+                            icon = R.drawable.ic_menu,
+                            label = "Conversations",
+                            onClick = { scope.launch { drawerState.open() } },
+                        )
                     }
-                    Text(chat.title, style = Theme.body.copy(color = Theme.textBright), maxLines = 1, modifier = Modifier.weight(1f).padding(start = 8.dp))
+                    Text(
+                        chat.title,
+                        style = Theme.body.copy(color = Theme.textBright),
+                        maxLines = 1,
+                        modifier = Modifier.weight(1f).padding(start = 8.dp),
+                    )
                 }
                 ChatView(chat, settings)
             }

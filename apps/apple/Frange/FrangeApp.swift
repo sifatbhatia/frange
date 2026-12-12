@@ -14,7 +14,7 @@ struct InterfrangeApp: App {
             ZStack {
                 Theme.canvas.ignoresSafeArea()
                 if let connection = pairing.connection, let client = pairing.client {
-                    WorkspaceView(client: client, settings: settings, pendingActivityURL: $pendingActivityURL, changeAddress: pairing.changeAddress, disconnect: pairing.disconnect)
+                    WorkspaceView(client: client, settings: settings, pendingActivityURL: $pendingActivityURL, disconnect: pairing.disconnect)
                         .id(connection)
                 } else {
                     PairingView(model: pairing)

@@ -135,6 +135,10 @@ export const bridge = {
   /** Delete a conversation for good — a hermes session or a coding-agent thread. */
   deleteSession: (pairing: Pairing, sessionId: string) => post<{ ok: boolean }>(pairing, '/api/sessions/delete', { sessionId }),
 
+  renameSnapshot: (pairing: Pairing, sessionId: string) => request<{ sessionId: string; title?: string; revision: number; generation?: number }>(pairing, `/api/threads/rename?${new URLSearchParams({ sessionId })}`),
+  renameSession: (pairing: Pairing, snapshot: { sessionId: string; revision: number; generation?: number }, title: string) =>
+    post<{ title: string }>(pairing, '/api/threads/rename', { ...snapshot, title }),
+
   interrupt: (pairing: Pairing, threadId: string) => post<{ ok: boolean }>(pairing, '/api/threads/interrupt', { threadId }),
 
   /** Hand text to the reply that is running now (it is not interrupted). */
