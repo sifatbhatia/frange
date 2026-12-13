@@ -19,14 +19,16 @@ Plan: docs/INTEGRATION-PERFORMANCE-PLAN.md. Windows first, then ports. Cheap che
       any-depth profile credential checks). cargo check clean.
 - [x] T7c Fast-reply evaluation (I3): docs/FAST-REPLY-DECISION.md — DEFER (stateless proxy bypasses
       run ownership/HITL/transcript/reconnect invariants; zero callers, unmeasured benefit).
-- [ ] T7d Single sync-owner refactor (I4) + Apple CI compile of T2/T7a — next pass.
+- [ ] T7d Single sync-owner refactor (I4) — next pass. Apple CI compile of T2/T7a CONFIRMED
+      green by release run v1.1.25 (apple-kit tests + macOS/iOS app builds all passed).
 - [x] T8 Track 3: tag-driven release workflow (.github/workflows/release.yml) building
       Android APK + unsigned Windows MSIX + Mac app + unsigned IPA on v* tags, tests gated,
       prerelease until 1.0 verification; docs/RELEASE-CI.md. First run (v1.1.24) failed 4/5 jobs:
       upload-artifact rejects '..' paths (android staging fixed), missing 'item:' labels at 5
       CronContract.mutation call sites, and Swift 6 nonisolated async-let closures reading
       MainActor state in WorkspaceView (loops moved to @MainActor methods). Fixed in v1.1.25;
-      see docs/RELEASE-CI.md "First-run lessons".
+      see docs/RELEASE-CI.md "First-run lessons". v1.1.25 run fully green: all four assets
+      attached to the prerelease (APK 74 MB, unsigned IPA 3.8 MB, Mac zip 8.3 MB, MSIX 41 MB).
 - [ ] T9 Track 3 remainder: signing/notarization + store distribution, embedded version sync to tag,
       coding-agent features (file/image sends, approval modes, project picker, session import, diff view),
       HTTPS pairing guides, Windows self-update.
