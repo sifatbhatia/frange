@@ -22,10 +22,11 @@ target 'FrangeIOS' do
   use_frameworks!
 
   pod 'Lynx', LYNX_VERSION, :subspecs => ['Framework']
-  # PrimJS is pinned to the exact version Lynx resolves (4.2.1). It reads as redundant, but keeping
-  # the subspec list explicit is what the integration guide asks for, and it makes the version
-  # requirement visible instead of hidden inside Lynx's podspec.
-  pod 'PrimJS', PRIMJS_VERSION, :subspecs => ['quickjs', 'napi']
+  # PrimJS is NOT declared here: Lynx/Framework already depends on `PrimJS/quickjs (= 4.2.1)`, so
+  # CocoaPods brings exactly the right version transitively. Declaring it ourselves let us add the
+  # `napi` subspec, whose JSC glue (src/napi/jsc/js_native_api_JavaScriptCore.cc) fails to compile
+  # against the iOS 27 SDK — `JSValueToInt64` cannot take an incomplete `napi_value`. Nothing in a
+  # ReactLynx app needs N-API; if a future native module does, it must be fixed upstream first.
 
   # Image/Log/Http services: the default implementations the app relies on (WebP included, because
   # the bridge serves media as WebP).
