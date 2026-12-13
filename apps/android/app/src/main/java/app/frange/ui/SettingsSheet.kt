@@ -308,13 +308,6 @@ fun SettingsSheet(
                 Text("Refresh a chat's tools and prompt", style = Theme.body.copy(fontSize = 15.sp))
             }
 
-            SectionLabel("INTERFACE")
-            SettingSwitch(
-                "Experimental UI",
-                settings.experimentalUi,
-                subtitle = "A quieter shell with floating tabs. Work in progress.",
-            ) { settings.experimentalUi = it }
-
             SectionLabel("SOUNDS")
             SettingSwitch("Play sounds", settings.sounds) { settings.sounds = it }
 
