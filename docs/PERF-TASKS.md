@@ -28,7 +28,8 @@ Plan: docs/INTEGRATION-PERFORMANCE-PLAN.md. Windows first, then ports. Cheap che
       Apple: SidebarModel.runSync(chat:) with the view's .task(id: scenePhase) owning cancellation,
       refreshCatalogue in-flight guard (dedupes double initial fetch), presence push now forces
       the probe (Android parity), RoomScreenModel.close resets started.
-      Verified: Windows 0 errors + 153 tests; Android unit tests + APK; Apple compile via CI.
+      Verified: Windows 0 errors + 153 tests; Android unit tests + APK; Apple CI green
+      (FrangeKit tests + iPhone + macOS builds, run 49094601462).
       Apple CI compile of T2/T7a was already CONFIRMED green by release run v1.1.25.
 - [x] T8 Track 3: tag-driven release workflow (.github/workflows/release.yml) building
       Android APK + unsigned Windows MSIX + Mac app + unsigned IPA on v* tags, tests gated,
