@@ -32,58 +32,21 @@ struct RootShell: View {
     }
 
     @State private var pane: Pane = .chats
-    @State private var bridgeReachable = false
 
     var body: some View {
-        ZStack(alignment: .top) {
-            FrangePalette.canvas.ignoresSafeArea()
-
-            // One LynxView per pane, kept alive: switching tabs must not drop a streaming reply.
-            TabView(selection: $pane) {
-                ForEach(Pane.allCases) { pane in
-                    LynxHost(route: pane.rawValue)
-                        .tag(pane)
-                        .tabItem { Label(pane.title, systemImage: pane.symbol) }
-                }
+        // One LynxView per pane, kept alive: switching tabs must not drop a streaming reply.
+        // Reachability is shown by the Lynx header, which knows the real health result; a native
+        // capsule here could only guess.
+        TabView(selection: $pane) {
+            ForEach(Pane.allCases) { pane in
+                LynxHost(route: pane.rawValue)
+                    .background(FrangePalette.canvas)
+                    .tag(pane)
+                    .tabItem { Label(pane.title, systemImage: pane.symbol) }
             }
-            .background(FrangePalette.canvas)
-
-            BridgeStatusCapsule(reachable: $bridgeReachable)
-                .padding(.top, 8)
         }
+        .background(FrangePalette.canvas.ignoresSafeArea())
         .tint(FrangePalette.accent)
-    }
-}
-
-/// The only piece of chrome that is always visible: whether the PC behind the bridge is answering.
-/// It exists because "my phone can't reach my desktop" is the failure this app will hit most often,
-/// and it must be legible without opening anything.
-private struct BridgeStatusCapsule: View {
-    @Binding var reachable: Bool
-
-    var body: some View {
-        HStack(spacing: 8) {
-            Circle()
-                .fill(reachable ? FrangePalette.accent : FrangePalette.offline)
-                .frame(width: 7, height: 7)
-            Text(reachable ? "Bridge connected" : "Bridge not reachable")
-                .font(.footnote.weight(.medium))
-                .foregroundStyle(FrangePalette.inkDim)
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 8)
-        .modifier(GlassCapsule())
-        .animation(.smooth(duration: 0.25), value: reachable)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(reachable ? "Bridge connected" : "Bridge not reachable")
-    }
-}
-
-/// Liquid Glass, unconditionally: the deployment target is iOS 27, so there is no older system to
-/// degrade for and no `#available` fork to keep in sync.
-private struct GlassCapsule: ViewModifier {
-    func body(content: Content) -> some View {
-        content.glassEffect(.regular, in: .capsule)
     }
 }
 

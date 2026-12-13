@@ -195,7 +195,7 @@ const styles = {
   page: {
     display: 'flex',
     flexDirection: 'column',
-    height: '100%',
+    flex: 1,
     backgroundColor: '#121110',
     padding: '20px',
   },

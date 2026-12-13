@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useReducer, useRef, useState } from '@lynx-js/react'
+import { useEffect, useInitData, useMemo, useReducer, useRef, useState } from '@lynx-js/react'
 import { Input, KeyboardAwareResponder, KeyboardAwareRoot, KeyboardAwareTrigger, List } from '@lynx-js/lynx-ui'
 import { configStore, createBridgeClient, type BridgeConfig } from './data/index.js'
 import { Diagnostics } from './ui/Diagnostics.js'
@@ -20,7 +20,29 @@ const colors = {
 /** The bridge listens here by default; on a phone this is the PC's LAN or Tailscale address. */
 const DEFAULT_URL = 'http://127.0.0.1:8787'
 
+/**
+ * The native shell hosts one page per tab and names it in init data (`chats`, `bots`, `activity`).
+ * Only Chats exists so far; the other tabs say so plainly instead of rendering a second, separate
+ * copy of the chat (each tab is its own engine, so a copy would have its own connection and draft).
+ */
 export function App() {
+  const route = (useInitData() as { route?: string }).route ?? 'chats'
+  if (route === 'bots') return <Placeholder title="Bots" copy="Your bots, their presence and settings arrive in a later milestone." />
+  if (route === 'activity') return <Placeholder title="Activity" copy="Automations and running work arrive in a later milestone." />
+  return <Chat />
+}
+
+function Placeholder({ title, copy }: { title: string; copy: string }) {
+  return (
+    <view style={styles.placeholder}>
+      <text style={styles.overline}>INTERFRANGE</text>
+      <text style={styles.title}>{title}</text>
+      <text style={styles.emptyCopy}>{copy}</text>
+    </view>
+  )
+}
+
+function Chat() {
   const [config, setConfig] = useState<BridgeConfig | null>(() => configStore.load())
   const [tab, setTab] = useState<'chat' | 'diagnostics'>('chat')
   const [state, dispatch] = useReducer(chatReducer, initialChatState)
@@ -110,7 +132,7 @@ export function App() {
 
   if (tab === 'diagnostics') {
     return (
-      <view style={{ flex: 1, backgroundColor: colors.bg }}>
+      <view style={styles.diagnostics}>
         <view style={styles.nav}>
           <text bindtap={() => setTab('chat')} style={styles.navAction}>
             ‹  Chat
@@ -147,27 +169,27 @@ export function App() {
       <view id="chat-backdrop" flatten={false} style={styles.messages}>
         <List listId="chat-transcript" listType="single" spanCount={1} scrollOrientation="vertical" useRefactorList={true} bounces={false} style={styles.transcript}>
           {state.segments.length === 0 ? (
-            <list-item key="empty" item-key="empty">
+            <list-item key="empty" item-key="empty" style={styles.row}>
               <view style={styles.empty}>
                 <view style={styles.orbit}>
                   <view style={styles.orbitDot} />
                 </view>
                 <text style={styles.emptyTitle}>Your agents, close at hand.</text>
-                <text style={styles.emptyCopy}>A private window into Hermes and your coding agents, running on your own machine.</text>
+                <text style={styles.emptyCopyCentered}>A private window into Hermes and your coding agents, running on your own machine.</text>
                 <text style={styles.offlineNote}>{online ? 'Ask anything to begin.' : 'Waiting for the bridge.'}</text>
               </view>
             </list-item>
           ) : (
             state.segments.map((segment) =>
               segment.kind === 'message' ? (
-                <list-item key={segment.id} item-key={segment.id}>
+                <list-item key={segment.id} item-key={segment.id} style={styles.row}>
                   <view style={segment.role === 'user' ? styles.userWrap : styles.assistantWrap}>
                     {segment.role !== 'user' ? <text style={styles.segmentLabel}>{segment.role === 'reasoning' ? 'THINKING' : 'HERMES'}</text> : null}
                     <text style={segment.role === 'user' ? styles.userText : segment.role === 'reasoning' ? styles.reasoning : styles.assistantText}>{segment.text}</text>
                   </view>
                 </list-item>
               ) : (
-                <list-item key={segment.id} item-key={segment.id}>
+                <list-item key={segment.id} item-key={segment.id} style={styles.row}>
                   <view style={styles.toolCard}>
                     <text style={styles.toolName}>{segment.prompt ? 'Approval requested' : segment.name}</text>
                     <text style={styles.toolResult}>{segment.result || 'Working…'}</text>
@@ -177,7 +199,7 @@ export function App() {
             )
           )}
           {state.running ? (
-            <list-item key="waiting" item-key="waiting">
+            <list-item key="waiting" item-key="waiting" style={styles.row}>
               <view style={styles.thinking}>
                 <view style={styles.liveDot} />
                 <text style={styles.thinkingText}>Working on your machine…</text>
@@ -269,20 +291,22 @@ const styles = {
   screen: { display: 'flex', flexDirection: 'column', height: '100%', backgroundColor: colors.bg, paddingTop: '18px', paddingLeft: '20px', paddingRight: '20px', paddingBottom: '12px' },
   header: { display: 'flex', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingBottom: '18px', borderBottomWidth: '1px', borderBottomColor: colors.border },
   overline: { fontSize: '9px', fontFamily: 'monospace', letterSpacing: '1.6px', color: colors.faint },
-  title: { display: 'block', fontSize: '22px', fontWeight: '600', color: colors.bright, marginTop: '3px' },
+  title: { fontSize: '22px', fontWeight: '600', color: colors.bright, marginTop: '3px' },
   connection: { display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '7px', padding: '8px', backgroundColor: colors.raised, borderRadius: '999px' },
   offlineDot: { width: '6px', height: '6px', borderRadius: '99px' },
   offline: { fontSize: '11px', color: colors.dim },
   banner: { display: 'flex', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: '12px', marginTop: '10px', padding: '10px', backgroundColor: colors.raised, borderRadius: '10px', borderWidth: '1px', borderColor: colors.border },
   bannerText: { flex: 1, fontSize: '11px', lineHeight: '16px', color: colors.dim },
   bannerAction: { fontSize: '11px', color: colors.blue },
-  messages: { flex: 1 },
-  transcript: { flex: 1 },
-  empty: { alignItems: 'center', paddingTop: '78px', paddingLeft: '14px', paddingRight: '14px' },
-  orbit: { width: '58px', height: '58px', borderRadius: '99px', borderWidth: '1px', borderColor: '#45433D', alignItems: 'center', justifyContent: 'center', marginBottom: '24px' },
+  row: { display: 'flex', flexDirection: 'column', width: '100%' },
+  messages: { display: 'flex', flexDirection: 'column', flex: 1, minHeight: '0px' },
+  transcript: { flex: 1, width: '100%' },
+  empty: { display: 'flex', flexDirection: 'column', alignItems: 'center', paddingTop: '78px', paddingLeft: '14px', paddingRight: '14px' },
+  orbit: { display: 'flex', width: '58px', height: '58px', borderRadius: '99px', borderWidth: '1px', borderColor: '#45433D', alignItems: 'center', justifyContent: 'center', marginBottom: '24px' },
   orbitDot: { width: '15px', height: '15px', borderRadius: '99px', backgroundColor: colors.blue },
   emptyTitle: { fontSize: '20px', fontWeight: '600', color: colors.bright, textAlign: 'center' },
-  emptyCopy: { fontSize: '14px', lineHeight: '21px', color: colors.dim, textAlign: 'center', marginTop: '10px' },
+  emptyCopy: { fontSize: '14px', lineHeight: '21px', color: colors.dim, marginTop: '10px' },
+  emptyCopyCentered: { fontSize: '14px', lineHeight: '21px', color: colors.dim, textAlign: 'center', marginTop: '10px' },
   offlineNote: { fontSize: '12px', color: colors.faint, textAlign: 'center', marginTop: '24px' },
   userWrap: { alignSelf: 'flex-end', maxWidth: '88%', marginTop: '18px', padding: '12px', backgroundColor: colors.raised, borderRadius: '16px' },
   assistantWrap: { marginTop: '18px', paddingRight: '10px' },
@@ -297,8 +321,8 @@ const styles = {
   liveDot: { width: '6px', height: '6px', borderRadius: '99px', backgroundColor: colors.blue },
   thinkingText: { fontSize: '12px', color: colors.dim },
   errorText: { fontSize: '12px', lineHeight: '18px', color: colors.error, marginTop: '10px' },
-  composerGlass: { marginTop: '8px', marginBottom: '4px', borderRadius: '18px', padding: '1px' },
-  composer: { paddingTop: '12px', paddingLeft: '10px', paddingRight: '10px', paddingBottom: '8px' },
+  composerGlass: { display: 'flex', flexDirection: 'column', marginTop: '8px', marginBottom: '4px', borderRadius: '18px', padding: '1px' },
+  composer: { display: 'flex', flexDirection: 'column', paddingTop: '12px', paddingLeft: '10px', paddingRight: '10px', paddingBottom: '8px' },
   composerBox: { display: 'flex', flexDirection: 'row', alignItems: 'flex-end', padding: '9px', backgroundColor: colors.raised, borderRadius: '15px', borderWidth: '1px', borderColor: colors.border },
   inputWrap: { flex: 1 },
   input: { width: '100%', height: '36px', fontSize: '15px', color: colors.text, backgroundColor: 'transparent', padding: '7px' },
@@ -307,6 +331,8 @@ const styles = {
   composerFoot: { display: 'flex', flexDirection: 'row', justifyContent: 'space-between', paddingTop: '10px' },
   footText: { fontSize: '8px', fontFamily: 'monospace', letterSpacing: '0.7px', color: colors.faint },
   footLink: { fontSize: '10px', color: colors.dim },
+  diagnostics: { display: 'flex', flexDirection: 'column', height: '100%', backgroundColor: colors.bg },
+  placeholder: { display: 'flex', flexDirection: 'column', gap: '8px', height: '100%', backgroundColor: colors.bg, padding: '24px', paddingTop: '40px' },
   nav: { display: 'flex', flexDirection: 'row', justifyContent: 'space-between', padding: '18px' },
   navAction: { fontSize: '14px', color: colors.blue },
   navTitle: { fontSize: '14px', color: colors.bright },
