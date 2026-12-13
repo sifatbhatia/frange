@@ -13,11 +13,6 @@ platform :ios, '27.0'
 # in lockstep, and mixing versions fails in ways that are hard to read (see the Lynx docs).
 LYNX_VERSION = '4.2.0'
 
-# PrimJS must match what Lynx itself depends on, or CocoaPods refuses to resolve:
-# Lynx 4.2.0 declares `PrimJS/quickjs (= 4.2.1)`. Pinning a different major line here
-# (4.2.2-alpha.x) failed, so the version follows Lynx's own requirement.
-PRIMJS_VERSION = '4.2.1'
-
 target 'FrangeIOS' do
   use_frameworks!
 
