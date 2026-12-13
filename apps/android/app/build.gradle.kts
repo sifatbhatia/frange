@@ -42,6 +42,27 @@ android {
   }
 }
 
+val lynxBundle = File(rootProject.projectDir, "../lynx/dist/main.lynx.bundle")
+val lynxAsset = layout.projectDirectory.file("src/main/assets/main.lynx")
+val copyLynxBundle by tasks.registering {
+  inputs.property("bundleExists", lynxBundle.exists())
+  if (lynxBundle.exists()) inputs.file(lynxBundle)
+  outputs.file(lynxAsset)
+  doLast {
+    val outputFile = lynxAsset.asFile
+    outputFile.parentFile.mkdirs()
+    if (lynxBundle.isFile) {
+      lynxBundle.copyTo(outputFile, overwrite = true)
+      logger.lifecycle("Copied Lynx UI bundle from ${lynxBundle.absolutePath}")
+    } else {
+      outputFile.delete()
+      logger.lifecycle("Lynx UI bundle not built; app will show the bundle-not-built screen.")
+    }
+  }
+}
+
+tasks.named("preBuild").configure { dependsOn(copyLynxBundle) }
+
 dependencies {
   implementation(platform(libs.androidx.compose.bom))
   implementation(libs.androidx.compose.ui)
@@ -63,6 +84,20 @@ dependencies {
   implementation(libs.okhttp)
   implementation(libs.kotlinx.serialization.json)
   implementation(libs.kotlinx.coroutines.android)
+
+  // Lynx 4.2 Android host. PrimJS has its own independently versioned release.
+  implementation("org.lynxsdk.lynx:lynx:4.2.0")
+  implementation("org.lynxsdk.lynx:lynx-jssdk:4.2.0")
+  implementation("org.lynxsdk.lynx:lynx-trace:4.2.0")
+  implementation("org.lynxsdk.lynx:primjs:4.2.1")
+  implementation("org.lynxsdk.lynx:lynx-service-image:4.2.0")
+  implementation("org.lynxsdk.lynx:lynx-service-log:4.2.0")
+  implementation("org.lynxsdk.lynx:lynx-service-http:4.2.0")
+  implementation("com.facebook.fresco:fresco:2.3.0")
+  implementation("com.facebook.fresco:animated-gif:2.3.0")
+  implementation("com.facebook.fresco:animated-webp:2.3.0")
+  implementation("com.facebook.fresco:webpsupport:2.3.0")
+  implementation("com.facebook.fresco:animated-base:2.3.0")
 
   debugImplementation(libs.androidx.compose.ui.tooling)
 

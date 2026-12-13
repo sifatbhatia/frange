@@ -45,6 +45,11 @@ The bridge is plain HTTP on your LAN or Tailscale network, so the app's network 
 - Rotate the phone mid-run: the stream lives in a `ViewModel` scope, so it survives configuration changes.
 - A 401 from the bridge takes you back to the pairing screen, same as the other clients.
 - **Experimental UI** (Settings → Interface, off by default): a redesigned shell — real Interfrange emblem and quiet wordmark header with the settings gear, existing screens embedded in one large rounded card, and a **Material 3 Expressive** `HorizontalFloatingToolbar` + `ToggleButton` tabs (Bots / Chats / Automations) with expressive motion/shape states. The toolbar slides out of the way while the keyboard is open. `MaterialExpressiveTheme` + `MotionScheme.expressive()` applies Material 3 Expressive theming inside Experimental only; Classic remains available. The redesign is navigation chrome only; screens inside it retain classic functionality.
+- **Lynx UI (experimental)** (Settings → Interface): opens the shared Lynx UI bundle in a native LynxView. Build `apps/lynx` first (`npm run build` there); Gradle copies `apps/lynx/dist/main.lynx.bundle` to the APK as `main.lynx`. The copy is refreshed on each Android pre-build. If the source bundle is absent, the Android build still succeeds and the host shows “UI bundle not built.”
+
+### Lynx bundle contract
+
+The Android host uses Lynx 4.2.0 and PrimJS 4.2.1. `FrangeApplication` initializes LynxEnv and the documented image, log, and HTTP services. `LynxBundleTemplateProvider` reads `main.lynx` from APK assets. The experimental route is independent of the existing Compose UI; the current shared bundle must be produced by the `apps/lynx` build before packaging to render a UI.
 
 The spinner is the Interfrange three-by-three block animation; it renders statically when system animations are disabled (`ANIMATOR_DURATION_SCALE == 0`).
 

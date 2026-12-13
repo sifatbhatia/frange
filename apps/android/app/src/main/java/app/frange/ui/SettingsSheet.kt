@@ -4,6 +4,7 @@ package app.frange.ui
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.content.Intent
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -314,6 +315,11 @@ fun SettingsSheet(
                 settings.experimentalUi,
                 subtitle = "A quieter shell with floating tabs. Work in progress.",
             ) { settings.experimentalUi = it }
+            InterfrangeAction(onClick = {
+                context.startActivity(Intent(context, app.frange.LynxUiActivity::class.java))
+            }) {
+                Text("Lynx UI (experimental)", style = Theme.body.copy(fontSize = 15.sp))
+            }
 
             SectionLabel("SOUNDS")
             SettingSwitch("Play sounds", settings.sounds) { settings.sounds = it }

@@ -7,6 +7,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
 
     <application
+        android:name="app.frange.FrangeApplication"
         android:label="@string/app_name"
         android:icon="@mipmap/ic_launcher"
         android:theme="@style/Theme.Interfrange"
@@ -39,6 +40,9 @@
                 <data android:host="pair" />
             </intent-filter>
         </activity>
+        <activity
+            android:name="app.frange.LynxUiActivity"
+            android:exported="false" />
         <service
             android:name="app.frange.RunService"
             android:exported="false"

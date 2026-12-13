@@ -1,277 +1,107 @@
-import { useCallback, useEffect, useState } from '@lynx-js/react'
+import { useReducer, useState } from '@lynx-js/react'
+import { Input, KeyboardAwareResponder, KeyboardAwareRoot, KeyboardAwareTrigger, List } from '@lynx-js/lynx-ui'
+import { Diagnostics } from './ui/Diagnostics.js'
+import { chatReducer, initialChatState } from './ui/store.js'
 
-/**
- * M0 spike.
- *
- * The one question this screen exists to answer: can a Lynx app talk to the Interfrange bridge the
- * way the native clients do — authenticated REST, and the live event stream? Everything else in the
- * rewrite is ordinary UI work; this is the only part that could invalidate the plan.
- *
- * It reports what actually happened rather than a green tick, because the answer decides the
- * transport for the whole app.
- */
-
-/** Where the bridge listens. On a phone this is the PC's LAN address or its Tailscale name. */
-const BRIDGE = 'http://127.0.0.1:8787'
-
-/**
- * The pairing token from `~/.hermes-companion/bridge.json`.
- *
- * Spiked as a constant on purpose: the real home for this is the platform keychain, handed to the
- * bundle by the native shell, and that plumbing comes after the transport question is settled.
- */
-const TOKEN = ''
-
-const EVENTS_PATH = '/api/frange/events'
-
-type Phase = 'idle' | 'running' | 'ok' | 'failed' | 'skipped'
-
-interface Probe {
-  id: string
-  label: string
-  phase: Phase
-  detail: string
-}
-
-const initial: Probe[] = [
-  { id: 'runtime', label: 'Runtime', phase: 'idle', detail: 'fetch and EventSource presence' },
-  { id: 'health', label: 'Health (no auth)', phase: 'idle', detail: 'GET /health' },
-  { id: 'rest', label: 'Authenticated REST', phase: 'idle', detail: 'GET /api/fusion/status with a bearer token' },
-  { id: 'stream', label: 'Streaming body', phase: 'idle', detail: 'read chunks from the event stream' },
-  { id: 'sse', label: 'EventSource', phase: 'idle', detail: 'the browser-style SSE client' },
-]
+const colors = { bg: '#121110', raised: '#232220', border: '#302E2B', text: '#D6D3C8', bright: '#EFEBDF', dim: '#9A978D', faint: '#8A8780', blue: '#8DB8E8', error: '#E07B6A' }
 
 export function App() {
-  const [probes, setProbes] = useState<Probe[]>(initial)
-  const [ranAt, setRanAt] = useState('')
-
-  const update = useCallback((id: string, phase: Phase, detail: string) => {
-    setProbes((current) => current.map((probe) => (probe.id === id ? { ...probe, phase, detail } : probe)))
-  }, [])
-
-  const run = useCallback(async () => {
-    setProbes(initial)
-    setRanAt(new Date().toLocaleTimeString())
-
-    // 1. What does this runtime actually give us?
-    const g = globalThis as any
-    const hasFetch = typeof g.fetch === 'function'
-    const eventSourceCtor = g.EventSource ?? g.lynx?.EventSource
-    update(
-      'runtime',
-      hasFetch ? 'ok' : 'failed',
-      `fetch: ${hasFetch ? 'yes' : 'no'} · EventSource: ${eventSourceCtor ? 'yes' : 'no'} · TextCodecHelper: ${g.TextCodecHelper ? 'yes' : 'no'}`,
-    )
-
-    // 2. Health needs no token, so it isolates "can I reach the bridge at all" from auth.
-    try {
-      const response = await g.fetch(`${BRIDGE}/health`)
-      const body = await response.json()
-      update('health', response.ok ? 'ok' : 'failed', `HTTP ${response.status} · gateway ${body.gateway} · ${body.hermes}`)
-    } catch (error) {
-      update('health', 'failed', describe(error))
-    }
-
-    if (!TOKEN) {
-      update('rest', 'skipped', 'no token set in TOKEN — paste one from bridge.json')
-      update('stream', 'skipped', 'needs the token')
-      update('sse', 'skipped', 'needs the token')
-      return
-    }
-
-    const auth = { Authorization: `Bearer ${TOKEN}` }
-
-    // 3. Authenticated REST. Smallest possible call that proves headers survive the bridge.
-    try {
-      const response = await g.fetch(`${BRIDGE}/api/fusion/status`, { headers: auth })
-      update('rest', response.ok ? 'ok' : 'failed', `HTTP ${response.status} · ${(await response.text()).slice(0, 80)}`)
-    } catch (error) {
-      update('rest', 'failed', describe(error))
-    }
-
-    // 4. Streaming with an Authorization header: the fallback if EventSource cannot send one.
-    //    Lynx gates response.body behind the host's `enableFetchAPIStandardStreaming` page config,
-    //    so a missing reader is a host setting, not a transport failure.
-    try {
-      const response = await g.fetch(`${BRIDGE}${EVENTS_PATH}`, { headers: auth })
-      const reader = response.body?.getReader?.()
-      if (!reader) {
-        update('stream', 'failed', `HTTP ${response.status} · no body reader (host must enable streaming)`)
-      } else {
-        const first = await reader.read()
-        if (first?.done) {
-          update('stream', 'failed', `HTTP ${response.status} · stream closed immediately`)
-        } else {
-          const bytes = first.value
-          const text = g.TextCodecHelper ? g.TextCodecHelper.decode(bytes) : `[${bytes?.byteLength ?? 0} bytes]`
-          update('stream', 'ok', `HTTP ${response.status} · first chunk ${String(text).slice(0, 120)}`)
-        }
-        reader.cancel?.()
-      }
-    } catch (error) {
-      update('stream', 'failed', describe(error))
-    }
-
-    // 5. EventSource, the cheap path — but it cannot set headers, so the token goes in the query.
-    if (typeof eventSourceCtor !== 'function') {
-      update('sse', 'skipped', 'no EventSource in this runtime')
-      return
-    }
-    update('sse', 'running', 'connecting…')
-    const source = new eventSourceCtor(`${BRIDGE}${EVENTS_PATH}?token=${encodeURIComponent(TOKEN)}`)
-    source.onopen = () => {
-      update('sse', 'ok', 'connected (query-token accepted)')
-      source.close?.()
-    }
-    source.onerror = () => {
-      update('sse', 'failed', 'refused — the bridge does not accept a query token yet')
-      source.close?.()
-    }
-  }, [update])
-
-  useEffect(() => {
-    run()
-  }, [run])
-
-  const worst: Phase = probes.some((p) => p.phase === 'failed')
-    ? 'failed'
-    : probes.every((p) => p.phase === 'ok' || p.phase === 'skipped')
-      ? 'ok'
-      : 'idle'
-
-  return (
-    <view style={styles.page}>
-      <view style={styles.header}>
-        <text style={styles.title}>Bridge transport</text>
-        <text style={styles.subtitle}>{ranAt ? `ran at ${ranAt}` : 'starting…'}</text>
-        <view style={styles.capsule}>
-          <view style={{ ...styles.dot, backgroundColor: colour(worst) }} />
-          <text style={styles.capsuleText}>{worst === 'ok' ? 'Reachable' : worst === 'failed' ? 'Needs attention' : 'Running'}</text>
-        </view>
-      </view>
-
-      <scroll-view scroll-y style={styles.list}>
-        {probes.map((probe) => (
-          <view key={probe.id} style={styles.row}>
-            <view style={styles.rowHead}>
-              <view style={{ ...styles.dot, backgroundColor: colour(probe.phase) }} />
-              <text style={styles.label}>{probe.label}</text>
-              <text style={{ ...styles.phase, color: colour(probe.phase) }}>{probe.phase}</text>
-            </view>
-            <text style={styles.detail}>{probe.detail}</text>
-          </view>
-        ))}
-      </scroll-view>
-
-      <view style={styles.footer}>
-        <text style={styles.footerText}>Bridge {BRIDGE === 'http://127.0.0.1:8787' ? 'is still the default address' : BRIDGE}</text>
-      </view>
-    </view>
-  )
-}
-
-function describe(error: unknown): string {
-  const message = error instanceof Error ? error.message : String(error)
-  return message.length > 140 ? `${message.slice(0, 140)}…` : message
-}
-
-function colour(phase: Phase): string {
-  switch (phase) {
-    case 'ok':
-      return '#8DB8E8'
-    case 'failed':
-      return '#E07B6A'
-    case 'running':
-      return '#E0B462'
-    case 'skipped':
-      return '#8A8780'
-    default:
-      return '#4A4843'
+  const [state, dispatch] = useReducer(chatReducer, initialChatState)
+  const [draft, setDraft] = useState('')
+  const [tab, setTab] = useState<'chat' | 'diagnostics'>('chat')
+  const send = () => {
+    if (!draft.trim()) return
+    dispatch({ type: 'send', text: draft })
+    setDraft('')
   }
+  if (tab === 'diagnostics') return <view style={{ flex: 1, backgroundColor: colors.bg }}>
+    <view style={styles.nav}><text bindtap={() => setTab('chat')} style={styles.navAction}>‹  Chat</text><text style={styles.navTitle}>Diagnostics</text></view>
+    <Diagnostics />
+  </view>
+  return <view style={styles.screen}>
+    <view style={styles.header}>
+      <view><text style={styles.overline}>INTERFRANGE</text><text style={styles.title}>Hermes</text></view>
+      <view style={styles.connection}><view style={styles.offlineDot} /><text style={styles.offline}>Offline</text></view>
+    </view>
+    <view id="chat-backdrop" flatten={false} style={styles.messages}>
+    <List listId="chat-transcript" listType="single" spanCount={1} scrollOrientation="vertical" useRefactorList={true} bounces={false} style={styles.transcript}>
+      {state.segments.length === 0 ? <list-item key="empty" item-key="empty"><view style={styles.empty}>
+        <view style={styles.orbit}><view style={styles.orbitDot} /></view>
+        <text style={styles.emptyTitle}>Your agents, close at hand.</text>
+        <text style={styles.emptyCopy}>A private window into Hermes and your coding agents, running on your own machine.</text>
+        <text style={styles.offlineNote}>Connect your bridge to begin a conversation.</text>
+      </view></list-item> : state.segments.map((segment) => segment.kind === 'message' ?
+        <list-item key={segment.id} item-key={segment.id}><view style={segment.role === 'user' ? styles.userWrap : styles.assistantWrap}>
+          {segment.role !== 'user' && <text style={styles.segmentLabel}>{segment.role === 'reasoning' ? 'THINKING' : 'HERMES'}</text>}
+          <text style={segment.role === 'user' ? styles.userText : segment.role === 'reasoning' ? styles.reasoning : styles.assistantText}>{segment.text}</text>
+        </view></list-item> : <list-item key={segment.id} item-key={segment.id}><view style={styles.toolCard}>
+          <text style={styles.toolName}>{segment.prompt ? 'Approval requested' : segment.name}</text>
+          <text style={styles.toolResult}>{segment.result || 'Working…'}</text>
+          {segment.prompt && <view style={styles.promptActions}><text style={styles.promptButton}>Decline</text><text style={styles.promptButton}>Allow</text></view>}
+        </view></list-item>
+      )}
+      {state.running && <list-item key="waiting" item-key="waiting"><view style={styles.thinking}><view style={styles.liveDot}/><text style={styles.thinkingText}>Waiting for bridge…</text></view></list-item>}
+    </List>
+    </view>
+    <blur-view blur-effect="glass" glass-style="regular" glass-interactive={true} spacing={12} android-capture-target="chat-backdrop" flatten={false} style={styles.composerGlass}>
+    <KeyboardAwareRoot>
+    <KeyboardAwareResponder style={styles.composer}>
+      {state.segments.some((s) => s.kind === 'tool') && <text style={styles.worked}>⌄  Worked for 4 seconds</text>}
+      <view style={styles.composerBox}>
+        <KeyboardAwareTrigger style={styles.inputWrap}>
+        <Input value={draft} onInput={setDraft} placeholder="Message your agent…" confirmType="send" onConfirm={send} style={styles.input} />
+        </KeyboardAwareTrigger>
+        <text bindtap={() => state.running ? dispatch({ type: 'stop' }) : send()} style={draft.trim() || state.running ? styles.sendActive : styles.sendDisabled}>{state.running ? '■' : '↑'}</text>
+      </view>
+      <view style={styles.composerFoot}><text style={styles.footText}>PRIVATE · RUNNING ON YOUR MACHINE</text><text bindtap={() => setTab('diagnostics')} style={styles.footLink}>Bridge status</text></view>
+    </KeyboardAwareResponder>
+    </KeyboardAwareRoot>
+    </blur-view>
+  </view>
 }
 
-// Warm near-black with one accent, so the spike already looks like the app it will become.
 const styles = {
-  page: {
-    display: 'flex',
-    flexDirection: 'column',
-    height: '100%',
-    backgroundColor: '#121110',
-    padding: '20px',
-  },
-  header: {
-    display: 'flex',
-    flexDirection: 'column',
-    gap: '4px',
-    paddingBottom: '16px',
-  },
-  title: {
-    fontSize: '22px',
-    fontWeight: '600',
-    color: '#EFEBDF',
-  },
-  subtitle: {
-    fontSize: '12px',
-    color: '#8A8780',
-  },
-  capsule: {
-    display: 'flex',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: '8px',
-    marginTop: '12px',
-    paddingTop: '8px',
-    paddingBottom: '8px',
-    paddingLeft: '14px',
-    paddingRight: '14px',
-    borderRadius: '999px',
-    backgroundColor: '#232220',
-    alignSelf: 'flex-start',
-  },
-  capsuleText: {
-    fontSize: '13px',
-    color: '#9A978D',
-  },
-  dot: {
-    width: '7px',
-    height: '7px',
-    borderRadius: '999px',
-  },
-  list: {
-    flex: 1,
-  },
-  row: {
-    display: 'flex',
-    flexDirection: 'column',
-    gap: '2px',
-    paddingTop: '12px',
-    paddingBottom: '12px',
-    borderBottomWidth: '1px',
-    borderBottomColor: '#302E2B',
-  },
-  rowHead: {
-    display: 'flex',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: '8px',
-  },
-  label: {
-    fontSize: '15px',
-    color: '#D6D3C8',
-  },
-  phase: {
-    fontSize: '11px',
-    marginLeft: 'auto',
-  },
-  detail: {
-    fontSize: '12px',
-    color: '#8A8780',
-  },
-  footer: {
-    paddingTop: '12px',
-  },
-  footerText: {
-    fontSize: '11px',
-    color: '#6E6C65',
-  },
+  screen: { display: 'flex', flexDirection: 'column', height: '100%', backgroundColor: colors.bg, paddingTop: '18px', paddingLeft: '20px', paddingRight: '20px', paddingBottom: '12px' },
+  header: { display: 'flex', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingBottom: '18px', borderBottomWidth: '1px', borderBottomColor: colors.border },
+  overline: { fontSize: '9px', fontFamily: 'monospace', letterSpacing: '1.6px', color: colors.faint },
+  title: { display: 'block', fontSize: '22px', fontWeight: '600', color: colors.bright, marginTop: '3px' },
+  connection: { display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '7px', padding: '8px', backgroundColor: colors.raised, borderRadius: '999px' },
+  offlineDot: { width: '6px', height: '6px', borderRadius: '99px', backgroundColor: colors.faint },
+  offline: { fontSize: '11px', color: colors.dim },
+  messages: { flex: 1 },
+  transcript: { flex: 1 },
+  empty: { alignItems: 'center', paddingTop: '78px', paddingLeft: '14px', paddingRight: '14px' },
+  orbit: { width: '58px', height: '58px', borderRadius: '99px', borderWidth: '1px', borderColor: '#45433D', alignItems: 'center', justifyContent: 'center', marginBottom: '24px' },
+  orbitDot: { width: '15px', height: '15px', borderRadius: '99px', backgroundColor: colors.blue },
+  emptyTitle: { fontSize: '20px', fontWeight: '600', color: colors.bright, textAlign: 'center' },
+  emptyCopy: { fontSize: '14px', lineHeight: '21px', color: colors.dim, textAlign: 'center', marginTop: '10px' },
+  offlineNote: { fontSize: '12px', color: colors.faint, textAlign: 'center', marginTop: '24px' },
+  userWrap: { alignSelf: 'flex-end', maxWidth: '88%', marginTop: '18px', padding: '12px', backgroundColor: colors.raised, borderRadius: '16px' },
+  assistantWrap: { marginTop: '18px', paddingRight: '10px' },
+  segmentLabel: { fontSize: '9px', fontFamily: 'monospace', color: colors.faint, marginBottom: '7px' },
+  userText: { fontSize: '15px', lineHeight: '22px', color: colors.text },
+  assistantText: { fontSize: '15px', lineHeight: '23px', color: colors.text },
+  reasoning: { fontSize: '13px', lineHeight: '20px', color: colors.dim },
+  toolCard: { marginTop: '14px', padding: '13px', backgroundColor: colors.raised, borderRadius: '12px', borderWidth: '1px', borderColor: colors.border },
+  toolName: { fontSize: '13px', fontFamily: 'monospace', color: colors.blue },
+  toolResult: { fontSize: '13px', lineHeight: '19px', color: colors.dim, marginTop: '7px' },
+  promptActions: { display: 'flex', flexDirection: 'row', justifyContent: 'flex-end', gap: '16px', marginTop: '12px' },
+  promptButton: { fontSize: '12px', color: colors.blue, padding: '5px' },
+  thinking: { display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '8px', marginTop: '18px' },
+  liveDot: { width: '6px', height: '6px', borderRadius: '99px', backgroundColor: colors.blue },
+  thinkingText: { fontSize: '12px', color: colors.dim },
+  composerGlass: { marginTop: '8px', marginBottom: '4px', borderRadius: '18px', padding: '1px' },
+  composer: { paddingTop: '12px', paddingLeft: '10px', paddingRight: '10px', paddingBottom: '8px' },
+  worked: { fontSize: '11px', fontFamily: 'monospace', color: colors.faint, marginBottom: '9px' },
+  composerBox: { display: 'flex', flexDirection: 'row', alignItems: 'flex-end', padding: '9px', backgroundColor: colors.raised, borderRadius: '15px', borderWidth: '1px', borderColor: colors.border },
+  inputWrap: { flex: 1 },
+  input: { width: '100%', height: '36px', fontSize: '15px', color: colors.text, backgroundColor: 'transparent', padding: '7px' },
+  sendActive: { width: '34px', height: '34px', lineHeight: '34px', textAlign: 'center', color: colors.bg, backgroundColor: colors.blue, borderRadius: '99px', fontSize: '18px', fontWeight: '600' },
+  sendDisabled: { width: '34px', height: '34px', lineHeight: '34px', textAlign: 'center', color: colors.faint, backgroundColor: '#34322E', borderRadius: '99px', fontSize: '18px' },
+  composerFoot: { display: 'flex', flexDirection: 'row', justifyContent: 'space-between', paddingTop: '10px' },
+  footText: { fontSize: '8px', fontFamily: 'monospace', letterSpacing: '0.7px', color: colors.faint },
+  footLink: { fontSize: '10px', color: colors.dim },
+  nav: { display: 'flex', flexDirection: 'row', justifyContent: 'space-between', padding: '18px' },
+  navAction: { fontSize: '14px', color: colors.blue },
+  navTitle: { fontSize: '14px', color: colors.bright },
 } as const
