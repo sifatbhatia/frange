@@ -11,17 +11,17 @@ platform :ios, '27.0'
 
 # Pin Lynx to one release. When bumping, change LYNX_VERSION only: Lynx, PrimJS and LynxService ship
 # in lockstep, and mixing versions fails in ways that are hard to read (see the Lynx docs).
-LYNX_VERSION = '4.2.0'
+LYNX_VERSION = '4.3.0'
 
 target 'FrangeIOS' do
   use_frameworks!
 
   pod 'Lynx', LYNX_VERSION, :subspecs => ['Framework']
-  # PrimJS is NOT declared here: Lynx/Framework already depends on `PrimJS/quickjs (= 4.2.1)`, so
-  # CocoaPods brings exactly the right version transitively. Declaring it ourselves let us add the
-  # `napi` subspec, whose JSC glue (src/napi/jsc/js_native_api_JavaScriptCore.cc) fails to compile
-  # against the iOS 27 SDK — `JSValueToInt64` cannot take an incomplete `napi_value`. Nothing in a
-  # ReactLynx app needs N-API; if a future native module does, it must be fixed upstream first.
+  # PrimJS is NOT declared here: Lynx/Framework depends on the PrimJS version it ships with, so
+  # CocoaPods resolves it transitively. Declaring it ourselves let us add the `napi` subspec, whose
+  # JSC glue (src/napi/jsc/js_native_api_JavaScriptCore.cc) does not compile against the iOS 27 SDK —
+  # `JSValueToInt64` cannot take an incomplete `napi_value`. Nothing in a ReactLynx app needs N-API.
+  # Lynx 4.2.0 pulled PrimJS 4.2.1, which predates that SDK; 4.3.0 is the first release cut after it.
 
   # Image/Log/Http services: the default implementations the app relies on (WebP included, because
   # the bridge serves media as WebP).
