@@ -61,8 +61,8 @@ What stands between today and calling it 1.0 is verification on real devices, no
 
 ## Next: easier to install and to reach
 
-- **Automatic releases.** Every tagged version ships with its Windows installer, Mac app, Android APK and iPhone build
-  attached, built and tested by CI. Mac and iPhone releases also include the required embedded widget/signing artifacts
+- **Automatic releases.** **Done** (`.github/workflows/release.yml`, first full ship v1.1.25): every tagged version
+  ships with its Windows installer, Mac app, Android APK and iPhone build attached, built and tested by CI. Mac and iPhone releases also include the required embedded widget/signing artifacts
   where applicable. Windows and Android artifacts must not displace existing checks; signed releases are separate from
   local debug/unsigned builds.
 - **Installers you don't have to trust by hand.** Signing with a trusted certificate, then winget and the Microsoft
