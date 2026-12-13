@@ -14,15 +14,19 @@ import app.frange.kit.BotPresenceTarget
 import app.frange.kit.BotSkillEntry
 import app.frange.kit.BotToolsetEntry
 import app.frange.kit.ModelNames
+import app.frange.kit.ModelProvider
 import app.frange.kit.jsonArrayOf
 import app.frange.kit.jsonBool
+import app.frange.kit.jsonNumber
 import app.frange.kit.jsonObject
 import app.frange.kit.jsonObjectOf
 import app.frange.kit.jsonString
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
@@ -65,10 +69,20 @@ class BotDetailModel(
         private set
     var editProvider by mutableStateOf("")
     var editModel by mutableStateOf("")
+    /** The profile's own thinking level; blank means "whatever the profile/model default is". */
+    var editReasoning by mutableStateOf("")
+    /** A deliberate `model.context_length` pin, or null to use the model's advertised window. */
+    var editContextLength by mutableStateOf<Int?>(null)
     var editFallbackProvider by mutableStateOf("")
     var editFallbackModel by mutableStateOf("")
     var editSoul by mutableStateOf("")
     var editSeatable by mutableStateOf(true)
+    /** Every route this bot can be pointed at, with the per-model picker metadata the gateway sends. */
+    var botProviders by mutableStateOf<List<ModelProvider>>(emptyList())
+    var loadingProviders by mutableStateOf(false)
+        private set
+    var providersError by mutableStateOf<String?>(null)
+        private set
     var savingConfig by mutableStateOf(false)
         private set
     var configStatus by mutableStateOf<String?>(null)
@@ -106,6 +120,8 @@ class BotDetailModel(
             val cfg = client.botConfig(profile)
             editProvider = cfg["provider"]?.jsonPrimitive?.contentOrNull.orEmpty()
             editModel = cfg["model"]?.jsonPrimitive?.contentOrNull.orEmpty()
+            editReasoning = cfg["reasoningEffort"]?.jsonPrimitive?.contentOrNull.orEmpty()
+            editContextLength = cfg["contextLength"]?.jsonPrimitive?.intOrNull
             editSoul = cfg["soul"]?.jsonPrimitive?.contentOrNull ?: soul
             editSeatable = cfg["seatable"]?.jsonPrimitive?.booleanOrNull ?: true
             val fbs = cfg["fallbackProviders"] as? JsonArray ?: JsonArray(emptyList())
@@ -124,6 +140,22 @@ class BotDetailModel(
         }
     }
 
+    /** The routes this bot can be pointed at (its own profile scope), for the model picker. */
+    suspend fun loadProviders(refresh: Boolean = false) {
+        if (loadingProviders) return
+        loadingProviders = true
+        providersError = null
+        try {
+            botProviders = client.providers(refresh = refresh, profile = profile).providers.orEmpty()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            providersError = BridgeFailure.friendly(e, client.host)
+        } finally {
+            loadingProviders = false
+        }
+    }
+
     suspend fun saveConfig() {
         if (savingConfig || !configLoaded) return
         savingConfig = true
@@ -136,6 +168,10 @@ class BotDetailModel(
                 "provider" to jsonString(editProvider.trim()),
                 "model" to jsonString(editModel.trim()),
                 "seatable" to jsonBool(editSeatable),
+                // Sent explicitly, null included, so clearing a level or a cap is a real clear
+                // rather than "leave whatever is on disk".
+                "reasoningEffort" to (editReasoning.trim().takeIf { it.isNotEmpty() }?.let { jsonString(it) } ?: JsonNull),
+                "contextLength" to (editContextLength?.let { jsonNumber(it.toLong()) } ?: JsonNull),
             )
             val fallbacks = fallbacksForSave(
                 configLoaded, loadedFallbacks, loadedFallbackProvider, loadedFallbackModel,
@@ -145,7 +181,7 @@ class BotDetailModel(
             val body = JsonObject(fields)
             client.saveBotConfig(body)
             soul = editSoul
-            configStatus = "Saved persona, model & fallback."
+            configStatus = "Saved persona, model, thinking level & context."
             loadProfile()
         } catch (e: CancellationException) {
             throw e

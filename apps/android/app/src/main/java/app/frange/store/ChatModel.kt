@@ -78,6 +78,9 @@ class ChatModel(
         private set
     var modelName by mutableStateOf<String?>(null)
         private set
+    /** This conversation's thinking level as the gateway reports it; null = the profile's level. */
+    var reasoningEffort by mutableStateOf<String?>(null)
+        private set
     var fusionActive by mutableStateOf(false)
         private set
     var fusionRoutingActive by mutableStateOf(false)
@@ -273,6 +276,7 @@ class ChatModel(
                     agentName = result.agent?.name ?: result.agent?.id ?: fallbackAgent
                     isTerminal = result.agent?.transport == "terminal"
                     modelName = result.info?.get("model")?.str ?: agentName
+                    reasoningEffort = result.info?.get("reasoning_effort")?.str
                     fusionRoutingActive = agentName == null && result.info?.get("fusion_routing")?.bool == true
                     fusionActive = agentName == null && result.info?.get("fusion_active")?.bool == true
                     updateWorkingSubagents(result.info?.get("active_subagents").arr?.mapNotNull { it.str }.orEmpty())
@@ -320,6 +324,7 @@ class ChatModel(
                     // Running state only: the whole history is read once, when the reply has finished.
                     val result = fetch(destination, statusOnly = true)
                     result.info?.get("model")?.str?.let { modelName = it }
+                    result.info?.get("reasoning_effort")?.str?.let { reasoningEffort = it }
                     fusionRoutingActive = agentName == null && result.info?.get("fusion_routing")?.bool == true
                     fusionActive = agentName == null && result.info?.get("fusion_active")?.bool == true
                     updateWorkingSubagents(result.info?.get("active_subagents").arr?.mapNotNull { it.str }.orEmpty())
@@ -909,18 +914,40 @@ class ChatModel(
     suspend fun refreshRuntime(mode: String, confirm: Boolean): app.frange.kit.RefreshRuntimeResponse =
         client.refreshRuntime(threadID, mode, confirm)
 
-    fun selectModel(model: String, provider: String?) {
+    /** Pick a model and, in the same mutation, the thinking level it should run at. */
+    fun selectModel(model: String, provider: String?, reasoning: String? = null) {
         if (isRunning || completing) return
         completing = true
         scope.launch {
             try {
-                val result = client.setModel(threadID, model, provider)
+                val result = client.setModel(threadID, model, provider, reasoning)
                 modelName = result?.info?.get("model")?.str ?: model
+                result?.info?.get("reasoning_effort")?.str?.let { reasoningEffort = it }
                 fusionRoutingActive = false
                 fusionActive = false
                 fusionRouteStatus = null
                 exists = true
                 showModels = false
+                settings.play(SettingsModel.Sound.Model)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                error = BridgeFailure.friendly(e, client.host)
+            } finally {
+                completing = false
+            }
+        }
+    }
+
+    /** Change only the thinking level; null hands it back to the profile's own level. */
+    fun setReasoning(effort: String?) {
+        if (isRunning || completing) return
+        if (effort == reasoningEffort) return
+        completing = true
+        scope.launch {
+            try {
+                val result = client.setReasoning(threadID, effort)
+                reasoningEffort = result?.info?.get("reasoning_effort")?.str ?: effort
                 settings.play(SettingsModel.Sound.Model)
             } catch (e: CancellationException) {
                 throw e

@@ -39,6 +39,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.frange.kit.BotDetailParser
 import app.frange.kit.BotPresenceState
+import app.frange.kit.ModelChoice
+import app.frange.kit.ModelNames
+import app.frange.kit.ReasoningEffort
 import app.frange.store.BotDetailModel
 import kotlinx.coroutines.launch
 
@@ -66,6 +69,7 @@ fun BotDetailScreen(
     var soulExpanded by remember { mutableStateOf(false) }
     var editorExpanded by remember { mutableStateOf(false) }
     var createExpanded by remember { mutableStateOf(false) }
+    var modelSheet by remember { mutableStateOf(false) }
 
     val provenLivePresence = livePresence?.takeIf { it != BotPresenceState.Unknown && it != BotPresenceState.None }
     LaunchedEffect(model.profile, provenLivePresence) {
@@ -139,8 +143,36 @@ fun BotDetailScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Text("EDIT PERSONA, MODEL & FALLBACK", style = Theme.monoLabel.copy(color = Theme.textFaint))
-                BotEditField("Provider", model.editProvider) { model.editProvider = it }
-                BotEditField("Model", model.editModel) { model.editModel = it }
+                Text("MODEL", style = Theme.monoLabel.copy(fontSize = 11.sp, color = Theme.textFaint))
+                Text(
+                    listOfNotNull(
+                        ModelNames.pretty(ModelChoice.baseId(model.editModel)).takeIf { model.editModel.isNotBlank() },
+                        model.editModel.takeIf { ModelChoice.isContextVariant(it) }?.let { "extended context" },
+                        model.editProvider.takeIf { it.isNotBlank() },
+                        model.editReasoning.takeIf { it.isNotBlank() }?.let(ReasoningEffort::label),
+                        model.editContextLength?.let { "${ModelChoice.budgetLabel(it)} cap" },
+                    ).joinToString(" · ").ifBlank { "not set" },
+                    style = Theme.body.copy(fontSize = 14.sp, color = Theme.text),
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    InterfrangeAction(
+                        onClick = {
+                            modelSheet = true
+                            scope.launch { model.loadProviders() }
+                        },
+                        tint = Theme.accent,
+                    ) {
+                        Text("Change model", style = Theme.body.copy(fontSize = 14.sp, color = Theme.accent))
+                    }
+                    if (model.editContextLength != null) {
+                        InterfrangeAction(onClick = { model.editContextLength = null }, tint = Theme.textDim) {
+                            Text("Clear context cap", style = Theme.body.copy(fontSize = 13.sp, color = Theme.textDim))
+                        }
+                    }
+                }
+                model.providersError?.let { Text(it, style = Theme.body.copy(fontSize = 12.sp, color = Theme.error)) }
+                BotEditField("Provider (advanced)", model.editProvider) { model.editProvider = it }
+                BotEditField("Model id (advanced)", model.editModel) { model.editModel = it }
                 BotEditField("Fallback provider", model.editFallbackProvider) { model.editFallbackProvider = it }
                 BotEditField("Fallback model", model.editFallbackModel) { model.editFallbackModel = it }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -264,6 +296,31 @@ fun BotDetailScreen(
                 }
             }
         }
+    }
+
+    // Writes this bot's profile, not the open chat: every future conversation with it starts here.
+    if (modelSheet) {
+        ModelOptionsSheet(
+            title = "Model for ${model.title}",
+            providers = model.botProviders,
+            initialModel = model.editModel,
+            initialProvider = model.editProvider,
+            initialReasoning = model.editReasoning,
+            initialCap = model.editContextLength,
+            allowCaps = true,
+            loading = model.loadingProviders,
+            note = "Saved to this bot's profile — every chat with it runs on this.",
+            error = model.providersError,
+            onRefresh = { scope.launch { model.loadProviders(refresh = true) } },
+            onDismiss = { modelSheet = false },
+            onConfirm = { pick ->
+                model.editModel = pick.model
+                model.editProvider = pick.provider.orEmpty()
+                model.editReasoning = pick.reasoning.orEmpty()
+                model.editContextLength = (pick.context as? ModelChoice.ContextPick.Cap)?.tokens
+                modelSheet = false
+            },
+        )
     }
 }
 

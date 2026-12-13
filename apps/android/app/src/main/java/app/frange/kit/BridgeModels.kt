@@ -155,11 +155,28 @@ data class FusionDefaults(val lead: FusionModel, val sidekick: FusionModel)
 @Serializable
 data class FusionStatus(val available: Boolean = false, val defaults: FusionDefaults? = null)
 
+/**
+ * Per-model picker metadata the gateway already sends beside each provider row: whether the route
+ * takes reasoning at all, which levels it declares, the account's real context budget, and whether
+ * thinking can be turned off. Absent fields mean "the catalog stayed silent".
+ */
+@Serializable
+data class ModelCapabilities(
+    val fast: Boolean? = null,
+    val reasoning: Boolean? = null,
+    val ultrafast: Boolean? = null,
+    val daybreak: Boolean? = null,
+    @SerialName("context_window") val contextWindow: Int? = null,
+    @SerialName("reasoning_efforts") val reasoningEfforts: List<String>? = null,
+    @SerialName("can_disable_reasoning") val canDisableReasoning: Boolean? = null,
+)
+
 @Serializable
 data class ModelProvider(
     val slug: String? = null,
     val name: String? = null,
     val models: List<String>? = null,
+    val capabilities: Map<String, ModelCapabilities>? = null,
     val names: Map<String, String>? = null,
     @SerialName("is_current") val isCurrent: Boolean? = null,
     val warning: String? = null,

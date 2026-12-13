@@ -253,8 +253,13 @@ class BridgeClient(
         return decode(get("/api/threads/model", query, timeout = if (refresh) 190 else 65))
     }
 
-    suspend fun providers(refresh: Boolean = false): ProvidersResponse =
-        decode(get("/api/providers", if (refresh) listOf("refresh" to "1") else emptyList(), timeout = if (refresh) 190 else 65))
+    /** Provider inventory. `profile` scopes it to one bot, so a bot editor reads that bot's routes. */
+    suspend fun providers(refresh: Boolean = false, profile: String? = null): ProvidersResponse {
+        val query = mutableListOf<Pair<String, String>>()
+        if (refresh) query.add("refresh" to "1")
+        if (!profile.isNullOrBlank()) query.add("profile" to profile)
+        return decode(get("/api/providers", query, timeout = if (refresh) 190 else 65))
+    }
 
     suspend fun customProviders(): CustomProvidersResponse = decode(get("/api/providers/custom"))
 
@@ -333,10 +338,19 @@ class BridgeClient(
 
     suspend fun fusionStatus(): FusionStatus = decode(get("/api/fusion/status"))
 
-    suspend fun setModel(threadId: String, model: String, provider: String?): ModelChangeResponse {
+    /** Pick a model and, optionally, the reasoning level in the same fenced mutation. */
+    suspend fun setModel(threadId: String, model: String, provider: String?, reasoning: String? = null): ModelChangeResponse {
         val body = mutableMapOf("threadId" to jsonString(threadId), "model" to jsonString(model))
         if (provider != null) body["provider"] = jsonString(provider)
+        if (reasoning != null) body["reasoning"] = jsonString(reasoning)
         return decode(post("/api/threads/model", jsonObjectOf(body)))
+    }
+
+    /** Reasoning alone, leaving the model where it is. `null` hands the level back to the profile. */
+    suspend fun setReasoning(threadId: String, effort: String?): ModelChangeResponse {
+        val body = mutableMapOf("threadId" to jsonString(threadId))
+        if (effort != null) body["effort"] = jsonString(effort)
+        return decode(post("/api/threads/reasoning", jsonObjectOf(body)))
     }
 
     suspend fun enableFusion(threadId: String, leadModel: String, leadProvider: String, sidekickModel: String, sidekickProvider: String) {

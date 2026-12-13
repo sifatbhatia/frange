@@ -1,4 +1,8 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
+@file:OptIn(
+    androidx.compose.material3.ExperimentalMaterial3Api::class,
+    androidx.compose.foundation.ExperimentalFoundationApi::class,
+    androidx.compose.foundation.layout.ExperimentalLayoutApi::class,
+)
 
 package app.frange.ui
 
@@ -28,6 +32,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -93,8 +98,10 @@ import app.frange.RunService
 import app.frange.bridge.Connection
 import app.frange.kit.ChatItem
 import app.frange.mobile.R
+import app.frange.kit.ModelChoice
 import app.frange.kit.ModelNames
 import app.frange.kit.ModelProvider
+import app.frange.kit.ReasoningEffort
 import app.frange.kit.Prompt
 import app.frange.kit.Work
 import app.frange.store.Attachment
@@ -920,6 +927,51 @@ private fun ModelPickerSheet(model: ChatModel) {
                 )
             }
             InterfrangeField(value = search, onValueChange = { search = it }, placeholder = "Search models")
+            // This chat's own dials, above the list: thinking, and the large-context variant when the
+            // route offers one. Both apply to this conversation only; the bot screen owns the profile.
+            if (model.agentName == null && fusionStep == 0 && !model.modelName.isNullOrBlank()) {
+                val running = model.modelName.orEmpty()
+                val owner = model.modelProviders.firstOrNull { p ->
+                    p.models.orEmpty().any { ModelChoice.baseId(it) == ModelChoice.baseId(running) }
+                }
+                val caps = ModelChoice.capabilities(owner?.capabilities, running)
+                val row = owner?.let { p ->
+                    ModelChoice.rows(p.models.orEmpty()).firstOrNull { it.baseId == ModelChoice.baseId(running) }
+                }
+                val levels = ReasoningEffort.choices(caps)
+                val extended = ModelChoice.isContextVariant(running)
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 8.dp)) {
+                    if (levels.isEmpty()) {
+                        Text("This model has no thinking control.", style = Theme.monoLabel.copy(fontSize = 11.sp, color = Theme.textFaint))
+                    } else {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("Thinking", style = Theme.monoLabel.copy(fontSize = 11.sp, color = Theme.textFaint), modifier = Modifier.padding(end = 4.dp))
+                            Chip("Default", selected = model.reasoningEffort.isNullOrBlank(), onClick = { model.setReasoning(null) })
+                            for (level in levels) {
+                                Chip(ReasoningEffort.label(level), selected = model.reasoningEffort == level, onClick = { model.setReasoning(level) })
+                            }
+                        }
+                    }
+                    if (row?.hasExtended == true) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("Context", style = Theme.monoLabel.copy(fontSize = 11.sp, color = Theme.textFaint), modifier = Modifier.padding(end = 4.dp))
+                            Chip("Standard", selected = !extended, onClick = { if (extended) model.selectModel(row.baseId, owner?.slug, model.reasoningEffort) })
+                            Chip(
+                                row.extendedId?.let { ModelChoice.capabilities(owner?.capabilities, it) }
+                                    ?.let { ModelChoice.window(it) }
+                                    ?.let { "Extended · ${ModelChoice.budgetLabel(it)}" } ?: "Extended",
+                                selected = extended,
+                                onClick = { if (!extended) row.extendedId?.let { model.selectModel(it, owner?.slug, model.reasoningEffort) } },
+                            )
+                        }
+                        Text(
+                            "Chat-level choice. A fixed smaller window is a profile setting (bot screen).",
+                            style = Theme.monoLabel.copy(fontSize = 11.sp, color = Theme.textFaint),
+                        )
+                    }
+                }
+                Hairline()
+            }
             if (model.agentName == null && fusionStep == 0) {
                 // Hold the pair's two lines while it loads so the list below does not jump when it arrives.
                 if (model.fusionDefaults == null && !model.fusionStatusLoaded) {
@@ -965,9 +1017,11 @@ private fun ModelPickerSheet(model: ChatModel) {
                 for (provider in model.modelProviders) {
                     val names = provider.names.orEmpty()
                     val labels = ModelNames.labels(provider.models.orEmpty(), names)
-                    val models = provider.models.orEmpty().filter {
-                        search.isEmpty() || it.contains(search, ignoreCase = true) ||
-                            (labels[it] ?: it).contains(search, ignoreCase = true)
+                    // One row per model: the `-900k` sibling is the Context switch above, not a second
+                    // entry that reads as a different model.
+                    val models = ModelChoice.rows(provider.models.orEmpty()).filter {
+                        search.isEmpty() || it.baseId.contains(search, ignoreCase = true) ||
+                            (labels[it.baseId] ?: it.baseId).contains(search, ignoreCase = true)
                     }
                     if (models.isEmpty()) continue
                     Text(
@@ -976,26 +1030,37 @@ private fun ModelPickerSheet(model: ChatModel) {
                         modifier = Modifier.padding(top = 10.dp, bottom = 4.dp),
                     )
                     for (choice in models) {
-                        val selected = fusionStep == 0 && (choice == model.modelName || names[choice] == model.modelName)
+                        val id = choice.baseId
+                        val selected = fusionStep == 0 && ModelChoice.baseId(model.modelName.orEmpty()) == id
+                        val window = ModelChoice.window(ModelChoice.capabilities(provider.capabilities, id))
                         InterfrangeAction(
                             onClick = {
                                 if (fusionStep == 1 && provider.slug != null) {
-                                    fusionLead = choice to provider.slug
+                                    fusionLead = id to provider.slug
                                     fusionStep = 2
                                     search = ""
                                 } else if (fusionStep == 2 && provider.slug != null && fusionLead != null) {
                                     val lead = fusionLead!!
-                                    model.enableFusion(lead.first, lead.second, choice, provider.slug)
-                                } else if (fusionStep == 0) model.selectModel(choice, provider.slug)
+                                    model.enableFusion(lead.first, lead.second, id, provider.slug)
+                                } else if (fusionStep == 0) model.selectModel(id, provider.slug)
                             },
                             enabled = !model.completing && (fusionStep == 0 || provider.slug != null),
                             tint = if (selected) Theme.textBright else Theme.accent,
                             modifier = Modifier.fillMaxWidth(),
                         ) {
-                            Text(
-                                (if (selected) "✓ " else "  ") + (labels[choice] ?: choice),
-                                style = Theme.body.copy(fontSize = 15.sp),
-                            )
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(
+                                    (if (selected) "✓ " else "  ") + (labels[id] ?: id),
+                                    style = Theme.body.copy(fontSize = 15.sp),
+                                    modifier = Modifier.weight(1f, fill = false),
+                                )
+                                if (window != null) {
+                                    Text(
+                                        ModelChoice.budgetLabel(window) + if (choice.hasExtended) " +" else " ctx",
+                                        style = Theme.monoLabel.copy(fontSize = 11.sp, color = Theme.textFaint),
+                                    )
+                                }
+                            }
                         }
                     }
                 }
