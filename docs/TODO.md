@@ -2,6 +2,15 @@
 
 Short-lived working list. Delete a line when it ships.
 
+## iOS, first slice (branch `experimental-ui`)
+
+- [x] `apps/ios`: native SwiftUI shell that owns Liquid Glass chrome (`glassEffect`, capsule status)
+      around a `LynxView`. Scaffold only — written on Windows, so nothing is compiled yet.
+- [ ] `apps/lynx`: Rspeedy project + the M0 spike (EventSource + token question). Nothing renders
+      until this exists.
+- [ ] Delete the SwiftUI iOS target from `apps/apple` (project.pbxproj + apple.yml). Needs a build
+      to verify; cannot be done blind from Windows without turning Apple CI red.
+
 ## Next: Lynx rewrite (branch `experimental-ui`)
 
 Decision: the next UI is a **Lynx (ReactLynx) app**, built on that branch, not a second Compose shell.
