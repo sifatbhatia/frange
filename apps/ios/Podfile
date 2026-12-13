@@ -1,4 +1,5 @@
-source 'https://cdn.cocoapods.org/'
+# Only the extra spec source is declared: trunk (`cdn.cocoapods.org`) is CocoaPods' default and
+# `pod install` fails with "Unable to add a source ... named trunk" when it is declared as well.
 source 'https://github.com/lynx-family/Specs.git'
 
 # iOS 27 is the floor. The shell is built on Liquid Glass as a baseline, not as an optional path:
