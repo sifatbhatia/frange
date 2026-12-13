@@ -1,7 +1,9 @@
 # Rewriting Hermes slowly: language decision and strangler plan
 
-Status: phase 0 pilot in `tools/rune-pilot` (sandboxed Rune embedding, tested locally).
-Nothing here touches the live gateway; every phase is contract-gated and reversible.
+Status: **PARKED (user decision 2026-12-13): too soon for a rewrite — focus is stabilizing the
+current apps.** Phase 0 pilot in `tools/rune-pilot` stays as proven groundwork (sandboxed Rune
+embedding, tested locally); nothing here touches the live gateway, and no phase is scheduled.
+Every phase below remains contract-gated and reversible if this is ever revived.
 
 ## The language question
 
