@@ -22,7 +22,11 @@ Plan: docs/INTEGRATION-PERFORMANCE-PLAN.md. Windows first, then ports. Cheap che
 - [ ] T7d Single sync-owner refactor (I4) + Apple CI compile of T2/T7a — next pass.
 - [x] T8 Track 3: tag-driven release workflow (.github/workflows/release.yml) building
       Android APK + unsigned Windows MSIX + Mac app + unsigned IPA on v* tags, tests gated,
-      prerelease until 1.0 verification; docs/RELEASE-CI.md. Android artifact path bug fixed in review.
+      prerelease until 1.0 verification; docs/RELEASE-CI.md. First run (v1.1.24) failed 4/5 jobs:
+      upload-artifact rejects '..' paths (android staging fixed), missing 'item:' labels at 5
+      CronContract.mutation call sites, and Swift 6 nonisolated async-let closures reading
+      MainActor state in WorkspaceView (loops moved to @MainActor methods). Fixed in v1.1.25;
+      see docs/RELEASE-CI.md "First-run lessons".
 - [ ] T9 Track 3 remainder: signing/notarization + store distribution, embedded version sync to tag,
       coding-agent features (file/image sends, approval modes, project picker, session import, diff view),
       HTTPS pairing guides, Windows self-update.

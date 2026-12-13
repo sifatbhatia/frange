@@ -54,6 +54,21 @@ Details worth knowing:
   git tag; the tag only names the release and the asset files. Syncing them is app-code work and
   deliberately out of scope for this pipeline.
 
+## First-run lessons (v1.1.24 → v1.1.25)
+
+The first tag run (v1.1.24) failed 4 of 5 jobs; all fixed in v1.1.25:
+
+- **`upload-artifact` rejects `..` in paths.** The android job staged the APK at the repo root
+  via `../../release-assets` (its run steps default to `apps/android`). Upload paths resolve from
+  the workspace root, so the fix stages inside `apps/android/release-assets` and uploads
+  `apps/android/release-assets`. Never use relative `..` in an upload/download `path`.
+- **Swift argument labels.** `CronContract.mutation(item:action:)` was called without the `item:`
+  label in `AutomationView.swift` (2 sites) and `ContractFixtureTests.swift` (3 sites) — written
+  on a host with no Apple toolchain, caught by CI.
+- **Swift 6 actor isolation.** `async let` closures are nonisolated; the push/backstop loops in
+  `WorkspaceView.swift` read MainActor `@State` (`sseDown`, `scenePhase`). They now live in
+  explicit `@MainActor` methods, keeping `async let`'s structured cancellation.
+
 ## Signing status (read before installing anything)
 
 This pipeline invents no signing and uses no signing secrets. Per ROADMAP, signed releases are a

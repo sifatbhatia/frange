@@ -45,3 +45,12 @@ user-script layer only.** Python remains the tool/MCP/provider authority until p
 - No live gateway restart without explicit approval; every phase ships behind a flag.
 - Rune never owns: session fences, state.db writes, approval/clarify blocking, reconnect reattach.
 - Pre-1.0 dependency risk: pin Rune version, keep the Rhai escape hatch, budget every VM call.
+
+## Watchlist: Blood (anomalyco/blood)
+
+Evaluated 2026-12-13 as a candidate rewrite language. As of that date the repo is one commit,
+README only — the compiler and stdlib are unreleased ("drops next week"); only 5 prebuilt CLI
+tools with vendor benchmarks are installable. There is no public toolchain to write Hermes in
+today, so it cannot be a foundation. The design idea worth tracking: typed effects/capabilities
+(`needs Fs/Net/Tasks`) would enforce at compile time the sandbox rules we currently enforce at
+runtime for scripts. Revisit when a compiler ships; until then, Rust core + Rune scripting stands.
