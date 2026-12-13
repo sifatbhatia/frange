@@ -79,17 +79,11 @@ private struct BridgeStatusCapsule: View {
     }
 }
 
-/// Liquid Glass on iOS 26; a material fallback elsewhere so the shell still reads as chrome on older
-/// systems instead of turning into a flat rectangle.
+/// Liquid Glass, unconditionally: the deployment target is iOS 27, so there is no older system to
+/// degrade for and no `#available` fork to keep in sync.
 private struct GlassCapsule: ViewModifier {
     func body(content: Content) -> some View {
-        if #available(iOS 26.0, *) {
-            content.glassEffect(.regular, in: .capsule)
-        } else {
-            content
-                .background(.ultraThinMaterial, in: Capsule())
-                .overlay(Capsule().strokeBorder(FrangePalette.hairline, lineWidth: 0.5))
-        }
+        content.glassEffect(.regular, in: .capsule)
     }
 }
 
@@ -101,7 +95,6 @@ enum FrangePalette {
     static let inkDim = Color(red: 0.604, green: 0.592, blue: 0.553)
     static let accent = Color(red: 0.553, green: 0.722, blue: 0.910)
     static let offline = Color(red: 0.878, green: 0.482, blue: 0.416)
-    static let hairline = Color.white.opacity(0.12)
 }
 
 #Preview {

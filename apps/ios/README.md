@@ -15,7 +15,7 @@ The bridge contract is unchanged. This app is a client of the same private bridg
 
 ## Requirements
 
-- Xcode 26+, iOS 26 SDK (Liquid Glass), CocoaPods 1.11.3+
+- Xcode with the **iOS 27 SDK**, deployment target iOS 27 (Liquid Glass), CocoaPods 1.11.3+
 - Ruby 2.6.10+ for CocoaPods
 - Node 20.19+ / 22.12+ for the Lynx bundle
 - **User Script Sandboxing = NO** in Build Settings (the Lynx pod needs it off)

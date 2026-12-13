@@ -1,9 +1,9 @@
 source 'https://cdn.cocoapods.org/'
 source 'https://github.com/lynx-family/Specs.git'
 
-# iOS 26 is the floor: Liquid Glass (glassEffect, GlassEffectContainer) only exists there, and the
-# shell is built on it rather than imitating it with blur.
-platform :ios, '26.0'
+# iOS 27 is the floor. The shell is built on Liquid Glass as a baseline, not as an optional path:
+# there is no older deployment target to fall back to, so no availability checks for it either.
+platform :ios, '27.0'
 
 # Pin Lynx to one release. When bumping, change LYNX_VERSION only: Lynx, PrimJS and LynxService ship
 # in lockstep, and mixing versions fails in ways that are hard to read (see the Lynx docs).
@@ -22,7 +22,7 @@ target 'FrangeIOS' do
   pod 'SDWebImageWebPCoder', '0.11.0'
 end
 
-# Xcode 26 treats warnings in pods as errors; the Lynx pods ship warnings we do not own.
+# Current Xcode releases treat warnings in pods as errors; the Lynx pods ship warnings we do not own.
 post_install do |installer|
   installer.pods_project.targets.each do |target|
     target.build_configurations.each do |config|
