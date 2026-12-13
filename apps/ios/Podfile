@@ -8,12 +8,15 @@ platform :ios, '27.0'
 # Pin Lynx to one release. When bumping, change LYNX_VERSION only: Lynx, PrimJS and LynxService ship
 # in lockstep, and mixing versions fails in ways that are hard to read (see the Lynx docs).
 LYNX_VERSION = '4.2.0'
+PRIMJS_VERSION = '4.2.2-alpha.1'
 
 target 'FrangeIOS' do
   use_frameworks!
 
   pod 'Lynx', LYNX_VERSION, :subspecs => ['Framework']
-  pod 'PrimJS', LYNX_VERSION, :subspecs => ['quickjs', 'napi']
+  # PrimJS releases on its own cadence: Specs has no PrimJS 4.2.0. The closest published
+  # 4.2-line spec is 4.2.2-alpha.1; keep this explicit rather than requesting a nonexistent pod.
+  pod 'PrimJS', PRIMJS_VERSION, :subspecs => ['quickjs', 'napi']
 
   # Image/Log/Http services: the default implementations the app relies on (WebP included, because
   # the bridge serves media as WebP).

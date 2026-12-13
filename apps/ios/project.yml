@@ -1,0 +1,38 @@
+name: FrangeIOS
+options:
+  bundleIdPrefix: app.frange
+  deploymentTarget:
+    iOS: "27.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    IPHONEOS_DEPLOYMENT_TARGET: "27.0"
+    SWIFT_VERSION: "5.0"
+    TARGETED_DEVICE_FAMILY: "1,2"
+    GENERATE_INFOPLIST_FILE: YES
+    PRODUCT_BUNDLE_IDENTIFIER: app.frange.ios
+    INFOPLIST_KEY_CFBundleDisplayName: Interfrange
+    INFOPLIST_KEY_UILaunchScreen_Generation: YES
+    CODE_SIGNING_ALLOWED: NO
+    ENABLE_USER_SCRIPT_SANDBOXING: NO
+targets:
+  FrangeIOS:
+    type: application
+    platform: iOS
+    sources:
+      - path: FrangeIOS
+        excludes:
+          - Support/FrangeIOS-Bridging-Header.h
+      - path: Resources/main.lynx.bundle
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.frange.ios
+        SWIFT_OBJC_BRIDGING_HEADER: FrangeIOS/Support/FrangeIOS-Bridging-Header.h
+        IPHONEOS_DEPLOYMENT_TARGET: "27.0"
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
+    scheme:
+      configure:
+        build:
+          targets:
+            FrangeIOS: all

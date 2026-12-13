@@ -9,7 +9,11 @@ export default defineConfig({
       main: './src/index.tsx',
     },
   },
-  plugins: [pluginReactLynx()],
+  plugins: [
+    // enableNewGesture is required by @lynx-js/lynx-ui, whose components are built on main-thread
+    // gesture scripts (Input keyboard avoidance, List, Sheet, SwipeAction).
+    pluginReactLynx({ enableNewGesture: true }),
+  ],
   environments: {
     lynx: {},
   },

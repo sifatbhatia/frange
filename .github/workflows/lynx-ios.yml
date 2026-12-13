@@ -1,0 +1,109 @@
+name: Lynx iOS unsigned IPA
+
+on:
+  workflow_dispatch:
+    inputs:
+      deployment_target:
+        description: iOS deployment target (SDK availability is printed in the job log)
+        required: true
+        default: "27.0"
+  push:
+    paths:
+      - "apps/ios/**"
+      - "apps/lynx/**"
+      - ".github/workflows/lynx-ios.yml"
+
+jobs:
+  ipa:
+    runs-on: xcode-27
+    timeout-minutes: 90
+    env:
+      IPHONEOS_DEPLOYMENT_TARGET: ${{ inputs.deployment_target || '27.0' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/lynx/package-lock.json
+
+      - name: Select newest installed Xcode and report SDKs
+        shell: bash
+        run: |
+          NEWEST=$(find /Applications -maxdepth 1 -name 'Xcode*.app' -print | sort -V | tail -1)
+          test -n "$NEWEST" || { echo "No Xcode app found"; exit 1; }
+          echo "Using $NEWEST"
+          sudo xcode-select -s "$NEWEST/Contents/Developer"
+          xcodebuild -version
+          xcodebuild -showsdks
+          echo "Requested IPHONEOS_DEPLOYMENT_TARGET=$IPHONEOS_DEPLOYMENT_TARGET"
+
+      - name: Build Lynx bundle
+        working-directory: apps/lynx
+        run: |
+          npm ci
+          npm run build
+          test -s dist/main.lynx.bundle
+
+      - name: Generate Xcode project and stage bundle
+        working-directory: apps/ios
+        run: |
+          brew install xcodegen
+          mkdir -p Resources
+          cp ../lynx/dist/main.lynx.bundle Resources/main.lynx.bundle
+          xcodegen generate
+
+      - name: Install CocoaPods
+        working-directory: apps/ios
+        run: pod install
+
+      - name: Archive without signing
+        working-directory: apps/ios
+        shell: bash
+        run: |
+          mkdir -p build
+          set +e
+          xcodebuild archive \
+            -workspace FrangeIOS.xcworkspace \
+            -scheme FrangeIOS \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$PWD/build/FrangeIOS.xcarchive" \
+            IPHONEOS_DEPLOYMENT_TARGET="$IPHONEOS_DEPLOYMENT_TARGET" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            > build/xcodebuild.log 2>&1
+          status=$?
+          set -e
+          if [ "$status" -ne 0 ]; then
+            grep -nE "error:|: error|ERROR|failed with|Command PhaseScriptExecution|No such file|not found" build/xcodebuild.log | head -50 || true
+            tail -80 build/xcodebuild.log
+            exit "$status"
+          fi
+
+      - name: Package unsigned IPA
+        working-directory: apps/ios
+        run: |
+          APP=$(find build/FrangeIOS.xcarchive/Products/Applications -maxdepth 1 -name '*.app' -print -quit)
+          test -n "$APP"
+          mkdir -p Payload
+          cp -R "$APP" Payload/
+          ditto -c -k --sequesterRsrc --keepParent Payload Interfrange-lynx-unsigned.ipa
+          unzip -l Interfrange-lynx-unsigned.ipa | grep 'Payload/.*\.app/main.lynx.bundle'
+          ls -lh Interfrange-lynx-unsigned.ipa
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lynx-ios-xcodebuild-log
+          path: apps/ios/build/xcodebuild.log
+          retention-days: 7
+          if-no-files-found: ignore
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Interfrange-lynx-unsigned-ipa
+          path: apps/ios/Interfrange-lynx-unsigned.ipa
+          retention-days: 30
+          if-no-files-found: error
