@@ -54,6 +54,17 @@ jobs:
           cp ../lynx/dist/main.lynx.bundle Resources/main.lynx.bundle
           xcodegen generate
 
+      # The Lynx/PrimJS C++ engine takes ~15 minutes to compile cold. Caching the build products turns
+      # a one-line Swift fix from a 16-minute wait into a couple of minutes. The key covers the pods
+      # and every Swift source, so any real change misses and rebuilds.
+      - name: Cache Xcode build products
+        uses: actions/cache@v4
+        with:
+          path: ~/Library/Developer/Xcode/DerivedData
+          key: xcode-${{ runner.os }}-${{ hashFiles('apps/ios/Podfile', 'apps/ios/project.yml', 'apps/ios/FrangeIOS/**/*.swift', 'apps/ios/FrangeIOS/**/*.h') }}
+          restore-keys: |
+            xcode-${{ runner.os }}-
+
       - name: Install CocoaPods
         working-directory: apps/ios
         run: |
