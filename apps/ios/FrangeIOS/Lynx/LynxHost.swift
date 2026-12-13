@@ -18,7 +18,7 @@ struct LynxHost: UIViewRepresentable {
         view.layoutHeightMode = .exact
         // `route` travels as init data: the bundle decides what to show, the shell does not
         // hardcode screens it cannot see.
-        view.loadTemplate(fromURL: "main.lynx", initData: ["route": route])
+        view.loadTemplate(fromURL: "main.lynx", initData: LynxTemplateData(dictionary: ["route": route]))
         return view
     }
 
@@ -27,7 +27,7 @@ struct LynxHost: UIViewRepresentable {
         context.coordinator.route = route
         // Route change without a rebuild: hand the bundle new data rather than tearing the engine
         // down, so a running turn keeps its connection.
-        view.updateGlobalProps(["route": route])
+        view.updateGlobalProps(with: ["route": route])
     }
 
     func makeCoordinator() -> Coordinator { Coordinator(route: route) }
