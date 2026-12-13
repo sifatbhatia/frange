@@ -37,8 +37,8 @@ import app.frange.bridge.BridgeClient
 import app.frange.bridge.BridgeFailure
 import app.frange.kit.AutomationItem
 import app.frange.kit.AutomationParser
+import app.frange.kit.CronContract
 import app.frange.kit.KanbanTaskDetail
-import app.frange.kit.jsonString
 import kotlinx.coroutines.launch
 
 private val AUTOMATION_GROUPS = listOf(
@@ -172,12 +172,9 @@ fun AutomationScreen(
                                         mutating = true
                                         scope.launch {
                                             try {
-                                                val params = mutableMapOf(
-                                                    "action" to jsonString(if (item.enabled) "pause" else "resume"),
-                                                    "job_id" to jsonString(item.jobId),
+                                                client.automationCron(
+                                                    CronContract.mutation(item, if (item.enabled) "pause" else "resume"),
                                                 )
-                                                item.scopedProfile?.let { params["profile"] = jsonString(it) }
-                                                client.automationCron(params)
                                                 load()
                                             } catch (e: Exception) {
                                                 error = "Couldn’t update job — ${BridgeFailure.friendly(e, client.host)}"
@@ -261,9 +258,7 @@ fun AutomationScreen(
                     mutating = true
                     scope.launch {
                         try {
-                            val params = mutableMapOf("action" to jsonString("remove"), "job_id" to jsonString(target.jobId.orEmpty()))
-                            target.scopedProfile?.let { params["profile"] = jsonString(it) }
-                            client.automationCron(params)
+                            client.automationCron(CronContract.mutation(target, "remove"))
                             load()
                         } catch (e: Exception) {
                             error = "Couldn’t remove job — ${BridgeFailure.friendly(e, client.host)}"
@@ -300,14 +295,7 @@ fun AutomationScreen(
                     showNewJob = false
                     scope.launch {
                         try {
-                            val params = mutableMapOf(
-                                "action" to jsonString("add"),
-                                "schedule" to jsonString(schedule.trim()),
-                                "prompt" to jsonString(prompt.trim()),
-                            )
-                            if (name.isNotBlank()) params["name"] = jsonString(name.trim())
-                            if (deliver.isNotBlank()) params["deliver"] = jsonString(deliver.trim())
-                            client.automationCron(params)
+                            client.automationCron(CronContract.create(name, schedule, prompt, deliver))
                             load()
                         } catch (e: Exception) {
                             error = "Couldn’t create job — ${BridgeFailure.friendly(e, client.host)}"

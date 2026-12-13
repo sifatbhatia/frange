@@ -1,0 +1,5 @@
+{
+  "name": "reconnect",
+  "description": "Stream-drop recovery backoff ladder in seconds — 1, 2, 4, 8, 8, 8 (about half a minute of trying before the error surfaces). Windows StreamRecovery.BackoffMs, Android Reconnect.backoffMs and Apple Reconnect.backoff must all encode exactly this ladder.",
+  "backoffSeconds": [1, 2, 4, 8, 8, 8]
+}

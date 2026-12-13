@@ -1,0 +1,250 @@
+name: Release
+
+# Automatic releases (ROADMAP.md: "every tagged version ships with Windows installer, Mac app,
+# Android APK and iPhone build attached, built and tested by CI").
+#
+# Triggered only by pushing a version tag (v*), e.g.:
+#   git tag v1.2.0 && git push origin v1.2.0
+#
+# Each platform job reuses the exact build/test invocation of its existing per-push workflow
+# (android.yml / apple.yml) and uploads one artifact named release-<platform>. The release job
+# then creates the GitHub release with all four assets attached. Releases are prereleases until
+# 1.0 verification (see ROADMAP.md "Getting to a solid 1.0").
+#
+# No signing secrets are used and none are needed: the Android build is the usual debug APK,
+# the Windows MSIX is built with AppxPackageSigningEnabled=false, and the Apple builds use
+# CODE_SIGNING_ALLOWED=NO (the unsigned IPA is ad-hoc re-signed inside-out by
+# apps/apple/scripts/build-unsigned-ipa.sh so on-device signers accept the widget extension).
+# Signed store releases are separate later steps (ROADMAP.md); see docs/RELEASE-CI.md.
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+# Build jobs only read the repo; the release job opts into write for its own job.
+permissions:
+  contents: read
+
+# Never cancel a release build halfway because a newer tag landed.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: apps/android
+    env:
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      # Same command as android.yml: unit tests, debug APK and lint must all pass.
+      - name: Test, build and lint
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug :app:lintDebug
+
+      - name: Stage the APK
+        run: |
+          mkdir -p ../../release-assets
+          cp app/build/outputs/apk/debug/app-debug.apk "../../release-assets/Interfrange-$TAG-android.apk"
+          ls -lh ../../release-assets
+
+      - name: Upload the APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-android
+          # Staged at the repo root (../../ from apps/android), not the working directory.
+          path: ../../release-assets
+          retention-days: 14
+          if-no-files-found: error
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+
+      # No Windows workflow existed before this one; the target framework is net10.0
+      # (apps/windows/Hermes.csproj, apps/windows.tests/Frange.Tests.csproj), so .NET 10.
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Test
+        run: dotnet test apps/windows.tests/Frange.Tests.csproj -c Release
+
+      # Unsigned MSIX via the MSBuild packaging targets (same path Visual Studio's
+      # "Package and Publish" uses; verified locally 2026-12: produces
+      # apps/windows/AppPackages/Hermes_<version>_x64_Test/Hermes_<version>_x64.msix).
+      # PublishTrimmed stays False: with trimming on, the Release app crashes at startup
+      # binding ItemsSource (see apps/windows/README.md).
+      - name: Build the unsigned MSIX
+        run: dotnet build apps/windows/Hermes.csproj -c Release -p:Platform=x64 -r win-x64 -p:WindowsPackageType=MSIX -p:GenerateAppxPackageOnBuild=true -p:AppxPackageSigningEnabled=false -p:PublishTrimmed=false
+
+      - name: Stage the MSIX
+        run: |
+          $msix = Get-ChildItem apps/windows/AppPackages -Recurse -Filter *.msix | Where-Object { $_.FullName -notmatch 'Dependencies' } | Select-Object -First 1
+          if (-not $msix) { throw "No .msix found under apps/windows/AppPackages" }
+          New-Item -ItemType Directory -Force release-assets | Out-Null
+          Copy-Item $msix.FullName "release-assets\Interfrange-$env:TAG-win-x64.msix"
+          Get-ChildItem release-assets | Select-Object Name, Length
+
+      - name: Upload the MSIX
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-windows
+          path: release-assets
+          retention-days: 14
+          if-no-files-found: error
+
+  apple-kit:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Use the newest Xcode
+        run: |
+          NEWEST=$(ls -d /Applications/Xcode_[0-9]*.app | sort -V | tail -1)
+          echo "using $NEWEST"
+          sudo xcode-select -s "$NEWEST/Contents/Developer"
+          xcodebuild -version
+          swift --version
+
+      # Same command as apple.yml's FrangeKit job.
+      - name: FrangeKit tests
+        run: |
+          cd apps/apple/FrangeKit
+          swift build && swift test
+
+  macos:
+    runs-on: macos-26
+    timeout-minutes: 45
+    env:
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Use the newest Xcode
+        run: |
+          NEWEST=$(ls -d /Applications/Xcode_[0-9]*.app | sort -V | tail -1)
+          echo "using $NEWEST"
+          sudo xcode-select -s "$NEWEST/Contents/Developer"
+          xcodebuild -version
+          swift --version
+
+      # Exact invocation from apple.yml's macOS job (scheme, not target, so the local
+      # FrangeKit package resolves; CODE_SIGNING_ALLOWED=NO — unsigned).
+      - name: Build the Mac app
+        run: |
+          xcodebuild -list -project apps/apple/Frange.xcodeproj
+          xcodebuild -project apps/apple/Frange.xcodeproj -scheme 'Frange macOS' -destination 'generic/platform=macOS' -derivedDataPath "$RUNNER_TEMP/derived" \
+            -configuration Debug CODE_SIGNING_ALLOWED=NO build
+
+      - name: Stage the Mac app
+        run: |
+          APP="$RUNNER_TEMP/derived/Build/Products/Debug/Frange.app"
+          test -d "$APP"
+          mkdir -p release-assets
+          ditto -c -k --keepParent "$APP" "release-assets/Interfrange-$TAG-macos.zip"
+          ls -lh release-assets
+
+      - name: Upload the Mac app
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-macos
+          path: release-assets
+          retention-days: 14
+          if-no-files-found: error
+
+  ios:
+    runs-on: macos-26
+    timeout-minutes: 45
+    env:
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Use the newest Xcode
+        run: |
+          NEWEST=$(ls -d /Applications/Xcode_[0-9]*.app | sort -V | tail -1)
+          echo "using $NEWEST"
+          sudo xcode-select -s "$NEWEST/Contents/Developer"
+          xcodebuild -version
+          swift --version
+
+      # Exact invocation from apple.yml's iPhone job: the repo script builds scheme
+      # 'Frange iOS' for a real device (Release, CODE_SIGNING_ALLOWED=NO), fails if the
+      # FrangeWidgets.appex is missing, ad-hoc signs extension-then-app, and zips the IPA.
+      - name: Build the unsigned IPA
+        run: |
+          mkdir -p "$RUNNER_TEMP/out"
+          apps/apple/scripts/build-unsigned-ipa.sh "$RUNNER_TEMP/out/Interfrange-unsigned.ipa"
+          unzip -l "$RUNNER_TEMP/out/Interfrange-unsigned.ipa" | grep 'Payload/Frange.app/PlugIns/FrangeWidgets.appex'
+
+      - name: Stage the IPA
+        run: |
+          mkdir -p release-assets
+          cp "$RUNNER_TEMP/out/Interfrange-unsigned.ipa" "release-assets/Interfrange-$TAG-ios-unsigned.ipa"
+          ls -lh release-assets
+
+      - name: Upload the IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-ios
+          path: release-assets
+          retention-days: 14
+          if-no-files-found: error
+
+  release:
+    name: GitHub release
+    needs: [android, windows, apple-kit, macos, ios]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Collect all platform artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          path: assets
+          merge-multiple: true
+
+      - name: Check every expected asset is present
+        run: |
+          TAG="${{ github.ref_name }}"
+          ls -lh assets
+          for f in "Interfrange-$TAG-android.apk" "Interfrange-$TAG-win-x64.msix" "Interfrange-$TAG-macos.zip" "Interfrange-$TAG-ios-unsigned.ipa"; do
+            test -f "assets/$f" || { echo "missing asset: $f"; exit 1; }
+          done
+
+      # Idempotent: a re-run uploads over the existing release's assets instead of failing.
+      # Prerelease until 1.0 verification completes (ROADMAP.md).
+      - name: Create the release and attach the assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${{ github.ref_name }}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" assets/* --clobber
+          else
+            gh release create "$TAG" assets/* --title "Interfrange $TAG" --prerelease --generate-notes
+          fi

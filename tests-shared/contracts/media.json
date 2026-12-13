@@ -1,0 +1,127 @@
+{
+  "name": "media",
+  "description": "frange-media URL parsing — the canonical frange-media:<id>?n=<url-encoded name>&t=<url-encoded mime>&s=<size bytes> contract every client's MediaRef.parse must honour. Cases cover parse only (not whole-line markdown tag fallback, where platforms differ by design): percent-decoding, inference of the MIME type from the file extension when t is missing or octet-stream, explicit types winning over the extension, defaults for missing params, and invalid schemes/empty ids. roundTrip cases rebuild the URL from the parsed fields (n and t always, s when size >= 0) and must re-parse to the same ref.",
+  "cases": [
+    {
+      "name": "full-params",
+      "url": "frange-media:abcDEF123_-xyz7890qrst?n=chart.png&t=image%2Fpng&s=2056",
+      "expect": { "id": "abcDEF123_-xyz7890qrst", "name": "chart.png", "mime": "image/png", "size": 2056, "isImage": true, "isAudio": false },
+      "roundTrip": true
+    },
+    {
+      "name": "percent-decoded-name-and-mime",
+      "url": "frange-media:id42?n=my%20report.pdf&t=application%2Fpdf&s=69",
+      "expect": { "id": "id42", "name": "my report.pdf", "mime": "application/pdf", "size": 69, "isImage": false, "isAudio": false },
+      "roundTrip": true
+    },
+    {
+      "name": "missing-params-defaults",
+      "url": "frange-media:onlyid",
+      "expect": { "id": "onlyid", "name": "onlyid", "mime": "application/octet-stream", "size": -1, "isImage": false, "isAudio": false },
+      "roundTrip": true
+    },
+    {
+      "name": "inferred-jpeg-uppercase-extension",
+      "url": "frange-media:x9?n=photo.JPG",
+      "expect": { "id": "x9", "name": "photo.JPG", "mime": "image/jpeg", "size": -1, "isImage": true, "isAudio": false },
+      "roundTrip": true
+    },
+    {
+      "name": "inferred-heic",
+      "url": "frange-media:x9?n=IMG_1042.HEIC",
+      "expect": { "id": "x9", "name": "IMG_1042.HEIC", "mime": "image/heic", "size": -1, "isImage": true, "isAudio": false },
+      "roundTrip": true
+    },
+    {
+      "name": "inferred-png-missing-type",
+      "url": "frange-media:x9?n=chart.png",
+      "expect": { "id": "x9", "name": "chart.png", "mime": "image/png", "size": -1, "isImage": true, "isAudio": false },
+      "roundTrip": true
+    },
+    {
+      "name": "inferred-audio-mp3-decoded-name",
+      "url": "frange-media:x9?n=voice%20note.mp3",
+      "expect": { "id": "x9", "name": "voice note.mp3", "mime": "audio/mpeg", "size": -1, "isImage": false, "isAudio": true },
+      "roundTrip": true
+    },
+    {
+      "name": "inferred-audio-flac",
+      "url": "frange-media:x9?n=album.flac",
+      "expect": { "id": "x9", "name": "album.flac", "mime": "audio/flac", "size": -1, "isImage": false, "isAudio": true },
+      "roundTrip": true
+    },
+    {
+      "name": "inferred-video-mp4",
+      "url": "frange-media:x9?n=clip.mp4",
+      "expect": { "id": "x9", "name": "clip.mp4", "mime": "video/mp4", "size": -1, "isImage": false, "isAudio": false },
+      "roundTrip": true
+    },
+    {
+      "name": "inferred-video-quicktime",
+      "url": "frange-media:x9?n=clip.mov",
+      "expect": { "id": "x9", "name": "clip.mov", "mime": "video/quicktime", "size": -1, "isImage": false, "isAudio": false },
+      "roundTrip": true
+    },
+    {
+      "name": "inferred-pdf",
+      "url": "frange-media:x9?n=report.pdf",
+      "expect": { "id": "x9", "name": "report.pdf", "mime": "application/pdf", "size": -1, "isImage": false, "isAudio": false },
+      "roundTrip": true
+    },
+    {
+      "name": "octet-stream-infers-webp",
+      "url": "frange-media:x9?n=scan.webp&t=application%2Foctet-stream",
+      "expect": { "id": "x9", "name": "scan.webp", "mime": "image/webp", "size": -1, "isImage": true, "isAudio": false },
+      "roundTrip": true
+    },
+    {
+      "name": "explicit-mime-wins-over-extension",
+      "url": "frange-media:x9?n=notes.md&t=text%2Fplain",
+      "expect": { "id": "x9", "name": "notes.md", "mime": "text/plain", "size": -1, "isImage": false, "isAudio": false },
+      "roundTrip": true
+    },
+    {
+      "name": "no-extension-stays-octet-stream",
+      "url": "frange-media:x9?n=README",
+      "expect": { "id": "x9", "name": "README", "mime": "application/octet-stream", "size": -1, "isImage": false, "isAudio": false },
+      "roundTrip": true
+    },
+    {
+      "name": "unknown-extension-stays-octet-stream",
+      "url": "frange-media:x9?n=data.bin",
+      "expect": { "id": "x9", "name": "data.bin", "mime": "application/octet-stream", "size": -1, "isImage": false, "isAudio": false },
+      "roundTrip": true
+    },
+    {
+      "name": "explicit-size-zero",
+      "url": "frange-media:x9?n=chart.png&t=image%2Fpng&s=0",
+      "expect": { "id": "x9", "name": "chart.png", "mime": "image/png", "size": 0, "isImage": true, "isAudio": false },
+      "roundTrip": true
+    },
+    {
+      "name": "invalid-other-scheme",
+      "url": "https://x/y.png",
+      "expect": null
+    },
+    {
+      "name": "invalid-empty-id-with-params",
+      "url": "frange-media:?n=x",
+      "expect": null
+    },
+    {
+      "name": "invalid-empty-id-no-params",
+      "url": "frange-media:",
+      "expect": null
+    },
+    {
+      "name": "invalid-uppercase-scheme",
+      "url": "FRANGE-MEDIA:x9?n=chart.png",
+      "expect": null
+    },
+    {
+      "name": "invalid-empty-url",
+      "url": "",
+      "expect": null
+    }
+  ]
+}

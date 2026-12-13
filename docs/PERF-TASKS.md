@@ -10,5 +10,19 @@ Plan: docs/INTEGRATION-PERFORMANCE-PLAN.md. Windows first, then ports. Cheap che
 - [x] T5 Bridge: SWR cache for /api/automation (5 s fresh / 30 s stale) + invalidation on cron mutations (P6).
       /api/agents left uncached: local synchronous read, no RPC to amortize.
 - [x] T6 Verify: Windows build 0 errors + 150 tests; Android unit tests + APK; bridge automation tests + typecheck.
-- [ ] T7 Follow-up (next pass): shared contract fixtures (I1), bridge↔edge table contract test (I2),
-      fast-reply evaluation (I3), single sync-owner refactor (I4), Apple CI compile of T2.
+- [x] T7a Shared contract fixtures (I1): tests-shared/contracts/{cron,media,reconnect}.json +
+      pure CronContract builders on Android/Apple + harnesses on all four platforms.
+      153 Windows tests, Android green, 78 bridge fixture checks. Apple compile pending CI.
+- [x] T7b Bridge↔edge drift guard (I2): scripts/edge-contract.test.ts (20 checks). It found real
+      security drift; edge media.rs aligned to the stricter bridge rules (.envrc, .config,
+      Library/Keychains, whatsapp/session, matrix/store, home deny, HERMES_HOME root,
+      any-depth profile credential checks). cargo check clean.
+- [x] T7c Fast-reply evaluation (I3): docs/FAST-REPLY-DECISION.md — DEFER (stateless proxy bypasses
+      run ownership/HITL/transcript/reconnect invariants; zero callers, unmeasured benefit).
+- [ ] T7d Single sync-owner refactor (I4) + Apple CI compile of T2/T7a — next pass.
+- [x] T8 Track 3: tag-driven release workflow (.github/workflows/release.yml) building
+      Android APK + unsigned Windows MSIX + Mac app + unsigned IPA on v* tags, tests gated,
+      prerelease until 1.0 verification; docs/RELEASE-CI.md. Android artifact path bug fixed in review.
+- [ ] T9 Track 3 remainder: signing/notarization + store distribution, embedded version sync to tag,
+      coding-agent features (file/image sends, approval modes, project picker, session import, diff view),
+      HTTPS pairing guides, Windows self-update.

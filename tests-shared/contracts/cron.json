@@ -1,0 +1,90 @@
+{
+  "name": "cron",
+  "description": "Pure /api/automation/cron payload construction — the same cases Windows CronContract, Android CronContract.kt and Apple CronContract.swift must produce. Mutation payloads carry job_id (never the display name) and an optional trimmed profile; create payloads trim and omit blank optionals. toggle derives pause/resume from enabled exactly as each app's toggle call site does.",
+  "cases": [
+    {
+      "name": "create-full-trims",
+      "op": "create",
+      "input": { "name": " morning ", "schedule": " 0 9 * * * ", "prompt": " Say hello ", "deliver": " local " },
+      "expect": { "action": "add", "name": "morning", "schedule": "0 9 * * *", "prompt": "Say hello", "deliver": "local" }
+    },
+    {
+      "name": "create-omits-blank-name-and-deliver",
+      "op": "create",
+      "input": { "name": "  ", "schedule": "0 9 * * *", "prompt": "Say hello", "deliver": "" },
+      "expect": { "action": "add", "schedule": "0 9 * * *", "prompt": "Say hello" }
+    },
+    {
+      "name": "create-omits-missing-optionals",
+      "op": "create",
+      "input": { "schedule": "0 9 * * *", "prompt": "Say hello" },
+      "expect": { "action": "add", "schedule": "0 9 * * *", "prompt": "Say hello" }
+    },
+    {
+      "name": "create-blank-schedule-rejected",
+      "op": "create",
+      "input": { "schedule": "   ", "prompt": "Say hello" },
+      "expectError": "Schedule and prompt are required."
+    },
+    {
+      "name": "create-blank-prompt-rejected",
+      "op": "create",
+      "input": { "schedule": "0 9 * * *", "prompt": "  " },
+      "expectError": "Schedule and prompt are required."
+    },
+    {
+      "name": "pause-with-profile",
+      "op": "pause",
+      "input": { "jobId": " j1 ", "profile": " ops ", "enabled": true },
+      "expect": { "action": "pause", "job_id": "j1", "profile": "ops" }
+    },
+    {
+      "name": "resume-without-profile",
+      "op": "resume",
+      "input": { "jobId": "j2", "enabled": false },
+      "expect": { "action": "resume", "job_id": "j2" }
+    },
+    {
+      "name": "remove-with-blank-profile-omitted",
+      "op": "remove",
+      "input": { "jobId": "j3", "profile": "   ", "enabled": true },
+      "expect": { "action": "remove", "job_id": "j3" }
+    },
+    {
+      "name": "toggle-pauses-when-enabled",
+      "op": "toggle",
+      "input": { "jobId": "j1", "profile": "ops", "enabled": true },
+      "expect": { "action": "pause", "job_id": "j1", "profile": "ops" }
+    },
+    {
+      "name": "toggle-resumes-when-disabled",
+      "op": "toggle",
+      "input": { "jobId": "j2", "profile": "ops", "enabled": false },
+      "expect": { "action": "resume", "job_id": "j2", "profile": "ops" }
+    },
+    {
+      "name": "mutation-missing-job-id-rejected",
+      "op": "remove",
+      "input": { "enabled": true },
+      "expectError": "A cron job id is required for this action."
+    },
+    {
+      "name": "mutation-blank-job-id-rejected",
+      "op": "pause",
+      "input": { "jobId": "   ", "enabled": true },
+      "expectError": "A cron job id is required for this action."
+    },
+    {
+      "name": "mutation-non-cron-rejected",
+      "op": "pause",
+      "input": { "kind": "kanban", "jobId": "j1", "enabled": true },
+      "expectError": "A cron job id is required for this action."
+    },
+    {
+      "name": "mutation-unsupported-action-rejected",
+      "op": "mutation",
+      "input": { "action": "update", "jobId": "j1", "enabled": true },
+      "expectError": "Unsupported cron action."
+    }
+  ]
+}

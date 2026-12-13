@@ -95,9 +95,9 @@ struct AutomationView: View {
                                     .lineLimit(2)
                             }
                             Spacer()
-                            if item.isCron, let jobId = item.jobId {
+                            if item.isCron, item.jobId != nil {
                                 Button(item.toggleLabel) {
-                                    Task { await toggleCron(item, jobId: jobId) }
+                                    Task { await toggleCron(item) }
                                 }
                                 .disabled(busy)
                                 .font(.footnote)
@@ -160,17 +160,13 @@ struct AutomationView: View {
         if version == loadVersion { loading = false }
     }
 
-    private func toggleCron(_ item: AutomationItem, jobId: String) async {
+    private func toggleCron(_ item: AutomationItem) async {
         guard !busy else { return }
         busy = true
         defer { busy = false }
         do {
-            var params: [String: JSONValue] = [
-                "action": .string(item.enabled ? "pause" : "resume"),
-                "job_id": .string(jobId),
-            ]
-            if let scoped = item.scopedProfile { params["profile"] = .string(scoped) }
-            try await client.automationCron(params)
+            try await client.automationCron(
+                CronContract.mutation(item, action: item.enabled ? "pause" : "resume"))
             await load()
         } catch let err {
             error = "Couldn’t update job — \(BridgeFailure.friendly(err, host: client.host))"
@@ -206,9 +202,9 @@ private struct AutomationDetailSheet: View {
                                 .foregroundStyle(Theme.textFaint)
                             Text(preview).font(.callout).foregroundStyle(Theme.textDim)
                         }
-                        if let jobId = item.jobId {
+                        if item.jobId != nil {
                             Button("Remove job", role: .destructive) {
-                                Task { await removeJob(jobId) }
+                                Task { await removeJob() }
                             }
                             .padding(.top, 8)
                         }
@@ -277,11 +273,9 @@ private struct AutomationDetailSheet: View {
         }
     }
 
-    private func removeJob(_ jobId: String) async {
+    private func removeJob() async {
         do {
-            var params: [String: JSONValue] = ["action": .string("remove"), "job_id": .string(jobId)]
-            if let scoped = item.scopedProfile { params["profile"] = .string(scoped) }
-            try await client.automationCron(params)
+            try await client.automationCron(CronContract.mutation(item, action: "remove"))
             onChanged()
             dismiss()
         } catch let err {
@@ -335,16 +329,8 @@ private struct NewCronJobSheet: View {
         busy = true
         error = nil
         do {
-            var params: [String: JSONValue] = [
-                "action": .string("add"),
-                "schedule": .string(schedule.trimmingCharacters(in: .whitespacesAndNewlines)),
-                "prompt": .string(prompt.trimmingCharacters(in: .whitespacesAndNewlines)),
-            ]
-            let n = name.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !n.isEmpty { params["name"] = .string(n) }
-            let d = deliver.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !d.isEmpty { params["deliver"] = .string(d) }
-            try await client.automationCron(params)
+            try await client.automationCron(
+                CronContract.create(name: name, schedule: schedule, prompt: prompt, deliver: deliver))
             onCreated()
             dismiss()
         } catch let err {

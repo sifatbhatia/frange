@@ -220,5 +220,117 @@ for (const { file, json } of files.filter(f => f.dir === 'scenarios')) {
   t(`${file}: scenario is well-formed`, problems.length === 0, problems.slice(0, 3).join(' | '))
 }
 
+/* ── Shared pure-contract fixtures (tests-shared/contracts) ───────────────────
+ * Shape contract for the platform-neutral cases ContractFixtureTests run on Windows,
+ * Android and Apple: cron payloads, frange-media parsing and the reconnect ladder.
+ * The documented shape lives in tests-shared/contracts/README.md — keep them in sync. */
+
+const contractsRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../tests-shared/contracts')
+const readContract = (file: string): Obj | null => {
+  try {
+    const json = JSON.parse(readFileSync(path.join(contractsRoot, file), 'utf8')) as Obj
+    t(`contracts/${file}: parses as JSON`, true)
+    return json
+  } catch (e) {
+    t(`contracts/${file}: parses as JSON`, false, String(e))
+    return null
+  }
+}
+
+{
+  const CRON_OPS = new Set(['create', 'pause', 'resume', 'remove', 'toggle', 'mutation'])
+  const CREATE_KEYS = new Set(['action', 'name', 'schedule', 'prompt', 'deliver'])
+  const MUTATION_KEYS = new Set(['action', 'job_id', 'profile'])
+  const cron = readContract('cron.json')
+  if (cron) {
+    const problems: string[] = []
+    if (cron.name !== 'cron') problems.push(`name ${JSON.stringify(cron.name)} is not "cron"`)
+    const cases = Array.isArray(cron.cases) ? (cron.cases as Obj[]) : []
+    if (cases.length === 0) problems.push('cases missing or empty')
+    const seen = new Set<string>()
+    for (const [i, c] of cases.entries()) {
+      const at = `cron.json cases[${i}]`
+      if (!isObj(c)) { problems.push(`${at}: not an object`); continue }
+      if (!isStr(c.name) || c.name.length === 0) problems.push(`${at}: no name`)
+      else if (seen.has(c.name)) problems.push(`${at}: duplicate case name ${c.name}`)
+      else seen.add(c.name)
+      if (!isStr(c.op) || !CRON_OPS.has(c.op)) problems.push(`${at}: bad op ${JSON.stringify(c.op)}`)
+      if (!isObj(c.input)) problems.push(`${at}: input missing`)
+      const hasExpect = 'expect' in c
+      const hasError = 'expectError' in c
+      if (hasExpect === hasError) problems.push(`${at}: exactly one of expect/expectError required`)
+      if (hasError && (!isStr(c.expectError) || (c.expectError as string).length === 0)) problems.push(`${at}: expectError is not a non-empty string`)
+      if (hasExpect) {
+        if (!isObj(c.expect)) problems.push(`${at}: expect is not an object`)
+        else {
+          const expect = c.expect as Obj
+          for (const [key, value] of Object.entries(expect))
+            if (!isStr(value)) problems.push(`${at}: expect.${key} is not a string`)
+          const allowed = c.op === 'create' ? CREATE_KEYS : MUTATION_KEYS
+          for (const key of Object.keys(expect)) if (!allowed.has(key)) problems.push(`${at}: expect key ${key} not allowed for op ${c.op}`)
+          if (c.op === 'create' && expect.action !== 'add') problems.push(`${at}: create expect.action is not "add"`)
+          if (c.op !== 'create') {
+            if (!isStr(expect.job_id) || (expect.job_id as string).length === 0) problems.push(`${at}: mutation expect needs a job_id`)
+            if ('name' in expect) problems.push(`${at}: mutation payloads must use job_id, never name`)
+            if (expect.action !== 'pause' && expect.action !== 'resume' && expect.action !== 'remove')
+              problems.push(`${at}: mutation expect.action ${JSON.stringify(expect.action)} is not pause/resume/remove`)
+          }
+        }
+      }
+      if (c.op === 'mutation' && (!isObj(c.input) || !isStr((c.input as Obj).action))) problems.push(`${at}: mutation op needs input.action`)
+    }
+    t('cron.json: cases conform to the canonical shape', problems.length === 0, problems.slice(0, 3).join(' | '))
+  }
+}
+
+{
+  const media = readContract('media.json')
+  if (media) {
+    const problems: string[] = []
+    if (media.name !== 'media') problems.push(`name ${JSON.stringify(media.name)} is not "media"`)
+    const cases = Array.isArray(media.cases) ? (media.cases as Obj[]) : []
+    if (cases.length === 0) problems.push('cases missing or empty')
+    const seen = new Set<string>()
+    for (const [i, c] of cases.entries()) {
+      const at = `media.json cases[${i}]`
+      if (!isObj(c)) { problems.push(`${at}: not an object`); continue }
+      if (!isStr(c.name) || c.name.length === 0) problems.push(`${at}: no name`)
+      else if (seen.has(c.name)) problems.push(`${at}: duplicate case name ${c.name}`)
+      else seen.add(c.name)
+      if (!isStr(c.url)) problems.push(`${at}: url is not a string`)
+      if (!('expect' in c)) problems.push(`${at}: expect missing (use null for a rejected parse)`)
+      else if (c.expect === null) {
+        if (c.roundTrip === true) problems.push(`${at}: a rejected parse cannot roundTrip`)
+      } else if (!isObj(c.expect)) problems.push(`${at}: expect is neither null nor an object`)
+      else {
+        const expect = c.expect as Obj
+        for (const key of ['id', 'name', 'mime']) if (!isStr(expect[key])) problems.push(`${at}: expect.${key} is not a string`)
+        if (isStr(expect.id) && (expect.id as string).length === 0) problems.push(`${at}: expect.id is empty`)
+        if ('size' in expect && (!isNum(expect.size) || !Number.isInteger(expect.size as number))) problems.push(`${at}: expect.size is not an integer`)
+        for (const key of ['isImage', 'isAudio']) if (key in expect && typeof expect[key] !== 'boolean') problems.push(`${at}: expect.${key} is not a boolean`)
+      }
+      if ('roundTrip' in c && typeof c.roundTrip !== 'boolean') problems.push(`${at}: roundTrip is not a boolean`)
+    }
+    t('media.json: cases conform to the canonical shape', problems.length === 0, problems.slice(0, 3).join(' | '))
+  }
+}
+
+{
+  const reconnect = readContract('reconnect.json')
+  if (reconnect) {
+    const problems: string[] = []
+    if (reconnect.name !== 'reconnect') problems.push(`name ${JSON.stringify(reconnect.name)} is not "reconnect"`)
+    const ladder = reconnect.backoffSeconds
+    if (!Array.isArray(ladder) || ladder.length === 0) problems.push('backoffSeconds missing or empty')
+    else {
+      for (const [i, value] of ladder.entries()) {
+        if (!isNum(value) || !Number.isInteger(value) || (value as number) <= 0) problems.push(`backoffSeconds[${i}] is not a positive integer`)
+        else if (i > 0 && (value as number) < (ladder[i - 1] as number)) problems.push(`backoffSeconds[${i}] breaks the non-decreasing ladder`)
+      }
+    }
+    t('reconnect.json: conforms to the canonical shape', problems.length === 0, problems.slice(0, 3).join(' | '))
+  }
+}
+
 console.log(`\n${pass} passed, ${fail} failed`)
 process.exit(fail ? 1 : 0)

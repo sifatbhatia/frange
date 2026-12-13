@@ -137,7 +137,7 @@ impl MediaService {
             .and_then(|s| s.to_str())
             .unwrap_or("")
             .to_ascii_lowercase();
-        if name == ".env" || name.starts_with(".env.") || name.starts_with(".env-") {
+        if name == ".env" || name == ".envrc" || name.starts_with(".env.") || name.starts_with(".env-") {
             return false;
         }
         let s = resolved.to_string_lossy().replace('\\', "/");
@@ -150,7 +150,7 @@ impl MediaService {
             return false;
         }
         let home = user_home_dir();
-        for sub in [".ssh", ".aws", ".gnupg", ".kube", ".docker", ".azure", ".gcloud"] {
+        for sub in [".ssh", ".aws", ".gnupg", ".kube", ".docker", ".config", ".azure", ".gcloud", "Library/Keychains"] {
             if resolved.starts_with(home.join(sub)) {
                 return false;
             }
@@ -177,6 +177,9 @@ impl MediaService {
         if let Ok(la) = env::var("LOCALAPPDATA") {
             roots.push(PathBuf::from(la).join("hermes"));
         }
+        if let Ok(hh) = env::var("HERMES_HOME") {
+            roots.push(PathBuf::from(hh));
+        }
         roots.push(home.join(".hermes"));
         for root in roots {
             let Ok(canon_root) = fs::canonicalize(&root) else { continue };
@@ -185,7 +188,7 @@ impl MediaService {
             }
             let Ok(rel) = resolved.strip_prefix(&canon_root) else { continue };
             let comps: Vec<String> = rel.components().map(|c| c.as_os_str().to_string_lossy().to_string()).collect();
-            if comps.is_empty() {
+            if comps.is_empty() || comps[0] == "home" {
                 return false;
             }
             if comps.len() >= 2 && comps[0] == "cache" && CACHE_SUBS.contains(&comps[1].as_str()) {
@@ -196,7 +199,7 @@ impl MediaService {
             }
             if comps.len() >= 2 {
                 let two = format!("{}/{}", comps[0], comps[1]);
-                if ["auth/google_oauth.json", "cache/bws_cache.json", "cache/bws_cache.enc.json", "cache/op_cache.json", "runtime/photon-sidecar.json"].contains(&two.as_str()) {
+                if ["auth/google_oauth.json", "cache/bws_cache.json", "cache/bws_cache.enc.json", "cache/op_cache.json", "runtime/photon-sidecar.json", "whatsapp/session", "matrix/store"].contains(&two.as_str()) {
                     return false;
                 }
             }
@@ -204,8 +207,18 @@ impl MediaService {
                 return false;
             }
             if comps[0] == "profiles" && comps.len() >= 2 {
-                if CRED_FILES.contains(&comps[1].as_str()) || CRED_DIRS.contains(&comps[1].as_str()) {
-                    return false;
+                // Credential stores at any depth inside a profile, mirroring the bridge's
+                // per-profile denied-path enumeration (not just the first component).
+                for c in &comps[1..] {
+                    if CRED_FILES.contains(&c.as_str()) || CRED_DIRS.contains(&c.as_str()) {
+                        return false;
+                    }
+                }
+                for w in comps[1..].windows(2) {
+                    let two = format!("{}/{}", w[0], w[1]);
+                    if ["auth/google_oauth.json", "cache/bws_cache.json", "cache/bws_cache.enc.json", "cache/op_cache.json", "runtime/photon-sidecar.json", "whatsapp/session", "matrix/store"].contains(&two.as_str()) {
+                        return false;
+                    }
                 }
             }
             return true;
