@@ -154,8 +154,8 @@ fun WorkspaceView(
         val lifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
         androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
             val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
-                if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) chat.setForeground(true)
-                if (event == androidx.lifecycle.Lifecycle.Event.ON_PAUSE) chat.setForeground(false)
+                if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) vm.setForeground(true)
+                if (event == androidx.lifecycle.Lifecycle.Event.ON_PAUSE) vm.setForeground(false)
             }
             lifecycleOwner.lifecycle.addObserver(observer)
             onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
@@ -321,58 +321,7 @@ private fun SidebarContent(
     openRoom: (RoomSummary) -> Unit,
     openBotDetail: (BotSummary) -> Unit,
 ) {
-    // While the sidebar is visible and the app is in front, keep the running dots honest.
-    val lifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
-    var foreground by remember { mutableStateOf(true) }
-    androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
-        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
-            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) foreground = true
-            if (event == androidx.lifecycle.Lifecycle.Event.ON_PAUSE) foreground = false
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
-    var sseDown by remember { mutableStateOf(true) }
-    LaunchedEffect(foreground) {
-        if (!foreground) return@LaunchedEffect
-        if (model.bots.isEmpty()) {
-            model.refreshCatalogue()
-        }
-        // Push-first sync via `/api/frange/events` with a quiet 60s backstop.
-        launch {
-            var backoffMs = 2_000L
-            while (foreground) {
-                runCatching {
-                    model.streamPushEvents { kind ->
-                        sseDown = false
-                        backoffMs = 2_000L
-                        when (kind) {
-                            "sessions" -> launch {
-                                model.searchSessions(debounce = false)
-                                chat.updateTitle(model.sessions)
-                            }
-                            "bots" -> launch { model.refreshCatalogue() }
-                            "presence" -> launch { model.refreshBotPresence(force = true) }
-                        }
-                    }
-                }.onFailure { sseDown = true }
-                sseDown = true
-                kotlinx.coroutines.delay(backoffMs)
-                backoffMs = (backoffMs * 2).coerceAtMost(30_000L)
-            }
-        }
-        while (foreground) {
-            kotlinx.coroutines.delay(60_000)
-            if (!foreground) break
-            // The backstop only polls while the push stream is down.
-            if (sseDown) {
-                kotlinx.coroutines.coroutineScope {
-                    launch { model.refreshCatalogue() }
-                    launch { model.searchSessions(debounce = false) }
-                }
-            }
-        }
-    }
+    // Sync (push SSE + backstop) is owned by WorkspaceViewModel; this composable only renders.
 
     var selecting by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf<Set<String>>(emptySet()) }

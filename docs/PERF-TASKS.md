@@ -19,8 +19,17 @@ Plan: docs/INTEGRATION-PERFORMANCE-PLAN.md. Windows first, then ports. Cheap che
       any-depth profile credential checks). cargo check clean.
 - [x] T7c Fast-reply evaluation (I3): docs/FAST-REPLY-DECISION.md — DEFER (stateless proxy bypasses
       run ownership/HITL/transcript/reconnect invariants; zero callers, unmeasured benefit).
-- [ ] T7d Single sync-owner refactor (I4) — next pass. Apple CI compile of T2/T7a CONFIRMED
-      green by release run v1.1.25 (apple-kit tests + macOS/iOS app builds all passed).
+- [x] T7d Single sync-owner refactor (I4): push SSE + 60s backstop scheduling moved out of the
+      shells into the model layer on all three platforms. Windows: SidebarViewModel.StartSync/
+      StopSync/RefreshAfterRun (ChatPage only renders + signals pane visibility; post-run cascade
+      now cancellable and UI-thread marshalled). Android: WorkspaceViewModel owns one loop pair
+      for both shells (fixes the experimental backstop skipping catalogue), ConnectionMonitor
+      gained dispose() wired into ChatModel.dispose, RoomScreenModel.close resets started.
+      Apple: SidebarModel.runSync(chat:) with the view's .task(id: scenePhase) owning cancellation,
+      refreshCatalogue in-flight guard (dedupes double initial fetch), presence push now forces
+      the probe (Android parity), RoomScreenModel.close resets started.
+      Verified: Windows 0 errors + 153 tests; Android unit tests + APK; Apple compile via CI.
+      Apple CI compile of T2/T7a was already CONFIRMED green by release run v1.1.25.
 - [x] T8 Track 3: tag-driven release workflow (.github/workflows/release.yml) building
       Android APK + unsigned Windows MSIX + Mac app + unsigned IPA on v* tags, tests gated,
       prerelease until 1.0 verification; docs/RELEASE-CI.md. First run (v1.1.24) failed 4/5 jobs:

@@ -129,6 +129,8 @@ final class RoomScreenModel {
         revealTask = nil
         jobs.forEach { $0.cancel() }
         jobs.removeAll()
+        // Allow start() to run again on the same instance (Windows RoomViewModel.Close parity).
+        started = false
     }
 
     private func openInitial() async {

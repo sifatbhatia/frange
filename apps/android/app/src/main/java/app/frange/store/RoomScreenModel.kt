@@ -184,6 +184,8 @@ class RoomScreenModel(
         revealJob = null
         jobs.forEach { it.cancel() }
         jobs.clear()
+        // Allow start() to run again on the same instance (Windows RoomViewModel.Close parity).
+        started = false
     }
 
     private suspend fun openInitial() {

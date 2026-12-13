@@ -14,7 +14,6 @@ struct WorkspaceView: View {
     @State private var showAutomation = false
     @State private var activeRoom: RoomSummary?
     @State private var activeBot: BotSummary?
-    @State private var sseDown = true
     let settings: SettingsModel
     let client: BridgeClient
     let roomsClient: RoomsClient
@@ -80,14 +79,11 @@ struct WorkspaceView: View {
             Task { await chat.openActivity(thread: thread, selection: selection) }
         }
         // Push-first sync via `/api/frange/events` with a quiet 60s backstop while active.
+        // The loops live in SidebarModel (single sync owner, I4); this .task owns their
+        // cancellation and restarts them whenever the scene becomes active again.
         .task(id: scenePhase) {
             guard scenePhase == .active else { return }
-            if sidebar.bots.isEmpty {
-                await sidebar.refreshCatalogue()
-            }
-            async let pushLoop: Void = runPushLoop()
-            async let backstopLoop: Void = runBackstopLoop()
-            _ = await (pushLoop, backstopLoop)
+            await sidebar.runSync(chat: chat)
         }
         .sheet(isPresented: $showSettings) {
             SettingsView(client: client, settings: settings) {
@@ -97,53 +93,6 @@ struct WorkspaceView: View {
         }
         .sheet(isPresented: $showAutomation) {
             AutomationView(client: client)
-        }
-    }
-
-    // The push/backstop loops live in explicit @MainActor methods: `async let`
-    // closures are nonisolated in Swift 6, and both loops read MainActor state
-    // (sseDown, scenePhase). async let keeps cancellation structured, so the
-    // loops still stop when .task(id: scenePhase) is cancelled or restarted.
-    @MainActor
-    private func runPushLoop() async {
-        var backoff: UInt64 = 2
-        while !Task.isCancelled && scenePhase == .active {
-            do {
-                try await client.streamFrangeEvents { kind in
-                    sseDown = false
-                    switch kind {
-                    case "sessions":
-                        Task {
-                            await sidebar.searchSessions(debounce: false)
-                            await chat.updateTitle(from: sidebar.sessions)
-                        }
-                    case "bots", "presence":
-                        Task { await sidebar.refreshCatalogue() }
-                    default:
-                        break
-                    }
-                }
-                sseDown = true
-                backoff = 2
-            } catch {
-                // Older bridge or transient disconnect: back off quietly.
-                sseDown = true
-            }
-            try? await Task.sleep(for: .seconds(backoff))
-            backoff = min(backoff * 2, 30)
-        }
-    }
-
-    @MainActor
-    private func runBackstopLoop() async {
-        while !Task.isCancelled {
-            try? await Task.sleep(for: .seconds(60))
-            if Task.isCancelled || scenePhase != .active { break }
-            // The backstop only polls while the push stream is down.
-            guard sseDown else { continue }
-            async let cat: Void = sidebar.refreshCatalogue()
-            async let ses: Void = sidebar.searchSessions(debounce: false)
-            _ = await (cat, ses)
         }
     }
 

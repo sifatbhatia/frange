@@ -20,9 +20,67 @@ final class SidebarModel {
     private var loadedQuery: String?
     private var paged = false
     private var lastPresenceProbe: Date = .distantPast
+    @ObservationIgnored private var catalogueInFlight = false
+    @ObservationIgnored private var sseDown = true
 
     init(client: BridgeClient) {
         self.client = client
+    }
+
+    // MARK: - Single sync owner (I4)
+
+    /// Push-first sync via `/api/frange/events` with a quiet 60s backstop, owned here so both
+    /// shells share one scheduler. The view's `.task(id: scenePhase)` owns cancellation: this
+    /// method runs until that task is cancelled, and restarts when the scene becomes active.
+    func runSync(chat: ChatModel) async {
+        if bots.isEmpty { await refreshCatalogue() }
+        sseDown = true
+        async let push: Void = runPushLoop(chat: chat)
+        async let backstop: Void = runBackstopLoop()
+        _ = await (push, backstop)
+    }
+
+    private func runPushLoop(chat: ChatModel) async {
+        var backoff: UInt64 = 2
+        while !Task.isCancelled {
+            do {
+                try await client.streamFrangeEvents { kind in
+                    self.sseDown = false
+                    switch kind {
+                    case "sessions":
+                        Task {
+                            await self.searchSessions(debounce: false)
+                            await chat.updateTitle(from: self.sessions)
+                        }
+                    case "bots":
+                        Task { await self.refreshCatalogue() }
+                    case "presence":
+                        Task { await self.refreshBotPresence(force: true) }
+                    default:
+                        break
+                    }
+                }
+                sseDown = true
+                backoff = 2
+            } catch {
+                // Older bridge or transient disconnect: back off quietly.
+                sseDown = true
+            }
+            try? await Task.sleep(for: .seconds(backoff))
+            backoff = min(backoff * 2, 30)
+        }
+    }
+
+    private func runBackstopLoop() async {
+        while !Task.isCancelled {
+            try? await Task.sleep(for: .seconds(60))
+            if Task.isCancelled { break }
+            // The backstop only polls while the push stream is down.
+            guard sseDown else { continue }
+            async let cat: Void = refreshCatalogue()
+            async let ses: Void = searchSessions(debounce: false)
+            _ = await (cat, ses)
+        }
     }
 
     func searchSessions(debounce: Bool = true) async {
@@ -72,6 +130,10 @@ final class SidebarModel {
     }
 
     func refreshCatalogue() async {
+        // One catalogue fetch at a time: initial load, push and backstop can all ask at once.
+        if catalogueInFlight { return }
+        catalogueInFlight = true
+        defer { catalogueInFlight = false }
         async let bots = try? client.bots()
         async let agents = try? client.agents()
         async let threads = try? client.agentThreads()

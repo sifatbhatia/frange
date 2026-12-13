@@ -802,6 +802,7 @@ class ChatModel(
         remoteTask?.cancel()
         runJob?.cancel()
         steerExpiry?.cancel()
+        monitor.dispose()
         uploadJobs.values.forEach { it.cancel() }
         uploadJobs.clear()
     }

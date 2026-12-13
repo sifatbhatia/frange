@@ -54,7 +54,6 @@ public sealed partial class ChatPage : Page
     private bool _pagingHooked;
     private bool _selectingConversations;
     private bool _deletingConversations;
-    private CancellationTokenSource? _pushCts;
 
     public ChatPage()
     {
@@ -70,10 +69,7 @@ public sealed partial class ChatPage : Page
         if (ViewModel is not null && ViewModel.Bridge != App.Bridge)
         {
             ClearTransientHandoffs();
-            _refreshTimer?.Stop();
-            _pushCts?.Cancel();
-            _pushCts?.Dispose();
-            _pushCts = null;
+            Sidebar.StopSync();
             Notifications.OpenThread -= OnToastOpenThread;
             ViewModel.Dispose();
         }
@@ -112,26 +108,23 @@ public sealed partial class ChatPage : Page
             Sidebar.SetActive(id);
             _stick = true;
         };
-        ViewModel.RunFinished += () => _ = RefreshSidebarAfterRunAsync();
+        ViewModel.RunFinished += Sidebar.RefreshAfterRun;
         ViewModel.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(ChatViewModel.IsRunning)) DispatcherQueue.TryEnqueue(SyncRunningDots);
         };
         Notifications.OpenThread += OnToastOpenThread;
 
-        // Phase 3 push SSE (`/api/frange/events`) updates the sidebar immediately; keep a quiet 60s
-        // backstop timer for older bridges or dropped sockets.
-        _refreshTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(60) };
-        _refreshTimer.Tick += (_, _) =>
-        {
-            // The backstop only polls while the push stream is down; SSE is the primary path.
-            if (_sidebarOpen && App.IsActive && !_pushAlive) _ = Sidebar.LoadAsync(isPeriodic: true);
-        };
-        _refreshTimer.Start();
-
-        _pushCts?.Cancel();
-        _pushCts = new CancellationTokenSource();
-        _ = RunPushSyncAsync(App.Bridge!, _pushCts.Token);
+        // Phase 3 push SSE (`/api/frange/events`) updates the sidebar immediately; the sidebar model
+        // owns that loop plus the quiet 60s backstop for older bridges or dropped sockets (I4).
+        Sidebar.StartSync(
+            () => ViewModel.SessionId,
+            () => ViewModel.SessionId ?? ViewModel.ThreadId,
+            (title, onlyIfMissing) =>
+            {
+                if (onlyIfMissing) ViewModel.ThreadTitle ??= title;
+                else ViewModel.ThreadTitle = title ?? ViewModel.ThreadTitle;
+            });
 
         await ViewModel.InitAsync();
         await Sidebar.LoadAsync();
@@ -156,44 +149,6 @@ public sealed partial class ChatPage : Page
         }
     }
 
-    private bool _pushAlive;
-
-    private async Task RunPushSyncAsync(BridgeClient bridge, CancellationToken ct)
-    {
-        var backoffMs = 2000;
-        while (!ct.IsCancellationRequested)
-        {
-            try
-            {
-                await foreach (var kind in bridge.StreamPushEventsAsync(ct))
-                {
-                    _pushAlive = true;
-                    backoffMs = 2000;
-                    if (App.IsActive && (_sidebarOpen || kind == "sessions"))
-                    {
-                        DispatcherQueue.TryEnqueue(async () =>
-                        {
-                            await Sidebar.RefreshKindAsync(kind);
-                            if (kind == "sessions" && ViewModel.SessionId is { } id && Sidebar.FindRow(id) is { } row)
-                                ViewModel.ThreadTitle = row.Title;
-                        });
-                    }
-                }
-            }
-            catch (OperationCanceledException)
-            {
-                return;
-            }
-            catch
-            {
-                // Older bridge without /api/frange/events or transient disconnect: back off quietly.
-            }
-            _pushAlive = false;
-            try { await Task.Delay(backoffMs, ct); } catch (OperationCanceledException) { return; }
-            backoffMs = Math.Min(backoffMs * 2, 30_000);
-        }
-    }
-
     // ----- Layout -----
 
     private void OnSizeChanged(object sender, SizeChangedEventArgs e)
@@ -207,34 +162,13 @@ public sealed partial class ChatPage : Page
     private void SetSidebar(bool open)
     {
         _sidebarOpen = open;
+        Sidebar?.SetPaneOpen(open);
         SidebarColumn.Width = open ? new GridLength(264) : new GridLength(0);
         SidebarPane.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
         ShowSidebarButton.Visibility = open ? Visibility.Collapsed : Visibility.Visible;
         RoomSurface.SetShowSidebarButton(!open);
         // Hiding the pane that held focus would drop it out of the page and silence every shortcut; keep it in the composer.
         if (!open && RoomSurface.Visibility != Visibility.Visible) Input.Focus(FocusState.Programmatic);
-    }
-
-    private int _titleRefresh;
-
-    /// <summary>
-    /// Hermes names a chat in two steps: words from your first message at once, then a short summary from a small
-    /// model a second or two after the reply. Look again shortly after each run so the better title appears
-    /// without a manual refresh (the reload only touches rows that changed, so it does not flicker).
-    /// </summary>
-    private async Task RefreshSidebarAfterRunAsync()
-    {
-        var mine = ++_titleRefresh;
-        await Sidebar.LoadAsync();
-        // Sidebar rows are keyed by session id; a fresh chat's ThreadId only maps once the run minted a session.
-        ViewModel.ThreadTitle ??= Sidebar.FindRow(ViewModel.SessionId ?? ViewModel.ThreadId)?.Title;
-        foreach (var wait in new[] { 2500, 5000 })
-        {
-            await Task.Delay(wait);
-            if (mine != _titleRefresh) return;
-            await Sidebar.LoadAsync();
-            ViewModel.ThreadTitle = Sidebar.FindRow(ViewModel.SessionId ?? ViewModel.ThreadId)?.Title ?? ViewModel.ThreadTitle;
-        }
     }
 
     /// <summary>The only path that opens a bot DM: BotDetailPage navigates back, this page uses the existing flow.</summary>
@@ -277,8 +211,6 @@ public sealed partial class ChatPage : Page
             ViewModel.Error = $"Hermes restarted, but the conversation couldn’t reopen. Select it from the conversation list to try again. {ViewModel.Error}";
         Input.Focus(FocusState.Programmatic);
     }
-
-    private DispatcherTimer? _refreshTimer;
 
     private void SyncRunningDots()
     {

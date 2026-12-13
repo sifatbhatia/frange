@@ -74,8 +74,8 @@ fun ExpShell(
     DisposableEffect(lifecycleOwner) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
             when (event) {
-                androidx.lifecycle.Lifecycle.Event.ON_RESUME -> vm.chat.setForeground(true)
-                androidx.lifecycle.Lifecycle.Event.ON_PAUSE -> vm.chat.setForeground(false)
+                androidx.lifecycle.Lifecycle.Event.ON_RESUME -> vm.setForeground(true)
+                androidx.lifecycle.Lifecycle.Event.ON_PAUSE -> vm.setForeground(false)
                 else -> Unit
             }
         }

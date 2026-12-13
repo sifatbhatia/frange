@@ -127,6 +127,147 @@ public sealed partial class SidebarViewModel(BridgeClient bridge) : ObservableOb
         };
     }
 
+    // ----- Single sync owner (I4) -----
+    // Push SSE, the quiet backstop and the post-run title settling are scheduled here, not in the
+    // page: shells render, the model syncs. Gates are unchanged — App.IsActive, pane open, push alive.
+
+    private CancellationTokenSource? _syncCts;
+    private CancellationTokenSource? _titleCts;
+    private bool _pushAlive;
+    private bool _paneOpen = true;
+    private Func<string?>? _chatSessionId;
+    private Func<string>? _chatThreadId;
+    private Action<string?, bool>? _setChatTitle;
+    private int _titleRefresh;
+
+    /// <summary>Layout signal from the shell: whether the sidebar pane is visible.</summary>
+    public void SetPaneOpen(bool open) => _paneOpen = open;
+
+    /// <summary>
+    /// Start the push stream and the 60s backstop. The callbacks link the open chat so session
+    /// pushes and post-run reloads can settle its title without this model knowing ChatViewModel:
+    /// sessionId (null for a fresh chat), threadId (sessionId ?? threadId), and a title setter
+    /// whose bool is "only if the title is still missing".
+    /// </summary>
+    public void StartSync(Func<string?> chatSessionId, Func<string> chatThreadId, Action<string?, bool> setChatTitle)
+    {
+        StopSync();
+        _chatSessionId = chatSessionId;
+        _chatThreadId = chatThreadId;
+        _setChatTitle = setChatTitle;
+        _syncCts = new CancellationTokenSource();
+        var ct = _syncCts.Token;
+        _ = RunPushSyncAsync(ct);
+        _ = RunBackstopAsync(ct);
+    }
+
+    /// <summary>Stop every scheduled loop (bridge change or teardown). Safe to call repeatedly.</summary>
+    public void StopSync()
+    {
+        _syncCts?.Cancel();
+        _syncCts?.Dispose();
+        _syncCts = null;
+        _titleCts?.Cancel();
+        _titleCts?.Dispose();
+        _titleCts = null;
+        _debounce?.Cancel();
+        _pushAlive = false;
+    }
+
+    private async Task RunPushSyncAsync(CancellationToken ct)
+    {
+        var backoffMs = 2000;
+        while (!ct.IsCancellationRequested)
+        {
+            try
+            {
+                await foreach (var kind in bridge.StreamPushEventsAsync(ct))
+                {
+                    _pushAlive = true;
+                    backoffMs = 2000;
+                    if (App.IsActive && (_paneOpen || kind == "sessions"))
+                    {
+                        // Fire-and-forget onto the UI thread: the stream must not wait on sidebar reloads.
+                        _ = App.RunOnUiAsync(async () =>
+                        {
+                            await RefreshKindAsync(kind);
+                            if (kind == "sessions" && _chatSessionId?.Invoke() is { } id && FindRow(id) is { } row)
+                                _setChatTitle?.Invoke(row.Title, false);
+                        });
+                    }
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+            catch
+            {
+                // Older bridge without /api/frange/events or transient disconnect: back off quietly.
+            }
+            _pushAlive = false;
+            try { await Task.Delay(backoffMs, ct); } catch (OperationCanceledException) { return; }
+            backoffMs = Math.Min(backoffMs * 2, 30_000);
+        }
+    }
+
+    private async Task RunBackstopAsync(CancellationToken ct)
+    {
+        try
+        {
+            while (!ct.IsCancellationRequested)
+            {
+                await Task.Delay(TimeSpan.FromSeconds(60), ct);
+                // The backstop only polls while the push stream is down; SSE is the primary path.
+                if (_paneOpen && App.IsActive && !_pushAlive)
+                    await App.RunOnUiAsync(() => LoadAsync(isPeriodic: true));
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Stopped.
+        }
+    }
+
+    /// <summary>
+    /// Hermes names a chat in two steps: words from your first message at once, then a short summary from a small
+    /// model a second or two after the reply. Look again shortly after each run so the better title appears
+    /// without a manual refresh (the reload only touches rows that changed, so it does not flicker).
+    /// A newer finish supersedes an older cascade; StopSync cancels it outright.
+    /// </summary>
+    public void RefreshAfterRun()
+    {
+        _titleCts?.Cancel();
+        _titleCts?.Dispose();
+        _titleCts = new CancellationTokenSource();
+        var ct = _titleCts.Token;
+        _ = App.RunOnUiAsync(() => RefreshAfterRunAsync(ct));
+    }
+
+    private async Task RefreshAfterRunAsync(CancellationToken ct)
+    {
+        var mine = ++_titleRefresh;
+        try
+        {
+            await LoadAsync();
+            if (ct.IsCancellationRequested || mine != _titleRefresh) return;
+            // Sidebar rows are keyed by session id; a fresh chat's ThreadId only maps once the run minted a session.
+            if (_chatThreadId is not null) _setChatTitle?.Invoke(FindRow(_chatThreadId())?.Title, true);
+            foreach (var wait in new[] { 2500, 5000 })
+            {
+                await Task.Delay(wait, ct);
+                if (mine != _titleRefresh) return;
+                await LoadAsync();
+                if (ct.IsCancellationRequested || mine != _titleRefresh) return;
+                if (_chatThreadId is not null) _setChatTitle?.Invoke(FindRow(_chatThreadId())?.Title, false);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Superseded or stopped.
+        }
+    }
+
     private async Task LoadSessionsAsync(int generation)
     {
         try

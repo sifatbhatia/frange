@@ -68,6 +68,13 @@ class ConnectionMonitor(private val client: BridgeClient, private val scope: Cor
         scope.launch { poll() }
     }
 
+    /** Stop polling and detach from the client; called from ChatModel.dispose. */
+    fun dispose() {
+        pollJob?.cancel()
+        pollJob = null
+        client.reachability = null
+    }
+
     private suspend fun poll() {
         val ok = try {
             client.health()

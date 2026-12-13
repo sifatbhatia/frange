@@ -26,7 +26,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -36,7 +35,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -45,7 +43,6 @@ import app.frange.store.SettingsModel
 import app.frange.store.WorkspaceViewModel
 import app.frange.ui.ChatView
 import app.frange.ui.groupedSessions
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -64,51 +61,7 @@ fun ExpChatsTab(
     val sidebar = vm.sidebar
     val scope = rememberCoroutineScope()
 
-    // Keep the list honest while this destination is composed: push-first sync
-    // with a quiet backstop, paused when the app is not in front.
-    val lifecycleOwner = LocalLifecycleOwner.current
-    var foreground by remember { mutableStateOf(true) }
-    DisposableEffect(lifecycleOwner) {
-        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
-            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) foreground = true
-            if (event == androidx.lifecycle.Lifecycle.Event.ON_PAUSE) foreground = false
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
-    var sseDown by remember { mutableStateOf(true) }
-    LaunchedEffect(foreground) {
-        if (!foreground) return@LaunchedEffect
-        if (sidebar.sessions.isEmpty()) sidebar.searchSessions(debounce = false)
-        launch {
-            var backoffMs = 2_000L
-            while (foreground) {
-                runCatching {
-                    sidebar.streamPushEvents { kind ->
-                        sseDown = false
-                        backoffMs = 2_000L
-                        when (kind) {
-                            "sessions" -> launch {
-                                sidebar.searchSessions(debounce = false)
-                                chat.updateTitle(sidebar.sessions)
-                            }
-                            "bots" -> launch { sidebar.refreshCatalogue() }
-                            "presence" -> launch { sidebar.refreshBotPresence(force = true) }
-                        }
-                    }
-                }.onFailure { sseDown = true }
-                sseDown = true
-                delay(backoffMs)
-                backoffMs = (backoffMs * 2).coerceAtMost(30_000L)
-            }
-        }
-        while (foreground) {
-            delay(60_000)
-            if (!foreground) break
-            // The backstop only polls while the push stream is down.
-            if (sseDown) sidebar.searchSessions(debounce = false)
-        }
-    }
+    // Sync (push SSE + backstop) is owned by WorkspaceViewModel; this tab only renders.
     // A conversation opened elsewhere (notification, bot DM) lands in the detail view.
     LaunchedEffect(chat.selection) { if (chat.selection != null) onDetail(true) }
 
