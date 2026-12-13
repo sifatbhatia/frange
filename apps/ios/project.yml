@@ -9,7 +9,7 @@ settings:
     IPHONEOS_DEPLOYMENT_TARGET: "27.0"
     SWIFT_VERSION: "5.0"
     TARGETED_DEVICE_FAMILY: "1,2"
-    GENERATE_INFOPLIST_FILE: YES
+    GENERATE_INFOPLIST_FILE: NO
     PRODUCT_BUNDLE_IDENTIFIER: app.frange.ios
     INFOPLIST_KEY_CFBundleDisplayName: Interfrange
     INFOPLIST_KEY_UILaunchScreen_Generation: YES
@@ -25,6 +25,19 @@ targets:
           - Support/FrangeIOS-Bridging-Header.h
       - path: Resources/main.lynx.bundle
         buildPhase: resources
+    # An explicit Info.plist because App Transport Security and the local-network prompt cannot be
+    # expressed as INFOPLIST_KEY_* build settings. Without these two keys the app connects to nothing
+    # on a real phone: the bridge is plain HTTP on the LAN, which iOS otherwise blocks silently.
+    info:
+      path: FrangeIOS/Info.plist
+      properties:
+        CFBundleDisplayName: Interfrange
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+        NSLocalNetworkUsageDescription: Interfrange talks to your own bridge on this network — nothing leaves it.
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.frange.ios

@@ -1,5 +1,8 @@
-# Only the extra spec source is declared: trunk (`cdn.cocoapods.org`) is CocoaPods' default and
-# `pod install` fails with "Unable to add a source ... named trunk" when it is declared as well.
+# Both sources are needed: Lynx lives in lynx-family's Specs repo, while its image service depends on
+# SDWebImage, which lives on the CocoaPods CDN (trunk). Declaring any source replaces the defaults, so
+# trunk has to be listed too — and the workflow clears the runner's pre-installed trunk clone first,
+# because CocoaPods refuses to re-add a repo directory it already has.
+source 'https://cdn.cocoapods.org/'
 source 'https://github.com/lynx-family/Specs.git'
 
 # iOS 27 is the floor. The shell is built on Liquid Glass as a baseline, not as an optional path:

@@ -1,63 +1,268 @@
-import { useReducer, useState } from '@lynx-js/react'
+import { useEffect, useMemo, useReducer, useRef, useState } from '@lynx-js/react'
 import { Input, KeyboardAwareResponder, KeyboardAwareRoot, KeyboardAwareTrigger, List } from '@lynx-js/lynx-ui'
+import { configStore, createBridgeClient, type BridgeConfig } from './data/index.js'
 import { Diagnostics } from './ui/Diagnostics.js'
 import { chatReducer, initialChatState } from './ui/store.js'
 
-const colors = { bg: '#121110', raised: '#232220', border: '#302E2B', text: '#D6D3C8', bright: '#EFEBDF', dim: '#9A978D', faint: '#8A8780', blue: '#8DB8E8', error: '#E07B6A' }
+const colors = {
+  bg: '#121110',
+  raised: '#232220',
+  border: '#302E2B',
+  text: '#D6D3C8',
+  bright: '#EFEBDF',
+  dim: '#9A978D',
+  faint: '#8A8780',
+  blue: '#8DB8E8',
+  error: '#E07B6A',
+  ok: '#84C48B',
+}
+
+/** The bridge listens here by default; on a phone this is the PC's LAN or Tailscale address. */
+const DEFAULT_URL = 'http://127.0.0.1:8787'
 
 export function App() {
+  const [config, setConfig] = useState<BridgeConfig | null>(() => configStore.load())
+  const [tab, setTab] = useState<'chat' | 'diagnostics'>('chat')
   const [state, dispatch] = useReducer(chatReducer, initialChatState)
   const [draft, setDraft] = useState('')
-  const [tab, setTab] = useState<'chat' | 'diagnostics'>('chat')
+  const [online, setOnline] = useState(false)
+  const [connectionError, setConnectionError] = useState<string | null>(null)
+  const threadId = useRef(`frange-${Date.now()}`).current
+
+  const client = useMemo(() => (config ? createBridgeClient(config) : null), [config])
+
+  // Reachability is the one thing worth knowing before typing into an empty screen.
+  useEffect(() => {
+    if (!client) return
+    let live = true
+    client
+      .health()
+      .then(() => live && setOnline(true))
+      .catch((error) => {
+        if (!live) return
+        setOnline(false)
+        setConnectionError(error instanceof Error ? error.message : String(error))
+      })
+    return () => {
+      live = false
+    }
+  }, [client])
+
   const send = () => {
-    if (!draft.trim()) return
-    dispatch({ type: 'send', text: draft })
+    const text = draft.trim()
+    if (!text || !client || state.running) return
+    dispatch({ type: 'send', text })
     setDraft('')
+
+    const runId = `run-${Date.now()}`
+    const replyId = `a-${runId}`
+    let replyStarted = false
+
+    client
+      .run(threadId, text, runId, {
+        onEvent: ({ type, data }) => {
+          const event = (data ?? {}) as Record<string, unknown>
+          // The bridge frames some events as `event: <name>` and others inside `data.type`.
+          const kind = typeof event.type === 'string' ? event.type : type
+          switch (kind) {
+            case 'TEXT_MESSAGE_CONTENT': {
+              if (!replyStarted) {
+                replyStarted = true
+                dispatch({ type: 'append', segment: { id: replyId, kind: 'message', role: 'assistant', text: '', streaming: true } })
+              }
+              dispatch({ type: 'delta', id: replyId, text: String(event.delta ?? '') })
+              break
+            }
+            case 'THINKING_TEXT_MESSAGE_CONTENT':
+            case 'REASONING_MESSAGE_CONTENT':
+              dispatch({ type: 'delta', id: `${runId}-think`, text: String(event.delta ?? '') })
+              break
+            case 'TOOL_CALL_START':
+              dispatch({ type: 'tool', id: String(event.toolCallId ?? `${runId}-tool`), name: String(event.toolCallName ?? 'tool') })
+              break
+            case 'TOOL_CALL_END':
+            case 'TOOL_CALL_RESULT':
+              dispatch({ type: 'toolResult', id: String(event.toolCallId ?? ''), result: String(event.content ?? 'done') })
+              break
+            case 'RUN_ERROR':
+              dispatch({ type: 'error', text: String(event.message ?? 'The run failed.') })
+              break
+            case 'RUN_FINISHED':
+              dispatch({ type: 'finish' })
+              break
+            default:
+              break
+          }
+        },
+      })
+      .catch((error) => dispatch({ type: 'error', text: error instanceof Error ? error.message : String(error) }))
+      .finally(() => dispatch({ type: 'finish' }))
   }
-  if (tab === 'diagnostics') return <view style={{ flex: 1, backgroundColor: colors.bg }}>
-    <view style={styles.nav}><text bindtap={() => setTab('chat')} style={styles.navAction}>‹  Chat</text><text style={styles.navTitle}>Diagnostics</text></view>
-    <Diagnostics />
-  </view>
-  return <view style={styles.screen}>
-    <view style={styles.header}>
-      <view><text style={styles.overline}>INTERFRANGE</text><text style={styles.title}>Hermes</text></view>
-      <view style={styles.connection}><view style={styles.offlineDot} /><text style={styles.offline}>Offline</text></view>
-    </view>
-    <view id="chat-backdrop" flatten={false} style={styles.messages}>
-    <List listId="chat-transcript" listType="single" spanCount={1} scrollOrientation="vertical" useRefactorList={true} bounces={false} style={styles.transcript}>
-      {state.segments.length === 0 ? <list-item key="empty" item-key="empty"><view style={styles.empty}>
-        <view style={styles.orbit}><view style={styles.orbitDot} /></view>
-        <text style={styles.emptyTitle}>Your agents, close at hand.</text>
-        <text style={styles.emptyCopy}>A private window into Hermes and your coding agents, running on your own machine.</text>
-        <text style={styles.offlineNote}>Connect your bridge to begin a conversation.</text>
-      </view></list-item> : state.segments.map((segment) => segment.kind === 'message' ?
-        <list-item key={segment.id} item-key={segment.id}><view style={segment.role === 'user' ? styles.userWrap : styles.assistantWrap}>
-          {segment.role !== 'user' && <text style={styles.segmentLabel}>{segment.role === 'reasoning' ? 'THINKING' : 'HERMES'}</text>}
-          <text style={segment.role === 'user' ? styles.userText : segment.role === 'reasoning' ? styles.reasoning : styles.assistantText}>{segment.text}</text>
-        </view></list-item> : <list-item key={segment.id} item-key={segment.id}><view style={styles.toolCard}>
-          <text style={styles.toolName}>{segment.prompt ? 'Approval requested' : segment.name}</text>
-          <text style={styles.toolResult}>{segment.result || 'Working…'}</text>
-          {segment.prompt && <view style={styles.promptActions}><text style={styles.promptButton}>Decline</text><text style={styles.promptButton}>Allow</text></view>}
-        </view></list-item>
-      )}
-      {state.running && <list-item key="waiting" item-key="waiting"><view style={styles.thinking}><view style={styles.liveDot}/><text style={styles.thinkingText}>Waiting for bridge…</text></view></list-item>}
-    </List>
-    </view>
-    <blur-view blur-effect="glass" glass-style="regular" glass-interactive={true} spacing={12} android-capture-target="chat-backdrop" flatten={false} style={styles.composerGlass}>
-    <KeyboardAwareRoot>
-    <KeyboardAwareResponder style={styles.composer}>
-      {state.segments.some((s) => s.kind === 'tool') && <text style={styles.worked}>⌄  Worked for 4 seconds</text>}
-      <view style={styles.composerBox}>
-        <KeyboardAwareTrigger style={styles.inputWrap}>
-        <Input value={draft} onInput={setDraft} placeholder="Message your agent…" confirmType="send" onConfirm={send} style={styles.input} />
-        </KeyboardAwareTrigger>
-        <text bindtap={() => state.running ? dispatch({ type: 'stop' }) : send()} style={draft.trim() || state.running ? styles.sendActive : styles.sendDisabled}>{state.running ? '■' : '↑'}</text>
+
+  const stop = () => {
+    dispatch({ type: 'stop' })
+    void client?.interrupt(threadId).catch(() => {})
+  }
+
+  if (!config) {
+    return <ConnectScreen onConnected={(next) => { configStore.save(next); setConfig(next) }} />
+  }
+
+  if (tab === 'diagnostics') {
+    return (
+      <view style={{ flex: 1, backgroundColor: colors.bg }}>
+        <view style={styles.nav}>
+          <text bindtap={() => setTab('chat')} style={styles.navAction}>
+            ‹  Chat
+          </text>
+          <text style={styles.navTitle}>Diagnostics</text>
+        </view>
+        <Diagnostics />
       </view>
-      <view style={styles.composerFoot}><text style={styles.footText}>PRIVATE · RUNNING ON YOUR MACHINE</text><text bindtap={() => setTab('diagnostics')} style={styles.footLink}>Bridge status</text></view>
-    </KeyboardAwareResponder>
-    </KeyboardAwareRoot>
-    </blur-view>
-  </view>
+    )
+  }
+
+  return (
+    <view style={styles.screen}>
+      <view style={styles.header}>
+        <view>
+          <text style={styles.overline}>INTERFRANGE</text>
+          <text style={styles.title}>Hermes</text>
+        </view>
+        <view style={styles.connection}>
+          <view style={{ ...styles.offlineDot, backgroundColor: online ? colors.ok : colors.faint }} />
+          <text style={styles.offline}>{online ? 'Connected' : 'Offline'}</text>
+        </view>
+      </view>
+
+      {connectionError && !online ? (
+        <view style={styles.banner}>
+          <text style={styles.bannerText}>{connectionError}</text>
+          <text bindtap={() => setConfig(null)} style={styles.bannerAction}>
+            Change bridge
+          </text>
+        </view>
+      ) : null}
+
+      <view id="chat-backdrop" flatten={false} style={styles.messages}>
+        <List listId="chat-transcript" listType="single" spanCount={1} scrollOrientation="vertical" useRefactorList={true} bounces={false} style={styles.transcript}>
+          {state.segments.length === 0 ? (
+            <list-item key="empty" item-key="empty">
+              <view style={styles.empty}>
+                <view style={styles.orbit}>
+                  <view style={styles.orbitDot} />
+                </view>
+                <text style={styles.emptyTitle}>Your agents, close at hand.</text>
+                <text style={styles.emptyCopy}>A private window into Hermes and your coding agents, running on your own machine.</text>
+                <text style={styles.offlineNote}>{online ? 'Ask anything to begin.' : 'Waiting for the bridge.'}</text>
+              </view>
+            </list-item>
+          ) : (
+            state.segments.map((segment) =>
+              segment.kind === 'message' ? (
+                <list-item key={segment.id} item-key={segment.id}>
+                  <view style={segment.role === 'user' ? styles.userWrap : styles.assistantWrap}>
+                    {segment.role !== 'user' ? <text style={styles.segmentLabel}>{segment.role === 'reasoning' ? 'THINKING' : 'HERMES'}</text> : null}
+                    <text style={segment.role === 'user' ? styles.userText : segment.role === 'reasoning' ? styles.reasoning : styles.assistantText}>{segment.text}</text>
+                  </view>
+                </list-item>
+              ) : (
+                <list-item key={segment.id} item-key={segment.id}>
+                  <view style={styles.toolCard}>
+                    <text style={styles.toolName}>{segment.prompt ? 'Approval requested' : segment.name}</text>
+                    <text style={styles.toolResult}>{segment.result || 'Working…'}</text>
+                  </view>
+                </list-item>
+              ),
+            )
+          )}
+          {state.running ? (
+            <list-item key="waiting" item-key="waiting">
+              <view style={styles.thinking}>
+                <view style={styles.liveDot} />
+                <text style={styles.thinkingText}>Working on your machine…</text>
+              </view>
+            </list-item>
+          ) : null}
+        </List>
+      </view>
+
+      {state.error ? <text style={styles.errorText}>{state.error}</text> : null}
+
+      <blur-view blur-effect="glass" glass-style="regular" glass-interactive={true} spacing={12} android-capture-target="chat-backdrop" flatten={false} style={styles.composerGlass}>
+        <KeyboardAwareRoot>
+          <KeyboardAwareResponder style={styles.composer}>
+            <view style={styles.composerBox}>
+              <KeyboardAwareTrigger style={styles.inputWrap}>
+                <Input value={draft} onInput={(value: string) => setDraft(value)} placeholder="Message your agent…" confirmType="send" onConfirm={send} style={styles.input} />
+              </KeyboardAwareTrigger>
+              <text bindtap={() => (state.running ? stop() : send())} style={draft.trim() || state.running ? styles.sendActive : styles.sendDisabled}>
+                {state.running ? '■' : '↑'}
+              </text>
+            </view>
+            <view style={styles.composerFoot}>
+              <text style={styles.footText}>PRIVATE · RUNNING ON YOUR MACHINE</text>
+              <text bindtap={() => setTab('diagnostics')} style={styles.footLink}>
+                Bridge status
+              </text>
+            </view>
+          </KeyboardAwareResponder>
+        </KeyboardAwareRoot>
+      </blur-view>
+    </view>
+  )
+}
+
+/**
+ * The one screen before the app is useful. It doubles as the answer to "why is nothing working":
+ * the health call runs on Connect, so a wrong address or token says so immediately instead of
+ * looking like an empty chat.
+ */
+function ConnectScreen({ onConnected }: { onConnected: (config: BridgeConfig) => void }) {
+  const [baseUrl, setBaseUrl] = useState(DEFAULT_URL)
+  const [token, setToken] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  const connect = () => {
+    const url = baseUrl.trim().replace(/\/+$/, '')
+    const clean = token.trim()
+    if (!url || !clean || busy) return
+    setBusy(true)
+    setError(null)
+    const candidate = { baseUrl: url, token: clean }
+    createBridgeClient(candidate)
+      .health()
+      .then(() => onConnected(candidate))
+      .catch((failure) => setError(failure instanceof Error ? failure.message : String(failure)))
+      .finally(() => setBusy(false))
+  }
+
+  return (
+    <view style={styles.connectScreen}>
+      <view style={styles.connectHead}>
+        <text style={styles.overline}>INTERFRANGE</text>
+        <text style={styles.connectTitle}>Connect your bridge</text>
+        <text style={styles.connectCopy}>The address and token from the PC running Interfrange. Nothing leaves your network.</text>
+      </view>
+
+      <view style={styles.field}>
+        <text style={styles.fieldLabel}>ADDRESS</text>
+        <Input value={baseUrl} onInput={(value: string) => setBaseUrl(value)} placeholder="http://192.168.1.10:8787" style={styles.fieldInput} />
+      </view>
+      <view style={styles.field}>
+        <text style={styles.fieldLabel}>TOKEN</text>
+        <Input value={token} onInput={(value: string) => setToken(value)} placeholder="from ~/.hermes-companion/bridge.json" style={styles.fieldInput} />
+      </view>
+
+      {error ? <text style={styles.errorText}>{error}</text> : null}
+
+      <text bindtap={connect} style={busy ? styles.connectButtonBusy : styles.connectButton}>
+        {busy ? 'Checking…' : 'Connect'}
+      </text>
+      <text style={styles.connectFoot}>PRIVATE · SAME MACHINE OR YOUR OWN NETWORK</text>
+    </view>
+  )
 }
 
 const styles = {
@@ -66,8 +271,11 @@ const styles = {
   overline: { fontSize: '9px', fontFamily: 'monospace', letterSpacing: '1.6px', color: colors.faint },
   title: { display: 'block', fontSize: '22px', fontWeight: '600', color: colors.bright, marginTop: '3px' },
   connection: { display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '7px', padding: '8px', backgroundColor: colors.raised, borderRadius: '999px' },
-  offlineDot: { width: '6px', height: '6px', borderRadius: '99px', backgroundColor: colors.faint },
+  offlineDot: { width: '6px', height: '6px', borderRadius: '99px' },
   offline: { fontSize: '11px', color: colors.dim },
+  banner: { display: 'flex', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: '12px', marginTop: '10px', padding: '10px', backgroundColor: colors.raised, borderRadius: '10px', borderWidth: '1px', borderColor: colors.border },
+  bannerText: { flex: 1, fontSize: '11px', lineHeight: '16px', color: colors.dim },
+  bannerAction: { fontSize: '11px', color: colors.blue },
   messages: { flex: 1 },
   transcript: { flex: 1 },
   empty: { alignItems: 'center', paddingTop: '78px', paddingLeft: '14px', paddingRight: '14px' },
@@ -85,14 +293,12 @@ const styles = {
   toolCard: { marginTop: '14px', padding: '13px', backgroundColor: colors.raised, borderRadius: '12px', borderWidth: '1px', borderColor: colors.border },
   toolName: { fontSize: '13px', fontFamily: 'monospace', color: colors.blue },
   toolResult: { fontSize: '13px', lineHeight: '19px', color: colors.dim, marginTop: '7px' },
-  promptActions: { display: 'flex', flexDirection: 'row', justifyContent: 'flex-end', gap: '16px', marginTop: '12px' },
-  promptButton: { fontSize: '12px', color: colors.blue, padding: '5px' },
   thinking: { display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '8px', marginTop: '18px' },
   liveDot: { width: '6px', height: '6px', borderRadius: '99px', backgroundColor: colors.blue },
   thinkingText: { fontSize: '12px', color: colors.dim },
+  errorText: { fontSize: '12px', lineHeight: '18px', color: colors.error, marginTop: '10px' },
   composerGlass: { marginTop: '8px', marginBottom: '4px', borderRadius: '18px', padding: '1px' },
   composer: { paddingTop: '12px', paddingLeft: '10px', paddingRight: '10px', paddingBottom: '8px' },
-  worked: { fontSize: '11px', fontFamily: 'monospace', color: colors.faint, marginBottom: '9px' },
   composerBox: { display: 'flex', flexDirection: 'row', alignItems: 'flex-end', padding: '9px', backgroundColor: colors.raised, borderRadius: '15px', borderWidth: '1px', borderColor: colors.border },
   inputWrap: { flex: 1 },
   input: { width: '100%', height: '36px', fontSize: '15px', color: colors.text, backgroundColor: 'transparent', padding: '7px' },
@@ -104,4 +310,14 @@ const styles = {
   nav: { display: 'flex', flexDirection: 'row', justifyContent: 'space-between', padding: '18px' },
   navAction: { fontSize: '14px', color: colors.blue },
   navTitle: { fontSize: '14px', color: colors.bright },
+  connectScreen: { display: 'flex', flexDirection: 'column', height: '100%', backgroundColor: colors.bg, padding: '24px', gap: '18px' },
+  connectHead: { display: 'flex', flexDirection: 'column', gap: '6px', paddingTop: '40px', paddingBottom: '10px' },
+  connectTitle: { fontSize: '26px', fontWeight: '600', color: colors.bright },
+  connectCopy: { fontSize: '14px', lineHeight: '21px', color: colors.dim },
+  field: { display: 'flex', flexDirection: 'column', gap: '7px' },
+  fieldLabel: { fontSize: '9px', fontFamily: 'monospace', letterSpacing: '1.4px', color: colors.faint },
+  fieldInput: { height: '44px', fontSize: '15px', color: colors.text, backgroundColor: colors.raised, borderRadius: '12px', padding: '11px', borderWidth: '1px', borderColor: colors.border },
+  connectButton: { height: '48px', lineHeight: '48px', textAlign: 'center', fontSize: '16px', fontWeight: '600', color: colors.bg, backgroundColor: colors.blue, borderRadius: '14px', marginTop: '6px' },
+  connectButtonBusy: { height: '48px', lineHeight: '48px', textAlign: 'center', fontSize: '16px', fontWeight: '600', color: colors.faint, backgroundColor: '#34322E', borderRadius: '14px', marginTop: '6px' },
+  connectFoot: { fontSize: '9px', fontFamily: 'monospace', letterSpacing: '0.8px', color: colors.faint, textAlign: 'center', marginTop: 'auto', paddingBottom: '8px' },
 } as const

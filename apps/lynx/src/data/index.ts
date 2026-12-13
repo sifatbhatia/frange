@@ -29,6 +29,8 @@ export interface BridgeClient {
   interrupt(threadId: string): Promise<unknown>
   answerPrompt(threadId: string, kind: string, promptId: string, value: unknown, generation?: number): Promise<unknown>
   openEvents(handlers: EventHandlers): () => void
+  /** One turn: POST the prompt and stream its AG-UI events back. Resolves when the run ends. */
+  run(threadId: string, text: string, runId: string, handlers?: EventHandlers): Promise<void>
 }
 
 type SSEFrame = { event: string; data: string }
@@ -72,38 +74,67 @@ export function friendlyError(error: unknown, status?: number): BridgeError {
 }
 
 const storageKey = 'interfrange.bridge.token'
+const baseUrlKey = 'interfrange.bridge.url'
 let memoryToken: string | null = null
 function lynxStorage(): { getStorageSync?: unknown; setStorageSync?: unknown; removeStorageSync?: unknown } | undefined {
   return (globalThis as typeof globalThis & { lynx?: { getStorageSync?: unknown; setStorageSync?: unknown; removeStorageSync?: unknown } }).lynx
 }
+function readStored(key: string): string | null {
+  const api = lynxStorage()
+  try {
+    if (typeof api?.getStorageSync === 'function') {
+      const value = (api.getStorageSync as (key: string) => unknown)(key)
+      if (typeof value === 'string' && value) return value
+    }
+  } catch { /* storage can be unavailable in preview/test runtimes */ }
+  return null
+}
+function writeStored(key: string, value: string): void {
+  const api = lynxStorage()
+  try {
+    if (typeof api?.setStorageSync === 'function') (api.setStorageSync as (key: string, value: string) => void)(key, value)
+    else console.warn(`Lynx storage unavailable; ${key} is held in memory only.`)
+  } catch {
+    console.warn(`Lynx storage failed; ${key} is held in memory only.`)
+  }
+}
+function removeStored(key: string): void {
+  const api = lynxStorage()
+  try {
+    if (typeof api?.removeStorageSync === 'function') (api.removeStorageSync as (key: string) => void)(key)
+  } catch { /* a failed removal leaves the old value behind; callers treat it as unset */ }
+}
+
 export const tokenStore = {
   load(): string | null {
-    const api = lynxStorage()
-    try {
-      if (typeof api?.getStorageSync === 'function') {
-        const value = (api.getStorageSync as (key: string) => unknown)(storageKey)
-        if (typeof value === 'string') memoryToken = value
-      }
-    } catch { /* storage can be unavailable in preview/test runtimes */ }
+    const stored = readStored(storageKey)
+    if (stored) memoryToken = stored
     return memoryToken
   },
   save(token: string): void {
     memoryToken = token
-    const api = lynxStorage()
-    try {
-      if (typeof api?.setStorageSync === 'function') (api.setStorageSync as (key: string, value: string) => void)(storageKey, token)
-      else console.warn('Lynx storage unavailable; bridge token is held in memory only.')
-    } catch {
-      console.warn('Lynx storage failed; bridge token is held in memory only.')
-    }
+    writeStored(storageKey, token)
   },
   clear(): void {
     memoryToken = null
-    const api = lynxStorage()
-    try {
-      if (typeof api?.removeStorageSync === 'function') (api.removeStorageSync as (key: string) => void)(storageKey)
-      else if (typeof api?.setStorageSync === 'function') (api.setStorageSync as (key: string, value: string) => void)(storageKey, '')
-    } catch { /* keep in-memory clear effective */ }
+    removeStored(storageKey)
+  },
+}
+
+/** The whole connection, so the connect screen can survive an app restart. */
+export const configStore = {
+  load(): BridgeConfig | null {
+    const token = tokenStore.load()
+    const baseUrl = readStored(baseUrlKey)
+    return token && baseUrl ? { baseUrl, token } : null
+  },
+  save(config: BridgeConfig): void {
+    tokenStore.save(config.token)
+    writeStored(baseUrlKey, config.baseUrl)
+  },
+  clear(): void {
+    tokenStore.clear()
+    removeStored(baseUrlKey)
   },
 }
 
@@ -188,6 +219,56 @@ export function createBridgeClient(config: BridgeConfig): BridgeClient {
       }
       void connect()
       return () => { closed = true; if (timer !== undefined) clearTimeout(timer); void reader?.cancel(); source?.close(); state({ state: 'closed' }) }
+    },
+
+    async run(threadId, text, runId, handlers = {}) {
+      const emit = (frame: SSEFrame) => {
+        let data: unknown = frame.data
+        try { data = JSON.parse(frame.data) } catch { /* keep raw text */ }
+        handlers.onEvent?.({ type: frame.event, data })
+      }
+      const decode = (value: ArrayBuffer) => {
+        const codec = (globalThis as typeof globalThis & { TextCodecHelper?: { decode(value: ArrayBuffer): string } }).TextCodecHelper
+        return codec ? codec.decode(value) : String.fromCharCode(...new Uint8Array(value))
+      }
+      let response: Response
+      try {
+        response = await fetch(`${base}/copilotkit/agent/hermes/run`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${config.token}`, 'Content-Type': 'application/json', Accept: 'text/event-stream' },
+          body: JSON.stringify({ threadId, runId, messages: [{ id: `${runId}-u`, role: 'user', content: text }] }),
+        })
+      } catch (error) { throw friendlyError(error) }
+      if (!response.ok) throw friendlyError(undefined, response.status)
+
+      handlers.onState?.({ state: 'open' })
+      const body = response.body as ReadableStream<Uint8Array> | null
+      if (!body || typeof body.getReader !== 'function') {
+        // No streaming in this host: the run still completes, so parse the finished body. The reply
+        // arrives at once instead of live — degraded, not broken.
+        handlers.onState?.({ state: 'connecting', detail: 'Host has no streaming body; showing the reply when it completes.' })
+        const whole = await response.text()
+        parseSSEFrames(whole, true).frames.forEach(emit)
+        handlers.onState?.({ state: 'closed' })
+        return
+      }
+      const reader = body.getReader()
+      let pending = ''
+      try {
+        while (true) {
+          const result = await reader.read()
+          if (result.done) break
+          const bytes = new Uint8Array(result.value)
+          pending += decode(bytes.buffer as ArrayBuffer)
+          const parsed = parseSSEFrames(pending)
+          pending = parsed.remainder
+          parsed.frames.forEach(emit)
+        }
+        parseSSEFrames(pending, true).frames.forEach(emit)
+      } finally {
+        void reader.cancel()
+        handlers.onState?.({ state: 'closed' })
+      }
     },
   }
 }

@@ -56,7 +56,11 @@ jobs:
 
       - name: Install CocoaPods
         working-directory: apps/ios
-        run: pod install
+        run: |
+          # The runner ships a trunk clone; declaring it as a source then fails with "Unable to add a
+          # source ... named trunk". Removing the stale clone lets CocoaPods set up the CDN itself.
+          rm -rf "$HOME/.cocoapods/repos/trunk"
+          pod install
 
       - name: Archive without signing
         working-directory: apps/ios
