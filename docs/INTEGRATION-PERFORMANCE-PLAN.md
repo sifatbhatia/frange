@@ -75,10 +75,16 @@ generate the tables from one source so the Rust and Node paths cannot diverge.
 and adopt for first-token latency if it preserves run/HITL invariants; otherwise document why not.
 Also surface `/api/edge/stats` in a debug surface instead of leaving it invisible.
 
-### I4 — One sync owner per app (MEDIUM, ties to P5)
+### I4 — One sync owner per app (MEDIUM, ties to P5) — ADDRESSED (T7d, 2026-12-13)
 Android now has sync loops in `ExpChatsTab`, `WorkspaceView.SidebarContent`, and
 `SidebarModel.initialLoad`; Windows/Apple similar spread. Move scheduling into the workspace/model
 layer so shells only render; this is the structural fix that makes P5 stick.
+Done: Windows `SidebarViewModel.StartSync/StopSync/RefreshAfterRun`, Android
+`WorkspaceViewModel.setForeground/startSync` (one loop pair for both shells), Apple
+`SidebarModel.runSync(chat:)`. Also fixed en route: Android experimental backstop skipping
+catalogue, `ConnectionMonitor` disposal, room-model `close()` restart on Android/Apple,
+Apple catalogue in-flight dedupe and presence-force parity. Remaining (deliberate, separate
+slices): rooms-catalogue 15s view polls on Android/Apple, room-detail poll cadence.
 
 ## Recommended implementation order
 
