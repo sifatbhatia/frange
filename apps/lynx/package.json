@@ -1,0 +1,22 @@
+{
+  "name": "@interfrange/lynx",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The Interfrange UI, written once in ReactLynx and rendered by every native shell.",
+  "scripts": {
+    "dev": "rsbuild dev",
+    "build": "rsbuild build",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@lynx-js/react": "0.130.0"
+  },
+  "devDependencies": {
+    "@lynx-js/react-rsbuild-plugin": "0.22.7",
+    "@lynx-js/types": "4.1.0",
+    "@rsbuild/core": "2.3.10",
+    "@types/react": "^19.2.18",
+    "typescript": "^5.9.3"
+  }
+}
