@@ -99,13 +99,13 @@ final class ContractFixtureTests: XCTestCase {
                 deliver: str(input, "deliver"))
         case "pause", "resume", "remove":
             guard let item = makeItem(input) else { throw CronContractError.cronJobIdRequired }
-            return try CronContract.mutation(item, action: op)
+            return try CronContract.mutation(item: item, action: op)
         case "toggle":
             guard let item = makeItem(input) else { throw CronContractError.cronJobIdRequired }
-            return try CronContract.mutation(item, action: flag(input, "enabled") ? "pause" : "resume")
+            return try CronContract.mutation(item: item, action: flag(input, "enabled") ? "pause" : "resume")
         case "mutation":
             guard let item = makeItem(input) else { throw CronContractError.cronJobIdRequired }
-            return try CronContract.mutation(item, action: str(input, "action") ?? "")
+            return try CronContract.mutation(item: item, action: str(input, "action") ?? "")
         default:
             XCTFail("\(name): unknown op \(op)")
             throw CronContractError.unsupportedAction

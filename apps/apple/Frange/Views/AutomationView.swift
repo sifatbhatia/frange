@@ -166,7 +166,7 @@ struct AutomationView: View {
         defer { busy = false }
         do {
             try await client.automationCron(
-                CronContract.mutation(item, action: item.enabled ? "pause" : "resume"))
+                CronContract.mutation(item: item, action: item.enabled ? "pause" : "resume"))
             await load()
         } catch let err {
             error = "Couldn’t update job — \(BridgeFailure.friendly(err, host: client.host))"
@@ -275,7 +275,7 @@ private struct AutomationDetailSheet: View {
 
     private func removeJob() async {
         do {
-            try await client.automationCron(CronContract.mutation(item, action: "remove"))
+            try await client.automationCron(CronContract.mutation(item: item, action: "remove"))
             onChanged()
             dismiss()
         } catch let err {
