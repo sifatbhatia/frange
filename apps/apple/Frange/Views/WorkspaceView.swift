@@ -282,7 +282,10 @@ private struct LiquidWorkspaceShell: View {
                 tabSurface
             }
             .padding(.top, 2)
-            .padding(.bottom, 78)
+            // The tab capsule hides while the keyboard is up; collapse its reserved
+            // space too so the composer sits directly above the keyboard.
+            .padding(.bottom, keyboardVisible ? 0 : 78)
+            .animation(keyboardAnimation, value: keyboardVisible)
 
             LiquidTabBar(selection: $selectedTab) {
                 showSearch = true

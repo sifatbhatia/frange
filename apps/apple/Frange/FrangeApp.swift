@@ -20,18 +20,10 @@ struct InterfrangeApp: App {
                     PairingView(model: pairing)
                 }
             }
-            #if os(iOS)
-            .overlay {
-                GeometryReader { viewport in
-                    Theme.canvas
-                        .frame(width: viewport.size.width, height: viewport.safeAreaInsets.bottom)
-                        .offset(y: viewport.size.height)
-                }
-                .ignoresSafeArea(.keyboard, edges: .bottom)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-            }
-            #endif
+            // Every surface extends its own background under the home indicator
+            // (Theme.canvas / Theme.sidebar ignore the bottom safe area), so no
+            // app-level strip is needed here — one painted over the composer's
+            // extended background and read as dead padding.
             .preferredColorScheme(.dark)
             .tint(Theme.accent)
             .safeAreaInset(edge: .top, spacing: 0) {

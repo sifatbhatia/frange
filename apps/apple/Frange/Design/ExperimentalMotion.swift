@@ -405,6 +405,7 @@ struct ExperimentalMotionView: View {
     let label: String
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var epoch = Date.now
+    @State private var pulse = false
 
     var body: some View {
         Group {
@@ -448,7 +449,18 @@ struct ExperimentalMotionView: View {
                 .opacity(reduceMotion ? 1 : Double(ExperimentalMotionData.sample(ExperimentalMotionData.conversationFade, progress)))
                 .frame(width: 38, height: 37)
         case .phase:
-            phase(at: progress).frame(width: 22, height: 22)
+            // The waiting mark breathes: a calm scale + opacity pulse over the
+            // per-stroke wave, so the logo feels alive while the agent works.
+            phase(at: progress)
+                .frame(width: 22, height: 22)
+                .scaleEffect(reduceMotion ? 1 : (pulse ? 1.08 : 0.95))
+                .opacity(reduceMotion ? 1 : (pulse ? 1 : 0.55))
+                .onAppear {
+                    guard !reduceMotion else { return }
+                    withAnimation(.easeInOut(duration: 1.4).repeatForever(autoreverses: true)) {
+                        pulse = true
+                    }
+                }
         }
     }
 
