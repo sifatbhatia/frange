@@ -11,7 +11,7 @@ platform :ios, '27.0'
 
 # Pin Lynx to one release. When bumping, change LYNX_VERSION only: Lynx, PrimJS and LynxService ship
 # in lockstep, and mixing versions fails in ways that are hard to read (see the Lynx docs).
-LYNX_VERSION = '4.3.0'
+LYNX_VERSION = '4.2.0'
 
 target 'FrangeIOS' do
   use_frameworks!
@@ -32,6 +32,19 @@ end
 
 # Current Xcode releases treat warnings in pods as errors; the Lynx pods ship warnings we do not own.
 post_install do |installer|
+  # Lynx 4.2.0 is the newest STABLE spec (4.3.0 exists only as nightlies), so PrimJS 4.2.1 comes with
+  # it. That PrimJS has one real defect against the iOS 27 SDK: two calls pass `napi_value` where a
+  # `JSValueRef` is required. The cast below is exactly what the same file does elsewhere. It is
+  # applied to the Pods copy at install time and disappears when a stable Lynx ships a fixed PrimJS.
+  primjs_jsc = File.join(installer.sandbox.root.to_s, 'PrimJS', 'src', 'napi', 'jsc', 'js_native_api_JavaScriptCore.cc')
+  if File.exist?(primjs_jsc)
+    original = File.read(primjs_jsc)
+    patched = original
+      .gsub('JSValueToInt64(env->ctx->context, value,', 'JSValueToInt64(env->ctx->context, (JSValueRef)value,')
+      .gsub('JSValueToUInt64(env->ctx->context, value,', 'JSValueToUInt64(env->ctx->context, (JSValueRef)value,')
+    File.write(primjs_jsc, patched) unless patched == original
+  end
+
   installer.pods_project.targets.each do |target|
     target.build_configurations.each do |config|
       config.build_settings['GCC_TREAT_WARNINGS_AS_ERRORS'] = 'NO'
