@@ -1,0 +1,171 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-24 0 691 622" width="691" height="622" role="img" aria-label="Interfrange: Stopped"><title>Interfrange: Stopped</title>
+<style>
+.ifr3-stopped-arc-1{transform-origin:67px 311px;animation:ifr3-stopped-arc-1 1920ms linear 1 both;}
+@keyframes ifr3-stopped-arc-1{
+0%{transform:translateX(0px) scale(1,1);opacity:1;}
+4.16667%{transform:translateX(0px) scale(1,1);opacity:1;}
+6.25%{transform:translateX(-0.025px) scale(1.00033,0.99944);opacity:0.99947;}
+8.33333%{transform:translateX(-0.227px) scale(1.00295,0.99502);opacity:0.99526;}
+10.41667%{transform:translateX(-0.616px) scale(1.008,0.98646);opacity:0.98713;}
+12.5%{transform:translateX(-1.167px) scale(1.01517,0.97432);opacity:0.9756;}
+14.58333%{transform:translateX(-1.845px) scale(1.02399,0.95941);opacity:0.96143;}
+16.66667%{transform:translateX(-2.605px) scale(1.03387,0.94268);opacity:0.94554;}
+18.75%{transform:translateX(-3.398px) scale(1.04417,0.92525);opacity:0.92898;}
+20.83333%{transform:translateX(-4.171px) scale(1.05422,0.90825);opacity:0.91282;}
+22.91667%{transform:translateX(-4.874px) scale(1.06336,0.89278);opacity:0.89813;}
+25%{transform:translateX(-5.46px) scale(1.07099,0.87987);opacity:0.88586;}
+27.08333%{transform:translateX(-5.893px) scale(1.07661,0.87035);opacity:0.87682;}
+29.16667%{transform:translateX(-6.143px) scale(1.07986,0.86486);opacity:0.87159;}
+31.25%{transform:translateX(-6.2px) scale(1.0806,0.8636);opacity:0.8704;}
+41.66667%{transform:translateX(-6.2px) scale(1.0806,0.8636);opacity:0.8704;}
+43.75%{transform:translateX(-6.161px) scale(1.0801,0.86445);opacity:0.87121;}
+45.83333%{transform:translateX(-6.046px) scale(1.0786,0.86698);opacity:0.87361;}
+47.91667%{transform:translateX(-5.858px) scale(1.07615,0.87113);opacity:0.87755;}
+50%{transform:translateX(-5.601px) scale(1.07281,0.87678);opacity:0.88293;}
+52.08333%{transform:translateX(-5.281px) scale(1.06866,0.88381);opacity:0.88961;}
+54.16667%{transform:translateX(-4.907px) scale(1.06379,0.89204);opacity:0.89742;}
+56.25%{transform:translateX(-4.488px) scale(1.05835,0.90126);opacity:0.90618;}
+58.33333%{transform:translateX(-4.035px) scale(1.05245,0.91124);opacity:0.91566;}
+60.41667%{transform:translateX(-3.558px) scale(1.04625,0.92173);opacity:0.92563;}
+62.5%{transform:translateX(-3.069px) scale(1.0399,0.93247);opacity:0.93584;}
+64.58333%{transform:translateX(-2.582px) scale(1.03356,0.9432);opacity:0.94603;}
+66.66667%{transform:translateX(-2.107px) scale(1.02739,0.95364);opacity:0.95595;}
+68.75%{transform:translateX(-1.657px) scale(1.02154,0.96354);opacity:0.96536;}
+70.83333%{transform:translateX(-1.243px) scale(1.01616,0.97265);opacity:0.97401;}
+72.91667%{transform:translateX(-0.876px) scale(1.01138,0.98073);opacity:0.98169;}
+75%{transform:translateX(-0.564px) scale(1.00733,0.9876);opacity:0.98822;}
+77.08333%{transform:translateX(-0.315px) scale(1.00409,0.99308);opacity:0.99342;}
+79.16667%{transform:translateX(-0.135px) scale(1.00176,0.99703);opacity:0.99717;}
+81.25%{transform:translateX(-0.03px) scale(1.00038,0.99935);opacity:0.99938;}
+83.33333%{transform:translateX(0px) scale(1,1);opacity:1;}
+100%{transform:translateX(0px) scale(1,1);opacity:1;}
+}
+.ifr3-stopped-arc-2{transform-origin:219px 311px;animation:ifr3-stopped-arc-2 1920ms linear 1 both;}
+@keyframes ifr3-stopped-arc-2{
+0%{transform:translateX(0px) scale(1,1);opacity:1;}
+4.16667%{transform:translateX(0px) scale(1,1);opacity:1;}
+6.25%{transform:translateX(-0.015px) scale(1.00022,0.99961);opacity:0.99947;}
+8.33333%{transform:translateX(-0.136px) scale(1.00195,0.99651);opacity:0.99526;}
+10.41667%{transform:translateX(-0.369px) scale(1.00529,0.99052);opacity:0.98713;}
+12.5%{transform:translateX(-0.7px) scale(1.01004,0.98203);opacity:0.9756;}
+14.58333%{transform:translateX(-1.107px) scale(1.01587,0.97158);opacity:0.96143;}
+16.66667%{transform:translateX(-1.563px) scale(1.02241,0.95988);opacity:0.94554;}
+18.75%{transform:translateX(-2.039px) scale(1.02922,0.94768);opacity:0.92898;}
+20.83333%{transform:translateX(-2.502px) scale(1.03587,0.93577);opacity:0.91282;}
+22.91667%{transform:translateX(-2.924px) scale(1.04191,0.92495);opacity:0.89813;}
+25%{transform:translateX(-3.276px) scale(1.04696,0.91591);opacity:0.88586;}
+27.08333%{transform:translateX(-3.536px) scale(1.05068,0.90925);opacity:0.87682;}
+29.16667%{transform:translateX(-3.686px) scale(1.05283,0.9054);opacity:0.87159;}
+31.25%{transform:translateX(-3.72px) scale(1.05332,0.90452);opacity:0.8704;}
+41.66667%{transform:translateX(-3.72px) scale(1.05332,0.90452);opacity:0.8704;}
+43.75%{transform:translateX(-3.697px) scale(1.05299,0.90512);opacity:0.87121;}
+45.83333%{transform:translateX(-3.628px) scale(1.052,0.90689);opacity:0.87361;}
+47.91667%{transform:translateX(-3.515px) scale(1.05038,0.90979);opacity:0.87755;}
+50%{transform:translateX(-3.36px) scale(1.04817,0.91375);opacity:0.88293;}
+52.08333%{transform:translateX(-3.169px) scale(1.04542,0.91867);opacity:0.88961;}
+54.16667%{transform:translateX(-2.944px) scale(1.0422,0.92443);opacity:0.89742;}
+56.25%{transform:translateX(-2.693px) scale(1.0386,0.93088);opacity:0.90618;}
+58.33333%{transform:translateX(-2.421px) scale(1.0347,0.93787);opacity:0.91566;}
+60.41667%{transform:translateX(-2.135px) scale(1.0306,0.94521);opacity:0.92563;}
+62.5%{transform:translateX(-1.842px) scale(1.0264,0.95273);opacity:0.93584;}
+64.58333%{transform:translateX(-1.549px) scale(1.0222,0.96024);opacity:0.94603;}
+66.66667%{transform:translateX(-1.264px) scale(1.01812,0.96755);opacity:0.95595;}
+68.75%{transform:translateX(-0.994px) scale(1.01425,0.97448);opacity:0.96536;}
+70.83333%{transform:translateX(-0.746px) scale(1.01069,0.98085);opacity:0.97401;}
+72.91667%{transform:translateX(-0.525px) scale(1.00753,0.98651);opacity:0.98169;}
+75%{transform:translateX(-0.338px) scale(1.00485,0.99132);opacity:0.98822;}
+77.08333%{transform:translateX(-0.189px) scale(1.00271,0.99515);opacity:0.99342;}
+79.16667%{transform:translateX(-0.081px) scale(1.00116,0.99792);opacity:0.99717;}
+81.25%{transform:translateX(-0.018px) scale(1.00025,0.99954);opacity:0.99938;}
+83.33333%{transform:translateX(0px) scale(1,1);opacity:1;}
+100%{transform:translateX(0px) scale(1,1);opacity:1;}
+}
+.ifr3-stopped-arc-3{transform-origin:421px 311px;animation:ifr3-stopped-arc-3 1920ms linear 1 both;}
+@keyframes ifr3-stopped-arc-3{
+0%{transform:translateX(0px) scale(1,1);opacity:1;}
+4.16667%{transform:translateX(0px) scale(1,1);opacity:1;}
+6.25%{transform:translateX(0.015px) scale(1.00022,0.99961);opacity:0.99947;}
+8.33333%{transform:translateX(0.136px) scale(1.00195,0.99651);opacity:0.99526;}
+10.41667%{transform:translateX(0.369px) scale(1.00529,0.99052);opacity:0.98713;}
+12.5%{transform:translateX(0.7px) scale(1.01004,0.98203);opacity:0.9756;}
+14.58333%{transform:translateX(1.107px) scale(1.01587,0.97158);opacity:0.96143;}
+16.66667%{transform:translateX(1.563px) scale(1.02241,0.95988);opacity:0.94554;}
+18.75%{transform:translateX(2.039px) scale(1.02922,0.94768);opacity:0.92898;}
+20.83333%{transform:translateX(2.502px) scale(1.03587,0.93577);opacity:0.91282;}
+22.91667%{transform:translateX(2.924px) scale(1.04191,0.92495);opacity:0.89813;}
+25%{transform:translateX(3.276px) scale(1.04696,0.91591);opacity:0.88586;}
+27.08333%{transform:translateX(3.536px) scale(1.05068,0.90925);opacity:0.87682;}
+29.16667%{transform:translateX(3.686px) scale(1.05283,0.9054);opacity:0.87159;}
+31.25%{transform:translateX(3.72px) scale(1.05332,0.90452);opacity:0.8704;}
+41.66667%{transform:translateX(3.72px) scale(1.05332,0.90452);opacity:0.8704;}
+43.75%{transform:translateX(3.697px) scale(1.05299,0.90512);opacity:0.87121;}
+45.83333%{transform:translateX(3.628px) scale(1.052,0.90689);opacity:0.87361;}
+47.91667%{transform:translateX(3.515px) scale(1.05038,0.90979);opacity:0.87755;}
+50%{transform:translateX(3.36px) scale(1.04817,0.91375);opacity:0.88293;}
+52.08333%{transform:translateX(3.169px) scale(1.04542,0.91867);opacity:0.88961;}
+54.16667%{transform:translateX(2.944px) scale(1.0422,0.92443);opacity:0.89742;}
+56.25%{transform:translateX(2.693px) scale(1.0386,0.93088);opacity:0.90618;}
+58.33333%{transform:translateX(2.421px) scale(1.0347,0.93787);opacity:0.91566;}
+60.41667%{transform:translateX(2.135px) scale(1.0306,0.94521);opacity:0.92563;}
+62.5%{transform:translateX(1.842px) scale(1.0264,0.95273);opacity:0.93584;}
+64.58333%{transform:translateX(1.549px) scale(1.0222,0.96024);opacity:0.94603;}
+66.66667%{transform:translateX(1.264px) scale(1.01812,0.96755);opacity:0.95595;}
+68.75%{transform:translateX(0.994px) scale(1.01425,0.97448);opacity:0.96536;}
+70.83333%{transform:translateX(0.746px) scale(1.01069,0.98085);opacity:0.97401;}
+72.91667%{transform:translateX(0.525px) scale(1.00753,0.98651);opacity:0.98169;}
+75%{transform:translateX(0.338px) scale(1.00485,0.99132);opacity:0.98822;}
+77.08333%{transform:translateX(0.189px) scale(1.00271,0.99515);opacity:0.99342;}
+79.16667%{transform:translateX(0.081px) scale(1.00116,0.99792);opacity:0.99717;}
+81.25%{transform:translateX(0.018px) scale(1.00025,0.99954);opacity:0.99938;}
+83.33333%{transform:translateX(0px) scale(1,1);opacity:1;}
+100%{transform:translateX(0px) scale(1,1);opacity:1;}
+}
+.ifr3-stopped-arc-4{transform-origin:577px 311px;animation:ifr3-stopped-arc-4 1920ms linear 1 both;}
+@keyframes ifr3-stopped-arc-4{
+0%{transform:translateX(0px) scale(1,1);opacity:1;}
+4.16667%{transform:translateX(0px) scale(1,1);opacity:1;}
+6.25%{transform:translateX(0.025px) scale(1.00033,0.99944);opacity:0.99947;}
+8.33333%{transform:translateX(0.227px) scale(1.00295,0.99502);opacity:0.99526;}
+10.41667%{transform:translateX(0.616px) scale(1.008,0.98646);opacity:0.98713;}
+12.5%{transform:translateX(1.167px) scale(1.01517,0.97432);opacity:0.9756;}
+14.58333%{transform:translateX(1.845px) scale(1.02399,0.95941);opacity:0.96143;}
+16.66667%{transform:translateX(2.605px) scale(1.03387,0.94268);opacity:0.94554;}
+18.75%{transform:translateX(3.398px) scale(1.04417,0.92525);opacity:0.92898;}
+20.83333%{transform:translateX(4.171px) scale(1.05422,0.90825);opacity:0.91282;}
+22.91667%{transform:translateX(4.874px) scale(1.06336,0.89278);opacity:0.89813;}
+25%{transform:translateX(5.46px) scale(1.07099,0.87987);opacity:0.88586;}
+27.08333%{transform:translateX(5.893px) scale(1.07661,0.87035);opacity:0.87682;}
+29.16667%{transform:translateX(6.143px) scale(1.07986,0.86486);opacity:0.87159;}
+31.25%{transform:translateX(6.2px) scale(1.0806,0.8636);opacity:0.8704;}
+41.66667%{transform:translateX(6.2px) scale(1.0806,0.8636);opacity:0.8704;}
+43.75%{transform:translateX(6.161px) scale(1.0801,0.86445);opacity:0.87121;}
+45.83333%{transform:translateX(6.046px) scale(1.0786,0.86698);opacity:0.87361;}
+47.91667%{transform:translateX(5.858px) scale(1.07615,0.87113);opacity:0.87755;}
+50%{transform:translateX(5.601px) scale(1.07281,0.87678);opacity:0.88293;}
+52.08333%{transform:translateX(5.281px) scale(1.06866,0.88381);opacity:0.88961;}
+54.16667%{transform:translateX(4.907px) scale(1.06379,0.89204);opacity:0.89742;}
+56.25%{transform:translateX(4.488px) scale(1.05835,0.90126);opacity:0.90618;}
+58.33333%{transform:translateX(4.035px) scale(1.05245,0.91124);opacity:0.91566;}
+60.41667%{transform:translateX(3.558px) scale(1.04625,0.92173);opacity:0.92563;}
+62.5%{transform:translateX(3.069px) scale(1.0399,0.93247);opacity:0.93584;}
+64.58333%{transform:translateX(2.582px) scale(1.03356,0.9432);opacity:0.94603;}
+66.66667%{transform:translateX(2.107px) scale(1.02739,0.95364);opacity:0.95595;}
+68.75%{transform:translateX(1.657px) scale(1.02154,0.96354);opacity:0.96536;}
+70.83333%{transform:translateX(1.243px) scale(1.01616,0.97265);opacity:0.97401;}
+72.91667%{transform:translateX(0.876px) scale(1.01138,0.98073);opacity:0.98169;}
+75%{transform:translateX(0.564px) scale(1.00733,0.9876);opacity:0.98822;}
+77.08333%{transform:translateX(0.315px) scale(1.00409,0.99308);opacity:0.99342;}
+79.16667%{transform:translateX(0.135px) scale(1.00176,0.99703);opacity:0.99717;}
+81.25%{transform:translateX(0.03px) scale(1.00038,0.99935);opacity:0.99938;}
+83.33333%{transform:translateX(0px) scale(1,1);opacity:1;}
+100%{transform:translateX(0px) scale(1,1);opacity:1;}
+}
+@media (prefers-reduced-motion:reduce){.ifr3-stopped-arc{animation:none;}}
+</style>
+<g fill="#D6D3C8" fill-rule="evenodd">
+<path class="ifr3-stopped-arc ifr3-stopped-arc-1" d="M40.5 494.7C60.9 491.7 82.6 468.8 101.2 430.5C141.7 347.1 136.2 220.9 89.1 151.9C80.5 139.2 70.9 128.2 63.5 122.3C40.9 104.3 8 118.9 9.1 146.5C9.4 155.7 12.4 161.8 21 171.3C74.1 229.9 79 350.7 31.1 420.5C26.6 427 23.8 430.5 14.7 441.3C5.9 451.7 3 460.1 4.8 470.5C7.5 485.9 24 497 40.5 494.7Z"/>
+<path class="ifr3-stopped-arc ifr3-stopped-arc-2" d="M180.7 617.7C188.6 616.1 195 612.1 203 604C243.4 563.3 279 478.1 291.2 393.3C291.9 387.9 292.2 385.7 293.8 371.5C298.6 329.1 298.4 279.5 293.3 233.2C284.5 153.9 258.6 78.9 223.6 31.3C207.4 9.4 195.9 2.4 179.4 4.7C158.8 7.5 146.7 28.8 154.3 48.6C155.7 52.2 157.8 55.3 162.4 60.7C190.8 94.2 212.3 141.8 223.5 195.8C226 208.2 226.6 211.3 227.6 217.8C236 270.5 236.7 322.2 230 373.7C219.9 450.3 191.9 518.7 152.7 562.8C148 568 146 570.8 144.6 573.7C133.2 597.8 154 623.1 180.7 617.7Z"/>
+<path class="ifr3-stopped-arc ifr3-stopped-arc-3" d="M477.8 617.4C498 612 507.4 589.8 497.3 571.7C496.2 569.7 493.3 566 488.5 560.5C429.7 492.6 400.1 372.8 411.7 249.5C419.1 170.9 443.8 104.3 482 59.8C490.6 49.8 493.5 39.5 490.7 28.5C485.7 8.5 463.4 -1.5 444.5 7.7C426 16.6 400.2 55.4 381.3 102.7C343.9 196.3 335.5 325.6 359.7 435C375 503.9 407.2 572 440 604.7C451.7 616.4 464.9 620.8 477.8 617.4Z"/>
+<path class="ifr3-stopped-arc ifr3-stopped-arc-4" d="M610.5 494.7C626.7 492.9 638.4 480.3 638.4 464.7C638.4 455.1 635.3 448.7 625 437C591.9 399.3 575.1 342.8 579.8 284.3C583.6 237 598.2 198.6 622.9 170.9C638.3 153.7 638.7 134.9 624 122C610.5 110 590.4 111.6 575.6 125.9C529 170.9 506.6 256.3 517.8 345.8C523.6 391.3 538.9 432.3 562.2 464.2C578.4 486.4 594.2 496.4 610.5 494.7Z"/>
+</g>
+</svg>

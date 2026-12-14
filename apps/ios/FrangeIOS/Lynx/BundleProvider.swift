@@ -17,9 +17,12 @@ final class BundleProvider: NSObject, LynxTemplateProvider {
             URLSession.shared.dataTask(with: devServer) { data, _, error in
                 if let data, error == nil {
                     callback(data, nil)
-                } else {
+                } else if let bundled = Self.bundled(named: url) {
                     // Falling back beats a blank screen when the dev server is not running.
-                    callback(Self.bundled(named: url), error)
+                    // The fallback is a complete load, so it must not carry the dev error.
+                    callback(bundled, nil)
+                } else {
+                    callback(nil, error)
                 }
             }.resume()
             return

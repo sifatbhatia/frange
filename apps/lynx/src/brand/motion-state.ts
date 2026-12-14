@@ -9,16 +9,33 @@ export function shouldShowConversationLoader(activeSinceMs: number | null, nowMs
   return activeSinceMs !== null && nowMs - activeSinceMs >= delayMs
 }
 
-/**
- * The phase loop is the "working" pulse. It hands off when streaming text or a pending
- * approval takes over the bottom of the transcript, and never shows outside a run.
- */
-export function showPhaseLoop(state: ChatState): boolean {
-  if (!state.running) return false
-  if (state.segments.some((s) => s.kind === 'tool' && s.prompt && s.status === 'running')) return false
-  const latest = state.segments[state.segments.length - 1]
-  if (latest && latest.kind === 'message' && (latest.role === 'assistant' || latest.role === 'reasoning') && latest.streaming) return false
-  return true
+export type BridgePhase = 'connecting' | 'connected' | 'disconnected' | 'reconnecting'
+
+export function statusSlots(bridge: BridgePhase, state: ChatState) {
+  const phase = agentPhase(state)
+  const inline = phase === 'tool' || (phase === 'working' && state.reasoning)
+  return {
+    header: bridge !== 'connected' || inline || !phase ? bridge : phase,
+    transcript: bridge === 'connected' && inline ? phase : null,
+  }
+}
+
+export function agentPhase(state: ChatState): ChatState['outcome'] | 'tool' | 'working' | 'streaming' | 'approval' | 'question' {
+  if (!state.running) return state.outcome
+  let tool = false
+  let replying = false
+  for (let i = state.segments.length - 1; i >= 0; i--) {
+    const segment = state.segments[i]!
+    if (segment.kind === 'message') {
+      if (segment.role === 'user') break
+      if (segment.role === 'assistant' && segment.streaming) replying = true
+    } else if (segment.status === 'running') {
+      if (segment.name === 'hermes_prompt_clarify') return 'question'
+      if (segment.name.startsWith('hermes_prompt_') || segment.prompt) return 'approval'
+      tool = true
+    }
+  }
+  return tool ? 'tool' : replying ? 'streaming' : 'working'
 }
 
 const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december']

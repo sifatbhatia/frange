@@ -1,32 +1,36 @@
 import SwiftUI
 import UIKit
 
-/// Hosts one Lynx page as a first-class SwiftUI view.
+/// Hosts the shared Lynx page as a first-class SwiftUI view.
 ///
 /// The sizing is the part that matters: a Lynx page lays itself out against the size the host
 /// hands it, and `.exact` modes mean "use preferredLayoutWidth/Height" — left unset, the page laid
 /// out in a ~70pt box at the top-left corner. So the page is created only once SwiftUI has given
-/// the container real bounds, and every later bounds change (rotation, keyboard, tab bar) is pushed
-/// into the page and re-laid out.
+/// the container real bounds, and every later bounds change (rotation, keyboard, safe area) is
+/// pushed into the page and re-laid out.
 struct LynxHost: UIViewRepresentable {
     let route: String
+    /// A pairing link delivered once per tap, without recreating the engine.
+    var pairLink: String?
 
     func makeUIView(context: Context) -> LynxContainer {
-        LynxContainer(route: route)
+        LynxContainer(route: route, pairLink: pairLink)
     }
 
     func updateUIView(_ container: LynxContainer, context: Context) {
-        container.update(route: route)
+        container.update(route: route, pairLink: pairLink)
     }
 }
 
 final class LynxContainer: UIView {
     private var route: String
+    private var pairLink: String?
     private var lynxView: LynxView?
     private var laidOutSize: CGSize = .zero
 
-    init(route: String) {
+    init(route: String, pairLink: String?) {
         self.route = route
+        self.pairLink = pairLink
         super.init(frame: .zero)
         backgroundColor = UIColor(FrangePalette.canvas)
         NotificationCenter.default.addObserver(
@@ -44,16 +48,25 @@ final class LynxContainer: UIView {
         NotificationCenter.default.removeObserver(self)
     }
 
-    @objc private func reduceMotionDidChange() {
-        lynxView?.updateGlobalProps(with: ["route": route, "reduceMotion": UIAccessibility.isReduceMotionEnabled])
+    private func props() -> [String: Any] {
+        var props: [String: Any] = ["route": route, "reduceMotion": UIAccessibility.isReduceMotionEnabled]
+        if let pairLink { props["pairLink"] = pairLink }
+        return props
     }
 
-    func update(route next: String) {
-        guard next != route else { return }
+    @objc private func reduceMotionDidChange() {
+        lynxView?.updateGlobalProps(with: props())
+    }
+
+    func update(route next: String, pairLink nextLink: String?) {
+        // Data change without a rebuild: hand the bundle new data rather than tearing the
+        // engine down, so a running turn keeps its connection.
+        let changed = next != route || nextLink != pairLink
         route = next
-        // Route change without a rebuild: hand the bundle new data rather than tearing the engine
-        // down, so a running turn keeps its connection.
-        lynxView?.updateGlobalProps(with: ["route": next, "reduceMotion": UIAccessibility.isReduceMotionEnabled])
+        pairLink = nextLink
+        if changed {
+            lynxView?.updateGlobalProps(with: props())
+        }
     }
 
     override func layoutSubviews() {
@@ -76,7 +89,9 @@ final class LynxContainer: UIView {
     private func mount(size: CGSize) {
         let screen = window?.windowScene?.screen.bounds.size ?? size
         let view = LynxView { builder in
-            builder.config = LynxConfig(provider: BundleProvider())
+            let config = LynxConfig(provider: BundleProvider())
+            FrangeHost.install(in: config)
+            builder.config = config
             builder.screenSize = screen
             builder.fontScale = 1.0
         }
@@ -88,8 +103,8 @@ final class LynxContainer: UIView {
         addSubview(view)
         lynxView = view
         laidOutSize = size
-        // `route` travels as init data: the bundle decides what to show, the shell does not
-        // hardcode screens it cannot see.
-        view.loadTemplate(fromURL: "main.lynx", initData: LynxTemplateData(dictionary: ["route": route, "reduceMotion": UIAccessibility.isReduceMotionEnabled]))
+        // `route` and any opening pairing link travel as init data: the bundle decides what
+        // to show, the shell does not hardcode screens it cannot see.
+        view.loadTemplate(fromURL: "main.lynx", initData: LynxTemplateData(dictionary: props()))
     }
 }

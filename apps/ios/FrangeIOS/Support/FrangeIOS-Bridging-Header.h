@@ -10,3 +10,6 @@
 #import <Lynx/LynxTemplateData.h>
 #import <Lynx/LynxView.h>
 #import <Lynx/LynxViewBuilder.h>
+
+// The app's own module: storage, clipboard and the scanner bridge for the shared bundle.
+#import "../Lynx/FrangeHost.h"

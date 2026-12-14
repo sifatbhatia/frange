@@ -1,5 +1,6 @@
 import { useEffect, useState } from '@lynx-js/react'
 import { launchMotion } from './motion.generated.js'
+import { ink, useTheme } from '../ui/theme.js'
 import { useReduceMotion } from './reduce-motion.js'
 import './motion.generated.css'
 
@@ -11,9 +12,10 @@ const full = { position: 'absolute', left: '0px', top: '0px', width: '100%', hei
 const svgFull = { width: '100%', height: '100%' } as const
 
 function StaticLockup({ width, fade }: { width: number; fade?: boolean }) {
+  const { colors } = useTheme()
   return (
     <view className={fade ? 'bm-settle' : undefined} style={{ width: `${width}px`, height: `${(width * launchMotion.vbH) / launchMotion.vbW}px` }} accessibility-element={true} accessibility-label="Interfrange">
-      <svg content={launchMotion.staticLockup} style={svgFull} />
+      <svg content={ink(launchMotion.staticLockup, colors)} style={svgFull} />
     </view>
   )
 }
@@ -25,6 +27,7 @@ function StaticLockup({ width, fade }: { width: number; fade?: boolean }) {
  * fade — nothing ever waits for the animation.
  */
 export function LaunchLockup({ settle, width = 252 }: { settle?: boolean; width?: number }) {
+  const { colors } = useTheme()
   const reduceMotion = useReduceMotion()
   const [animated] = useState(() => !reduceMotion && !launchPlayed)
   const [settled, setSettled] = useState(false)
@@ -77,7 +80,7 @@ export function LaunchLockup({ settle, width = 252 }: { settle?: boolean; width?
         }}
       >
         <view className={word.innerClass} style={full}>
-          <svg content={word.svg} style={svgFull} />
+          <svg content={ink(word.svg, colors)} style={svgFull} />
         </view>
       </view>
     </view>

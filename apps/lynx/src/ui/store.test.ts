@@ -1,7 +1,56 @@
 import { describe, expect, it } from 'vitest'
-import { chatReducer, historyToSegments, initialChatState } from './store.js'
+import { chatReducer, historyToSegments, initialChatState, syncPrompts, transcriptRows } from './store.js'
+import { activityLabel, recentSessions } from './recency.js'
 
 describe('historyToSegments', () => {
+  it('compares epoch seconds with milliseconds and shows elapsed time since the latest message', () => {
+    const now = new Date(2026, 11, 13, 14, 30).getTime()
+    expect(activityLabel({ id: 'a', started_at: now - 86400000, last_active_at: now / 1000 - 180 }, now)).toBe('3m')
+    expect(activityLabel({ id: 'a', last_activity_at: now - 86400000 }, now)).toBe('Yesterday')
+  })
+  it('separates multiple uploaded images from the caption and preserves media-only rows', () => {
+    const photos = '![](frange-media:aaa?n=a.jpg&t=image/jpeg&s=234)\n![b.jpg](frange-media:bbb)'
+    const rows = historyToSegments([{ role: 'user', content: `better :)\n${photos}\n${photos}` },
+      { role: 'user', content: photos, reactions: [{ emoji: '👍' }] }])
+    expect(rows).toMatchObject([{ text: 'better :)', media: photos }, { text: '', media: photos, reactions: ['👍'] }])
+  })
+  it('replaces card snapshots by id while keeping surrounding replies in order', () => {
+    const building = chatReducer(initialChatState, { type: 'card', id: 'card', content: { status: 'building' } })
+    const reply = chatReducer(building, { type: 'append', segment: { kind: 'message', role: 'assistant', text: 'Done', id: 'reply' } })
+    const content = { status: 'ready', html: '<p>Test</p>' }
+    const ready = chatReducer(reply, { type: 'card', id: 'card', content })
+    expect(ready.segments).toEqual(historyToSegments([
+      { id: 'card', role: 'activity', activityType: 'open-generative-ui', activityContent: content },
+      { id: 'reply', role: 'assistant', content: 'Done' },
+    ]))
+  })
+  it('targets reactions by stored row, ignores absent older rows and clears live reactions', () => {
+    const segments = historyToSegments([{ id: 'h-8', role: 'user', content: 'old' }])
+    const sent = chatReducer({ ...initialChatState, segments }, { type: 'send', text: 'live' })
+    const value = { rowId: 10, reactions: [{ emoji: '👍' }] }
+    const reacted = chatReducer(sent, { type: 'reaction', value })
+    expect(reacted.segments[1]).toMatchObject({ reactions: ['👍'] })
+    expect(chatReducer(reacted, { type: 'reaction', value: { ...value, rowId: 7 } })).toBe(reacted)
+    expect(chatReducer(reacted, { type: 'reaction', value: { rowId: 10, reactions: [] } }).segments[1]).toMatchObject({ reactions: [] })
+  })
+  it('promotes a sent thread over stale pages but lets later remote activity win', () => {
+    const recent = [{ id: 'old', last_active_at: 1700000002000 }]
+    const stale = [{ id: 'other', last_active_at: 1700000001 }, { id: 'old', last_active_at: 1700000000 }]
+    expect(recentSessions(stale, recent).map(row => row.id)).toEqual(['old', 'other'])
+    expect(recentSessions([{ id: 'other', last_activity_at: 1700000003 }], recent)[0].id).toBe('other')
+    expect(recentSessions([], recent, 'unrelated')).toEqual([])
+  })
+  it('groups consecutive work, but never hides a prompt or a reply in a fold', () => {
+    const rows = transcriptRows([
+      { kind: 'message', role: 'reasoning', id: 'r', text: 'Checking' },
+      { kind: 'tool', id: 'a', name: 'read_file', result: '', status: 'complete' },
+      { kind: 'tool', id: 'b', name: 'hermes_prompt_approval', prompt: '{}', result: '', status: 'running' },
+      { kind: 'message', role: 'assistant', id: 'm', text: 'Ready' },
+      { kind: 'tool', id: 'c', name: 'read_file', result: '', status: 'running' },
+    ])
+    expect(rows.map(row => row.kind)).toEqual(['work', 'tool', 'message', 'work'])
+    expect(rows[0]).toMatchObject({ entries: [{ id: 'r' }, { id: 'a' }] })
+  })
   it('maps user, assistant and reasoning rows to message segments in order', () => {
     const segments = historyToSegments([
       { id: 'u1', role: 'user', content: 'hello' },
@@ -37,7 +86,18 @@ describe('historyToSegments', () => {
       { id: 'a1', role: 'assistant', content: '', toolCalls: [{ id: 'tc1', function: { name: 'terminal' } }] },
       { id: 't1', role: 'tool', toolCallId: 'tc1', content: 'partial huge output', contentPending: true },
     ])
-    expect(segments).toEqual([{ id: 'tc1', kind: 'tool', name: 'terminal', result: '', status: 'complete' }])
+    expect(segments).toEqual([{ id: 'tc1', kind: 'tool', name: 'terminal', result: '', status: 'complete', pending: true }])
+  })
+
+  it('separates streamed reasoning, notices and tool input from the assistant reply', () => {
+    const sent = chatReducer(initialChatState, { type: 'send', text: 'check' })
+    const first = chatReducer(sent, { type: 'reasoningDelta', id: 'r', text: 'One' })
+    const second = chatReducer(first, { type: 'reasoningDelta', id: 'r', text: ' step' })
+    const tool = chatReducer(second, { type: 'tool', id: 't', name: 'read_file' })
+    const args = chatReducer(tool, { type: 'toolArgs', id: 't', delta: '{"path":"demo"}' })
+    expect(args.segments.slice(1)).toMatchObject([{ role: 'reasoning', text: 'One step' }, { name: 'read_file', args: '{"path":"demo"}' }])
+    expect(historyToSegments([{ role: 'system', summary: 'Job finished', detail: 'ok', content: 'private' }]))
+      .toEqual([{ id: 'h-0', kind: 'message', role: 'notice', text: 'Job finished', detail: 'ok' }])
   })
 
   it('keeps an assistant text segment alongside its tool calls', () => {
@@ -73,5 +133,112 @@ describe('hydrate action', () => {
   it('can restore a running conversation so the phase loop shows', () => {
     const state = chatReducer(initialChatState, { type: 'hydrate', segments: [], running: true })
     expect(state.running).toBe(true)
+  })
+})
+
+describe('stop', () => {
+  it('ends streaming flags and reasoning and clears the run clock', () => {
+    const streaming = chatReducer(initialChatState, { type: 'append', segment: { id: 'a', kind: 'message', role: 'assistant', text: 'part', streaming: true } })
+    const running = chatReducer({ ...streaming, running: true, reasoning: true, startedAt: 42 }, { type: 'workLabel', text: 'Thinking' })
+    const stopped = chatReducer(running, { type: 'stop' })
+    expect(stopped.running).toBe(false)
+    expect(stopped.outcome).toBe('stopped')
+    expect(stopped.reasoning).toBe(false)
+    expect(stopped.workLabel).toBeUndefined()
+    expect(stopped.startedAt).toBeNull()
+    expect(stopped.segments[0]).toMatchObject({ streaming: false })
+  })
+})
+
+describe('removeSteer', () => {
+  it('removes only the matching user row and preserves every other segment', () => {
+    const base = chatReducer(initialChatState, { type: 'send', text: 'first' })
+    const noted = chatReducer(base, { type: 'append', segment: { id: 'steer-1', kind: 'message', role: 'user', text: 'note' } })
+    const withReply = chatReducer(noted, { type: 'append', segment: { id: 'a-1', kind: 'message', role: 'assistant', text: 'reply' } })
+    const removed = chatReducer(withReply, { type: 'removeSteer', id: 'steer-1' })
+    expect(removed.segments.map(s => s.id)).toEqual(withReply.segments.filter(s => s.id !== 'steer-1').map(s => s.id))
+    // A matching id on a non-user row is never touched.
+    const assistantOnly = chatReducer(initialChatState, { type: 'append', segment: { id: 'steer-1', kind: 'message', role: 'assistant', text: 'not a note' } })
+    expect(chatReducer(assistantOnly, { type: 'removeSteer', id: 'steer-1' }).segments).toHaveLength(1)
+    expect(chatReducer(withReply, { type: 'removeSteer', id: 'missing' })).toBe(withReply)
+  })
+})
+
+describe('browser live segments', () => {
+  it('upserts a live browser card by role and id so settled replaces live', () => {
+    const live = chatReducer(initialChatState, { type: 'card', id: 'b1', variant: 'browser', content: { active: true, url: 'https://x' } })
+    const settled = chatReducer(live, { type: 'card', id: 'b1', variant: 'browser', content: { active: false, success: true } })
+    expect(settled.segments).toHaveLength(1)
+    expect(settled.segments[0]).toMatchObject({ role: 'browser', id: 'b1' })
+    expect(JSON.parse(settled.segments[0].kind === 'message' ? settled.segments[0].text : '')).toMatchObject({ active: false, success: true })
+  })
+  it('does not let a browser card overwrite a generic card with the same id', () => {
+    const card = chatReducer(initialChatState, { type: 'card', id: 'same', content: { status: 'ready' } })
+    const both = chatReducer(card, { type: 'card', id: 'same', variant: 'browser', content: { active: true } })
+    expect(both.segments.map(s => s.kind === 'message' ? s.role : s.kind)).toEqual(['card', 'browser'])
+  })
+  it('reads hermes-browser-live history while keeping generic activity cards intact', () => {
+    const segments = historyToSegments([
+      { role: 'activity', activityType: 'hermes-browser-live', activityContent: { active: false, success: true }, id: 'hb' },
+      { role: 'activity', activityType: 'open-generative-ui', activityContent: { status: 'ready' }, id: 'gen' },
+    ])
+    expect(segments).toMatchObject([{ id: 'hb', role: 'browser' }, { id: 'gen', role: 'card' }])
+  })
+})
+
+describe('syncPrompts', () => {
+  const snap = {
+    kind: 'approval' as const, prompt_id: 'p1', execution_generation: 7,
+    choices: ['once', 'deny'], question: 'Run ls?',
+  }
+
+  it('legacy absent prompts leave the array identical', () => {
+    const segments = [{ id: 't1', kind: 'tool' as const, name: 'terminal', result: '', status: 'running' as const }]
+    expect(syncPrompts(segments, undefined)).toBe(segments)
+  })
+
+  it('maps a pending snapshot into one actionable canonical row', () => {
+    const out = syncPrompts([], [snap])
+    expect(out).toHaveLength(1)
+    const row = out[0]
+    expect(row).toMatchObject({ id: 'canonical-p1', kind: 'tool', name: 'hermes_prompt_approval', status: 'running', result: '' })
+    const payload = JSON.parse(row.kind === 'tool' ? row.prompt ?? '{}' : '{}')
+    expect(payload).toMatchObject({ promptId: 'p1', canonical: true, execution_generation: 7, choices: ['once', 'deny'] })
+  })
+
+  it('dedupes repeated snapshots and never duplicates rows', () => {
+    const once = syncPrompts([], [snap, { ...snap }])
+    expect(once).toHaveLength(1)
+    const twice = syncPrompts(once, [snap])
+    expect(twice.filter(s => s.id === 'canonical-p1')).toHaveLength(1)
+    expect(twice).toBe(once)
+  })
+
+  it('drops pending rows once settled server-side but keeps locally answered ones settled', () => {
+    const pending = syncPrompts([], [snap])
+    const gone = syncPrompts(pending, [])
+    expect(gone).toHaveLength(0)
+    // Locally answered: still lagging in the snapshot — never resurrected as actionable.
+    const answered = chatReducer({ ...initialChatState, segments: pending }, { type: 'toolResult', id: 'canonical-p1', result: 'answered' })
+    const lagged = syncPrompts(answered.segments, [snap])
+    expect(lagged[0]).toMatchObject({ status: 'complete', result: 'answered' })
+    // And once the snapshot catches up the settled row is kept, not duplicated.
+    const settled = syncPrompts(lagged, [])
+    expect(settled.filter(s => s.id === 'canonical-p1')).toHaveLength(1)
+    expect(settled[0]).toMatchObject({ status: 'complete' })
+  })
+
+  it('never removes unrelated tool rows', () => {
+    const unrelated = { id: 'tc-1', kind: 'tool' as const, name: 'terminal', result: '', status: 'running' as const }
+    const out = syncPrompts([unrelated], [])
+    expect(out).toEqual([unrelated])
+  })
+
+  it('reducer applies the sync without touching other state', () => {
+    const state = { ...initialChatState, running: true }
+    const out = chatReducer(state, { type: 'syncPrompts', prompts: [snap] })
+    expect(out.running).toBe(true)
+    expect(out.segments).toHaveLength(1)
+    expect(chatReducer(out, { type: 'syncPrompts', prompts: [snap] })).toBe(out)
   })
 })

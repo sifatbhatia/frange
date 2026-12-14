@@ -90,6 +90,25 @@ export function normalizeBaseURL(input: string): string | null {
   return `${uri.scheme}://${uri.host}:${port}`
 }
 
+/**
+ * Validate a manually typed address + token into a pairing candidate, or null when
+ * anything is off. Stricter than the QR path on purpose: a typed address must be a
+ * bare host/origin — no whitespace, query, fragment or userinfo — because those are
+ * always typos here, never intent. HTTPS origins and explicit ports keep exactly the
+ * normalizer's semantics.
+ */
+export function manualPairing(address: string, token: string): PairingLink | null {
+  const trimmed = address.trim()
+  if (!trimmed || /\s/.test(trimmed)) return null
+  const uri = splitUri(trimmed.includes('://') ? trimmed : `http://${trimmed}`)
+  if (!uri || uri.rawQuery != null || uri.rawFragment != null || uri.userInfo != null) return null
+  const baseURL = normalizeBaseURL(trimmed)
+  if (!baseURL) return null
+  const clean = token.trim()
+  if (!clean) return null
+  return { baseURL, token: clean }
+}
+
 /** Parses `hermescompanion://pair?…`, `hc://pair?…` or `http(s)://…/#pair=…` links. */
 export function parsePairingLink(text: string): PairingLink | null {
   const trimmed = text.trim()
