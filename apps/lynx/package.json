@@ -8,7 +8,8 @@
     "dev": "rsbuild dev",
     "build": "rsbuild build",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "gen:motion": "node scripts/gen-brand-motion.mjs"
   },
   "dependencies": {
     "@lynx-js/lynx-ui": "^3.144.0",

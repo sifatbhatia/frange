@@ -5,3 +5,4 @@ interface ImportMeta {
     accept(): void
   }
 }
+declare module '*.css'

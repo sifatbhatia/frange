@@ -29,17 +29,31 @@ final class LynxContainer: UIView {
         self.route = route
         super.init(frame: .zero)
         backgroundColor = UIColor(FrangePalette.canvas)
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(reduceMotionDidChange),
+            name: UIAccessibility.reduceMotionStatusDidChangeNotification,
+            object: nil
+        )
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    deinit {
+        NotificationCenter.default.removeObserver(self)
+    }
+
+    @objc private func reduceMotionDidChange() {
+        lynxView?.updateGlobalProps(with: ["route": route, "reduceMotion": UIAccessibility.isReduceMotionEnabled])
+    }
 
     func update(route next: String) {
         guard next != route else { return }
         route = next
         // Route change without a rebuild: hand the bundle new data rather than tearing the engine
         // down, so a running turn keeps its connection.
-        lynxView?.updateGlobalProps(with: ["route": next])
+        lynxView?.updateGlobalProps(with: ["route": next, "reduceMotion": UIAccessibility.isReduceMotionEnabled])
     }
 
     override func layoutSubviews() {
@@ -76,6 +90,6 @@ final class LynxContainer: UIView {
         laidOutSize = size
         // `route` travels as init data: the bundle decides what to show, the shell does not
         // hardcode screens it cannot see.
-        view.loadTemplate(fromURL: "main.lynx", initData: LynxTemplateData(dictionary: ["route": route]))
+        view.loadTemplate(fromURL: "main.lynx", initData: LynxTemplateData(dictionary: ["route": route, "reduceMotion": UIAccessibility.isReduceMotionEnabled]))
     }
 }

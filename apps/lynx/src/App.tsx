@@ -1,8 +1,12 @@
 import { useEffect, useInitData, useMemo, useReducer, useRef, useState } from '@lynx-js/react'
 import { Input, KeyboardAwareResponder, KeyboardAwareRoot, KeyboardAwareTrigger, List } from '@lynx-js/lynx-ui'
-import { configStore, createBridgeClient, type BridgeConfig } from './data/index.js'
+import { configStore, createBridgeClient, threadStore, type BridgeConfig } from './data/index.js'
 import { Diagnostics } from './ui/Diagnostics.js'
-import { chatReducer, initialChatState } from './ui/store.js'
+import { chatReducer, historyToSegments, initialChatState } from './ui/store.js'
+import { LaunchLockup } from './brand/LaunchLockup.js'
+import { ConversationLoading } from './brand/ConversationLoading.js'
+import { PhaseLoop } from './brand/PhaseLoop.js'
+import { brandDateLabel, showPhaseLoop } from './brand/motion-state.js'
 
 const colors = {
   bg: '#121110',
@@ -49,7 +53,8 @@ function Chat() {
   const [draft, setDraft] = useState('')
   const [online, setOnline] = useState(false)
   const [connectionError, setConnectionError] = useState<string | null>(null)
-  const threadId = useRef(`frange-${Date.now()}`).current
+  const [threadId] = useState(() => threadStore.load() ?? threadStore.fresh())
+  const [hydrating, setHydrating] = useState(false)
 
   const client = useMemo(() => (config ? createBridgeClient(config) : null), [config])
 
@@ -69,6 +74,35 @@ function Chat() {
       live = false
     }
   }, [client])
+
+  // Resume the last conversation: open the persisted thread and hydrate the transcript
+  // from stored history. The loader shows only while this is in flight and the transcript
+  // is empty; a thread that no longer exists just leaves the normal empty state.
+  useEffect(() => {
+    if (!client) return
+    let live = true
+    setHydrating(true)
+    client
+      .openThread(threadId, { lazyTools: true })
+      .then((result) => {
+        if (!live) return
+        const open = result as { messages?: Array<Parameters<typeof historyToSegments>[0][number]>; running?: boolean } | null
+        if (open && Array.isArray(open.messages) && open.messages.length > 0) {
+          dispatch({ type: 'hydrate', segments: historyToSegments(open.messages), running: Boolean(open.running) })
+        }
+      })
+      .catch((error: unknown) => {
+        if (!live) return
+        const status = (error as { status?: number }).status
+        if (status !== 404) setConnectionError(error instanceof Error ? error.message : String(error))
+      })
+      .finally(() => {
+        if (live) setHydrating(false)
+      })
+    return () => {
+      live = false
+    }
+  }, [client, threadId])
 
   const send = () => {
     const text = draft.trim()
@@ -171,12 +205,15 @@ function Chat() {
           {state.segments.length === 0 ? (
             <list-item key="empty" item-key="empty" style={styles.row}>
               <view style={styles.empty}>
-                <view style={styles.orbit}>
-                  <view style={styles.orbitDot} />
-                </view>
-                <text style={styles.emptyTitle}>Your agents, close at hand.</text>
-                <text style={styles.emptyCopyCentered}>A private window into Hermes and your coding agents, running on your own machine.</text>
-                <text style={styles.offlineNote}>{online ? 'Ask anything to begin.' : 'Waiting for the bridge.'}</text>
+                {hydrating ? (
+                  <ConversationLoading active={true} />
+                ) : (
+                  <>
+                    <LaunchLockup settle={state.segments.length > 0} />
+                    <text style={styles.dateLabel}>{brandDateLabel(new Date())}</text>
+                    <text style={styles.offlineNote}>{online ? 'Ask anything to begin.' : 'Waiting for the bridge.'}</text>
+                  </>
+                )}
               </view>
             </list-item>
           ) : (
@@ -198,11 +235,11 @@ function Chat() {
               ),
             )
           )}
-          {state.running ? (
+          {showPhaseLoop(state) ? (
             <list-item key="waiting" item-key="waiting" style={styles.row}>
               <view style={styles.thinking}>
-                <view style={styles.liveDot} />
-                <text style={styles.thinkingText}>Working on your machine…</text>
+                <PhaseLoop label="hermes is working" />
+                <text style={styles.thinkingText}>working on your machine…</text>
               </view>
             </list-item>
           ) : null}
@@ -211,7 +248,8 @@ function Chat() {
 
       {state.error ? <text style={styles.errorText}>{state.error}</text> : null}
 
-      <blur-view blur-effect="glass" glass-style="regular" glass-interactive={true} spacing={12} android-capture-target="chat-backdrop" flatten={false} style={styles.composerGlass}>
+      <view style={styles.composerGlassWrap}>
+        <blur-view blur-effect="glass" glass-style="regular" glass-interactive={true} spacing={12} android-capture-target="chat-backdrop" flatten={false} style={styles.composerGlass} />
         <KeyboardAwareRoot>
           <KeyboardAwareResponder style={styles.composer}>
             <view style={styles.composerBox}>
@@ -230,7 +268,7 @@ function Chat() {
             </view>
           </KeyboardAwareResponder>
         </KeyboardAwareRoot>
-      </blur-view>
+      </view>
     </view>
   )
 }
@@ -263,7 +301,7 @@ function ConnectScreen({ onConnected }: { onConnected: (config: BridgeConfig) =>
   return (
     <view style={styles.connectScreen}>
       <view style={styles.connectHead}>
-        <text style={styles.overline}>INTERFRANGE</text>
+        <LaunchLockup width={200} />
         <text style={styles.connectTitle}>Connect your bridge</text>
         <text style={styles.connectCopy}>The address and token from the PC running Interfrange. Nothing leaves your network.</text>
       </view>
@@ -308,6 +346,7 @@ const styles = {
   emptyCopy: { fontSize: '14px', lineHeight: '21px', color: colors.dim, marginTop: '10px' },
   emptyCopyCentered: { fontSize: '14px', lineHeight: '21px', color: colors.dim, textAlign: 'center', marginTop: '10px' },
   offlineNote: { fontSize: '12px', color: colors.faint, textAlign: 'center', marginTop: '24px' },
+  dateLabel: { fontSize: '11px', fontFamily: 'monospace', color: colors.dim, textAlign: 'center', marginTop: '18px' },
   userWrap: { alignSelf: 'flex-end', maxWidth: '88%', marginTop: '18px', padding: '12px', backgroundColor: colors.raised, borderRadius: '16px' },
   assistantWrap: { marginTop: '18px', paddingRight: '10px' },
   segmentLabel: { fontSize: '9px', fontFamily: 'monospace', color: colors.faint, marginBottom: '7px' },
@@ -321,13 +360,14 @@ const styles = {
   liveDot: { width: '6px', height: '6px', borderRadius: '99px', backgroundColor: colors.blue },
   thinkingText: { fontSize: '12px', color: colors.dim },
   errorText: { fontSize: '12px', lineHeight: '18px', color: colors.error, marginTop: '10px' },
-  composerGlass: { display: 'flex', flexDirection: 'column', marginTop: '8px', marginBottom: '4px', borderRadius: '18px', padding: '1px' },
+  composerGlassWrap: { position: 'relative', marginTop: '8px', marginBottom: '4px' },
+  composerGlass: { position: 'absolute', top: '0px', left: '0px', right: '0px', bottom: '0px', borderRadius: '18px' },
   composer: { display: 'flex', flexDirection: 'column', paddingTop: '12px', paddingLeft: '10px', paddingRight: '10px', paddingBottom: '8px' },
-  composerBox: { display: 'flex', flexDirection: 'row', alignItems: 'flex-end', padding: '9px', backgroundColor: colors.raised, borderRadius: '15px', borderWidth: '1px', borderColor: colors.border },
-  inputWrap: { flex: 1 },
+  composerBox: { position: 'relative', padding: '9px', paddingRight: '51px', backgroundColor: colors.raised, borderRadius: '15px', borderWidth: '1px', borderColor: colors.border },
+  inputWrap: { width: '100%' },
   input: { width: '100%', height: '36px', fontSize: '15px', color: colors.text, backgroundColor: 'transparent', padding: '7px' },
-  sendActive: { width: '34px', height: '34px', lineHeight: '34px', textAlign: 'center', color: colors.bg, backgroundColor: colors.blue, borderRadius: '99px', fontSize: '18px', fontWeight: '600' },
-  sendDisabled: { width: '34px', height: '34px', lineHeight: '34px', textAlign: 'center', color: colors.faint, backgroundColor: '#34322E', borderRadius: '99px', fontSize: '18px' },
+  sendActive: { position: 'absolute', right: '9px', bottom: '9px', width: '34px', height: '34px', lineHeight: '34px', textAlign: 'center', color: colors.bg, backgroundColor: colors.blue, borderRadius: '99px', fontSize: '18px', fontWeight: '600' },
+  sendDisabled: { position: 'absolute', right: '9px', bottom: '9px', width: '34px', height: '34px', lineHeight: '34px', textAlign: 'center', color: colors.faint, backgroundColor: '#34322E', borderRadius: '99px', fontSize: '18px' },
   composerFoot: { display: 'flex', flexDirection: 'row', justifyContent: 'space-between', paddingTop: '10px' },
   footText: { fontSize: '8px', fontFamily: 'monospace', letterSpacing: '0.7px', color: colors.faint },
   footLink: { fontSize: '10px', color: colors.dim },
@@ -342,7 +382,7 @@ const styles = {
   connectCopy: { fontSize: '14px', lineHeight: '21px', color: colors.dim },
   field: { display: 'flex', flexDirection: 'column', gap: '7px' },
   fieldLabel: { fontSize: '9px', fontFamily: 'monospace', letterSpacing: '1.4px', color: colors.faint },
-  fieldInput: { height: '44px', fontSize: '15px', color: colors.text, backgroundColor: colors.raised, borderRadius: '12px', padding: '11px', borderWidth: '1px', borderColor: colors.border },
+  fieldInput: { width: '100%', height: '44px', fontSize: '15px', color: colors.text, backgroundColor: colors.raised, borderRadius: '12px', padding: '11px', borderWidth: '1px', borderColor: colors.border },
   connectButton: { height: '48px', lineHeight: '48px', textAlign: 'center', fontSize: '16px', fontWeight: '600', color: colors.bg, backgroundColor: colors.blue, borderRadius: '14px', marginTop: '6px' },
   connectButtonBusy: { height: '48px', lineHeight: '48px', textAlign: 'center', fontSize: '16px', fontWeight: '600', color: colors.faint, backgroundColor: '#34322E', borderRadius: '14px', marginTop: '6px' },
   connectFoot: { fontSize: '9px', fontFamily: 'monospace', letterSpacing: '0.8px', color: colors.faint, textAlign: 'center', marginTop: 'auto', paddingBottom: '8px' },

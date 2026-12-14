@@ -121,6 +121,24 @@ export const tokenStore = {
   },
 }
 
+const lastThreadKey = 'frange.lastThread'
+
+/** The active conversation, so a cold start resumes where the user left off. */
+export const threadStore = {
+  load(): string | null {
+    return readStored(lastThreadKey)
+  },
+  save(threadId: string): void {
+    writeStored(lastThreadKey, threadId)
+  },
+  /** A new id for a fresh conversation, persisted immediately. */
+  fresh(): string {
+    const id = `frange-${Date.now()}`
+    writeStored(lastThreadKey, id)
+    return id
+  },
+}
+
 /** The whole connection, so the connect screen can survive an app restart. */
 export const configStore = {
   load(): BridgeConfig | null {

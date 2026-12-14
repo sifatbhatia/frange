@@ -93,6 +93,15 @@ dependencies {
   implementation("org.lynxsdk.lynx:lynx-service-image:4.2.0")
   implementation("org.lynxsdk.lynx:lynx-service-log:4.2.0")
   implementation("org.lynxsdk.lynx:lynx-service-http:4.2.0")
+  // XElement registry + the extended elements the Lynx bundle uses (input, svg).
+  // Without these the native host logs "No BehaviorController defined for class input/svg"
+  // and the elements render nothing.
+  implementation("org.lynxsdk.lynx:xelement:4.2.0") {
+    exclude(group = "org.lynxsdk.lynx")
+  }
+  implementation("org.lynxsdk.lynx:xelement-input:4.2.0")
+  implementation("org.lynxsdk.lynx:xelement-svg:4.2.0")
+  implementation("org.lynxsdk.lynx:xelement-blur-view:4.2.0")
   implementation("com.facebook.fresco:fresco:2.3.0")
   implementation("com.facebook.fresco:animated-gif:2.3.0")
   implementation("com.facebook.fresco:animated-webp:2.3.0")

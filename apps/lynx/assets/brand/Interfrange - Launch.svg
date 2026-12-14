@@ -1,0 +1,1055 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-65 -126 1124 421" width="1124" height="421" role="img" aria-labelledby="ititle"><title id="ititle">Interfrange</title>
+<style>
+.launch-trace-0 { animation: launch-draw-0 2.06s linear 1 both; }
+@keyframes launch-draw-0 {
+0.000000% { stroke-dashoffset: 127.46619px; opacity: 0; }
+1.515152% { stroke-dashoffset: 127.46619px; opacity: 0; }
+3.030303% { stroke-dashoffset: 127.46619px; opacity: 0; }
+4.545455% { stroke-dashoffset: 127.46619px; opacity: 0; }
+6.060606% { stroke-dashoffset: 127.46619px; opacity: 0; }
+7.575758% { stroke-dashoffset: 127.46619px; opacity: 0; }
+9.090909% { stroke-dashoffset: 127.46619px; opacity: 0; }
+10.606061% { stroke-dashoffset: 127.46619px; opacity: 0; }
+12.121212% { stroke-dashoffset: 127.46619px; opacity: 0; }
+13.636364% { stroke-dashoffset: 127.46619px; opacity: 0; }
+15.151515% { stroke-dashoffset: 127.46619px; opacity: 0; }
+16.666667% { stroke-dashoffset: 127.46619px; opacity: 0; }
+18.181818% { stroke-dashoffset: 127.46619px; opacity: 0; }
+19.696970% { stroke-dashoffset: 127.46619px; opacity: 0; }
+21.212121% { stroke-dashoffset: 127.46619px; opacity: 0; }
+22.727273% { stroke-dashoffset: 127.46619px; opacity: 0; }
+24.242424% { stroke-dashoffset: 127.46619px; opacity: 0; }
+25.757576% { stroke-dashoffset: 126.24008px; opacity: 1; }
+27.272727% { stroke-dashoffset: 122.66839px; opacity: 1; }
+28.787879% { stroke-dashoffset: 117.06304px; opacity: 1; }
+30.303030% { stroke-dashoffset: 109.73643px; opacity: 1; }
+31.818182% { stroke-dashoffset: 101.00096px; opacity: 1; }
+33.333333% { stroke-dashoffset: 91.16904px; opacity: 1; }
+34.848485% { stroke-dashoffset: 80.55307px; opacity: 1; }
+36.363636% { stroke-dashoffset: 69.46546px; opacity: 1; }
+37.878788% { stroke-dashoffset: 58.21861px; opacity: 1; }
+39.393939% { stroke-dashoffset: 47.12493px; opacity: 1; }
+40.909091% { stroke-dashoffset: 36.49683px; opacity: 1; }
+42.424242% { stroke-dashoffset: 26.64671px; opacity: 1; }
+43.939394% { stroke-dashoffset: 17.88698px; opacity: 1; }
+45.454545% { stroke-dashoffset: 10.53003px; opacity: 1; }
+46.969697% { stroke-dashoffset: 4.88828px; opacity: 1; }
+48.484848% { stroke-dashoffset: 1.27414px; opacity: 1; }
+50.000000% { stroke-dashoffset: 0.00000px; opacity: 1; }
+51.515152% { stroke-dashoffset: 0.00000px; opacity: 1; }
+53.030303% { stroke-dashoffset: 0.00000px; opacity: 1; }
+54.545455% { stroke-dashoffset: 0.00000px; opacity: 1; }
+56.060606% { stroke-dashoffset: 0.00000px; opacity: 1; }
+57.575758% { stroke-dashoffset: 0.00000px; opacity: 1; }
+59.090909% { stroke-dashoffset: 0.00000px; opacity: 1; }
+60.606061% { stroke-dashoffset: 0.00000px; opacity: 1; }
+62.121212% { stroke-dashoffset: 0.00000px; opacity: 1; }
+63.636364% { stroke-dashoffset: 0.00000px; opacity: 1; }
+65.151515% { stroke-dashoffset: 0.00000px; opacity: 1; }
+66.666667% { stroke-dashoffset: 0.00000px; opacity: 1; }
+68.181818% { stroke-dashoffset: 0.00000px; opacity: 1; }
+69.696970% { stroke-dashoffset: 0.00000px; opacity: 1; }
+71.212121% { stroke-dashoffset: 0.00000px; opacity: 1; }
+72.727273% { stroke-dashoffset: 0.00000px; opacity: 1; }
+74.242424% { stroke-dashoffset: 0.00000px; opacity: 1; }
+75.757576% { stroke-dashoffset: 0.00000px; opacity: 1; }
+77.272727% { stroke-dashoffset: 0.00000px; opacity: 1; }
+78.787879% { stroke-dashoffset: 0.00000px; opacity: 1; }
+80.303030% { stroke-dashoffset: 0.00000px; opacity: 1; }
+81.818182% { stroke-dashoffset: 0.00000px; opacity: 1; }
+83.333333% { stroke-dashoffset: 0.00000px; opacity: 1; }
+84.848485% { stroke-dashoffset: 0.00000px; opacity: 1; }
+86.363636% { stroke-dashoffset: 0.00000px; opacity: 1; }
+87.878788% { stroke-dashoffset: 0.00000px; opacity: 1; }
+89.393939% { stroke-dashoffset: 0.00000px; opacity: 1; }
+90.909091% { stroke-dashoffset: 0.00000px; opacity: 1; }
+92.424242% { stroke-dashoffset: 0.00000px; opacity: 1; }
+93.939394% { stroke-dashoffset: 0.00000px; opacity: 1; }
+95.454545% { stroke-dashoffset: 0.00000px; opacity: 1; }
+96.969697% { stroke-dashoffset: 0.00000px; opacity: 1; }
+98.484848% { stroke-dashoffset: 0.00000px; opacity: 1; }
+100.000000% { stroke-dashoffset: 0.00000px; opacity: 1; }
+}
+.launch-cover-0 { animation: launch-solid-0 2.06s linear 1 both; }
+@keyframes launch-solid-0 {
+0.000000% { opacity: 0; }
+1.515152% { opacity: 0; }
+3.030303% { opacity: 0; }
+4.545455% { opacity: 0; }
+6.060606% { opacity: 0; }
+7.575758% { opacity: 0; }
+9.090909% { opacity: 0; }
+10.606061% { opacity: 0; }
+12.121212% { opacity: 0; }
+13.636364% { opacity: 0; }
+15.151515% { opacity: 0; }
+16.666667% { opacity: 0; }
+18.181818% { opacity: 0; }
+19.696970% { opacity: 0; }
+21.212121% { opacity: 0; }
+22.727273% { opacity: 0; }
+24.242424% { opacity: 0; }
+25.757576% { opacity: 0; }
+27.272727% { opacity: 0; }
+28.787879% { opacity: 0; }
+30.303030% { opacity: 0; }
+31.818182% { opacity: 0; }
+33.333333% { opacity: 0; }
+34.848485% { opacity: 0; }
+36.363636% { opacity: 0; }
+37.878788% { opacity: 0; }
+39.393939% { opacity: 0; }
+40.909091% { opacity: 0; }
+42.424242% { opacity: 0; }
+43.939394% { opacity: 0; }
+45.454545% { opacity: 0; }
+46.969697% { opacity: 0; }
+48.484848% { opacity: 0; }
+50.000000% { opacity: 1; }
+51.515152% { opacity: 1; }
+53.030303% { opacity: 1; }
+54.545455% { opacity: 1; }
+56.060606% { opacity: 1; }
+57.575758% { opacity: 1; }
+59.090909% { opacity: 1; }
+60.606061% { opacity: 1; }
+62.121212% { opacity: 1; }
+63.636364% { opacity: 1; }
+65.151515% { opacity: 1; }
+66.666667% { opacity: 1; }
+68.181818% { opacity: 1; }
+69.696970% { opacity: 1; }
+71.212121% { opacity: 1; }
+72.727273% { opacity: 1; }
+74.242424% { opacity: 1; }
+75.757576% { opacity: 1; }
+77.272727% { opacity: 1; }
+78.787879% { opacity: 1; }
+80.303030% { opacity: 1; }
+81.818182% { opacity: 1; }
+83.333333% { opacity: 1; }
+84.848485% { opacity: 1; }
+86.363636% { opacity: 1; }
+87.878788% { opacity: 1; }
+89.393939% { opacity: 1; }
+90.909091% { opacity: 1; }
+92.424242% { opacity: 1; }
+93.939394% { opacity: 1; }
+95.454545% { opacity: 1; }
+96.969697% { opacity: 1; }
+98.484848% { opacity: 1; }
+100.000000% { opacity: 1; }
+}
+.launch-arc-0 { animation: launch-push-0 2.06s linear 1 both; }
+@keyframes launch-push-0 {
+0.000000% { transform: translateX(0.00000px); }
+1.515152% { transform: translateX(0.00000px); }
+3.030303% { transform: translateX(0.00000px); }
+4.545455% { transform: translateX(0.00000px); }
+6.060606% { transform: translateX(0.00000px); }
+7.575758% { transform: translateX(0.00000px); }
+9.090909% { transform: translateX(0.00000px); }
+10.606061% { transform: translateX(0.00000px); }
+12.121212% { transform: translateX(0.00000px); }
+13.636364% { transform: translateX(0.00000px); }
+15.151515% { transform: translateX(0.00000px); }
+16.666667% { transform: translateX(0.00000px); }
+18.181818% { transform: translateX(0.00000px); }
+19.696970% { transform: translateX(0.00000px); }
+21.212121% { transform: translateX(0.00000px); }
+22.727273% { transform: translateX(0.00000px); }
+24.242424% { transform: translateX(0.00000px); }
+25.757576% { transform: translateX(0.00000px); }
+27.272727% { transform: translateX(0.00000px); }
+28.787879% { transform: translateX(0.00000px); }
+30.303030% { transform: translateX(0.00000px); }
+31.818182% { transform: translateX(0.00000px); }
+33.333333% { transform: translateX(0.00000px); }
+34.848485% { transform: translateX(0.00000px); }
+36.363636% { transform: translateX(0.00000px); }
+37.878788% { transform: translateX(0.00000px); }
+39.393939% { transform: translateX(0.00000px); }
+40.909091% { transform: translateX(0.00000px); }
+42.424242% { transform: translateX(0.00000px); }
+43.939394% { transform: translateX(0.00000px); }
+45.454545% { transform: translateX(0.00000px); }
+46.969697% { transform: translateX(0.00000px); }
+48.484848% { transform: translateX(0.00000px); }
+50.000000% { transform: translateX(0.02010px); }
+51.515152% { transform: translateX(0.30957px); }
+53.030303% { transform: translateX(0.85782px); }
+54.545455% { transform: translateX(1.55538px); }
+56.060606% { transform: translateX(2.29279px); }
+57.575758% { transform: translateX(2.96059px); }
+59.090909% { transform: translateX(3.44933px); }
+60.606061% { transform: translateX(3.64953px); }
+62.121212% { transform: translateX(3.58323px); }
+63.636364% { transform: translateX(3.38583px); }
+65.151515% { transform: translateX(3.08389px); }
+66.666667% { transform: translateX(2.70370px); }
+68.181818% { transform: translateX(2.27157px); }
+69.696970% { transform: translateX(1.81379px); }
+71.212121% { transform: translateX(1.35664px); }
+72.727273% { transform: translateX(0.92643px); }
+74.242424% { transform: translateX(0.54944px); }
+75.757576% { transform: translateX(0.25196px); }
+77.272727% { transform: translateX(0.06030px); }
+78.787879% { transform: translateX(0.00000px); }
+80.303030% { transform: translateX(0.00000px); }
+81.818182% { transform: translateX(0.00000px); }
+83.333333% { transform: translateX(0.00000px); }
+84.848485% { transform: translateX(0.00000px); }
+86.363636% { transform: translateX(0.00000px); }
+87.878788% { transform: translateX(0.00000px); }
+89.393939% { transform: translateX(0.00000px); }
+90.909091% { transform: translateX(0.00000px); }
+92.424242% { transform: translateX(0.00000px); }
+93.939394% { transform: translateX(0.00000px); }
+95.454545% { transform: translateX(0.00000px); }
+96.969697% { transform: translateX(0.00000px); }
+98.484848% { transform: translateX(0.00000px); }
+100.000000% { transform: translateX(0.00000px); }
+}
+.launch-trace-1 { animation: launch-draw-1 2.06s linear 1 both; }
+@keyframes launch-draw-1 {
+0.000000% { stroke-dashoffset: 127.69399px; opacity: 0; }
+1.515152% { stroke-dashoffset: 127.69399px; opacity: 0; }
+3.030303% { stroke-dashoffset: 127.69399px; opacity: 0; }
+4.545455% { stroke-dashoffset: 127.69399px; opacity: 0; }
+6.060606% { stroke-dashoffset: 127.69399px; opacity: 0; }
+7.575758% { stroke-dashoffset: 127.69399px; opacity: 0; }
+9.090909% { stroke-dashoffset: 127.69399px; opacity: 0; }
+10.606061% { stroke-dashoffset: 127.69399px; opacity: 0; }
+12.121212% { stroke-dashoffset: 127.69399px; opacity: 0; }
+13.636364% { stroke-dashoffset: 127.69399px; opacity: 0; }
+15.151515% { stroke-dashoffset: 127.69399px; opacity: 0; }
+16.666667% { stroke-dashoffset: 127.69399px; opacity: 0; }
+18.181818% { stroke-dashoffset: 127.69399px; opacity: 0; }
+19.696970% { stroke-dashoffset: 127.69399px; opacity: 0; }
+21.212121% { stroke-dashoffset: 127.69399px; opacity: 0; }
+22.727273% { stroke-dashoffset: 127.69399px; opacity: 0; }
+24.242424% { stroke-dashoffset: 127.69399px; opacity: 0; }
+25.757576% { stroke-dashoffset: 126.46568px; opacity: 1; }
+27.272727% { stroke-dashoffset: 122.88762px; opacity: 1; }
+28.787879% { stroke-dashoffset: 117.27225px; opacity: 1; }
+30.303030% { stroke-dashoffset: 109.93254px; opacity: 1; }
+31.818182% { stroke-dashoffset: 101.18146px; opacity: 1; }
+33.333333% { stroke-dashoffset: 91.33197px; opacity: 1; }
+34.848485% { stroke-dashoffset: 80.69703px; opacity: 1; }
+36.363636% { stroke-dashoffset: 69.58960px; opacity: 1; }
+37.878788% { stroke-dashoffset: 58.32265px; opacity: 1; }
+39.393939% { stroke-dashoffset: 47.20915px; opacity: 1; }
+40.909091% { stroke-dashoffset: 36.56206px; opacity: 1; }
+42.424242% { stroke-dashoffset: 26.69433px; opacity: 1; }
+43.939394% { stroke-dashoffset: 17.91894px; opacity: 1; }
+45.454545% { stroke-dashoffset: 10.54885px; opacity: 1; }
+46.969697% { stroke-dashoffset: 4.89702px; opacity: 1; }
+48.484848% { stroke-dashoffset: 1.27642px; opacity: 1; }
+50.000000% { stroke-dashoffset: 0.00000px; opacity: 1; }
+51.515152% { stroke-dashoffset: 0.00000px; opacity: 1; }
+53.030303% { stroke-dashoffset: 0.00000px; opacity: 1; }
+54.545455% { stroke-dashoffset: 0.00000px; opacity: 1; }
+56.060606% { stroke-dashoffset: 0.00000px; opacity: 1; }
+57.575758% { stroke-dashoffset: 0.00000px; opacity: 1; }
+59.090909% { stroke-dashoffset: 0.00000px; opacity: 1; }
+60.606061% { stroke-dashoffset: 0.00000px; opacity: 1; }
+62.121212% { stroke-dashoffset: 0.00000px; opacity: 1; }
+63.636364% { stroke-dashoffset: 0.00000px; opacity: 1; }
+65.151515% { stroke-dashoffset: 0.00000px; opacity: 1; }
+66.666667% { stroke-dashoffset: 0.00000px; opacity: 1; }
+68.181818% { stroke-dashoffset: 0.00000px; opacity: 1; }
+69.696970% { stroke-dashoffset: 0.00000px; opacity: 1; }
+71.212121% { stroke-dashoffset: 0.00000px; opacity: 1; }
+72.727273% { stroke-dashoffset: 0.00000px; opacity: 1; }
+74.242424% { stroke-dashoffset: 0.00000px; opacity: 1; }
+75.757576% { stroke-dashoffset: 0.00000px; opacity: 1; }
+77.272727% { stroke-dashoffset: 0.00000px; opacity: 1; }
+78.787879% { stroke-dashoffset: 0.00000px; opacity: 1; }
+80.303030% { stroke-dashoffset: 0.00000px; opacity: 1; }
+81.818182% { stroke-dashoffset: 0.00000px; opacity: 1; }
+83.333333% { stroke-dashoffset: 0.00000px; opacity: 1; }
+84.848485% { stroke-dashoffset: 0.00000px; opacity: 1; }
+86.363636% { stroke-dashoffset: 0.00000px; opacity: 1; }
+87.878788% { stroke-dashoffset: 0.00000px; opacity: 1; }
+89.393939% { stroke-dashoffset: 0.00000px; opacity: 1; }
+90.909091% { stroke-dashoffset: 0.00000px; opacity: 1; }
+92.424242% { stroke-dashoffset: 0.00000px; opacity: 1; }
+93.939394% { stroke-dashoffset: 0.00000px; opacity: 1; }
+95.454545% { stroke-dashoffset: 0.00000px; opacity: 1; }
+96.969697% { stroke-dashoffset: 0.00000px; opacity: 1; }
+98.484848% { stroke-dashoffset: 0.00000px; opacity: 1; }
+100.000000% { stroke-dashoffset: 0.00000px; opacity: 1; }
+}
+.launch-cover-1 { animation: launch-solid-1 2.06s linear 1 both; }
+@keyframes launch-solid-1 {
+0.000000% { opacity: 0; }
+1.515152% { opacity: 0; }
+3.030303% { opacity: 0; }
+4.545455% { opacity: 0; }
+6.060606% { opacity: 0; }
+7.575758% { opacity: 0; }
+9.090909% { opacity: 0; }
+10.606061% { opacity: 0; }
+12.121212% { opacity: 0; }
+13.636364% { opacity: 0; }
+15.151515% { opacity: 0; }
+16.666667% { opacity: 0; }
+18.181818% { opacity: 0; }
+19.696970% { opacity: 0; }
+21.212121% { opacity: 0; }
+22.727273% { opacity: 0; }
+24.242424% { opacity: 0; }
+25.757576% { opacity: 0; }
+27.272727% { opacity: 0; }
+28.787879% { opacity: 0; }
+30.303030% { opacity: 0; }
+31.818182% { opacity: 0; }
+33.333333% { opacity: 0; }
+34.848485% { opacity: 0; }
+36.363636% { opacity: 0; }
+37.878788% { opacity: 0; }
+39.393939% { opacity: 0; }
+40.909091% { opacity: 0; }
+42.424242% { opacity: 0; }
+43.939394% { opacity: 0; }
+45.454545% { opacity: 0; }
+46.969697% { opacity: 0; }
+48.484848% { opacity: 0; }
+50.000000% { opacity: 1; }
+51.515152% { opacity: 1; }
+53.030303% { opacity: 1; }
+54.545455% { opacity: 1; }
+56.060606% { opacity: 1; }
+57.575758% { opacity: 1; }
+59.090909% { opacity: 1; }
+60.606061% { opacity: 1; }
+62.121212% { opacity: 1; }
+63.636364% { opacity: 1; }
+65.151515% { opacity: 1; }
+66.666667% { opacity: 1; }
+68.181818% { opacity: 1; }
+69.696970% { opacity: 1; }
+71.212121% { opacity: 1; }
+72.727273% { opacity: 1; }
+74.242424% { opacity: 1; }
+75.757576% { opacity: 1; }
+77.272727% { opacity: 1; }
+78.787879% { opacity: 1; }
+80.303030% { opacity: 1; }
+81.818182% { opacity: 1; }
+83.333333% { opacity: 1; }
+84.848485% { opacity: 1; }
+86.363636% { opacity: 1; }
+87.878788% { opacity: 1; }
+89.393939% { opacity: 1; }
+90.909091% { opacity: 1; }
+92.424242% { opacity: 1; }
+93.939394% { opacity: 1; }
+95.454545% { opacity: 1; }
+96.969697% { opacity: 1; }
+98.484848% { opacity: 1; }
+100.000000% { opacity: 1; }
+}
+.launch-arc-1 { animation: launch-push-1 2.06s linear 1 both; }
+@keyframes launch-push-1 {
+0.000000% { transform: translateX(-0.00000px); }
+1.515152% { transform: translateX(-0.00000px); }
+3.030303% { transform: translateX(-0.00000px); }
+4.545455% { transform: translateX(-0.00000px); }
+6.060606% { transform: translateX(-0.00000px); }
+7.575758% { transform: translateX(-0.00000px); }
+9.090909% { transform: translateX(-0.00000px); }
+10.606061% { transform: translateX(-0.00000px); }
+12.121212% { transform: translateX(-0.00000px); }
+13.636364% { transform: translateX(-0.00000px); }
+15.151515% { transform: translateX(-0.00000px); }
+16.666667% { transform: translateX(-0.00000px); }
+18.181818% { transform: translateX(-0.00000px); }
+19.696970% { transform: translateX(-0.00000px); }
+21.212121% { transform: translateX(-0.00000px); }
+22.727273% { transform: translateX(-0.00000px); }
+24.242424% { transform: translateX(-0.00000px); }
+25.757576% { transform: translateX(-0.00000px); }
+27.272727% { transform: translateX(-0.00000px); }
+28.787879% { transform: translateX(-0.00000px); }
+30.303030% { transform: translateX(-0.00000px); }
+31.818182% { transform: translateX(-0.00000px); }
+33.333333% { transform: translateX(-0.00000px); }
+34.848485% { transform: translateX(-0.00000px); }
+36.363636% { transform: translateX(-0.00000px); }
+37.878788% { transform: translateX(-0.00000px); }
+39.393939% { transform: translateX(-0.00000px); }
+40.909091% { transform: translateX(-0.00000px); }
+42.424242% { transform: translateX(-0.00000px); }
+43.939394% { transform: translateX(-0.00000px); }
+45.454545% { transform: translateX(-0.00000px); }
+46.969697% { transform: translateX(-0.00000px); }
+48.484848% { transform: translateX(-0.00000px); }
+50.000000% { transform: translateX(-0.02010px); }
+51.515152% { transform: translateX(-0.30957px); }
+53.030303% { transform: translateX(-0.85782px); }
+54.545455% { transform: translateX(-1.55538px); }
+56.060606% { transform: translateX(-2.29279px); }
+57.575758% { transform: translateX(-2.96059px); }
+59.090909% { transform: translateX(-3.44933px); }
+60.606061% { transform: translateX(-3.64953px); }
+62.121212% { transform: translateX(-3.58323px); }
+63.636364% { transform: translateX(-3.38583px); }
+65.151515% { transform: translateX(-3.08389px); }
+66.666667% { transform: translateX(-2.70370px); }
+68.181818% { transform: translateX(-2.27157px); }
+69.696970% { transform: translateX(-1.81379px); }
+71.212121% { transform: translateX(-1.35664px); }
+72.727273% { transform: translateX(-0.92643px); }
+74.242424% { transform: translateX(-0.54944px); }
+75.757576% { transform: translateX(-0.25196px); }
+77.272727% { transform: translateX(-0.06030px); }
+78.787879% { transform: translateX(-0.00000px); }
+80.303030% { transform: translateX(-0.00000px); }
+81.818182% { transform: translateX(-0.00000px); }
+83.333333% { transform: translateX(-0.00000px); }
+84.848485% { transform: translateX(-0.00000px); }
+86.363636% { transform: translateX(-0.00000px); }
+87.878788% { transform: translateX(-0.00000px); }
+89.393939% { transform: translateX(-0.00000px); }
+90.909091% { transform: translateX(-0.00000px); }
+92.424242% { transform: translateX(-0.00000px); }
+93.939394% { transform: translateX(-0.00000px); }
+95.454545% { transform: translateX(-0.00000px); }
+96.969697% { transform: translateX(-0.00000px); }
+98.484848% { transform: translateX(-0.00000px); }
+100.000000% { transform: translateX(-0.00000px); }
+}
+.launch-trace-2 { animation: launch-draw-2 2.06s linear 1 both; }
+@keyframes launch-draw-2 {
+0.000000% { stroke-dashoffset: 75.80157px; opacity: 0; }
+1.515152% { stroke-dashoffset: 75.80157px; opacity: 0; }
+3.030303% { stroke-dashoffset: 75.80157px; opacity: 0; }
+4.545455% { stroke-dashoffset: 75.41386px; opacity: 1; }
+6.060606% { stroke-dashoffset: 73.16113px; opacity: 1; }
+7.575758% { stroke-dashoffset: 69.17222px; opacity: 1; }
+9.090909% { stroke-dashoffset: 63.76098px; opacity: 1; }
+10.606061% { stroke-dashoffset: 57.24131px; opacity: 1; }
+12.121212% { stroke-dashoffset: 49.92705px; opacity: 1; }
+13.636364% { stroke-dashoffset: 42.13208px; opacity: 1; }
+15.151515% { stroke-dashoffset: 34.17028px; opacity: 1; }
+16.666667% { stroke-dashoffset: 26.35551px; opacity: 1; }
+18.181818% { stroke-dashoffset: 19.00164px; opacity: 1; }
+19.696970% { stroke-dashoffset: 12.42254px; opacity: 1; }
+21.212121% { stroke-dashoffset: 6.93208px; opacity: 1; }
+22.727273% { stroke-dashoffset: 2.84413px; opacity: 1; }
+24.242424% { stroke-dashoffset: 0.47255px; opacity: 1; }
+25.757576% { stroke-dashoffset: 0.00000px; opacity: 1; }
+27.272727% { stroke-dashoffset: 0.00000px; opacity: 1; }
+28.787879% { stroke-dashoffset: 0.00000px; opacity: 1; }
+30.303030% { stroke-dashoffset: 0.00000px; opacity: 1; }
+31.818182% { stroke-dashoffset: 0.00000px; opacity: 1; }
+33.333333% { stroke-dashoffset: 0.00000px; opacity: 1; }
+34.848485% { stroke-dashoffset: 0.00000px; opacity: 1; }
+36.363636% { stroke-dashoffset: 0.00000px; opacity: 1; }
+37.878788% { stroke-dashoffset: 0.00000px; opacity: 1; }
+39.393939% { stroke-dashoffset: 0.00000px; opacity: 1; }
+40.909091% { stroke-dashoffset: 0.00000px; opacity: 1; }
+42.424242% { stroke-dashoffset: 0.00000px; opacity: 1; }
+43.939394% { stroke-dashoffset: 0.00000px; opacity: 1; }
+45.454545% { stroke-dashoffset: 0.00000px; opacity: 1; }
+46.969697% { stroke-dashoffset: 0.00000px; opacity: 1; }
+48.484848% { stroke-dashoffset: 0.00000px; opacity: 1; }
+50.000000% { stroke-dashoffset: 0.00000px; opacity: 1; }
+51.515152% { stroke-dashoffset: 0.00000px; opacity: 1; }
+53.030303% { stroke-dashoffset: 0.00000px; opacity: 1; }
+54.545455% { stroke-dashoffset: 0.00000px; opacity: 1; }
+56.060606% { stroke-dashoffset: 0.00000px; opacity: 1; }
+57.575758% { stroke-dashoffset: 0.00000px; opacity: 1; }
+59.090909% { stroke-dashoffset: 0.00000px; opacity: 1; }
+60.606061% { stroke-dashoffset: 0.00000px; opacity: 1; }
+62.121212% { stroke-dashoffset: 0.00000px; opacity: 1; }
+63.636364% { stroke-dashoffset: 0.00000px; opacity: 1; }
+65.151515% { stroke-dashoffset: 0.00000px; opacity: 1; }
+66.666667% { stroke-dashoffset: 0.00000px; opacity: 1; }
+68.181818% { stroke-dashoffset: 0.00000px; opacity: 1; }
+69.696970% { stroke-dashoffset: 0.00000px; opacity: 1; }
+71.212121% { stroke-dashoffset: 0.00000px; opacity: 1; }
+72.727273% { stroke-dashoffset: 0.00000px; opacity: 1; }
+74.242424% { stroke-dashoffset: 0.00000px; opacity: 1; }
+75.757576% { stroke-dashoffset: 0.00000px; opacity: 1; }
+77.272727% { stroke-dashoffset: 0.00000px; opacity: 1; }
+78.787879% { stroke-dashoffset: 0.00000px; opacity: 1; }
+80.303030% { stroke-dashoffset: 0.00000px; opacity: 1; }
+81.818182% { stroke-dashoffset: 0.00000px; opacity: 1; }
+83.333333% { stroke-dashoffset: 0.00000px; opacity: 1; }
+84.848485% { stroke-dashoffset: 0.00000px; opacity: 1; }
+86.363636% { stroke-dashoffset: 0.00000px; opacity: 1; }
+87.878788% { stroke-dashoffset: 0.00000px; opacity: 1; }
+89.393939% { stroke-dashoffset: 0.00000px; opacity: 1; }
+90.909091% { stroke-dashoffset: 0.00000px; opacity: 1; }
+92.424242% { stroke-dashoffset: 0.00000px; opacity: 1; }
+93.939394% { stroke-dashoffset: 0.00000px; opacity: 1; }
+95.454545% { stroke-dashoffset: 0.00000px; opacity: 1; }
+96.969697% { stroke-dashoffset: 0.00000px; opacity: 1; }
+98.484848% { stroke-dashoffset: 0.00000px; opacity: 1; }
+100.000000% { stroke-dashoffset: 0.00000px; opacity: 1; }
+}
+.launch-cover-2 { animation: launch-solid-2 2.06s linear 1 both; }
+@keyframes launch-solid-2 {
+0.000000% { opacity: 0; }
+1.515152% { opacity: 0; }
+3.030303% { opacity: 0; }
+4.545455% { opacity: 0; }
+6.060606% { opacity: 0; }
+7.575758% { opacity: 0; }
+9.090909% { opacity: 0; }
+10.606061% { opacity: 0; }
+12.121212% { opacity: 0; }
+13.636364% { opacity: 0; }
+15.151515% { opacity: 0; }
+16.666667% { opacity: 0; }
+18.181818% { opacity: 0; }
+19.696970% { opacity: 0; }
+21.212121% { opacity: 0; }
+22.727273% { opacity: 0; }
+24.242424% { opacity: 0; }
+25.757576% { opacity: 1; }
+27.272727% { opacity: 1; }
+28.787879% { opacity: 1; }
+30.303030% { opacity: 1; }
+31.818182% { opacity: 1; }
+33.333333% { opacity: 1; }
+34.848485% { opacity: 1; }
+36.363636% { opacity: 1; }
+37.878788% { opacity: 1; }
+39.393939% { opacity: 1; }
+40.909091% { opacity: 1; }
+42.424242% { opacity: 1; }
+43.939394% { opacity: 1; }
+45.454545% { opacity: 1; }
+46.969697% { opacity: 1; }
+48.484848% { opacity: 1; }
+50.000000% { opacity: 1; }
+51.515152% { opacity: 1; }
+53.030303% { opacity: 1; }
+54.545455% { opacity: 1; }
+56.060606% { opacity: 1; }
+57.575758% { opacity: 1; }
+59.090909% { opacity: 1; }
+60.606061% { opacity: 1; }
+62.121212% { opacity: 1; }
+63.636364% { opacity: 1; }
+65.151515% { opacity: 1; }
+66.666667% { opacity: 1; }
+68.181818% { opacity: 1; }
+69.696970% { opacity: 1; }
+71.212121% { opacity: 1; }
+72.727273% { opacity: 1; }
+74.242424% { opacity: 1; }
+75.757576% { opacity: 1; }
+77.272727% { opacity: 1; }
+78.787879% { opacity: 1; }
+80.303030% { opacity: 1; }
+81.818182% { opacity: 1; }
+83.333333% { opacity: 1; }
+84.848485% { opacity: 1; }
+86.363636% { opacity: 1; }
+87.878788% { opacity: 1; }
+89.393939% { opacity: 1; }
+90.909091% { opacity: 1; }
+92.424242% { opacity: 1; }
+93.939394% { opacity: 1; }
+95.454545% { opacity: 1; }
+96.969697% { opacity: 1; }
+98.484848% { opacity: 1; }
+100.000000% { opacity: 1; }
+}
+.launch-arc-2 { animation: launch-push-2 2.06s linear 1 both; }
+@keyframes launch-push-2 {
+0.000000% { transform: translateX(0.00000px); }
+1.515152% { transform: translateX(0.00000px); }
+3.030303% { transform: translateX(0.00000px); }
+4.545455% { transform: translateX(0.00000px); }
+6.060606% { transform: translateX(0.00000px); }
+7.575758% { transform: translateX(0.00000px); }
+9.090909% { transform: translateX(0.00000px); }
+10.606061% { transform: translateX(0.00000px); }
+12.121212% { transform: translateX(0.00000px); }
+13.636364% { transform: translateX(0.00000px); }
+15.151515% { transform: translateX(0.00000px); }
+16.666667% { transform: translateX(0.00000px); }
+18.181818% { transform: translateX(0.00000px); }
+19.696970% { transform: translateX(0.00000px); }
+21.212121% { transform: translateX(0.00000px); }
+22.727273% { transform: translateX(0.00000px); }
+24.242424% { transform: translateX(0.00000px); }
+25.757576% { transform: translateX(0.00000px); }
+27.272727% { transform: translateX(0.00000px); }
+28.787879% { transform: translateX(0.00000px); }
+30.303030% { transform: translateX(0.00000px); }
+31.818182% { transform: translateX(0.00000px); }
+33.333333% { transform: translateX(0.00000px); }
+34.848485% { transform: translateX(0.00000px); }
+36.363636% { transform: translateX(0.00000px); }
+37.878788% { transform: translateX(0.00000px); }
+39.393939% { transform: translateX(0.00000px); }
+40.909091% { transform: translateX(0.00000px); }
+42.424242% { transform: translateX(0.00000px); }
+43.939394% { transform: translateX(0.00000px); }
+45.454545% { transform: translateX(0.00000px); }
+46.969697% { transform: translateX(0.00000px); }
+48.484848% { transform: translateX(0.00000px); }
+50.000000% { transform: translateX(0.03910px); }
+51.515152% { transform: translateX(0.60218px); }
+53.030303% { transform: translateX(1.66863px); }
+54.545455% { transform: translateX(3.02553px); }
+56.060606% { transform: translateX(4.45995px); }
+57.575758% { transform: translateX(5.75896px); }
+59.090909% { transform: translateX(6.70965px); }
+60.606061% { transform: translateX(7.09908px); }
+62.121212% { transform: translateX(6.97013px); }
+63.636364% { transform: translateX(6.58613px); }
+65.151515% { transform: translateX(5.99879px); }
+66.666667% { transform: translateX(5.25926px); }
+68.181818% { transform: translateX(4.41868px); }
+69.696970% { transform: translateX(3.52819px); }
+71.212121% { transform: translateX(2.63895px); }
+72.727273% { transform: translateX(1.80209px); }
+74.242424% { transform: translateX(1.06877px); }
+75.757576% { transform: translateX(0.49012px); }
+77.272727% { transform: translateX(0.11730px); }
+78.787879% { transform: translateX(0.00000px); }
+80.303030% { transform: translateX(0.00000px); }
+81.818182% { transform: translateX(0.00000px); }
+83.333333% { transform: translateX(0.00000px); }
+84.848485% { transform: translateX(0.00000px); }
+86.363636% { transform: translateX(0.00000px); }
+87.878788% { transform: translateX(0.00000px); }
+89.393939% { transform: translateX(0.00000px); }
+90.909091% { transform: translateX(0.00000px); }
+92.424242% { transform: translateX(0.00000px); }
+93.939394% { transform: translateX(0.00000px); }
+95.454545% { transform: translateX(0.00000px); }
+96.969697% { transform: translateX(0.00000px); }
+98.484848% { transform: translateX(0.00000px); }
+100.000000% { transform: translateX(0.00000px); }
+}
+.launch-trace-3 { animation: launch-draw-3 2.06s linear 1 both; }
+@keyframes launch-draw-3 {
+0.000000% { stroke-dashoffset: 75.60729px; opacity: 0; }
+1.515152% { stroke-dashoffset: 75.60729px; opacity: 0; }
+3.030303% { stroke-dashoffset: 75.60729px; opacity: 0; }
+4.545455% { stroke-dashoffset: 75.22058px; opacity: 1; }
+6.060606% { stroke-dashoffset: 72.97363px; opacity: 1; }
+7.575758% { stroke-dashoffset: 68.99493px; opacity: 1; }
+9.090909% { stroke-dashoffset: 63.59757px; opacity: 1; }
+10.606061% { stroke-dashoffset: 57.09460px; opacity: 1; }
+12.121212% { stroke-dashoffset: 49.79909px; opacity: 1; }
+13.636364% { stroke-dashoffset: 42.02410px; opacity: 1; }
+15.151515% { stroke-dashoffset: 34.08271px; opacity: 1; }
+16.666667% { stroke-dashoffset: 26.28796px; opacity: 1; }
+18.181818% { stroke-dashoffset: 18.95294px; opacity: 1; }
+19.696970% { stroke-dashoffset: 12.39070px; opacity: 1; }
+21.212121% { stroke-dashoffset: 6.91431px; opacity: 1; }
+22.727273% { stroke-dashoffset: 2.83684px; opacity: 1; }
+24.242424% { stroke-dashoffset: 0.47134px; opacity: 1; }
+25.757576% { stroke-dashoffset: 0.00000px; opacity: 1; }
+27.272727% { stroke-dashoffset: 0.00000px; opacity: 1; }
+28.787879% { stroke-dashoffset: 0.00000px; opacity: 1; }
+30.303030% { stroke-dashoffset: 0.00000px; opacity: 1; }
+31.818182% { stroke-dashoffset: 0.00000px; opacity: 1; }
+33.333333% { stroke-dashoffset: 0.00000px; opacity: 1; }
+34.848485% { stroke-dashoffset: 0.00000px; opacity: 1; }
+36.363636% { stroke-dashoffset: 0.00000px; opacity: 1; }
+37.878788% { stroke-dashoffset: 0.00000px; opacity: 1; }
+39.393939% { stroke-dashoffset: 0.00000px; opacity: 1; }
+40.909091% { stroke-dashoffset: 0.00000px; opacity: 1; }
+42.424242% { stroke-dashoffset: 0.00000px; opacity: 1; }
+43.939394% { stroke-dashoffset: 0.00000px; opacity: 1; }
+45.454545% { stroke-dashoffset: 0.00000px; opacity: 1; }
+46.969697% { stroke-dashoffset: 0.00000px; opacity: 1; }
+48.484848% { stroke-dashoffset: 0.00000px; opacity: 1; }
+50.000000% { stroke-dashoffset: 0.00000px; opacity: 1; }
+51.515152% { stroke-dashoffset: 0.00000px; opacity: 1; }
+53.030303% { stroke-dashoffset: 0.00000px; opacity: 1; }
+54.545455% { stroke-dashoffset: 0.00000px; opacity: 1; }
+56.060606% { stroke-dashoffset: 0.00000px; opacity: 1; }
+57.575758% { stroke-dashoffset: 0.00000px; opacity: 1; }
+59.090909% { stroke-dashoffset: 0.00000px; opacity: 1; }
+60.606061% { stroke-dashoffset: 0.00000px; opacity: 1; }
+62.121212% { stroke-dashoffset: 0.00000px; opacity: 1; }
+63.636364% { stroke-dashoffset: 0.00000px; opacity: 1; }
+65.151515% { stroke-dashoffset: 0.00000px; opacity: 1; }
+66.666667% { stroke-dashoffset: 0.00000px; opacity: 1; }
+68.181818% { stroke-dashoffset: 0.00000px; opacity: 1; }
+69.696970% { stroke-dashoffset: 0.00000px; opacity: 1; }
+71.212121% { stroke-dashoffset: 0.00000px; opacity: 1; }
+72.727273% { stroke-dashoffset: 0.00000px; opacity: 1; }
+74.242424% { stroke-dashoffset: 0.00000px; opacity: 1; }
+75.757576% { stroke-dashoffset: 0.00000px; opacity: 1; }
+77.272727% { stroke-dashoffset: 0.00000px; opacity: 1; }
+78.787879% { stroke-dashoffset: 0.00000px; opacity: 1; }
+80.303030% { stroke-dashoffset: 0.00000px; opacity: 1; }
+81.818182% { stroke-dashoffset: 0.00000px; opacity: 1; }
+83.333333% { stroke-dashoffset: 0.00000px; opacity: 1; }
+84.848485% { stroke-dashoffset: 0.00000px; opacity: 1; }
+86.363636% { stroke-dashoffset: 0.00000px; opacity: 1; }
+87.878788% { stroke-dashoffset: 0.00000px; opacity: 1; }
+89.393939% { stroke-dashoffset: 0.00000px; opacity: 1; }
+90.909091% { stroke-dashoffset: 0.00000px; opacity: 1; }
+92.424242% { stroke-dashoffset: 0.00000px; opacity: 1; }
+93.939394% { stroke-dashoffset: 0.00000px; opacity: 1; }
+95.454545% { stroke-dashoffset: 0.00000px; opacity: 1; }
+96.969697% { stroke-dashoffset: 0.00000px; opacity: 1; }
+98.484848% { stroke-dashoffset: 0.00000px; opacity: 1; }
+100.000000% { stroke-dashoffset: 0.00000px; opacity: 1; }
+}
+.launch-cover-3 { animation: launch-solid-3 2.06s linear 1 both; }
+@keyframes launch-solid-3 {
+0.000000% { opacity: 0; }
+1.515152% { opacity: 0; }
+3.030303% { opacity: 0; }
+4.545455% { opacity: 0; }
+6.060606% { opacity: 0; }
+7.575758% { opacity: 0; }
+9.090909% { opacity: 0; }
+10.606061% { opacity: 0; }
+12.121212% { opacity: 0; }
+13.636364% { opacity: 0; }
+15.151515% { opacity: 0; }
+16.666667% { opacity: 0; }
+18.181818% { opacity: 0; }
+19.696970% { opacity: 0; }
+21.212121% { opacity: 0; }
+22.727273% { opacity: 0; }
+24.242424% { opacity: 0; }
+25.757576% { opacity: 1; }
+27.272727% { opacity: 1; }
+28.787879% { opacity: 1; }
+30.303030% { opacity: 1; }
+31.818182% { opacity: 1; }
+33.333333% { opacity: 1; }
+34.848485% { opacity: 1; }
+36.363636% { opacity: 1; }
+37.878788% { opacity: 1; }
+39.393939% { opacity: 1; }
+40.909091% { opacity: 1; }
+42.424242% { opacity: 1; }
+43.939394% { opacity: 1; }
+45.454545% { opacity: 1; }
+46.969697% { opacity: 1; }
+48.484848% { opacity: 1; }
+50.000000% { opacity: 1; }
+51.515152% { opacity: 1; }
+53.030303% { opacity: 1; }
+54.545455% { opacity: 1; }
+56.060606% { opacity: 1; }
+57.575758% { opacity: 1; }
+59.090909% { opacity: 1; }
+60.606061% { opacity: 1; }
+62.121212% { opacity: 1; }
+63.636364% { opacity: 1; }
+65.151515% { opacity: 1; }
+66.666667% { opacity: 1; }
+68.181818% { opacity: 1; }
+69.696970% { opacity: 1; }
+71.212121% { opacity: 1; }
+72.727273% { opacity: 1; }
+74.242424% { opacity: 1; }
+75.757576% { opacity: 1; }
+77.272727% { opacity: 1; }
+78.787879% { opacity: 1; }
+80.303030% { opacity: 1; }
+81.818182% { opacity: 1; }
+83.333333% { opacity: 1; }
+84.848485% { opacity: 1; }
+86.363636% { opacity: 1; }
+87.878788% { opacity: 1; }
+89.393939% { opacity: 1; }
+90.909091% { opacity: 1; }
+92.424242% { opacity: 1; }
+93.939394% { opacity: 1; }
+95.454545% { opacity: 1; }
+96.969697% { opacity: 1; }
+98.484848% { opacity: 1; }
+100.000000% { opacity: 1; }
+}
+.launch-arc-3 { animation: launch-push-3 2.06s linear 1 both; }
+@keyframes launch-push-3 {
+0.000000% { transform: translateX(-0.00000px); }
+1.515152% { transform: translateX(-0.00000px); }
+3.030303% { transform: translateX(-0.00000px); }
+4.545455% { transform: translateX(-0.00000px); }
+6.060606% { transform: translateX(-0.00000px); }
+7.575758% { transform: translateX(-0.00000px); }
+9.090909% { transform: translateX(-0.00000px); }
+10.606061% { transform: translateX(-0.00000px); }
+12.121212% { transform: translateX(-0.00000px); }
+13.636364% { transform: translateX(-0.00000px); }
+15.151515% { transform: translateX(-0.00000px); }
+16.666667% { transform: translateX(-0.00000px); }
+18.181818% { transform: translateX(-0.00000px); }
+19.696970% { transform: translateX(-0.00000px); }
+21.212121% { transform: translateX(-0.00000px); }
+22.727273% { transform: translateX(-0.00000px); }
+24.242424% { transform: translateX(-0.00000px); }
+25.757576% { transform: translateX(-0.00000px); }
+27.272727% { transform: translateX(-0.00000px); }
+28.787879% { transform: translateX(-0.00000px); }
+30.303030% { transform: translateX(-0.00000px); }
+31.818182% { transform: translateX(-0.00000px); }
+33.333333% { transform: translateX(-0.00000px); }
+34.848485% { transform: translateX(-0.00000px); }
+36.363636% { transform: translateX(-0.00000px); }
+37.878788% { transform: translateX(-0.00000px); }
+39.393939% { transform: translateX(-0.00000px); }
+40.909091% { transform: translateX(-0.00000px); }
+42.424242% { transform: translateX(-0.00000px); }
+43.939394% { transform: translateX(-0.00000px); }
+45.454545% { transform: translateX(-0.00000px); }
+46.969697% { transform: translateX(-0.00000px); }
+48.484848% { transform: translateX(-0.00000px); }
+50.000000% { transform: translateX(-0.03910px); }
+51.515152% { transform: translateX(-0.60218px); }
+53.030303% { transform: translateX(-1.66863px); }
+54.545455% { transform: translateX(-3.02553px); }
+56.060606% { transform: translateX(-4.45995px); }
+57.575758% { transform: translateX(-5.75896px); }
+59.090909% { transform: translateX(-6.70965px); }
+60.606061% { transform: translateX(-7.09908px); }
+62.121212% { transform: translateX(-6.97013px); }
+63.636364% { transform: translateX(-6.58613px); }
+65.151515% { transform: translateX(-5.99879px); }
+66.666667% { transform: translateX(-5.25926px); }
+68.181818% { transform: translateX(-4.41868px); }
+69.696970% { transform: translateX(-3.52819px); }
+71.212121% { transform: translateX(-2.63895px); }
+72.727273% { transform: translateX(-1.80209px); }
+74.242424% { transform: translateX(-1.06877px); }
+75.757576% { transform: translateX(-0.49012px); }
+77.272727% { transform: translateX(-0.11730px); }
+78.787879% { transform: translateX(-0.00000px); }
+80.303030% { transform: translateX(-0.00000px); }
+81.818182% { transform: translateX(-0.00000px); }
+83.333333% { transform: translateX(-0.00000px); }
+84.848485% { transform: translateX(-0.00000px); }
+86.363636% { transform: translateX(-0.00000px); }
+87.878788% { transform: translateX(-0.00000px); }
+89.393939% { transform: translateX(-0.00000px); }
+90.909091% { transform: translateX(-0.00000px); }
+92.424242% { transform: translateX(-0.00000px); }
+93.939394% { transform: translateX(-0.00000px); }
+95.454545% { transform: translateX(-0.00000px); }
+96.969697% { transform: translateX(-0.00000px); }
+98.484848% { transform: translateX(-0.00000px); }
+100.000000% { transform: translateX(-0.00000px); }
+}
+.launch-emblem { animation: launch-position 2.06s linear 1 both; }
+@keyframes launch-position {
+0.000000% { transform: translate(388.50000px,-37.90000px) scale(1.56000); }
+1.515152% { transform: translate(388.50000px,-37.90000px) scale(1.56000); }
+3.030303% { transform: translate(388.50000px,-37.90000px) scale(1.56000); }
+4.545455% { transform: translate(388.50000px,-37.90000px) scale(1.56000); }
+6.060606% { transform: translate(388.50000px,-37.90000px) scale(1.56000); }
+7.575758% { transform: translate(388.50000px,-37.90000px) scale(1.56000); }
+9.090909% { transform: translate(388.50000px,-37.90000px) scale(1.56000); }
+10.606061% { transform: translate(388.50000px,-37.90000px) scale(1.56000); }
+12.121212% { transform: translate(388.50000px,-37.90000px) scale(1.56000); }
+13.636364% { transform: translate(388.50000px,-37.90000px) scale(1.56000); }
+15.151515% { transform: translate(388.50000px,-37.90000px) scale(1.56000); }
+16.666667% { transform: translate(388.50000px,-37.90000px) scale(1.56000); }
+18.181818% { transform: translate(388.50000px,-37.90000px) scale(1.56000); }
+19.696970% { transform: translate(388.50000px,-37.90000px) scale(1.56000); }
+21.212121% { transform: translate(388.50000px,-37.90000px) scale(1.56000); }
+22.727273% { transform: translate(388.50000px,-37.90000px) scale(1.56000); }
+24.242424% { transform: translate(388.50000px,-37.90000px) scale(1.56000); }
+25.757576% { transform: translate(388.50000px,-37.90000px) scale(1.56000); }
+27.272727% { transform: translate(388.50000px,-37.90000px) scale(1.56000); }
+28.787879% { transform: translate(388.50000px,-37.90000px) scale(1.56000); }
+30.303030% { transform: translate(388.50000px,-37.90000px) scale(1.56000); }
+31.818182% { transform: translate(388.50000px,-37.90000px) scale(1.56000); }
+33.333333% { transform: translate(388.50000px,-37.90000px) scale(1.56000); }
+34.848485% { transform: translate(388.50000px,-37.90000px) scale(1.56000); }
+36.363636% { transform: translate(388.50000px,-37.90000px) scale(1.56000); }
+37.878788% { transform: translate(388.50000px,-37.90000px) scale(1.56000); }
+39.393939% { transform: translate(388.50000px,-37.90000px) scale(1.56000); }
+40.909091% { transform: translate(388.50000px,-37.90000px) scale(1.56000); }
+42.424242% { transform: translate(388.50000px,-37.90000px) scale(1.56000); }
+43.939394% { transform: translate(388.50000px,-37.90000px) scale(1.56000); }
+45.454545% { transform: translate(388.50000px,-37.90000px) scale(1.56000); }
+46.969697% { transform: translate(388.50000px,-37.90000px) scale(1.56000); }
+48.484848% { transform: translate(388.50000px,-37.90000px) scale(1.56000); }
+50.000000% { transform: translate(388.50000px,-37.90000px) scale(1.56000); }
+51.515152% { transform: translate(388.50000px,-37.90000px) scale(1.56000); }
+53.030303% { transform: translate(388.50000px,-37.90000px) scale(1.56000); }
+54.545455% { transform: translate(388.50000px,-37.90000px) scale(1.56000); }
+56.060606% { transform: translate(388.50000px,-37.90000px) scale(1.56000); }
+57.575758% { transform: translate(388.50000px,-37.90000px) scale(1.56000); }
+59.090909% { transform: translate(388.50000px,-37.90000px) scale(1.56000); }
+60.606061% { transform: translate(388.50000px,-37.90000px) scale(1.56000); }
+62.121212% { transform: translate(386.62349px,-37.71694px) scale(1.55730); }
+63.636364% { transform: translate(380.83741px,-37.15248px) scale(1.54895); }
+65.151515% { transform: translate(371.50113px,-36.24168px) scale(1.53550); }
+66.666667% { transform: translate(358.97903px,-35.02009px) scale(1.51745); }
+68.181818% { transform: translate(343.63551px,-33.52326px) scale(1.49533); }
+69.696970% { transform: translate(325.83498px,-31.78673px) scale(1.46967); }
+71.212121% { transform: translate(305.94182px,-29.84606px) scale(1.44100); }
+72.727273% { transform: translate(284.32044px,-27.73679px) scale(1.40983); }
+74.242424% { transform: translate(261.33522px,-25.49448px) scale(1.37670); }
+75.757576% { transform: translate(237.35057px,-23.15466px) scale(1.34213); }
+77.272727% { transform: translate(212.73088px,-20.75290px) scale(1.30664); }
+78.787879% { transform: translate(187.84054px,-18.32473px) scale(1.27076); }
+80.303030% { transform: translate(163.04396px,-15.90570px) scale(1.23502); }
+81.818182% { transform: translate(138.70553px,-13.53138px) scale(1.19994); }
+83.333333% { transform: translate(115.18964px,-11.23729px) scale(1.16604); }
+84.848485% { transform: translate(92.86069px,-9.05900px) scale(1.13385); }
+86.363636% { transform: translate(72.08307px,-7.03204px) scale(1.10390); }
+87.878788% { transform: translate(53.22119px,-5.19198px) scale(1.07672); }
+89.393939% { transform: translate(36.63944px,-3.57435px) scale(1.05281); }
+90.909091% { transform: translate(22.70221px,-2.21471px) scale(1.03272); }
+92.424242% { transform: translate(11.77390px,-1.14860px) scale(1.01697); }
+93.939394% { transform: translate(4.21891px,-0.41157px) scale(1.00608); }
+95.454545% { transform: translate(0.40163px,-0.03918px) scale(1.00058); }
+96.969697% { transform: translate(0.00000px,-0.00000px) scale(1.00000); }
+98.484848% { transform: translate(0.00000px,-0.00000px) scale(1.00000); }
+100.000000% { transform: translate(0.00000px,-0.00000px) scale(1.00000); }
+}
+.launch-reveal { animation: launch-window 2.06s linear 1 both; }
+@keyframes launch-window {
+0.000000% { width: 0.00000px; }
+1.515152% { width: 0.00000px; }
+3.030303% { width: 0.00000px; }
+4.545455% { width: 0.00000px; }
+6.060606% { width: 0.00000px; }
+7.575758% { width: 0.00000px; }
+9.090909% { width: 0.00000px; }
+10.606061% { width: 0.00000px; }
+12.121212% { width: 0.00000px; }
+13.636364% { width: 0.00000px; }
+15.151515% { width: 0.00000px; }
+16.666667% { width: 0.00000px; }
+18.181818% { width: 0.00000px; }
+19.696970% { width: 0.00000px; }
+21.212121% { width: 0.00000px; }
+22.727273% { width: 0.00000px; }
+24.242424% { width: 0.00000px; }
+25.757576% { width: 0.00000px; }
+27.272727% { width: 0.00000px; }
+28.787879% { width: 0.00000px; }
+30.303030% { width: 0.00000px; }
+31.818182% { width: 0.00000px; }
+33.333333% { width: 0.00000px; }
+34.848485% { width: 0.00000px; }
+36.363636% { width: 0.00000px; }
+37.878788% { width: 0.00000px; }
+39.393939% { width: 0.00000px; }
+40.909091% { width: 0.00000px; }
+42.424242% { width: 0.00000px; }
+43.939394% { width: 0.00000px; }
+45.454545% { width: 0.00000px; }
+46.969697% { width: 0.00000px; }
+48.484848% { width: 0.00000px; }
+50.000000% { width: 0.00000px; }
+51.515152% { width: 0.00000px; }
+53.030303% { width: 0.00000px; }
+54.545455% { width: 0.00000px; }
+56.060606% { width: 0.00000px; }
+57.575758% { width: 0.00000px; }
+59.090909% { width: 0.00000px; }
+60.606061% { width: 0.00000px; }
+62.121212% { width: 0.00000px; }
+63.636364% { width: 0.00000px; }
+65.151515% { width: 0.00000px; }
+66.666667% { width: 0.06682px; }
+68.181818% { width: 6.94311px; }
+69.696970% { width: 24.30883px; }
+71.212121% { width: 51.01706px; }
+72.727273% { width: 85.92085px; }
+74.242424% { width: 127.87327px; }
+75.757576% { width: 175.72739px; }
+77.272727% { width: 228.33628px; }
+78.787879% { width: 284.55299px; }
+80.303030% { width: 343.23060px; }
+81.818182% { width: 403.22218px; }
+83.333333% { width: 463.38079px; }
+84.848485% { width: 522.55949px; }
+86.363636% { width: 579.61135px; }
+87.878788% { width: 633.38944px; }
+89.393939% { width: 682.74682px; }
+90.909091% { width: 726.53657px; }
+92.424242% { width: 763.61174px; }
+93.939394% { width: 792.82540px; }
+95.454545% { width: 813.03062px; }
+96.969697% { width: 823.08046px; }
+98.484848% { width: 824.00000px; }
+100.000000% { width: 824.00000px; }
+}
+.launch-word { animation: launch-word-in 2.06s linear 1 both; }
+@keyframes launch-word-in {
+0.000000% { transform: translateX(433.55600px); opacity: 0.00000; }
+1.515152% { transform: translateX(433.55600px); opacity: 0.00000; }
+3.030303% { transform: translateX(433.55600px); opacity: 0.00000; }
+4.545455% { transform: translateX(433.55600px); opacity: 0.00000; }
+6.060606% { transform: translateX(433.55600px); opacity: 0.00000; }
+7.575758% { transform: translateX(433.55600px); opacity: 0.00000; }
+9.090909% { transform: translateX(433.55600px); opacity: 0.00000; }
+10.606061% { transform: translateX(433.55600px); opacity: 0.00000; }
+12.121212% { transform: translateX(433.55600px); opacity: 0.00000; }
+13.636364% { transform: translateX(433.55600px); opacity: 0.00000; }
+15.151515% { transform: translateX(433.55600px); opacity: 0.00000; }
+16.666667% { transform: translateX(433.55600px); opacity: 0.00000; }
+18.181818% { transform: translateX(433.55600px); opacity: 0.00000; }
+19.696970% { transform: translateX(433.55600px); opacity: 0.00000; }
+21.212121% { transform: translateX(433.55600px); opacity: 0.00000; }
+22.727273% { transform: translateX(433.55600px); opacity: 0.00000; }
+24.242424% { transform: translateX(433.55600px); opacity: 0.00000; }
+25.757576% { transform: translateX(433.55600px); opacity: 0.00000; }
+27.272727% { transform: translateX(433.55600px); opacity: 0.00000; }
+28.787879% { transform: translateX(433.55600px); opacity: 0.00000; }
+30.303030% { transform: translateX(433.55600px); opacity: 0.00000; }
+31.818182% { transform: translateX(433.55600px); opacity: 0.00000; }
+33.333333% { transform: translateX(433.55600px); opacity: 0.00000; }
+34.848485% { transform: translateX(433.55600px); opacity: 0.00000; }
+36.363636% { transform: translateX(433.55600px); opacity: 0.00000; }
+37.878788% { transform: translateX(433.55600px); opacity: 0.00000; }
+39.393939% { transform: translateX(433.55600px); opacity: 0.00000; }
+40.909091% { transform: translateX(433.55600px); opacity: 0.00000; }
+42.424242% { transform: translateX(433.55600px); opacity: 0.00000; }
+43.939394% { transform: translateX(433.55600px); opacity: 0.00000; }
+45.454545% { transform: translateX(433.55600px); opacity: 0.00000; }
+46.969697% { transform: translateX(433.55600px); opacity: 0.00000; }
+48.484848% { transform: translateX(433.55600px); opacity: 0.00000; }
+50.000000% { transform: translateX(433.55600px); opacity: 0.00000; }
+51.515152% { transform: translateX(433.55600px); opacity: 0.00000; }
+53.030303% { transform: translateX(433.55600px); opacity: 0.00000; }
+54.545455% { transform: translateX(433.55600px); opacity: 0.00000; }
+56.060606% { transform: translateX(433.55600px); opacity: 0.00000; }
+57.575758% { transform: translateX(433.55600px); opacity: 0.00000; }
+59.090909% { transform: translateX(433.55600px); opacity: 0.00000; }
+60.606061% { transform: translateX(433.55600px); opacity: 0.00000; }
+62.121212% { transform: translateX(431.46187px); opacity: 0.00000; }
+63.636364% { transform: translateX(425.00475px); opacity: 0.00000; }
+65.151515% { transform: translateX(414.58569px); opacity: 0.00000; }
+66.666667% { transform: translateX(400.61135px); opacity: 0.02451; }
+68.181818% { transform: translateX(383.48839px); opacity: 0.12204; }
+69.696970% { transform: translateX(363.62345px); opacity: 0.27228; }
+71.212121% { transform: translateX(341.42320px); opacity: 0.45188; }
+72.727273% { transform: translateX(317.29429px); opacity: 0.63750; }
+74.242424% { transform: translateX(291.64338px); opacity: 0.80576; }
+75.757576% { transform: translateX(264.87712px); opacity: 0.93333; }
+77.272727% { transform: translateX(237.40218px); opacity: 0.99686; }
+78.787879% { transform: translateX(209.62521px); opacity: 1.00000; }
+80.303030% { transform: translateX(181.95286px); opacity: 1.00000; }
+81.818182% { transform: translateX(154.79180px); opacity: 1.00000; }
+83.333333% { transform: translateX(128.54867px); opacity: 1.00000; }
+84.848485% { transform: translateX(103.63014px); opacity: 1.00000; }
+86.363636% { transform: translateX(80.44285px); opacity: 1.00000; }
+87.878788% { transform: translateX(59.39348px); opacity: 1.00000; }
+89.393939% { transform: translateX(40.88867px); opacity: 1.00000; }
+90.909091% { transform: translateX(25.33508px); opacity: 1.00000; }
+92.424242% { transform: translateX(13.13937px); opacity: 1.00000; }
+93.939394% { transform: translateX(4.70819px); opacity: 1.00000; }
+95.454545% { transform: translateX(0.44820px); opacity: 1.00000; }
+96.969697% { transform: translateX(0.00000px); opacity: 1.00000; }
+98.484848% { transform: translateX(0.00000px); opacity: 1.00000; }
+100.000000% { transform: translateX(0.00000px); opacity: 1.00000; }
+}
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+</style>
+<defs><mask id="launch-mask-0" maskUnits="userSpaceOnUse" x="-32" y="-30" width="205" height="195"><path class="launch-trace-0" d="M39.5 8.6 C51 22 57.5 42 57.5 66.5 C57.5 91 50 113 37.4 127.5" fill="none" stroke="white" stroke-width="19" stroke-linecap="round" stroke-dasharray="127.46619 127.46619" stroke-dashoffset="0.00000" opacity="1"/><rect class="launch-cover-0" x="-32" y="-30" width="205" height="195" fill="white" opacity="1"/></mask><mask id="launch-mask-1" maskUnits="userSpaceOnUse" x="-32" y="-30" width="205" height="195"><path class="launch-trace-1" d="M99.1 8.4 C88 21 81.3 42 81.3 66.5 C81.3 91 88.6 114 101.4 127.5" fill="none" stroke="white" stroke-width="19" stroke-linecap="round" stroke-dasharray="127.69399 127.69399" stroke-dashoffset="0.00000" opacity="1"/><rect class="launch-cover-1" x="-32" y="-30" width="205" height="195" fill="white" opacity="1"/></mask><mask id="launch-mask-2" maskUnits="userSpaceOnUse" x="-32" y="-30" width="205" height="195"><path class="launch-trace-2" d="M8.7 32.5 C17 40 21.4 53 21.4 67 C21.4 81 15 94 7.1 101.1" fill="none" stroke="white" stroke-width="19" stroke-linecap="round" stroke-dasharray="75.80157 75.80157" stroke-dashoffset="0.00000" opacity="1"/><rect class="launch-cover-2" x="-32" y="-30" width="205" height="195" fill="white" opacity="1"/></mask><mask id="launch-mask-3" maskUnits="userSpaceOnUse" x="-32" y="-30" width="205" height="195"><path class="launch-trace-3" d="M130 32.3 C121.8 40.4 117.3 53 117.3 67 C117.3 81 123.5 94 131 101.1" fill="none" stroke="white" stroke-width="19" stroke-linecap="round" stroke-dasharray="75.60729 75.60729" stroke-dashoffset="0.00000" opacity="1"/><rect class="launch-cover-3" x="-32" y="-30" width="205" height="195" fill="white" opacity="1"/></mask><clipPath id="launch-word-window" clipPathUnits="userSpaceOnUse"><rect class="launch-reveal" x="191" y="-8" width="824.0000" height="197"/></clipPath></defs><g class="launch-master" opacity="1.00000"><g class="launch-emblem" transform="translate(0.0000 0.0000) scale(1.00000)" fill="#8DB8E8" fill-rule="evenodd"><g class="launch-arc-0" transform="translate(0.0000 0)"><path mask="url(#launch-mask-0)" d="M38.93 134.07C40.63 133.73 42.01 132.87 43.73 131.12C52.44 122.35 60.11 104.00 62.73 85.73C62.89 84.57 62.95 84.09 63.29 81.03C64.33 71.90 64.29 61.21 63.19 51.24C61.29 34.16 55.71 18.00 48.17 7.74C44.68 3.03 42.20 1.52 38.65 2.01C34.21 2.62 31.60 7.20 33.24 11.47C33.54 12.25 34.00 12.91 34.99 14.08C41.10 21.29 45.74 31.55 48.15 43.18C48.69 45.85 48.82 46.52 49.03 47.92C50.84 59.27 50.99 70.41 49.55 81.51C47.37 98.01 41.34 112.75 32.90 122.25C31.88 123.37 31.45 123.97 31.15 124.59C28.70 129.79 33.18 135.24 38.93 134.07Z"/></g><g class="launch-arc-1" transform="translate(0.0000 0)"><path mask="url(#launch-mask-1)" d="M102.93 134.01C107.29 132.85 109.31 128.06 107.14 124.16C106.90 123.73 106.27 122.94 105.24 121.75C92.57 107.12 86.20 81.31 88.69 54.75C90.29 37.82 95.61 23.47 103.84 13.88C105.69 11.73 106.32 9.51 105.71 7.14C104.64 2.83 99.83 0.68 95.76 2.66C91.77 4.58 86.22 12.94 82.15 23.13C74.09 43.29 72.28 71.15 77.49 94.71C80.79 109.56 87.72 124.23 94.79 131.27C97.31 133.79 100.16 134.74 102.93 134.01Z"/></g><g class="launch-arc-2" transform="translate(0.0000 0)"><path mask="url(#launch-mask-2)" d="M8.73 107.58C13.12 106.93 17.79 102.00 21.80 93.74C30.53 75.78 29.34 48.59 19.20 33.72C17.34 30.99 15.27 28.62 13.68 27.35C8.81 23.47 1.72 26.62 1.96 32.56C2.03 34.54 2.67 35.86 4.52 37.90C15.96 50.53 17.02 76.55 6.70 91.59C5.73 92.99 5.13 93.74 3.17 96.07C1.27 98.31 0.65 100.12 1.03 102.36C1.62 105.68 5.17 108.07 8.73 107.58Z"/></g><g class="launch-arc-3" transform="translate(0.0000 0)"><path mask="url(#launch-mask-3)" d="M131.52 107.58C135.01 107.19 137.53 104.47 137.53 101.11C137.53 99.04 136.87 97.67 134.65 95.14C127.52 87.02 123.90 74.85 124.91 62.25C125.73 52.06 128.87 43.79 134.19 37.82C137.51 34.11 137.60 30.06 134.43 27.28C131.52 24.70 127.19 25.04 124.00 28.12C113.96 37.82 109.14 56.22 111.55 75.50C112.80 85.30 116.10 94.13 121.12 101.00C124.61 105.79 128.01 107.94 131.52 107.58Z"/></g></g><g class="launch-word" transform="translate(0.0000 0)" opacity="1.00000"><path clip-path="url(#launch-word-window)" fill="#EFEBDF" fill-rule="evenodd" d="M848.32 162.80C829.92 161.20 817.52 151.10 815.22 136.10C814.72 132.70 815.02 132.50 821.52 132.50C827.12 132.50 826.92 132.30 827.82 136.40C830.32 146.70 838.82 152.10 852.52 152.10C872.02 152.10 879.82 142.50 880.22 117.90C880.32 108.10 880.22 107.70 878.02 111.40C866.72 130.60 831.22 130.40 818.22 110.90C808.52 96.30 808.82 70.90 819.02 55.60C832.62 35.10 864.82 33.30 877.42 52.20C880.12 56.30 880.32 56.10 880.32 48.00C880.32 43.50 880.32 42.20 880.62 41.90C881.12 41.20 890.92 41.30 891.92 41.90C892.82 42.50 892.62 121.00 891.72 128.00C888.52 152.40 872.72 165.10 848.32 162.80ZM418.62 128.80C395.02 126.40 382.82 111.30 382.92 84.40C382.92 56.00 398.32 39.30 424.12 39.40C448.52 39.50 462.72 54.80 462.72 80.90C462.82 88.50 467.72 87.50 429.32 87.50C391.62 87.50 395.82 87.10 396.12 90.80C397.42 108.20 406.12 117.10 422.62 117.90C436.22 118.60 445.72 112.70 448.42 101.90C449.32 98.20 448.92 98.40 455.42 98.50C462.32 98.60 462.32 98.50 460.82 104.30C456.52 121.30 439.82 131.00 418.62 128.80ZM657.52 128.80C640.42 126.80 632.12 118.30 632.62 103.10C632.82 95.70 634.72 91.00 639.32 86.60C645.52 80.70 651.92 78.80 669.32 77.60C686.52 76.50 690.62 74.60 692.22 67.20C694.52 56.20 686.72 49.80 671.02 49.70C657.82 49.70 651.92 54.10 649.62 65.40C649.02 68.50 649.22 68.40 643.32 68.40C637.22 68.40 637.32 68.50 637.42 65.50C638.12 47.90 652.52 38.00 675.52 39.30C692.52 40.20 702.02 46.60 704.82 59.00C705.62 62.60 705.82 125.00 705.02 126.00C704.62 126.60 704.52 126.60 699.42 126.70C692.42 126.80 693.02 127.40 693.02 119.70C693.02 112.30 692.92 112.20 690.12 116.10C683.52 125.50 670.82 130.50 657.52 128.80ZM942.52 128.80C920.52 126.10 909.02 113.40 907.52 90.00C905.42 58.90 921.32 39.30 948.62 39.40C969.02 39.40 982.82 50.60 986.82 70.30C987.72 74.70 987.72 86.30 986.82 87.00C986.22 87.50 985.32 87.50 954.02 87.50C917.32 87.50 920.72 87.30 920.52 89.90C919.82 107.70 934.52 120.20 953.42 117.70C963.92 116.30 969.92 111.60 972.92 102.30C974.22 98.50 973.72 98.80 980.42 98.70C987.32 98.70 987.02 98.40 985.92 103.60C982.12 120.80 963.92 131.50 942.52 128.80ZM358.12 127.20C348.82 126.00 344.12 122.40 342.02 115.10C341.42 113.10 341.42 113.10 341.32 82.90C341.22 66.20 341.02 52.50 340.92 52.30C340.52 51.70 339.02 51.60 333.92 51.70C326.02 51.80 326.12 51.90 326.32 45.80C326.42 41.10 325.82 41.40 334.02 41.20C338.82 41.20 340.62 41.00 340.82 40.80C341.12 40.50 341.12 37.70 341.22 27.50C341.32 11.80 340.42 13.70 347.52 13.70C354.52 13.80 353.62 11.90 353.72 27.30C353.82 34.40 354.02 40.30 354.12 40.50C354.42 41.20 355.02 41.20 363.32 41.20C373.22 41.30 372.32 40.80 372.52 46.00C372.52 49.30 372.42 50.50 371.92 51.30C371.92 51.30 368.02 51.40 363.32 51.50C355.62 51.60 354.72 51.70 354.32 52.10C353.82 52.60 353.52 100.90 354.02 105.90C354.82 114.40 357.62 116.60 367.42 116.90C373.82 117.10 373.42 116.80 373.52 121.30C373.62 125.50 373.42 126.40 372.62 126.90C371.92 127.40 361.12 127.60 358.12 127.20ZM207.12 126.40C206.82 126.20 206.62 125.60 206.52 124.70C206.12 122.00 206.22 10.90 206.62 10.40C207.12 9.70 218.22 9.60 218.92 10.30C219.62 11.00 219.52 125.10 218.82 126.00C218.22 126.80 208.12 127.10 207.12 126.40ZM243.12 126.50C242.82 126.30 242.52 126.00 242.42 125.90C242.32 125.60 242.12 44.30 242.22 42.50C242.32 41.30 242.82 41.20 248.12 41.20C254.92 41.20 254.22 40.50 254.32 48.40C254.32 56.40 254.42 56.70 256.82 52.70C262.12 43.80 270.92 39.40 283.72 39.40C301.52 39.30 312.12 47.70 314.02 63.40C314.52 68.10 314.32 125.70 313.72 126.20C313.12 126.90 303.72 127.00 302.92 126.40C302.12 125.80 302.02 124.00 301.92 97.10C301.72 64.80 301.72 64.80 299.22 59.80C292.32 45.80 266.32 47.40 258.32 62.30C254.62 69.00 254.72 68.50 254.52 99.30C254.42 124.20 254.32 125.80 253.92 126.20C253.42 126.70 244.12 127.00 243.12 126.50ZM586.12 126.50C585.72 126.40 585.42 126.00 585.22 125.60C584.92 124.70 585.02 42.60 585.32 41.90C585.72 41.20 587.22 41.00 591.82 41.00C597.52 41.10 597.02 40.50 597.02 47.90C597.02 55.20 597.22 55.60 599.32 52.00C604.22 43.90 611.62 40.10 622.62 40.20C630.22 40.20 630.02 40.10 629.92 46.70C629.92 52.70 630.52 52.20 623.22 52.30C610.32 52.60 604.42 55.80 600.42 64.50C597.62 70.80 597.32 74.70 597.32 105.70C597.32 125.40 597.22 125.80 596.72 126.20C596.22 126.80 587.32 127.00 586.12 126.50ZM725.32 126.20C724.72 125.70 724.42 44.70 725.02 42.70C725.42 41.40 726.12 41.20 730.82 41.30C737.52 41.30 737.32 41.00 737.12 48.10C736.82 55.30 737.22 56.10 739.12 53.10C745.32 43.40 753.82 39.20 766.72 39.10C785.42 39.10 795.42 48.10 796.82 66.20C797.32 72.80 796.92 125.40 796.32 126.00C795.72 126.80 785.82 126.70 785.12 126.00C784.62 125.50 784.62 124.50 784.52 96.50C784.32 64.20 784.42 65.80 782.52 61.10C776.62 47.00 751.42 46.60 742.02 60.50C737.52 67.10 737.32 69.50 737.32 101.60C737.32 124.80 737.22 125.90 736.82 126.30C736.02 127.00 726.02 127.00 725.32 126.20ZM479.52 126.00C479.02 125.50 478.52 67.40 478.92 49.90C479.12 40.30 478.42 41.20 484.92 41.20C491.52 41.20 490.92 40.60 490.92 48.10C490.92 55.70 490.92 55.80 493.52 51.90C498.82 44.00 505.72 40.50 516.52 40.10C524.52 39.80 524.32 39.60 524.22 46.30C524.12 53.20 524.82 52.60 516.72 52.60C505.72 52.70 500.52 55.10 495.82 62.30C491.32 69.20 491.02 72.00 491.02 102.50C491.02 122.80 491.02 125.50 490.62 125.90C490.12 126.70 480.32 126.80 479.52 126.00ZM544.42 126.10C543.92 125.80 543.92 125.10 543.72 89.30C543.72 60.60 543.62 52.80 543.32 52.30C542.92 51.50 541.82 51.40 536.22 51.60C528.82 51.80 529.32 52.10 529.32 46.30C529.22 40.70 528.52 41.30 536.52 41.30C544.42 41.20 543.52 42.40 543.72 32.40C544.32 13.80 550.52 6.40 566.02 6.40C574.32 6.40 574.62 6.60 574.62 12.50C574.62 18.20 574.92 17.90 570.72 17.80C558.52 17.60 556.32 20.00 556.32 33.90C556.22 42.10 555.22 41.10 564.72 41.40C574.42 41.60 573.62 41.10 573.52 47.00C573.32 51.80 574.22 51.30 564.62 51.50C557.22 51.60 556.72 51.70 556.42 52.10C556.12 52.50 556.02 58.00 556.02 88.90C556.02 125.20 556.02 125.20 555.52 125.80C554.92 126.60 545.42 126.90 544.42 126.10ZM672.82 117.40C685.92 114.00 692.42 104.00 692.62 87.00C692.62 81.70 692.62 81.60 690.62 83.20C687.22 86.20 683.02 87.20 671.72 87.90C655.12 88.80 649.62 91.20 647.12 98.30C642.32 111.80 655.72 121.80 672.82 117.40ZM856.52 114.40C871.42 112.20 880.32 100.50 880.32 82.70C880.32 62.40 870.02 50.40 852.72 50.40C834.72 50.40 824.62 62.40 824.62 84.00C824.62 105.50 836.92 117.20 856.52 114.40ZM448.72 76.70C450.42 75.30 448.42 65.40 445.32 60.50C436.02 45.60 410.12 46.40 400.72 62.00C398.12 66.40 395.72 75.00 396.72 76.50C397.32 77.40 447.62 77.50 448.72 76.70ZM973.42 76.60C974.32 75.50 973.22 67.80 971.52 63.80C964.52 46.70 936.52 45.00 926.12 61.00C923.02 65.90 920.02 75.60 921.32 76.70C922.22 77.50 972.82 77.40 973.42 76.60Z"/></g></g></svg>
