@@ -219,13 +219,10 @@ function Chat() {
   return (
     <view style={styles.screen}>
       <view style={styles.header}>
-        <view>
-          <text style={styles.overline}>INTERFRANGE</text>
-          <text style={styles.title}>Hermes</text>
-        </view>
+        <text style={styles.title}>hermes</text>
         <view style={styles.connection}>
-          <view style={{ ...styles.offlineDot, backgroundColor: online ? colors.ok : colors.faint }} />
-          <text style={styles.offline}>{online ? 'Connected' : 'Offline'}</text>
+          <view style={{ ...styles.offlineDot, backgroundColor: online ? colors.blue : colors.error }} />
+          <text style={styles.offline}>{online ? 'connected' : 'reconnecting…'}</text>
         </view>
       </view>
 
@@ -233,7 +230,7 @@ function Chat() {
         <view style={styles.banner}>
           <text style={styles.bannerText}>{connectionError}</text>
           <text bindtap={() => setConfig(null)} style={styles.bannerAction}>
-            Change bridge
+            change bridge
           </text>
         </view>
       ) : null}
@@ -247,7 +244,7 @@ function Chat() {
               <>
                 <LaunchLockup settle={state.segments.length > 0} />
                 <text style={styles.dateLabel}>{brandDateLabel(new Date())}</text>
-                <text style={styles.offlineNote}>{online ? 'Ask anything to begin.' : 'Waiting for the bridge.'}</text>
+                {online ? null : <text style={styles.offlineNote}>waiting for the bridge</text>}
               </>
             )}
           </view>
@@ -257,16 +254,23 @@ function Chat() {
             state.segments.map((segment) =>
               segment.kind === 'message' ? (
                 <view key={segment.id} style={styles.row}>
-                  <view style={segment.role === 'user' ? styles.userWrap : styles.assistantWrap}>
-                    {segment.role !== 'user' ? <text style={styles.segmentLabel}>{segment.role === 'reasoning' ? 'THINKING' : 'HERMES'}</text> : null}
-                    <text style={segment.role === 'user' ? styles.userText : segment.role === 'reasoning' ? styles.reasoning : styles.assistantText}>{segment.text}</text>
-                  </view>
+                  {segment.role === 'user' ? (
+                    <view style={styles.userLine}>
+                      <text style={styles.userMarker}>›</text>
+                      <text style={styles.userText}>{segment.text}</text>
+                    </view>
+                  ) : (
+                    <view style={styles.assistantWrap}>
+                      {segment.role === 'reasoning' ? <text style={styles.segmentLabel}>thinking</text> : null}
+                      <text style={segment.role === 'reasoning' ? styles.reasoning : styles.assistantText}>{segment.text}</text>
+                    </view>
+                  )}
                 </view>
               ) : (
                 <view key={segment.id} style={styles.row}>
                   <view style={styles.toolCard}>
-                    <text style={styles.toolName}>{segment.prompt ? 'Approval requested' : segment.name}</text>
-                    <text style={styles.toolResult}>{segment.result || 'Working…'}</text>
+                    <text style={styles.toolName}>{segment.prompt ? 'approval requested' : segment.name}</text>
+                    {segment.result || segment.status === 'running' ? <text style={styles.toolResult} text-maxline="3">{segment.result || 'working…'}</text> : null}
                   </view>
                 </view>
               ),
@@ -287,26 +291,26 @@ function Chat() {
 
       {state.error ? <text style={styles.errorText}>{state.error}</text> : null}
 
-      <view style={styles.composerGlassWrap}>
-        <blur-view blur-effect="glass" glass-style="regular" glass-interactive={true} spacing={12} android-capture-target="chat-backdrop" flatten={false} style={styles.composerGlass} />
-        <KeyboardAwareRoot>
-          <KeyboardAwareResponder style={styles.composer}>
-            <view style={styles.composerBox}>
-              <KeyboardAwareTrigger style={styles.inputWrap}>
-                <Input ref={composerInputRef} defaultValue="" onInput={(value: string) => { draftRef.current = value; setHasDraft(value.trim().length > 0) }} placeholder="Message your agent…" confirmType="send" onConfirm={send} style={styles.input} />
-              </KeyboardAwareTrigger>
-              <text bindtap={() => (state.running ? stop() : send())} style={hasDraft || state.running ? styles.sendActive : styles.sendDisabled}>
-                {state.running ? '■' : '↑'}
-              </text>
-            </view>
-            <view style={styles.composerFoot}>
-              <text style={styles.footText}>PRIVATE · RUNNING ON YOUR MACHINE</text>
-              <text bindtap={() => setTab('diagnostics')} style={styles.footLink}>
-                Bridge status
-              </text>
-            </view>
-          </KeyboardAwareResponder>
-        </KeyboardAwareRoot>
+      <view style={styles.composerWrap}>
+      <KeyboardAwareRoot>
+        <KeyboardAwareResponder style={styles.composer}>
+          <view style={styles.composerRow}>
+            <text style={styles.userMarker}>›</text>
+            <KeyboardAwareTrigger style={styles.inputWrap}>
+              <Input ref={composerInputRef} maxLength={100000} defaultValue="" onInput={(value: string) => { draftRef.current = value; setHasDraft(value.trim().length > 0) }} placeholder="say something to hermes" confirmType="send" onConfirm={send} style={styles.input} />
+            </KeyboardAwareTrigger>
+            <text bindtap={() => (state.running ? stop() : send())} style={hasDraft || state.running ? styles.sendActive : styles.sendDisabled}>
+              {state.running ? 'stop' : 'send'}
+            </text>
+          </view>
+          <view style={styles.composerFoot}>
+            <text style={styles.footText}>private · runs on your pc</text>
+            <text bindtap={() => setTab('diagnostics')} style={styles.footLink}>
+              bridge status
+            </text>
+          </view>
+        </KeyboardAwareResponder>
+      </KeyboardAwareRoot>
       </view>
     </view>
   )
@@ -398,11 +402,11 @@ function OnboardingScreen({ onConnected }: { onConnected: (config: BridgeConfig)
         <view style={styles.onboardManual}>
           <view style={styles.field}>
             <text style={styles.fieldLabel}>ADDRESS</text>
-            <Input defaultValue={DEFAULT_URL} onInput={(value: string) => { baseUrlRef.current = value }} placeholder="http://192.168.1.10:8787" style={styles.fieldInput} />
+            <Input maxLength={2048} defaultValue={DEFAULT_URL} onInput={(value: string) => { baseUrlRef.current = value }} placeholder="http://192.168.1.10:8787" style={styles.fieldInput} />
           </view>
           <view style={styles.field}>
             <text style={styles.fieldLabel}>TOKEN</text>
-            <Input defaultValue="" onInput={(value: string) => { tokenRef.current = value }} placeholder="from ~/.hermes-companion/bridge.json" style={styles.fieldInput} />
+            <Input maxLength={2048} defaultValue="" onInput={(value: string) => { tokenRef.current = value }} placeholder="from ~/.hermes-companion/bridge.json" style={styles.fieldInput} />
           </view>
           <view bindtap={connectManual} style={styles.onboardRow}>
             <text style={styles.onboardRowLabel}>{busy ? 'checking…' : 'connect'}</text>
@@ -418,14 +422,14 @@ function OnboardingScreen({ onConnected }: { onConnected: (config: BridgeConfig)
 }
 
 const styles = {
-  screen: { display: 'flex', flexDirection: 'column', height: '100%', backgroundColor: colors.bg, paddingTop: '18px', paddingLeft: '20px', paddingRight: '20px', paddingBottom: '12px' },
-  header: { display: 'flex', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingBottom: '18px', borderBottomWidth: '1px', borderBottomColor: colors.border },
+  screen: { display: 'flex', flexDirection: 'column', height: '100%', backgroundColor: colors.bg, paddingTop: '14px', paddingLeft: '20px', paddingRight: '20px', paddingBottom: '14px' },
+  header: { display: 'flex', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0, height: '36px', paddingBottom: '12px', borderBottomWidth: '1px', borderBottomColor: colors.border },
   overline: { fontSize: '9px', fontFamily: 'monospace', letterSpacing: '1.6px', color: colors.faint },
-  title: { fontSize: '22px', fontWeight: '600', color: colors.bright, marginTop: '3px' },
-  connection: { display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '7px', padding: '8px', backgroundColor: colors.raised, borderRadius: '999px' },
+  title: { fontSize: '15px', fontWeight: '500', color: colors.bright },
+  connection: { display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '7px' },
   offlineDot: { width: '6px', height: '6px', borderRadius: '99px' },
-  offline: { fontSize: '11px', color: colors.dim },
-  banner: { display: 'flex', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: '12px', marginTop: '10px', padding: '10px', backgroundColor: colors.raised, borderRadius: '10px', borderWidth: '1px', borderColor: colors.border },
+  offline: { fontSize: '11px', fontFamily: 'monospace', color: colors.dim },
+  banner: { display: 'flex', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: '12px', paddingTop: '10px', paddingBottom: '10px', borderBottomWidth: '1px', borderBottomColor: colors.border },
   bannerText: { flexGrow: 1, flexShrink: 1, flexBasis: '0px', fontSize: '11px', lineHeight: '16px', color: colors.dim },
   bannerAction: { fontSize: '11px', color: colors.blue },
   row: { display: 'flex', flexDirection: 'column', width: '100%' },
@@ -440,32 +444,37 @@ const styles = {
   emptyTitle: { fontSize: '20px', fontWeight: '600', color: colors.bright, textAlign: 'center' },
   emptyCopy: { fontSize: '14px', lineHeight: '21px', color: colors.dim, marginTop: '10px' },
   emptyCopyCentered: { fontSize: '14px', lineHeight: '21px', color: colors.dim, textAlign: 'center', marginTop: '10px' },
-  offlineNote: { fontSize: '12px', color: colors.faint, textAlign: 'center', marginTop: '24px' },
+  offlineNote: { fontSize: '11px', fontFamily: 'monospace', color: colors.dim, textAlign: 'center', marginTop: '10px' },
   dateLabel: { fontSize: '11px', fontFamily: 'monospace', color: colors.dim, textAlign: 'center', marginTop: '18px' },
-  userWrap: { alignSelf: 'flex-end', maxWidth: '88%', marginTop: '18px', padding: '12px', backgroundColor: colors.raised, borderRadius: '16px' },
-  assistantWrap: { marginTop: '18px', paddingRight: '10px' },
-  segmentLabel: { fontSize: '9px', fontFamily: 'monospace', color: colors.faint, marginBottom: '7px' },
-  userText: { fontSize: '15px', lineHeight: '22px', color: colors.text },
-  assistantText: { fontSize: '15px', lineHeight: '23px', color: colors.text },
+  userWrap: { marginTop: '22px' },
+  assistantWrap: { marginTop: '10px', paddingLeft: '18px', paddingRight: '6px' },
+  segmentLabel: { fontSize: '10px', fontFamily: 'monospace', color: colors.dim, marginBottom: '4px' },
+  userText: { flexGrow: 1, flexShrink: 1, flexBasis: '0px', fontSize: '15px', lineHeight: '22px', color: colors.bright },
+  assistantText: { fontSize: '15px', lineHeight: '22px', color: colors.text },
   reasoning: { fontSize: '13px', lineHeight: '20px', color: colors.dim },
-  toolCard: { marginTop: '14px', padding: '13px', backgroundColor: colors.raised, borderRadius: '12px', borderWidth: '1px', borderColor: colors.border },
-  toolName: { fontSize: '13px', fontFamily: 'monospace', color: colors.blue },
-  toolResult: { fontSize: '13px', lineHeight: '19px', color: colors.dim, marginTop: '7px' },
-  thinking: { display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '8px', marginTop: '18px' },
+  toolCard: { marginTop: '10px', marginLeft: '18px', paddingLeft: '12px', borderLeftWidth: '1px', borderLeftColor: colors.border },
+  toolName: { fontSize: '12px', fontFamily: 'monospace', color: colors.dim },
+  toolResult: { fontSize: '12px', lineHeight: '17px', fontFamily: 'monospace', color: colors.dim, marginTop: '3px' },
+  thinking: { display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '8px', marginTop: '12px', paddingLeft: '18px' },
   liveDot: { width: '6px', height: '6px', borderRadius: '99px', backgroundColor: colors.blue },
-  thinkingText: { fontSize: '12px', color: colors.dim },
+  thinkingText: { fontSize: '11px', fontFamily: 'monospace', color: colors.dim },
   errorText: { fontSize: '12px', lineHeight: '18px', color: colors.error, marginTop: '10px' },
+  userLine: { display: 'flex', flexDirection: 'row', marginTop: '22px' },
+  userMarker: { width: '18px', fontSize: '15px', lineHeight: '22px', color: colors.blue },
+  composerRow: { display: 'flex', flexDirection: 'row', alignItems: 'center' },
+  // KeyboardAwareRoot sizes itself to its parent: it needs a box of its own or it takes the screen.
+  composerWrap: { position: 'relative', flexShrink: 0 },
   composerGlassWrap: { position: 'relative', marginTop: '8px', marginBottom: '4px' },
   composerGlass: { position: 'absolute', top: '0px', left: '0px', right: '0px', bottom: '0px', borderRadius: '18px' },
-  composer: { display: 'flex', flexDirection: 'column', paddingTop: '12px', paddingLeft: '10px', paddingRight: '10px', paddingBottom: '8px' },
+  composer: { display: 'flex', flexDirection: 'column', borderTopWidth: '1px', borderTopColor: colors.border, paddingTop: '6px', backgroundColor: colors.bg },
   composerBox: { position: 'relative', padding: '9px', paddingRight: '51px', backgroundColor: colors.raised, borderRadius: '15px', borderWidth: '1px', borderColor: colors.border },
-  inputWrap: { width: '100%' },
-  input: { width: '100%', height: '36px', fontSize: '15px', color: colors.text, backgroundColor: 'transparent', padding: '7px' },
-  sendActive: { position: 'absolute', right: '9px', bottom: '9px', width: '34px', height: '34px', lineHeight: '34px', textAlign: 'center', color: colors.bg, backgroundColor: colors.blue, borderRadius: '99px', fontSize: '18px', fontWeight: '600' },
-  sendDisabled: { position: 'absolute', right: '9px', bottom: '9px', width: '34px', height: '34px', lineHeight: '34px', textAlign: 'center', color: colors.faint, backgroundColor: '#34322E', borderRadius: '99px', fontSize: '18px' },
-  composerFoot: { display: 'flex', flexDirection: 'row', justifyContent: 'space-between', paddingTop: '10px' },
-  footText: { fontSize: '8px', fontFamily: 'monospace', letterSpacing: '0.7px', color: colors.faint },
-  footLink: { fontSize: '10px', color: colors.dim },
+  inputWrap: { flexGrow: 1, flexShrink: 1, flexBasis: '0px' },
+  input: { width: '100%', height: '40px', fontSize: '15px', color: colors.bright, backgroundColor: 'transparent', paddingTop: '9px', paddingBottom: '9px' },
+  sendActive: { fontSize: '12px', fontFamily: 'monospace', color: colors.blue, paddingTop: '12px', paddingBottom: '12px', paddingLeft: '12px' },
+  sendDisabled: { fontSize: '12px', fontFamily: 'monospace', color: colors.dim, paddingTop: '12px', paddingBottom: '12px', paddingLeft: '12px' },
+  composerFoot: { display: 'flex', flexDirection: 'row', justifyContent: 'space-between', paddingTop: '2px' },
+  footText: { fontSize: '10px', fontFamily: 'monospace', color: colors.dim },
+  footLink: { fontSize: '10px', fontFamily: 'monospace', color: colors.dim },
   diagnostics: { display: 'flex', flexDirection: 'column', height: '100%', backgroundColor: colors.bg },
   placeholder: { display: 'flex', flexDirection: 'column', gap: '8px', height: '100%', backgroundColor: colors.bg, padding: '24px', paddingTop: '40px' },
   nav: { display: 'flex', flexDirection: 'row', justifyContent: 'space-between', padding: '18px' },

@@ -33,15 +33,21 @@ class LynxUiActivity : Activity() {
             return
         }
         lynxView = view
-        ViewCompat.setOnApplyWindowInsetsListener(view) { v, insets ->
+        // The LynxView is one focusable surface: Android's default focus highlight would wash
+        // the whole screen grey whenever a hardware key puts the window in key-navigation mode.
+        view.defaultFocusHighlightEnabled = false
+        // A LynxView ignores its own padding (the page drew under the status and gesture bars),
+        // so the system-bar insets go on a frame around it.
+        val frame = android.widget.FrameLayout(this).apply {
+            setBackgroundColor(0xFF121110.toInt())
+            addView(view, android.widget.FrameLayout.LayoutParams(-1, -1))
+        }
+        ViewCompat.setOnApplyWindowInsetsListener(frame) { v, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
             v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
             insets
         }
-        // The LynxView is one focusable surface: Android's default focus highlight would wash
-        // the whole screen grey whenever a hardware key puts the window in key-navigation mode.
-        view.defaultFocusHighlightEnabled = false
-        setContentView(view)
+        setContentView(frame)
         try {
             assets.open("main.lynx").use { /* Confirm availability before invoking native rendering. */ }
             // Reduce Motion reaches the bundle as init data (the shell has no global-props
