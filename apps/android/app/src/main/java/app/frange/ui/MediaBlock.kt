@@ -76,7 +76,7 @@ private suspend fun downloadToCache(context: Context, ref: MediaRef): File? =
     MediaFetcher.file(ref.id, ref.name, File(context.cacheDir, "media/open"))
 
 private fun openExternally(context: Context, file: File, mime: String): Boolean {
-    val uri = FileProvider.getUriForFile(context, "app.frange.fileprovider", file)
+    val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
     val intent = Intent(Intent.ACTION_VIEW)
         .setDataAndType(uri, mime)
         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -87,7 +87,7 @@ private fun openExternally(context: Context, file: File, mime: String): Boolean 
 }
 
 private fun shareFile(context: Context, file: File, mime: String, name: String) {
-    val uri = FileProvider.getUriForFile(context, "app.frange.fileprovider", file)
+    val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
     val intent = Intent(Intent.ACTION_SEND)
         .setType(mime)
         .putExtra(Intent.EXTRA_STREAM, uri)

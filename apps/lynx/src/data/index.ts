@@ -79,7 +79,40 @@ let memoryToken: string | null = null
 function lynxStorage(): { getStorageSync?: unknown; setStorageSync?: unknown; removeStorageSync?: unknown } | undefined {
   return (globalThis as typeof globalThis & { lynx?: { getStorageSync?: unknown; setStorageSync?: unknown; removeStorageSync?: unknown } }).lynx
 }
+interface FrangeHostModule {
+  getItem?: (key: string) => string | null
+  setItem?: (key: string, value: string) => void
+  removeItem?: (key: string) => void
+}
+function frangeHost(): FrangeHostModule | undefined {
+  // `NativeModules` is a free variable in the Lynx background scope, not a property of
+  // globalThis — reading it through globalThis found nothing and the pairing was never saved.
+  try {
+    const modules = typeof NativeModules !== 'undefined' ? (NativeModules as unknown as { FrangeHost?: FrangeHostModule }) : undefined
+    return modules?.FrangeHost
+  } catch {
+    return undefined
+  }
+}
+export function scanPairingCodeNative(callback: (text: string | null) => void): boolean {
+  try {
+    const host = frangeHost() as (FrangeHostModule & { scanPairingCode?: (cb: (text: string | null) => void) => void }) | undefined
+    if (typeof host?.scanPairingCode !== 'function') return false
+    host.scanPairingCode(callback)
+    return true
+  } catch {
+    return false
+  }
+}
+
 function readStored(key: string): string | null {
+  try {
+    const host = frangeHost()
+    if (typeof host?.getItem === 'function') {
+      const value = host.getItem(key)
+      if (typeof value === 'string' && value) return value
+    }
+  } catch { /* the native module is optional; fall through to lynx storage */ }
   const api = lynxStorage()
   try {
     if (typeof api?.getStorageSync === 'function') {
@@ -90,6 +123,13 @@ function readStored(key: string): string | null {
   return null
 }
 function writeStored(key: string, value: string): void {
+  try {
+    const host = frangeHost()
+    if (typeof host?.setItem === 'function') {
+      host.setItem(key, value)
+      return
+    }
+  } catch { /* fall through to lynx storage */ }
   const api = lynxStorage()
   try {
     if (typeof api?.setStorageSync === 'function') (api.setStorageSync as (key: string, value: string) => void)(key, value)
@@ -99,6 +139,13 @@ function writeStored(key: string, value: string): void {
   }
 }
 function removeStored(key: string): void {
+  try {
+    const host = frangeHost()
+    if (typeof host?.removeItem === 'function') {
+      host.removeItem(key)
+      return
+    }
+  } catch { /* fall through to lynx storage */ }
   const api = lynxStorage()
   try {
     if (typeof api?.removeStorageSync === 'function') (api.removeStorageSync as (key: string) => void)(key)
@@ -265,7 +312,7 @@ export function createBridgeClient(config: BridgeConfig): BridgeClient {
         // No streaming in this host: the run still completes, so parse the finished body. The reply
         // arrives at once instead of live — degraded, not broken.
         handlers.onState?.({ state: 'connecting', detail: 'Host has no streaming body; showing the reply when it completes.' })
-        const whole = await response.text()
+        const whole = (await response.text()) ?? ''
         parseSSEFrames(whole, true).frames.forEach(emit)
         handlers.onState?.({ state: 'closed' })
         return
@@ -276,8 +323,9 @@ export function createBridgeClient(config: BridgeConfig): BridgeClient {
         while (true) {
           const result = await reader.read()
           if (result.done) break
+          if (!result.value) continue
           const bytes = new Uint8Array(result.value)
-          pending += decode(bytes.buffer as ArrayBuffer)
+          pending += decode(bytes.buffer as ArrayBuffer) ?? ''
           const parsed = parseSSEFrames(pending)
           pending = parsed.remainder
           parsed.frames.forEach(emit)

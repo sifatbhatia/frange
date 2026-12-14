@@ -195,7 +195,7 @@ const styles = {
   page: {
     display: 'flex',
     flexDirection: 'column',
-    flex: 1,
+    flexGrow: 1, flexShrink: 1, flexBasis: '0px',
     backgroundColor: '#121110',
     padding: '20px',
   },
@@ -238,7 +238,7 @@ const styles = {
     borderRadius: '999px',
   },
   list: {
-    flex: 1,
+    flexGrow: 1, flexShrink: 1, flexBasis: '0px',
   },
   row: {
     display: 'flex',

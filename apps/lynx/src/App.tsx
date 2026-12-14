@@ -1,6 +1,8 @@
-import { useEffect, useInitData, useMemo, useReducer, useRef, useState } from '@lynx-js/react'
-import { Input, KeyboardAwareResponder, KeyboardAwareRoot, KeyboardAwareTrigger, List } from '@lynx-js/lynx-ui'
-import { configStore, createBridgeClient, threadStore, type BridgeConfig } from './data/index.js'
+import { useEffect, useGlobalProps, useInitData, useMemo, useReducer, useRef, useState } from '@lynx-js/react'
+import { Input, KeyboardAwareResponder, KeyboardAwareRoot, KeyboardAwareTrigger } from '@lynx-js/lynx-ui'
+import type { InputRef } from '@lynx-js/lynx-ui'
+import { configStore, createBridgeClient, scanPairingCodeNative, threadStore, type BridgeConfig } from './data/index.js'
+import { parsePairingLink } from './data/pairing.js'
 import { Diagnostics } from './ui/Diagnostics.js'
 import { chatReducer, historyToSegments, initialChatState } from './ui/store.js'
 import { LaunchLockup } from './brand/LaunchLockup.js'
@@ -50,13 +52,35 @@ function Chat() {
   const [config, setConfig] = useState<BridgeConfig | null>(() => configStore.load())
   const [tab, setTab] = useState<'chat' | 'diagnostics'>('chat')
   const [state, dispatch] = useReducer(chatReducer, initialChatState)
-  const [draft, setDraft] = useState('')
+  const draftRef = useRef('')
+  const composerInputRef = useRef<InputRef>(null)
+  const [hasDraft, setHasDraft] = useState(false)
   const [online, setOnline] = useState(false)
   const [connectionError, setConnectionError] = useState<string | null>(null)
   const [threadId] = useState(() => threadStore.load() ?? threadStore.fresh())
   const [hydrating, setHydrating] = useState(false)
 
   const client = useMemo(() => (config ? createBridgeClient(config) : null), [config])
+
+  // Pairing deep links arrive as init data on cold start and as global props afterwards.
+  const initData = useInitData() as { pairLink?: string }
+  const globalProps = useGlobalProps() as { pairLink?: string } | undefined
+  const pairLink = globalProps?.pairLink ?? initData.pairLink ?? null
+  useEffect(() => {
+    if (!pairLink) return
+    const parsed = parsePairingLink(pairLink)
+    if (!parsed) return
+    const candidate: BridgeConfig = { baseUrl: parsed.baseURL, token: parsed.token }
+    createBridgeClient(candidate)
+      .health()
+      .then(() => {
+        configStore.save(candidate)
+        setConfig(candidate)
+      })
+      .catch(() => {
+        // A link that does not pass the health check is ignored quietly; the user can still pair manually.
+      })
+  }, [pairLink])
 
   // Reachability is the one thing worth knowing before typing into an empty screen.
   useEffect(() => {
@@ -104,11 +128,25 @@ function Chat() {
     }
   }, [client, threadId])
 
+  // Keep the newest line in view while a reply streams.
+  const lastText = state.segments.length ? state.segments[state.segments.length - 1] : null
+  const scrollKey = `${state.segments.length}:${lastText && lastText.kind === 'message' ? lastText.text.length : lastText?.result.length ?? 0}:${state.running}`
+  useEffect(() => {
+    if (state.segments.length === 0) return
+    lynx
+      .createSelectorQuery()
+      .select('#chat-transcript')
+      .invoke({ method: 'scrollTo', params: { index: state.segments.length + (showPhaseLoop(state) ? 1 : 0), smooth: false } })
+      .exec()
+  }, [scrollKey])
+
   const send = () => {
-    const text = draft.trim()
+    const text = draftRef.current.trim()
     if (!text || !client || state.running) return
     dispatch({ type: 'send', text })
-    setDraft('')
+    draftRef.current = ''
+    void composerInputRef.current?.setValue('')
+    setHasDraft(false)
 
     const runId = `run-${Date.now()}`
     const replyId = `a-${runId}`
@@ -161,7 +199,7 @@ function Chat() {
   }
 
   if (!config) {
-    return <ConnectScreen onConnected={(next) => { configStore.save(next); setConfig(next) }} />
+    return <OnboardingScreen onConnected={(next) => { configStore.save(next); setConfig(next) }} />
   }
 
   if (tab === 'diagnostics') {
@@ -201,49 +239,50 @@ function Chat() {
       ) : null}
 
       <view id="chat-backdrop" flatten={false} style={styles.messages}>
-        <List listId="chat-transcript" listType="single" spanCount={1} scrollOrientation="vertical" useRefactorList={true} bounces={false} style={styles.transcript}>
-          {state.segments.length === 0 ? (
-            <list-item key="empty" item-key="empty" style={styles.row}>
-              <view style={styles.empty}>
-                {hydrating ? (
-                  <ConversationLoading active={true} />
-                ) : (
-                  <>
-                    <LaunchLockup settle={state.segments.length > 0} />
-                    <text style={styles.dateLabel}>{brandDateLabel(new Date())}</text>
-                    <text style={styles.offlineNote}>{online ? 'Ask anything to begin.' : 'Waiting for the bridge.'}</text>
-                  </>
-                )}
-              </view>
-            </list-item>
-          ) : (
+        {state.segments.length === 0 ? (
+          <view style={styles.empty}>
+            {hydrating ? (
+              <ConversationLoading active={true} />
+            ) : (
+              <>
+                <LaunchLockup settle={state.segments.length > 0} />
+                <text style={styles.dateLabel}>{brandDateLabel(new Date())}</text>
+                <text style={styles.offlineNote}>{online ? 'Ask anything to begin.' : 'Waiting for the bridge.'}</text>
+              </>
+            )}
+          </view>
+        ) : (
+        <scroll-view id="chat-transcript" scroll-orientation="vertical" bounces={false} scroll-bar-enable={false} style={styles.transcript}>
+          {(
             state.segments.map((segment) =>
               segment.kind === 'message' ? (
-                <list-item key={segment.id} item-key={segment.id} style={styles.row}>
+                <view key={segment.id} style={styles.row}>
                   <view style={segment.role === 'user' ? styles.userWrap : styles.assistantWrap}>
                     {segment.role !== 'user' ? <text style={styles.segmentLabel}>{segment.role === 'reasoning' ? 'THINKING' : 'HERMES'}</text> : null}
                     <text style={segment.role === 'user' ? styles.userText : segment.role === 'reasoning' ? styles.reasoning : styles.assistantText}>{segment.text}</text>
                   </view>
-                </list-item>
+                </view>
               ) : (
-                <list-item key={segment.id} item-key={segment.id} style={styles.row}>
+                <view key={segment.id} style={styles.row}>
                   <view style={styles.toolCard}>
                     <text style={styles.toolName}>{segment.prompt ? 'Approval requested' : segment.name}</text>
                     <text style={styles.toolResult}>{segment.result || 'Working…'}</text>
                   </view>
-                </list-item>
+                </view>
               ),
             )
           )}
           {showPhaseLoop(state) ? (
-            <list-item key="waiting" item-key="waiting" style={styles.row}>
+            <view key="waiting" style={styles.row}>
               <view style={styles.thinking}>
                 <PhaseLoop label="hermes is working" />
                 <text style={styles.thinkingText}>working on your machine…</text>
               </view>
-            </list-item>
+            </view>
           ) : null}
-        </List>
+          <view style={styles.transcriptEnd} />
+        </scroll-view>
+        )}
       </view>
 
       {state.error ? <text style={styles.errorText}>{state.error}</text> : null}
@@ -254,9 +293,9 @@ function Chat() {
           <KeyboardAwareResponder style={styles.composer}>
             <view style={styles.composerBox}>
               <KeyboardAwareTrigger style={styles.inputWrap}>
-                <Input value={draft} onInput={(value: string) => setDraft(value)} placeholder="Message your agent…" confirmType="send" onConfirm={send} style={styles.input} />
+                <Input ref={composerInputRef} defaultValue="" onInput={(value: string) => { draftRef.current = value; setHasDraft(value.trim().length > 0) }} placeholder="Message your agent…" confirmType="send" onConfirm={send} style={styles.input} />
               </KeyboardAwareTrigger>
-              <text bindtap={() => (state.running ? stop() : send())} style={draft.trim() || state.running ? styles.sendActive : styles.sendDisabled}>
+              <text bindtap={() => (state.running ? stop() : send())} style={hasDraft || state.running ? styles.sendActive : styles.sendDisabled}>
                 {state.running ? '■' : '↑'}
               </text>
             </view>
@@ -273,24 +312,29 @@ function Chat() {
   )
 }
 
+const QR_GLYPH =
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 21 21">' +
+  '<path fill="#8DB8E8" fill-rule="evenodd" d="M0 0h7v7H0zM1 1h5v5H1zM14 0h7v7h-7zM15 1h5v5h-5zM0 14h7v7H0zM1 15h5v5H1z"/>' +
+  '<path fill="#8DB8E8" d="M2 2h3v3H2zM16 2h3v3h-3zM2 16h3v3H2z"/></svg>'
+
 /**
- * The one screen before the app is useful. It doubles as the answer to "why is nothing working":
- * the health call runs on Connect, so a wrong address or token says so immediately instead of
- * looking like an empty chat.
+ * Onboarding — the first view when unpaired, where the cold-launch lockup animation plays.
+ * Scanning the pairing code the PC shows is the primary path; manual address entry is the
+ * fallback. The health check runs before any config is saved, so a wrong address or token
+ * says so immediately instead of looking like an empty chat.
  */
-function ConnectScreen({ onConnected }: { onConnected: (config: BridgeConfig) => void }) {
-  const [baseUrl, setBaseUrl] = useState(DEFAULT_URL)
-  const [token, setToken] = useState('')
+function OnboardingScreen({ onConnected }: { onConnected: (config: BridgeConfig) => void }) {
+  const baseUrlRef = useRef(DEFAULT_URL)
+  const tokenRef = useRef('')
+  const [manual, setManual] = useState(false)
+  const [cameraMissing, setCameraMissing] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  const connect = () => {
-    const url = baseUrl.trim().replace(/\/+$/, '')
-    const clean = token.trim()
-    if (!url || !clean || busy) return
+  const connectCandidate = (candidate: BridgeConfig) => {
+    if (busy) return
     setBusy(true)
     setError(null)
-    const candidate = { baseUrl: url, token: clean }
     createBridgeClient(candidate)
       .health()
       .then(() => onConnected(candidate))
@@ -298,29 +342,77 @@ function ConnectScreen({ onConnected }: { onConnected: (config: BridgeConfig) =>
       .finally(() => setBusy(false))
   }
 
+  const scan = () => {
+    if (busy) return
+    const started = scanPairingCodeNative((text) => {
+      if (!text) {
+        setCameraMissing(true)
+        return
+      }
+      const parsed = parsePairingLink(text)
+      if (!parsed) {
+        setError('That code did not look like a pairing code. Scan the one shown on your PC.')
+        return
+      }
+      connectCandidate({ baseUrl: parsed.baseURL, token: parsed.token })
+    })
+    if (!started) setCameraMissing(true)
+  }
+
+  const connectManual = () => {
+    const url = baseUrlRef.current.trim().replace(/\/+$/, '')
+    const clean = tokenRef.current.trim()
+    if (!url || !clean || busy) return
+    connectCandidate({ baseUrl: url, token: clean })
+  }
+
   return (
-    <view style={styles.connectScreen}>
-      <view style={styles.connectHead}>
-        <LaunchLockup width={200} />
-        <text style={styles.connectTitle}>Connect your bridge</text>
-        <text style={styles.connectCopy}>The address and token from the PC running Interfrange. Nothing leaves your network.</text>
+    <view style={styles.onboard}>
+      <view style={styles.onboardLockup}>
+        <LaunchLockup width={220} />
       </view>
 
-      <view style={styles.field}>
-        <text style={styles.fieldLabel}>ADDRESS</text>
-        <Input value={baseUrl} onInput={(value: string) => setBaseUrl(value)} placeholder="http://192.168.1.10:8787" style={styles.fieldInput} />
+      <text style={styles.onboardTagline}>pair with the bridge on your pc to begin.</text>
+
+      <view style={styles.onboardSteps}>
+        {['open interfrange on your pc', 'settings → pair a phone', 'scan the code'].map((step, index) => (
+          <view key={step} style={index === 0 ? styles.onboardStepFirst : styles.onboardStep}>
+            <text style={styles.onboardStepNumber}>{`0${index + 1}`}</text>
+            <text style={styles.onboardStepText}>{step}</text>
+          </view>
+        ))}
       </view>
-      <view style={styles.field}>
-        <text style={styles.fieldLabel}>TOKEN</text>
-        <Input value={token} onInput={(value: string) => setToken(value)} placeholder="from ~/.hermes-companion/bridge.json" style={styles.fieldInput} />
+
+      <view bindtap={scan} style={styles.onboardRow}>
+        <svg content={QR_GLYPH} style={styles.onboardGlyph} />
+        <text style={styles.onboardRowLabel}>{busy ? 'checking…' : 'scan pairing code'}</text>
       </view>
+
+      {cameraMissing ? <text style={styles.onboardNote}>camera not available — enter the address instead</text> : null}
+
+      {!manual ? (
+        <text bindtap={() => setManual(true)} style={styles.onboardManualLink}>
+          enter address instead
+        </text>
+      ) : (
+        <view style={styles.onboardManual}>
+          <view style={styles.field}>
+            <text style={styles.fieldLabel}>ADDRESS</text>
+            <Input defaultValue={DEFAULT_URL} onInput={(value: string) => { baseUrlRef.current = value }} placeholder="http://192.168.1.10:8787" style={styles.fieldInput} />
+          </view>
+          <view style={styles.field}>
+            <text style={styles.fieldLabel}>TOKEN</text>
+            <Input defaultValue="" onInput={(value: string) => { tokenRef.current = value }} placeholder="from ~/.hermes-companion/bridge.json" style={styles.fieldInput} />
+          </view>
+          <view bindtap={connectManual} style={styles.onboardRow}>
+            <text style={styles.onboardRowLabel}>{busy ? 'checking…' : 'connect'}</text>
+          </view>
+        </view>
+      )}
 
       {error ? <text style={styles.errorText}>{error}</text> : null}
 
-      <text bindtap={connect} style={busy ? styles.connectButtonBusy : styles.connectButton}>
-        {busy ? 'Checking…' : 'Connect'}
-      </text>
-      <text style={styles.connectFoot}>PRIVATE · SAME MACHINE OR YOUR OWN NETWORK</text>
+      <text style={styles.onboardFoot}>private · same machine or your own network</text>
     </view>
   )
 }
@@ -334,12 +426,15 @@ const styles = {
   offlineDot: { width: '6px', height: '6px', borderRadius: '99px' },
   offline: { fontSize: '11px', color: colors.dim },
   banner: { display: 'flex', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: '12px', marginTop: '10px', padding: '10px', backgroundColor: colors.raised, borderRadius: '10px', borderWidth: '1px', borderColor: colors.border },
-  bannerText: { flex: 1, fontSize: '11px', lineHeight: '16px', color: colors.dim },
+  bannerText: { flexGrow: 1, flexShrink: 1, flexBasis: '0px', fontSize: '11px', lineHeight: '16px', color: colors.dim },
   bannerAction: { fontSize: '11px', color: colors.blue },
   row: { display: 'flex', flexDirection: 'column', width: '100%' },
-  messages: { display: 'flex', flexDirection: 'column', flex: 1, minHeight: '0px' },
-  transcript: { flex: 1, width: '100%' },
-  empty: { display: 'flex', flexDirection: 'column', alignItems: 'center', paddingTop: '78px', paddingLeft: '14px', paddingRight: '14px' },
+  // The scroll view fills a positioned box: a flex-sized scroller resolved to zero height on
+  // Android ("invalid list container's size"), so nothing after the connect screen rendered.
+  messages: { position: 'relative', display: 'flex', flexDirection: 'column', flexGrow: 1, flexShrink: 1, flexBasis: '0px', minHeight: '0px' },
+  transcript: { position: 'absolute', top: '0px', left: '0px', right: '0px', bottom: '0px', backgroundColor: colors.bg },
+  transcriptEnd: { width: '100%', height: '12px' },
+  empty: { flexGrow: 1, flexShrink: 1, flexBasis: '0px', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', paddingBottom: '40px' },
   orbit: { display: 'flex', width: '58px', height: '58px', borderRadius: '99px', borderWidth: '1px', borderColor: '#45433D', alignItems: 'center', justifyContent: 'center', marginBottom: '24px' },
   orbitDot: { width: '15px', height: '15px', borderRadius: '99px', backgroundColor: colors.blue },
   emptyTitle: { fontSize: '20px', fontWeight: '600', color: colors.bright, textAlign: 'center' },
@@ -386,4 +481,19 @@ const styles = {
   connectButton: { height: '48px', lineHeight: '48px', textAlign: 'center', fontSize: '16px', fontWeight: '600', color: colors.bg, backgroundColor: colors.blue, borderRadius: '14px', marginTop: '6px' },
   connectButtonBusy: { height: '48px', lineHeight: '48px', textAlign: 'center', fontSize: '16px', fontWeight: '600', color: colors.faint, backgroundColor: '#34322E', borderRadius: '14px', marginTop: '6px' },
   connectFoot: { fontSize: '9px', fontFamily: 'monospace', letterSpacing: '0.8px', color: colors.faint, textAlign: 'center', marginTop: 'auto', paddingBottom: '8px' },
+  onboard: { display: 'flex', flexDirection: 'column', height: '100%', backgroundColor: colors.bg, paddingTop: '18px', paddingLeft: '24px', paddingRight: '24px', paddingBottom: '12px' },
+  onboardLockup: { flexGrow: 1, flexShrink: 1, flexBasis: '0px', display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '120px' },
+  onboardTagline: { fontSize: '13px', color: colors.dim, textAlign: 'center', marginBottom: '26px' },
+  onboardSteps: { borderTopWidth: '1px', borderTopColor: colors.border, marginBottom: '22px' },
+  onboardStepFirst: { display: 'flex', flexDirection: 'row', alignItems: 'center', paddingTop: '12px', paddingBottom: '12px', borderBottomWidth: '1px', borderBottomColor: colors.border },
+  onboardStep: { display: 'flex', flexDirection: 'row', alignItems: 'center', paddingTop: '12px', paddingBottom: '12px', borderBottomWidth: '1px', borderBottomColor: colors.border },
+  onboardStepNumber: { fontSize: '11px', fontFamily: 'monospace', color: colors.faint, width: '34px' },
+  onboardStepText: { fontSize: '13px', fontFamily: 'monospace', color: colors.dim },
+  onboardRow: { display: 'flex', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: '10px', height: '48px', borderWidth: '1px', borderColor: '#413F3A', borderRadius: '12px', marginBottom: '14px' },
+  onboardRowLabel: { fontSize: '14px', fontFamily: 'monospace', color: colors.blue },
+  onboardGlyph: { width: '18px', height: '18px' },
+  onboardNote: { fontSize: '11px', color: colors.dim, textAlign: 'center', marginBottom: '12px' },
+  onboardManualLink: { fontSize: '12px', color: colors.dim, textAlign: 'center', padding: '10px' },
+  onboardManual: { marginTop: '4px' },
+  onboardFoot: { fontSize: '9px', fontFamily: 'monospace', letterSpacing: '0.8px', color: colors.faint, textAlign: 'center', marginTop: 'auto', paddingBottom: '8px' },
 } as const

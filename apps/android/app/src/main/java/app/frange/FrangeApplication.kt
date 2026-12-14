@@ -23,6 +23,23 @@ class FrangeApplication : Application() {
         LynxServiceCenter.inst().registerService(LynxImageService.getInstance())
         LynxServiceCenter.inst().registerService(LynxLogService)
         LynxServiceCenter.inst().registerService(LynxHttpService)
+        allowLongLivedStreams()
         LynxEnv.inst().init(this, null, LynxBundleTemplateProvider(this), null)
+    }
+
+    /**
+     * Lynx's HTTP service builds a default OkHttpClient, whose 10 s read timeout kills an agent
+     * run's event stream whenever the model thinks for longer than that between events. The
+     * service exposes no configuration, so its client is swapped for one without a read timeout.
+     * If a future Lynx renames the field this does nothing and streams fall back to the default.
+     */
+    private fun allowLongLivedStreams() {
+        try {
+            val field = LynxHttpService::class.java.getDeclaredField("client")
+            field.isAccessible = true
+            val current = field.get(null) as okhttp3.OkHttpClient
+            field.set(null, current.newBuilder().readTimeout(0, java.util.concurrent.TimeUnit.MILLISECONDS).build())
+        } catch (_: Throwable) {
+        }
     }
 }

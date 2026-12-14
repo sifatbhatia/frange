@@ -18,8 +18,13 @@
         android:supportsRtl="true">
         <activity
             android:name="app.frange.MainActivity"
-            android:exported="true"
+            android:exported="false"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name="app.frange.LynxUiActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -41,7 +46,7 @@
             </intent-filter>
         </activity>
         <activity
-            android:name="app.frange.LynxUiActivity"
+            android:name="app.frange.QRScanActivity"
             android:exported="false" />
         <service
             android:name="app.frange.RunService"
@@ -49,7 +54,7 @@
             android:foregroundServiceType="dataSync" />
         <provider
             android:name="androidx.core.content.FileProvider"
-            android:authorities="app.frange.fileprovider"
+            android:authorities="${applicationId}.fileprovider"
             android:exported="false"
             android:grantUriPermissions="true">
             <meta-data

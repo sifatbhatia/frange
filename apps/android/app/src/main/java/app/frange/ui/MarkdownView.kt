@@ -255,7 +255,7 @@ fun InlineText(
     val mediaClick: (app.frange.kit.MediaRef) -> Unit = onMedia ?: { ref ->
         scope.launch {
             MediaFetcher.file(ref.id, ref.name, java.io.File(context.cacheDir, "media/open"))?.let {
-                val uri = FileProvider.getUriForFile(context, "app.frange.fileprovider", it)
+                val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", it)
                 val intent = android.content.Intent(android.content.Intent.ACTION_VIEW)
                     .setDataAndType(uri, ref.mime)
                     .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)

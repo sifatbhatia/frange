@@ -25,6 +25,9 @@ android {
     }
     debug {
       isMinifyEnabled = false
+      // On this branch the debug build is the Lynx-UI app, installed beside the user's
+      // real Interfrange app instead of replacing it.
+      applicationIdSuffix = ".lynx"
     }
   }
 
