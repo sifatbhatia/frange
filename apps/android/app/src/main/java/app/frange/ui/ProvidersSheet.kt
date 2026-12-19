@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -38,7 +37,7 @@ import kotlinx.coroutines.withContext
 /** Providers & Models: inventory, key save, custom endpoints, fallback chain and
  *  the profile default. Keys go straight to the gateway; nothing is kept here. */
 @Composable
-fun ProvidersSheet(client: BridgeClient, onDismiss: () -> Unit) {
+fun ProvidersSheet(client: BridgeClient, onDismiss: () -> Unit, page: Boolean = false) {
     var providers by remember { mutableStateOf<List<ModelProvider>>(emptyList()) }
     var custom by remember { mutableStateOf<List<CustomProvider>>(emptyList()) }
     var fallback by remember { mutableStateOf<List<FallbackProvider>>(emptyList()) }
@@ -73,11 +72,7 @@ fun ProvidersSheet(client: BridgeClient, onDismiss: () -> Unit) {
 
     fun reload() { tick++ }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        containerColor = Theme.canvas,
-        contentColor = Theme.text,
-    ) {
+    WorkspaceSurface(page, onDismiss) {
         Column(
             Modifier.verticalScroll(rememberScrollState()).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),

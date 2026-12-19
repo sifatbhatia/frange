@@ -10,12 +10,14 @@
   "scripts": {
     "start": "pnpm --filter @hermes-companion/bridge start",
     "desktop": "pnpm --filter @hermes-companion/bridge desktop",
-    "build:web": "npm --prefix apps/mobile run build:web",
+    "build:web": "npm --prefix apps/web run build",
     "build": "turbo run build",
     "dev": "turbo run dev",
     "typecheck": "turbo run typecheck",
     "lint": "turbo run lint",
-    "test:e2e": "node e2e/smoke.mjs"
+    "test:e2e": "node e2e/smoke.mjs",
+    "build:web:legacy": "npm --prefix apps/mobile run build:web",
+    "web": "npm --prefix apps/web run preview"
   },
   "devDependencies": {
     "playwright-core": "^1.65.1",

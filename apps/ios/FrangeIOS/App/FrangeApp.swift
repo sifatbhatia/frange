@@ -11,9 +11,6 @@ struct FrangeApp: App {
     var body: some Scene {
         WindowGroup {
             RootShell()
-                // The app is a client of one private bridge; it has no business following the
-                // system's light/dark switch into a different visual identity.
-                .preferredColorScheme(.dark)
         }
     }
 }

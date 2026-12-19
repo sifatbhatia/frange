@@ -25,6 +25,9 @@ target 'FrangeIOS' do
 
   # Image/Log/Http services: the default implementations the app relies on (WebP included, because
   # the bridge serves media as WebP).
+  # XElement provides the form elements the shared bundle composes with: text input and
+  # textarea (with their measuring shadow nodes), SVG icons and the blur material.
+  pod 'XElement', LYNX_VERSION, :subspecs => ['Input', 'SVG', 'BlurView']
   pod 'LynxService', LYNX_VERSION, :subspecs => ['Image', 'Log', 'Http']
   pod 'SDWebImage', '5.15.5'
   pod 'SDWebImageWebPCoder', '0.11.0'

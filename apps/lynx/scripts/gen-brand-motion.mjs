@@ -1,4 +1,4 @@
-// Generates the brand motion CSS + SVG frame content for the Lynx UI from the three
+// Generates the brand motion CSS + SVG frame content for the Lynx UI from the
 // source-of-truth SVGs in apps/lynx/assets/brand/. Lynx `<svg content>` renders statically,
 // so every CSS/SMIL animation in the sources is reproduced here two ways:
 //   - movement (translate/scale/opacity) becomes Lynx CSS @keyframes on <view> layers, with
@@ -395,18 +395,24 @@ function emitEmblemMotion(source, prefix) {
   }
 }
 
-function emitPhaseMotion(file) {
-  const src = parseSource(file)
+// Phase State Kit v4: working uses seconds and the original arc class names.
+function emitPhaseMotion(id) {
+  const src = parseSource(`interfrange-${id}.svg`)
   const vb = src.viewBox
   const css = []
   const arcs = []
-  const ms = 2800
+  const [, duration, unit, iteration] = src.text.match(/animation:\s*[\w-]+\s+([\d.]+)(ms|s) linear (1|infinite)/)
+  const ms = Math.round(Number(duration) * (unit === 's' ? 1000 : 1))
+  const color = src.body.match(/<g fill="(#[\da-fA-F]+)"/)[1]
+  const paths = [...src.body.matchAll(/<path [^>]*d="([^"]+)"/g)]
+  if (paths.length !== 4 || src.keyframes.size !== 4 || src.origins.size !== 4 || (iteration === 'infinite') !== (id === 'working')) {
+    throw new Error(`Unexpected v4 tracks: ${id}`)
+  }
   for (let i = 1; i <= 4; i++) {
-    const pathMatch = src.body.match(new RegExp(`<path class="arc arc-${i}" d="([^"]+)"`))
-    const kf = `phase${i}`
-    const origin = src.origins.get(`arc-${i}`)
+    const kf = `phase${id}${i}`
+    const origin = [...src.origins.values()][i - 1]
     css.push(
-      motionKeyframes(kf, src.keyframes.get(`phase-${i}`), (props) => {
+      motionKeyframes(kf, [...src.keyframes.values()][i - 1], (props) => {
         const t = props.transform ?? ''
         const x = num(t, /translateX\((-?[\d.]+)px/)
         const scaleMatch = t.match(/scale\(([\d.]+),\s*([\d.]+)\)/)
@@ -415,9 +421,9 @@ function emitPhaseMotion(file) {
         return `transform: translateX(${((x / vb.w) * 100).toFixed(5)}%) scale(${sx}, ${sy}); opacity: ${Number(props.opacity ?? 1).toFixed(5)};`
       }),
     )
-    css.push(animClass(`bm-${kf}`, kf, ms, 'infinite'))
+    css.push(animClass(`bm-${kf}`, kf, ms, iteration))
     arcs.push({
-      svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb.x} ${vb.y} ${vb.w} ${vb.h}"><path d="${pathMatch[1]}" fill="#8DB8E8" fill-rule="evenodd"/></svg>`,
+      svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb.x} ${vb.y} ${vb.w} ${vb.h}"><path d="${paths[i-1][1]}" fill="${color}" fill-rule="evenodd"/></svg>`,
       className: `bm-${kf}`,
       originXPct: ((origin.x - vb.x) / vb.w) * 100,
       originYPct: ((origin.y - vb.y) / vb.h) * 100,
@@ -431,8 +437,6 @@ function emitPhaseMotion(file) {
       vbH: vb.h,
       durationMs: ms,
       arcs,
-      staticArcs: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb.x} ${vb.y} ${vb.w} ${vb.h}">` +
-        arcs.map((a) => a.svg.match(/<path[^>]*\/>/)[0]).join('') + '</svg>',
     },
   }
 }
@@ -441,13 +445,15 @@ function emitPhaseMotion(file) {
 
 const launch = emitEmblemMotion(parseEmblemSource('Interfrange - Launch.svg'), 'l')
 const conv = emitEmblemMotion(parseEmblemSource('Interfrange - Conversation Loading.svg'), 'c')
-const phase = emitPhaseMotion('Interfrange - Phase Loop.svg')
+const states = ['connecting', 'connected', 'disconnected', 'reconnecting', 'working', 'streaming',
+  'tool', 'approval', 'question', 'complete', 'stopped', 'error']
+const phases = states.map(emitPhaseMotion)
 
 const settleCurve = 'cubic-bezier(0.23, 1, 0.32, 1)'
 const cssOut =
   HEADER_CSS +
   '\n' +
-  [...launch.css, ...conv.css, ...phase.css].join('\n') +
+  [...launch.css, ...conv.css, ...phases.flatMap(p => p.css)].join('\n') +
   '\n@keyframes bmsettle {\n0% { opacity: 0; }\n100% { opacity: 1; }\n}\n' +
   `.bm-settle {\n  animation-name: bmsettle;\n  animation-duration: 150ms;\n  animation-timing-function: ${settleCurve};\n  animation-iteration-count: 1;\n  animation-fill-mode: both;\n}\n`
 
@@ -470,16 +476,17 @@ function metaTs(varName, meta) {
 
 const tsOut =
   HEADER_TS +
+  `export const wordmark = ${tsString(readFileSync(join(here, '../../../brand/wordmark-bone.svg'), 'utf8').trim())}\n` +
   '\n' +
   metaTs('launchMotion', launch.meta) +
   '\n' +
   metaTs('conversationMotion', conv.meta) +
   '\n' +
-  metaTs('phaseMotion', phase.meta)
+  metaTs('phaseMotion', Object.fromEntries(states.map((id, i) => [id, phases[i].meta])))
 
 writeFileSync(join(outDir, 'motion.generated.css'), cssOut)
 writeFileSync(join(outDir, 'motion.generated.ts'), tsOut)
 console.log(`launch: ${launch.meta.frameCount} frames, ${launch.meta.durationMs}ms one-shot`)
 console.log(`conversation: ${conv.meta.frameCount} frames, ${conv.meta.durationMs}ms loop`)
-console.log(`phase: 4 arcs, ${phase.meta.durationMs}ms loop`)
+console.log(`phase: ${states.length} v4 states`)
 console.log('wrote src/brand/motion.generated.css and motion.generated.ts')

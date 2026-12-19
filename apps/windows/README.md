@@ -1,15 +1,12 @@
 # Interfrange for Windows
 
-Native WinUI 3 client for Hermes. It talks to the Interfrange bridge (`apps/bridge`) over HTTP and
-Server-Sent Events; the bridge is the only thing that speaks the Hermes gateway protocol.
+Native WinUI 3 client for Hermes. It uses the private Frange API over HTTP and Server-Sent
+Events, not the gateway protocol. The MSIX does not bundle a server.
 
 ## Run
 
-Start the bridge first (it prints a pairing token and keeps running when the app closes):
-
-```powershell
-pnpm start                      # from the repo root
-```
+Start the private Hermes endpoint first (normally port 8787). `pnpm start` at the repository
+root is for the legacy Node bridge only.
 
 Then, from `apps/windows`:
 
@@ -43,11 +40,23 @@ credential vault. A token the bridge refuses sends you back to this screen.
 ## Test
 
 ```powershell
-dotnet test ../windows.tests/Frange.Tests.csproj      # 17 unit tests (history parsing, names, pairing)
-node ../../scripts/win-smoke.mjs                       # drives the running app through winapp ui
+dotnet test ../windows.tests/Frange.Tests.csproj -c Release
 ```
 
+This is the background check. `scripts/win-smoke.mjs` is a separate interactive UI test:
+it requires `FRANGE_APP` set to the PID of an isolated instance paired to a mock endpoint.
+It changes that instance's UI and sends a test message; do not target an everyday session.
+
 ## Package
+
+For the same self-contained, unsigned MSIX as the [release workflow](../../docs/RELEASE-CI.md),
+run from `apps/windows`:
+
+```powershell
+dotnet build Hermes.csproj -c Release -p:Platform=x64 -r win-x64 -p:WindowsPackageType=MSIX -p:GenerateAppxPackageOnBuild=true -p:AppxPackageSigningEnabled=false -p:PublishTrimmed=false -p:SelfContained=true -p:WindowsAppSDKSelfContained=true
+```
+
+For a separately signed local development package:
 
 ```powershell
 winapp package .\Hermes.csproj -c Release --arch x64 --generate-cert --publisher "CN=Frange" --output ..\..\artifacts\Interfrange-1.0.0-x64.msix
@@ -56,8 +65,6 @@ winapp package .\Hermes.csproj -c Release --arch x64 --generate-cert --publisher
 This writes the signed MSIX and a development certificate into `artifacts/` (git-ignored). To install it on
 another machine, trust the certificate once from an elevated PowerShell (`winapp cert install <pfx>`), then
 `Add-AppxPackage <msix>`. A store or public release needs a real code-signing certificate and the final publisher.
-
-The app does not start the bridge yet. Run `pnpm start` (or `pnpm desktop`) on the machine next to Hermes.
 
 ## Things that bit us
 

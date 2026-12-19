@@ -23,6 +23,7 @@
             android:windowSoftInputMode="adjustResize" />
         <activity
             android:name="app.frange.LynxUiActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode"
             android:exported="true"
             android:launchMode="singleTask"
             android:windowSoftInputMode="adjustResize">
@@ -45,6 +46,10 @@
                 <data android:host="pair" />
             </intent-filter>
         </activity>
+        <activity
+            android:name="app.frange.LynxTerminalActivity"
+            android:windowSoftInputMode="adjustResize"
+            android:exported="false" />
         <activity
             android:name="app.frange.QRScanActivity"
             android:exported="false" />

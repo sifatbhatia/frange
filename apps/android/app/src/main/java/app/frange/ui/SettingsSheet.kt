@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -82,6 +81,7 @@ fun SettingsSheet(
     onDismiss: () -> Unit,
     disconnect: () -> Unit,
     onChangeAddress: suspend (String, String) -> Unit = { _, _ -> },
+    page: Boolean = false,
 ) {
     var connection by remember { mutableStateOf("Checking…") }
     var jobs by remember { mutableStateOf<List<Job>?>(null) }
@@ -212,11 +212,7 @@ fun SettingsSheet(
         }
     }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        containerColor = Theme.canvas,
-        contentColor = Theme.text,
-    ) {
+    WorkspaceSurface(page, onDismiss) {
         Column(
             Modifier.verticalScroll(rememberScrollState()).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -309,6 +305,7 @@ fun SettingsSheet(
                 Text("Refresh a chat's tools and prompt", style = Theme.body.copy(fontSize = 15.sp))
             }
 
+            if (!page) {
             SectionLabel("INTERFACE")
             SettingSwitch(
                 "Experimental UI",
@@ -321,6 +318,7 @@ fun SettingsSheet(
                 Text("Lynx UI (experimental)", style = Theme.body.copy(fontSize = 15.sp))
             }
 
+            }
             SectionLabel("SOUNDS")
             SettingSwitch("Play sounds", settings.sounds) { settings.sounds = it }
 

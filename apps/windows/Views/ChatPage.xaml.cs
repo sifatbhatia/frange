@@ -100,6 +100,28 @@ public sealed partial class ChatPage : Page
             Input.SelectionStart = Input.Text.Length;
         });
         ViewModel.ModelPickerRequested += () => DispatcherQueue.TryEnqueue(() => OnModelClick(this, new RoutedEventArgs()));
+        ViewModel.ConfirmModelChange += async message =>
+        {
+            // The picker stays open over the challenge; navigating away in the meantime must not
+            // let the answer land on a different conversation.
+            var conversation = ViewModel;
+            var dialog = new ContentDialog
+            {
+                XamlRoot = XamlRoot,
+                Title = "Confirm model change",
+                Content = new ScrollViewer
+                {
+                    MaxHeight = 360,
+                    VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                    Content = new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap },
+                },
+                PrimaryButtonText = "Confirm switch",
+                CloseButtonText = "Cancel",
+                DefaultButton = ContentDialogButton.Close,
+            };
+            var answer = await dialog.ShowAsync();
+            return answer == ContentDialogResult.Primary && ReferenceEquals(conversation, ViewModel);
+        };
         ViewModel.SessionChanged += id =>
         {
             App.ActiveThreadId = id;
@@ -107,6 +129,7 @@ public sealed partial class ChatPage : Page
             CloseRoomSurface();
             Sidebar.SetActive(id);
             _stick = true;
+            _lastOffset = 0;
         };
         ViewModel.RunFinished += Sidebar.RefreshAfterRun;
         ViewModel.PropertyChanged += (_, e) =>
@@ -272,22 +295,58 @@ public sealed partial class ChatPage : Page
     // ----- Transcript column -----
 
     /// <summary>
-    /// The reading column is 780 wide plus 24 of padding each side (828), centred, and never wider than the pane.
+    /// The reading column matches the composer's 780 outer width, centred, and never wider than the pane.
     /// It is sized explicitly so it lines up with the input below whatever the text inside is.
     /// </summary>
-    private void OnScrollerSizeChanged(object sender, SizeChangedEventArgs e) =>
-        TranscriptColumn.Width = Math.Min(828, e.NewSize.Width);
+    private void OnScrollerSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        TranscriptColumn.Width = Math.Min(780, e.NewSize.Width);
+        if (_stick) EnqueueScrollToEnd();
+    }
 
     // ----- Transcript scrolling -----
 
     private void OnUpdated()
     {
         if (!_stick) return;
-        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => Scroller.ChangeView(null, Scroller.ScrollableHeight, null, true));
+        EnqueueScrollToEnd();
     }
 
-    private void OnViewChanged(object? sender, ScrollViewerViewChangedEventArgs e) =>
-        _stick = Scroller.ScrollableHeight - Scroller.VerticalOffset < 120;
+    /// <summary>
+    /// Rows can grow after they are bound (markdown, media, wrapped text), so the height measured
+    /// on the same frame as the change is not the height the transcript ends up with. Re-anchor
+    /// until the bottom stops moving; otherwise a long thread opens somewhere in the middle.
+    /// </summary>
+    private void OnTranscriptSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (_stick) EnqueueScrollToEnd();
+    }
+
+    private bool _scrollQueued;
+    private void EnqueueScrollToEnd()
+    {
+        if (_scrollQueued) return;
+        _scrollQueued = DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        {
+            _scrollQueued = false;
+            if (!_stick || !Scroller.IsLoaded) return;
+            var target = Scroller.ScrollableHeight;
+            if (target - Scroller.VerticalOffset > 0.5) Scroller.ChangeView(null, target, null, true);
+        });
+    }
+
+    private double _lastOffset;
+
+    private void OnViewChanged(object? sender, ScrollViewerViewChangedEventArgs e)
+    {
+        var offset = Scroller.VerticalOffset;
+        var atBottom = Scroller.ScrollableHeight - offset < 3;
+        // Only the reader moving up breaks follow mode. Content growing, or our own jump to the
+        // end, leaves the offset or moves it down, and must not read as scrolling away.
+        if (offset < _lastOffset - 0.5) _stick = atBottom;
+        else if (atBottom) _stick = true;
+        _lastOffset = offset;
+    }
 
     // ----- Sidebar -----
 
@@ -361,6 +420,13 @@ public sealed partial class ChatPage : Page
         if (row.BotProfile is not null)
         {
             Frame.Navigate(typeof(BotDetailPage), new BotDetailNavigation(row.BotProfile, row.Title, row.BotCanonicalId, row));
+            return;
+        }
+        if (RoomSurface.Visibility != Visibility.Visible && row.AgentId is null &&
+            row.Active && ViewModel.Exists && !ViewModel.IsOfflineSnapshot && !ViewModel.IsOpening)
+        {
+            if (!_wide) SetSidebar(false);
+            Input.Focus(FocusState.Programmatic);
             return;
         }
         CloseRoomSurface();
@@ -468,7 +534,17 @@ public sealed partial class ChatPage : Page
         Input.Focus(FocusState.Programmatic);
     }
 
-    private void OnLoadEarlier(object sender, RoutedEventArgs e) => ViewModel.LoadEarlier();
+    private void OnLoadEarlier(object sender, RoutedEventArgs e)
+    {
+        if (!ViewModel.CanLoadEarlier || TranscriptList.ContainerFromIndex(0) is not FrameworkElement anchor) return;
+        _stick = false;
+        var before = anchor.TransformToVisual(Scroller).TransformPoint(default).Y;
+        ViewModel.LoadEarlier();
+        // This is the one explicit paging action, not the per-token layout path.
+        Scroller.UpdateLayout();
+        var after = anchor.TransformToVisual(Scroller).TransformPoint(default).Y;
+        Scroller.ChangeView(null, Math.Max(0, Scroller.VerticalOffset + after - before), null, true);
+    }
 
     /// <summary>Right-click on a history or agent-thread row: the single delete affordance.</summary>
     private void OnSidebarRowRightTapped(object sender, RightTappedRoutedEventArgs e)
@@ -595,20 +671,28 @@ public sealed partial class ChatPage : Page
 
     private void OnAutomation(object sender, RoutedEventArgs e) => Frame.Navigate(typeof(AutomationPage));
 
+    private async void OnActivity(object sender, RoutedEventArgs e) => await Views.ActivityDialog.ShowAsync(XamlRoot, ViewModel);
+
     private void OnSettings(object sender, RoutedEventArgs e) => Frame.Navigate(typeof(SettingsPage));
 
     // ----- Model -----
 
     private async void OnModelClick(object sender, RoutedEventArgs e)
     {
+        // The picker spans several awaits; a navigation in between must void both the choice and the error.
+        if (ViewModel.IsOpening || ViewModel.IsOfflineSnapshot) return;
+        var thread = ViewModel.ThreadId;
+        bool Current() => thread == ViewModel.ThreadId;
         try
         {
             var options = await ViewModel.ModelOptionsAsync();
+            if (!Current()) return;
             JsonNode? fusionStatus = null;
             if (!ViewModel.IsAgentThread) { try { fusionStatus = await ViewModel.FusionStatusAsync(); } catch { } }
+            if (!Current()) return;
             var pick = await Views.ModelPicker.PickAsync(XamlRoot, options, ViewModel.ModelName, ViewModel.AgentName, ViewModel.FusionActive,
                 refresh: () => ViewModel.ModelOptionsAsync(refresh: true), fusionStatus: fusionStatus, showFusion: !ViewModel.IsAgentThread);
-            if (pick is not { } choice) return;
+            if (!Current() || pick is not { } choice) return;
             if (choice.Model == "__fusion_defaults__")
             {
                 var pair = fusionStatus?["defaults"];
@@ -625,7 +709,7 @@ public sealed partial class ChatPage : Page
         }
         catch (Exception ex)
         {
-            ViewModel.Error = $"Couldn’t change the model — {Errors.Friendly(ex, ViewModel.Bridge)}";
+            if (Current()) ViewModel.Error = $"Couldn’t change the model — {Errors.Friendly(ex, ViewModel.Bridge)}";
         }
     }
 
@@ -647,6 +731,13 @@ public sealed partial class ChatPage : Page
         if (ViewModel.CanRedirect) ViewModel.RedirectCommand.Execute(null);
         else if (ViewModel.CanSend && ViewModel.SendCommand.CanExecute(null)) ViewModel.SendCommand.Execute(null);
     }
+
+    /// <summary>The composer field takes the accent edge while the text box has focus.</summary>
+    private void OnInputGotFocus(object sender, RoutedEventArgs e) =>
+        ComposerField.BorderBrush = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["HermesLink"];
+
+    private void OnInputLostFocus(object sender, RoutedEventArgs e) =>
+        ComposerField.BorderBrush = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["HermesBorder"];
 
     private async void OnAttach(object sender, RoutedEventArgs e)
     {

@@ -80,7 +80,7 @@ private val ColSage = Color(0xFFB5C99A)
 
 private const val INLINE_FRAME_WIDTH = 960
 private const val STATUS_INTERVAL_MS = 2000L
-private const val MIN_POLL_GAP_MS = 150L
+internal const val MIN_POLL_GAP_MS = 150L
 private const val SCROLL_STEP_PAGE_PX = 160f
 
 /** Frame sequence carried by a live-frame ETag (`"bf-<seq>"`), or -1 when there is none yet. */
@@ -101,6 +101,18 @@ internal fun browserLongPollPath(frameUrl: String, seq: Long, refresh: Boolean, 
         if (width != null) append("&w=").append(width)
     }
 
+internal const val EMPTY_FRAME_FLOOR_MS = 2000L
+internal const val FRAME_MISS_LIMIT = 4
+
+/** The frame long-poll holds for about 1.5s, so an empty answer faster than this is not a timeout. */
+internal const val LONG_POLL_HEALTHY_MS = 1000L
+
+/** Per-cycle request floor: frames keep the tight gap, anything else backs off to 2s. */
+internal fun browserPollFloorMs(gotFrame: Boolean): Long = if (gotFrame) MIN_POLL_GAP_MS else EMPTY_FRAME_FLOOR_MS
+
+/** Enough consecutive missing/failed frame responses to call the live view unavailable. */
+internal fun browserFrameFailed(misses: Int): Boolean = misses >= FRAME_MISS_LIMIT
+
 /**
  * Quiet editorial inline live browser card + full-screen interactive takeover viewer
  * styled with the Interfrange warm charcoal & sky palette.
@@ -111,12 +123,17 @@ fun BrowserLiveCard(content: BrowserLiveContent, client: BridgeClient) {
     val statusUrl = content.statusUrl ?: "/api/browser/live/${content.sessionId}/status"
     val inputUrl = content.inputUrl ?: "/api/browser/live/${content.sessionId}/input"
 
-    var bitmap by remember(content.sessionId, content.snapshotUrl) { mutableStateOf<ImageBitmap?>(null) }
-    var lastEtag by remember(content.sessionId) { mutableStateOf<String?>(null) }
-    var liveTitle by remember(content.sessionId) { mutableStateOf(content.title.orEmpty()) }
-    var liveUrl by remember(content.sessionId) { mutableStateOf(content.url.orEmpty()) }
-    var liveLabel by remember(content.sessionId) { mutableStateOf(content.label.orEmpty()) }
-    var expanded by remember { mutableStateOf(false) }
+    // Keyed by client + session only: the last frame survives the active -> snapshot
+    // transition (snapshotUrl appearing must not blank the card), while a recycled card
+    // showing a different session or a re-paired client never inherits old frames.
+    var bitmap by remember(client, content.sessionId) { mutableStateOf<ImageBitmap?>(null) }
+    var lastEtag by remember(client, content.sessionId) { mutableStateOf<String?>(null) }
+    var liveTitle by remember(client, content.sessionId) { mutableStateOf(content.title.orEmpty()) }
+    var liveUrl by remember(client, content.sessionId) { mutableStateOf(content.url.orEmpty()) }
+    var liveLabel by remember(client, content.sessionId) { mutableStateOf(content.label.orEmpty()) }
+    var failed by remember(client, content.sessionId) { mutableStateOf(false) }
+    var browserOpen by remember(client, content.sessionId) { mutableStateOf(content.active) }
+    var expanded by remember(client, content.sessionId) { mutableStateOf(false) }
 
     LaunchedEffect(content.title, content.url, content.label) {
         if (!content.title.isNullOrBlank()) liveTitle = content.title
@@ -124,22 +141,40 @@ fun BrowserLiveCard(content: BrowserLiveContent, client: BridgeClient) {
         if (!content.label.isNullOrBlank()) liveLabel = content.label
     }
 
-    LaunchedEffect(content.sessionId, content.active, content.snapshotUrl) {
+    // While the takeover dialog is open it owns frame polling and pushes bitmaps back
+    // through onBitmapUpdated; the inline poller stands down so they never double-fetch.
+    LaunchedEffect(client, content.sessionId, content.active, content.snapshotUrl, expanded) {
+        if (expanded) return@LaunchedEffect
         if (content.active) {
             var lastStatusAt = 0L
+            var misses = 0
             while (isActive) {
                 val started = System.currentTimeMillis()
+                var gotFrame = false
                 runCatching {
                     // Long-poll: Hermes answers when a newer frame exists, so there is no fixed
                     // interval to wait out. The card is small, so it asks for a 960px frame.
                     val path = browserLongPollPath(frameUrl, browserFrameSeq(lastEtag), refresh = false, width = INLINE_FRAME_WIDTH)
                     val (bytes, etag) = client.browserLiveFrame(path, lastEtag)
-                    lastEtag = etag
                     if (bytes != null && bytes.isNotEmpty()) {
                         val decoded = withContext(Dispatchers.Default) {
                             BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
                         }
-                        if (decoded != null) bitmap = decoded
+                        if (decoded != null) {
+                            bitmap = decoded
+                            // A bad decode must not adopt the ETag: the frame was never shown,
+                            // so the next poll still revalidates against the last good one.
+                            lastEtag = etag
+                            gotFrame = true
+                            misses = 0
+                        } else misses += 1
+                    } else {
+                        // 304/204/unchanged: the revalidated ETag is safe to keep. A slow empty
+                        // answer is the long-poll timing out on an idle browser — perfectly
+                        // healthy. Only a fast empty answer (a gateway that ignores wait, or a
+                        // missing frame) counts toward the failure streak.
+                        lastEtag = etag
+                        if (System.currentTimeMillis() - started < LONG_POLL_HEALTHY_MS) misses += 1 else misses = 0
                     }
                     if (started - lastStatusAt >= STATUS_INTERVAL_MS) {
                         lastStatusAt = started
@@ -147,12 +182,18 @@ fun BrowserLiveCard(content: BrowserLiveContent, client: BridgeClient) {
                             st["title"].str?.takeIf { it.isNotBlank() }?.let { liveTitle = it }
                             st["url"].str?.takeIf { it.isNotBlank() }?.let { liveUrl = it }
                             st["label"].str?.takeIf { it.isNotBlank() }?.let { liveLabel = it }
+                            browserOpen = st["browserOpen"].bool == true || st["active"].bool == true
                         }
                     }
-                }
-                // Floor between requests: a failure or an older gateway must not spin.
+                }.onFailure { misses += 1 }
+                // Pure function of the streak: healthy answers clear the failure again, so a
+                // transient network blip does not latch the card into "unavailable".
+                failed = browserFrameFailed(misses)
+                // Floor between requests: a failure, a missing frame or an older gateway that
+                // ignores the long-poll must not spin — back off to a 2s cadence instead.
                 val spent = System.currentTimeMillis() - started
-                if (spent < MIN_POLL_GAP_MS) delay(MIN_POLL_GAP_MS - spent)
+                val floor = browserPollFloorMs(gotFrame)
+                if (spent < floor) delay(floor - spent)
             }
         } else {
             val settledPath = content.snapshotUrl?.takeIf { it.isNotBlank() } ?: frameUrl
@@ -162,7 +203,20 @@ fun BrowserLiveCard(content: BrowserLiveContent, client: BridgeClient) {
                     val decoded = withContext(Dispatchers.Default) {
                         BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
                     }
-                    if (decoded != null) bitmap = decoded
+                    // A good decode is proof the snapshot endpoint is healthy — never a failure.
+                    if (decoded != null) {
+                        bitmap = decoded
+                        failed = false
+                    } else if (bitmap == null) failed = true
+                } else if (bitmap == null) failed = true
+            }.onFailure { if (bitmap == null) failed = true }
+            // Settled history can still point at a live browser: probe once, so a session that
+            // is genuinely still open stays controllable instead of freezing into snapshot-only.
+            if (content.interactive && content.success != false) {
+                runCatching {
+                    client.browserLiveStatus(statusUrl)?.let { st ->
+                        browserOpen = st["browserOpen"].bool == true || st["active"].bool == true
+                    }
                 }
             }
         }
@@ -176,6 +230,9 @@ fun BrowserLiveCard(content: BrowserLiveContent, client: BridgeClient) {
     }
     val ok = content.success != false
     val shape = RoundedCornerShape(10.dp)
+    // Control is a live-session affordance: interactive content, no failure streak, the browser
+    // still open and the step not already a failure. Anything less keeps its snapshot only.
+    val controlEnabled = content.interactive && !failed && browserOpen && content.success != false
 
     Column(
         modifier = Modifier
@@ -183,7 +240,9 @@ fun BrowserLiveCard(content: BrowserLiveContent, client: BridgeClient) {
             .clip(shape)
             .background(ColCharcoal)
             .border(1.dp, ColBorder, shape)
-            .clickable { expanded = true },
+            // The card opens the takeover when there is anything to do in it: controlling a live
+            // session, or viewing a held snapshot. A dead control with no frame opens nothing.
+            .clickable(enabled = controlEnabled || bitmap != null) { expanded = true },
     ) {
         Box(
             modifier = Modifier
@@ -202,8 +261,11 @@ fun BrowserLiveCard(content: BrowserLiveContent, client: BridgeClient) {
                 )
             } else {
                 Text(
-                    text = if (content.active) "Loading browser view…" else if (ok) "No preview captured" else "Browser step did not complete",
-                    style = Theme.monoLabel.copy(color = ColTextFaint, fontSize = 12.sp),
+                    text = if (failed) "Live browser view unavailable"
+                        else if (content.active) "Loading browser view…"
+                        else if (ok) "No preview captured"
+                        else "Browser step did not complete",
+                    style = Theme.monoLabel.copy(color = if (failed) ColError else ColTextFaint, fontSize = 12.sp),
                 )
             }
         }
@@ -218,20 +280,26 @@ fun BrowserLiveCard(content: BrowserLiveContent, client: BridgeClient) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            if (content.active) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(12.dp),
-                    strokeWidth = 1.5.dp,
-                    color = ColTextDim,
-                )
-            } else {
-                Text(
-                    text = if (ok) "✓" else "!",
-                    style = Theme.monoLabel.copy(color = if (ok) ColSage else ColError, fontSize = 12.sp),
-                )
+            // Fixed-size indicator cell: the spinner animates inside it without ever
+            // remeasuring the row.
+            Box(modifier = Modifier.size(14.dp), contentAlignment = Alignment.Center) {
+                if (content.active && !failed) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(12.dp),
+                        strokeWidth = 1.5.dp,
+                        color = ColTextDim,
+                    )
+                } else {
+                    Text(
+                        text = if (failed || !ok) "!" else "✓",
+                        style = Theme.monoLabel.copy(color = if (failed || !ok) ColError else ColSage, fontSize = 12.sp),
+                    )
+                }
             }
 
-            Column(modifier = Modifier.weight(1f)) {
+            // Fixed-height two-line block: single-line headline plus a reserved URL line,
+            // so late-arriving titles/URLs never resize the card footer.
+            Column(modifier = Modifier.weight(1f).height(36.dp)) {
                 Text(
                     text = headline,
                     color = ColTextBright,
@@ -239,21 +307,19 @@ fun BrowserLiveCard(content: BrowserLiveContent, client: BridgeClient) {
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (liveUrl.isNotBlank()) {
-                    Text(
-                        text = liveUrl.removePrefix("https://").removePrefix("http://"),
-                        style = Theme.monoLabel.copy(fontSize = 11.sp, color = ColTextFaint),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+                Text(
+                    text = if (liveUrl.isNotBlank()) liveUrl.removePrefix("https://").removePrefix("http://") else "",
+                    style = Theme.monoLabel.copy(fontSize = 11.sp, color = ColTextFaint),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
 
             Text(
                 text = "Control",
-                style = Theme.monoLabel.copy(color = ColSky, fontSize = 12.sp),
+                style = Theme.monoLabel.copy(color = if (controlEnabled) ColSky else ColTextFaint, fontSize = 12.sp),
                 modifier = Modifier
-                    .clickable { expanded = true }
+                    .clickable(enabled = controlEnabled) { expanded = true }
                     .padding(horizontal = 4.dp, vertical = 2.dp),
             )
         }
@@ -264,6 +330,7 @@ fun BrowserLiveCard(content: BrowserLiveContent, client: BridgeClient) {
             frameUrl = frameUrl,
             statusUrl = statusUrl,
             inputUrl = inputUrl,
+            interactive = controlEnabled,
             initialBitmap = bitmap,
             initialUrl = liveUrl,
             initialTitle = headline,
@@ -279,6 +346,7 @@ private fun BrowserTakeoverDialog(
     frameUrl: String,
     statusUrl: String,
     inputUrl: String,
+    interactive: Boolean,
     initialBitmap: ImageBitmap?,
     initialUrl: String,
     initialTitle: String,
@@ -290,12 +358,17 @@ private fun BrowserTakeoverDialog(
     var bitmap by remember { mutableStateOf(initialBitmap) }
     var urlDraft by remember { mutableStateOf(initialUrl) }
     var typeDraft by remember { mutableStateOf("") }
-    var statusText by remember { mutableStateOf("Tap the page to click · swipe to scroll · type below") }
+    var statusText by remember {
+        mutableStateOf(if (interactive) "Tap the page to click · swipe to scroll · type below" else "Saved snapshot — the browser is closed")
+    }
     var statusIsError by remember { mutableStateOf(false) }
-    var browserOpen by remember { mutableStateOf(true) }
+    var browserOpen by remember(interactive) { mutableStateOf(interactive) }
     var stageSize by remember { mutableStateOf(IntSize.Zero) }
 
     fun sendInput(payload: JsonObject, hint: String) {
+        // Snapshot-only viewing — whether the session was never interactive or the browser
+        // closed mid-takeover — inputs have nowhere to go.
+        if (!interactive || !browserOpen) return
         scope.launch {
             statusText = hint
             statusIsError = false
@@ -309,29 +382,36 @@ private fun BrowserTakeoverDialog(
         }
     }
 
-    LaunchedEffect(frameUrl) {
+    LaunchedEffect(frameUrl, interactive) {
+        // Snapshot mode never polls: the held frame IS the content, and the live endpoints
+        // belong to a browser that no longer exists.
+        if (!interactive) return@LaunchedEffect
         var etag: String? = null
         var lastStatusAt = 0L
-        while (isActive) {
+        while (isActive && browserOpen) {
             val started = System.currentTimeMillis()
             runCatching {
                 val path = browserLongPollPath(frameUrl, browserFrameSeq(etag), refresh = true)
                 val (bytes, nextEtag) = client.browserLiveFrame(path, etag)
-                etag = nextEtag
                 if (bytes != null && bytes.isNotEmpty()) {
                     val decoded = withContext(Dispatchers.Default) {
                         BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
                     }
                     if (decoded != null) {
                         bitmap = decoded
+                        etag = nextEtag
                         onBitmapUpdated(decoded)
                     }
-                }
+                } else etag = nextEtag
                 if (started - lastStatusAt >= STATUS_INTERVAL_MS) {
                     lastStatusAt = started
                     client.browserLiveStatus(statusUrl)?.let { st ->
                         st["url"].str?.takeIf { it.isNotBlank() }?.let { if (urlDraft.isBlank()) urlDraft = it }
                         browserOpen = st["browserOpen"].bool == true || st["active"].bool == true
+                        if (!browserOpen) {
+                            statusText = "Saved snapshot — the browser is closed"
+                            statusIsError = false
+                        }
                     }
                 }
             }
@@ -372,6 +452,7 @@ private fun BrowserTakeoverDialog(
                     BasicTextField(
                         value = urlDraft,
                         onValueChange = { urlDraft = it },
+                        readOnly = !interactive || !browserOpen,
                         singleLine = true,
                         textStyle = Theme.monoLabel.copy(color = ColTextBright, fontSize = 12.sp),
                         cursorBrush = SolidColor(ColSky),
@@ -476,7 +557,7 @@ private fun BrowserTakeoverDialog(
                 }
             }
 
-            Row(
+            if (interactive && browserOpen) Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),

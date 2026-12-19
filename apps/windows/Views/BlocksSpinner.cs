@@ -91,7 +91,7 @@ public sealed class BlocksSpinner : UserControl
 
     private void Update()
     {
-        if (IsActive && new UISettings().AnimationsEnabled) Start();
+        if (IsLoaded && IsActive && new UISettings().AnimationsEnabled) Start();
         else Stop();
     }
 

@@ -20,6 +20,7 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.content.ReceiveContentListener
 import androidx.compose.foundation.content.TransferableContent
 import androidx.compose.foundation.content.consume
@@ -35,6 +36,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -51,8 +53,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
@@ -113,7 +113,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
-fun ChatView(model: ChatModel, settings: SettingsModel) {
+fun ChatView(model: ChatModel, settings: SettingsModel, attachmentRequest: String? = null) {
     val terminalUrl = model.terminalUrl
     if (terminalUrl != null) {
         AndroidView(
@@ -222,6 +222,17 @@ fun ChatView(model: ChatModel, settings: SettingsModel) {
         scope.launch {
             for (uri in uris.take((Attachment.MAX_COUNT - model.attachments.size).coerceAtLeast(0))) {
                 readAttachment(uri)
+            }
+        }
+    }
+
+    var pickerOpened by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(attachmentRequest) {
+        if (!pickerOpened && !model.isRunning) {
+            pickerOpened = true
+            when (attachmentRequest) {
+                "photos" -> photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo))
+                "files" -> filePicker.launch(arrayOf("*/*"))
             }
         }
     }
@@ -424,9 +435,7 @@ private fun TranscriptRow(item: ChatItem, model: ChatModel, copy: (String) -> Un
                 }
                 if (content.media.isNotEmpty()) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        for (ref in content.media) {
-                            MediaBlock(app.frange.kit.MarkdownBlock.Media(ref.name, ref, embed = ref.isImage))
-                        }
+                        MessageMedia(content.media)
                     }
                 }
                 if (content.files.isNotEmpty()) {
@@ -871,7 +880,7 @@ private fun Composer(
                 )
             }
             ComposerIcon(
-                icon = R.drawable.ic_send,
+                icon = if (model.draft.isNotBlank() || model.attachments.isNotEmpty()) R.drawable.ic_send_up else R.drawable.ic_send,
                 label = when {
                     model.lastSteer != null -> "Redirect"
                     model.isRunning -> "Steer"
@@ -893,24 +902,22 @@ private fun ComposerIcon(icon: Int, label: String, tint: Color, enabled: Boolean
 }
 
 @Composable
-private fun ModelPickerSheet(model: ChatModel) {
+internal fun ModelPickerSheet(model: ChatModel, page: Boolean = false) {
     var search by remember { mutableStateOf("") }
+    var panel by remember { mutableStateOf("") }
+    val current = ModelChoice.baseId(model.modelName.orEmpty())
+    val providers = model.modelProviders.sortedByDescending { it.isCurrent == true }
+    val owner = providers.firstOrNull { p -> p.models.orEmpty().any { ModelChoice.baseId(it) == current } }
     var refreshVersion by remember { androidx.compose.runtime.mutableIntStateOf(0) }
     var fusionStep by remember { androidx.compose.runtime.mutableIntStateOf(0) }
     var fusionLead by remember { mutableStateOf<Pair<String, String>?>(null) }
 
     LaunchedEffect(refreshVersion) { model.loadModels(refresh = refreshVersion > 0) }
 
-    // Open at full height: a half-open sheet that grows while providers arrive moves the rows under the finger.
-    ModalBottomSheet(
-        onDismissRequest = { model.showModels = false },
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = Theme.canvas,
-        contentColor = Theme.text,
-    ) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
+    WorkspaceSurface(page, { model.showModels = false }) {
+        Column(Modifier.fillMaxWidth().fillMaxHeight(if (page) 1f else 0.92f).padding(horizontal = 20.dp).padding(bottom = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(when (fusionStep) { 1 -> "Choose the lead"; 2 -> "Choose the sidekick"; else -> "Model" }, style = Theme.body.copy(fontWeight = FontWeight.SemiBold, color = Theme.textBright))
+                Text(when (fusionStep) { 1 -> "Choose the lead"; 2 -> "Choose the sidekick"; else -> "Choose model" }, style = Theme.body.copy(fontSize = 21.sp, fontWeight = FontWeight.SemiBold, color = Theme.textBright))
                 Box(Modifier.weight(1f))
                 InterfrangeIconAction(
                     icon = R.drawable.ic_refresh,
@@ -919,33 +926,40 @@ private fun ModelPickerSheet(model: ChatModel) {
                     enabled = !model.loadingModels,
                     tint = Theme.textDim,
                 )
-                InterfrangeIconAction(
+                if (!page) InterfrangeIconAction(
                     icon = R.drawable.ic_close,
                     label = "Done",
                     onClick = { model.showModels = false },
                     tint = Theme.textDim,
                 )
             }
-            InterfrangeField(value = search, onValueChange = { search = it }, placeholder = "Search models")
+            InterfrangeField(value = search, onValueChange = { search = it; panel = "" },
+                placeholder = "Search models or providers",
+                modifier = Modifier.padding(vertical = 12.dp).clip(RoundedCornerShape(13.dp)).border(1.dp, Theme.borderStrong, RoundedCornerShape(13.dp)))
+            val scroll = rememberScrollState()
+            LaunchedEffect(search, fusionStep) { scroll.scrollTo(0) }
+            Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(scroll)) {
             // This chat's own dials, above the list: thinking, and the large-context variant when the
             // route offers one. Both apply to this conversation only; the bot screen owns the profile.
-            if (model.agentName == null && fusionStep == 0 && !model.modelName.isNullOrBlank()) {
+            if (model.agentName == null && fusionStep == 0 && current.isNotBlank() && search.isBlank()) {
                 val running = model.modelName.orEmpty()
-                val owner = model.modelProviders.firstOrNull { p ->
-                    p.models.orEmpty().any { ModelChoice.baseId(it) == ModelChoice.baseId(running) }
-                }
                 val caps = ModelChoice.capabilities(owner?.capabilities, running)
                 val row = owner?.let { p ->
                     ModelChoice.rows(p.models.orEmpty()).firstOrNull { it.baseId == ModelChoice.baseId(running) }
                 }
                 val levels = ReasoningEffort.choices(caps)
                 val extended = ModelChoice.isContextVariant(running)
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 8.dp)) {
+                val context = if (extended) "Extended" else "Standard"
+                val summary = if (levels.isEmpty()) "Context: $context" else "Thinking: ${ReasoningEffort.label(model.reasoningEffort)}  ·  $context"
+                PickerDisclosure(ModelNames.pretty(current), summary, panel == "options") {
+                    panel = if (panel == "options") "" else "options"
+                }
+                if (panel == "options") Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 12.dp)) {
                     if (levels.isEmpty()) {
                         Text("This model has no thinking control.", style = Theme.monoLabel.copy(fontSize = 11.sp, color = Theme.textFaint))
                     } else {
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("Thinking", style = Theme.monoLabel.copy(fontSize = 11.sp, color = Theme.textFaint), modifier = Modifier.padding(end = 4.dp))
+                        Text("Thinking", style = Theme.body.copy(fontSize = 14.sp))
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Chip("Default", selected = model.reasoningEffort.isNullOrBlank(), onClick = { model.setReasoning(null) })
                             for (level in levels) {
                                 Chip(ReasoningEffort.label(level), selected = model.reasoningEffort == level, onClick = { model.setReasoning(level) })
@@ -953,8 +967,8 @@ private fun ModelPickerSheet(model: ChatModel) {
                         }
                     }
                     if (row?.hasExtended == true) {
+                        Text("Context", style = Theme.body.copy(fontSize = 14.sp))
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("Context", style = Theme.monoLabel.copy(fontSize = 11.sp, color = Theme.textFaint), modifier = Modifier.padding(end = 4.dp))
                             Chip("Standard", selected = !extended, onClick = { if (extended) model.selectModel(row.baseId, owner?.slug, model.reasoningEffort) })
                             Chip(
                                 row.extendedId?.let { ModelChoice.capabilities(owner?.capabilities, it) }
@@ -970,14 +984,12 @@ private fun ModelPickerSheet(model: ChatModel) {
                         )
                     }
                 }
-                Hairline()
             }
-            if (model.agentName == null && fusionStep == 0) {
-                // Hold the pair's two lines while it loads so the list below does not jump when it arrives.
-                if (model.fusionDefaults == null && !model.fusionStatusLoaded) {
-                    Text("Hermes pair: …", style = Theme.body.copy(color = Theme.textDim, fontSize = 13.sp))
-                    InterfrangeAction(onClick = {}, enabled = false) { Text("Use Hermes pair", style = Theme.body.copy(color = Theme.textFaint)) }
+            if (model.agentName == null && fusionStep == 0 && search.isBlank()) {
+                PickerDisclosure("Fusion routing", if (model.fusionRoutingActive) "On" else "Off", panel == "fusion") {
+                    panel = if (panel == "fusion") "" else "fusion"
                 }
+                if (panel == "fusion") Column(Modifier.padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 model.fusionDefaults?.let { defaults ->
                     Text("Hermes pair: ${ModelNames.pretty(defaults.lead.model)} + ${ModelNames.pretty(defaults.sidekick.model)}", style = Theme.body.copy(color = Theme.textDim, fontSize = 13.sp))
                     InterfrangeAction(onClick = { model.enableFusion(defaults.lead.model, defaults.lead.provider, defaults.sidekick.model, defaults.sidekick.provider) }, enabled = !model.completing && model.fusionKeyAvailable) {
@@ -990,17 +1002,16 @@ private fun ModelPickerSheet(model: ChatModel) {
                     Text(if (model.fusionRoutingActive) "Change Fusion models" else "Set up Fusion routing", style = Theme.body.copy(color = Theme.accent))
                 }
                 Text("Routes requests using OpenRouter. The request and recent chat context are sent for classification.", style = Theme.body.copy(color = Theme.textDim, fontSize = 13.sp))
+                }
             }
             if (fusionStep != 0) {
-                InterfrangeAction(onClick = { fusionStep = 0; fusionLead = null }, enabled = !model.completing) { Text("Cancel setup", style = Theme.monoLabel) }
+                InterfrangeAction(onClick = { fusionStep = 0; fusionLead = null; search = "" }, enabled = !model.completing) { Text("Cancel setup", style = Theme.monoLabel) }
             } else if (model.fusionActive && !model.fusionRoutingActive) {
                 Text("Lead: ${ModelNames.pretty(model.modelName)}. The lead delegates when useful.", style = Theme.body.copy(color = Theme.textDim, fontSize = 13.sp), modifier = Modifier.padding(top = 8.dp))
             }
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .weight(1f, fill = false)
-                    .verticalScroll(rememberScrollState())
                     .padding(top = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
@@ -1014,24 +1025,32 @@ private fun ModelPickerSheet(model: ChatModel) {
                         style = Theme.body.copy(color = Theme.textDim),
                     )
                 }
-                for (provider in model.modelProviders) {
+                val query = search.trim()
+                var matched = false
+                for (provider in providers) {
                     val names = provider.names.orEmpty()
                     val labels = ModelNames.labels(provider.models.orEmpty(), names)
                     // One row per model: the `-900k` sibling is the Context switch above, not a second
                     // entry that reads as a different model.
                     val models = ModelChoice.rows(provider.models.orEmpty()).filter {
-                        search.isEmpty() || it.baseId.contains(search, ignoreCase = true) ||
-                            (labels[it.baseId] ?: it.baseId).contains(search, ignoreCase = true)
+                        query.isEmpty() || it.baseId.contains(query, ignoreCase = true) ||
+                            provider.name.orEmpty().contains(query, true) || provider.slug.orEmpty().contains(query, true) ||
+                            (labels[it.baseId] ?: it.baseId).contains(query, ignoreCase = true)
                     }
                     if (models.isEmpty()) continue
-                    Text(
-                        provider.name ?: provider.slug ?: "Provider",
-                        style = Theme.monoLabel,
-                        modifier = Modifier.padding(top = 10.dp, bottom = 4.dp),
-                    )
+                    matched = true
+                    var collapsed by remember(provider.slug, provider.name) { mutableStateOf(false) }
+                    val folded = collapsed && query.isEmpty()
+                    Row(Modifier.fillMaxWidth().clickable(enabled = query.isEmpty()) { collapsed = !collapsed }
+                        .padding(horizontal = 10.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(provider.name ?: provider.slug ?: "Provider", modifier = Modifier.weight(1f),
+                            style = Theme.body.copy(fontSize = 14.sp, color = Theme.textDim, fontWeight = FontWeight.Medium))
+                        Text("${models.size}" + if (query.isNotEmpty()) "" else if (folded) "  +" else "  −", style = Theme.monoLabel)
+                    }
+                    if (folded) continue
                     for (choice in models) {
                         val id = choice.baseId
-                        val selected = fusionStep == 0 && ModelChoice.baseId(model.modelName.orEmpty()) == id
+                        val selected = fusionStep == 0 && owner === provider && current == id
                         val window = ModelChoice.window(ModelChoice.capabilities(provider.capabilities, id))
                         InterfrangeAction(
                             onClick = {
@@ -1046,13 +1065,15 @@ private fun ModelPickerSheet(model: ChatModel) {
                             },
                             enabled = !model.completing && (fusionStep == 0 || provider.slug != null),
                             tint = if (selected) Theme.textBright else Theme.accent,
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                                .background(if (selected) Theme.accent.copy(alpha = 0.12f) else Theme.canvas),
                         ) {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Row(Modifier.fillMaxWidth().heightIn(min = 46.dp).padding(horizontal = 7.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Text(
-                                    (if (selected) "✓ " else "  ") + (labels[id] ?: id),
-                                    style = Theme.body.copy(fontSize = 15.sp),
-                                    modifier = Modifier.weight(1f, fill = false),
+                                    labels[id] ?: id,
+                                    style = Theme.body.copy(fontSize = 15.sp, color = if (selected) Theme.accent else Theme.textBright),
+                                    modifier = Modifier.weight(1f),
                                 )
                                 if (window != null) {
                                     Text(
@@ -1060,11 +1081,30 @@ private fun ModelPickerSheet(model: ChatModel) {
                                         style = Theme.monoLabel.copy(fontSize = 11.sp, color = Theme.textFaint),
                                     )
                                 }
+                                if (selected) Text("✓", color = Theme.accent)
                             }
                         }
                     }
                 }
+                if (!matched && query.isNotEmpty() && !model.loadingModels && providers.isNotEmpty()) {
+                    Text("No matching models", style = Theme.body.copy(color = Theme.textDim))
+                }
+            }
             }
         }
+    }
+}
+
+@Composable
+private fun PickerDisclosure(title: String, detail: String, open: Boolean, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(bottom = 6.dp).clip(RoundedCornerShape(14.dp))
+        .background(Theme.raised).clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(title, style = Theme.body.copy(fontSize = 16.sp, fontWeight = FontWeight.Medium, color = Theme.textBright))
+            if (detail.length > 3) Text(detail, style = Theme.body.copy(color = Theme.textDim, fontSize = 13.sp))
+        }
+        if (detail.length <= 3) Text(detail, style = Theme.body.copy(fontSize = 14.sp, color = Theme.textDim))
+        Text(if (open) "−" else "+", style = Theme.body.copy(color = Theme.accent))
     }
 }

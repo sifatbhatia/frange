@@ -73,7 +73,7 @@ public sealed class GeneratedUiView : UserControl
         _placeholderText = new TextBlock
         {
             FontSize = 12,
-            FontFamily = new FontFamily("Cascadia Mono, Consolas"),
+            FontFamily = Ui.Sans,
             Foreground = Res("HermesTextDim"),
             Text = "Building card…",
             VerticalAlignment = VerticalAlignment.Center,
@@ -350,7 +350,7 @@ public sealed class GeneratedUiView : UserControl
         bar.Children.Add(new TextBlock
         {
             Text = "Preview",
-            FontFamily = new FontFamily("Cascadia Mono, Consolas"),
+            FontFamily = Ui.Sans,
             FontSize = 13,
             Foreground = Res("HermesTextDim"),
             VerticalAlignment = VerticalAlignment.Center,

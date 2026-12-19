@@ -46,7 +46,7 @@ public sealed partial class MainWindow : Window
         panel.Children.Add(new Microsoft.UI.Xaml.Controls.TextBlock
         {
             Text = text,
-            FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Cascadia Mono"),
+            FontFamily = Ui.Sans,
             FontSize = 12,
             HorizontalAlignment = HorizontalAlignment.Center,
             Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["HermesTextFaint"],

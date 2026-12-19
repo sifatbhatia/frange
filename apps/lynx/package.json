@@ -9,7 +9,8 @@
     "build": "rsbuild build",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "gen:motion": "node scripts/gen-brand-motion.mjs"
+    "gen:motion": "node scripts/gen-brand-motion.mjs",
+    "gen:kaomoji": "node scripts/gen-kaomoji.mjs"
   },
   "dependencies": {
     "@lynx-js/lynx-ui": "^3.144.0",

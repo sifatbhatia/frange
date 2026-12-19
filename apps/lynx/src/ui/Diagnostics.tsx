@@ -1,3 +1,4 @@
+import { dark, useTheme } from './theme.js'
 import { useCallback, useEffect, useState } from '@lynx-js/react'
 
 /**
@@ -42,6 +43,8 @@ const initial: Probe[] = [
 ]
 
 export function Diagnostics() {
+  const { colors } = useTheme()
+  const styles = makeStyles(colors)
   const [probes, setProbes] = useState<Probe[]>(initial)
   const [ranAt, setRanAt] = useState('')
 
@@ -145,7 +148,7 @@ export function Diagnostics() {
         <text style={styles.title}>Bridge transport</text>
         <text style={styles.subtitle}>{ranAt ? `ran at ${ranAt}` : 'starting…'}</text>
         <view style={styles.capsule}>
-          <view style={{ ...styles.dot, backgroundColor: colour(worst) }} />
+          <view style={{ ...styles.dot, backgroundColor: colour(worst, colors) }} />
           <text style={styles.capsuleText}>{worst === 'ok' ? 'Reachable' : worst === 'failed' ? 'Needs attention' : 'Running'}</text>
         </view>
       </view>
@@ -154,9 +157,9 @@ export function Diagnostics() {
         {probes.map((probe) => (
           <view key={probe.id} style={styles.row}>
             <view style={styles.rowHead}>
-              <view style={{ ...styles.dot, backgroundColor: colour(probe.phase) }} />
+              <view style={{ ...styles.dot, backgroundColor: colour(probe.phase, colors) }} />
               <text style={styles.label}>{probe.label}</text>
-              <text style={{ ...styles.phase, color: colour(probe.phase) }}>{probe.phase}</text>
+              <text style={{ ...styles.phase, color: colour(probe.phase, colors) }}>{probe.phase}</text>
             </view>
             <text style={styles.detail}>{probe.detail}</text>
           </view>
@@ -175,28 +178,28 @@ function describe(error: unknown): string {
   return message.length > 140 ? `${message.slice(0, 140)}…` : message
 }
 
-function colour(phase: Phase): string {
+function colour(phase: Phase, colors: typeof dark): string {
   switch (phase) {
     case 'ok':
-      return '#8DB8E8'
+      return colors.blue
     case 'failed':
-      return '#E07B6A'
+      return colors.error
     case 'running':
       return '#E0B462'
     case 'skipped':
-      return '#8A8780'
+      return colors.faint
     default:
       return '#4A4843'
   }
 }
 
 // Warm near-black with one accent, so the spike already looks like the app it will become.
-const styles = {
+const makeStyles = (colors: typeof dark) => ({
   page: {
     display: 'flex',
     flexDirection: 'column',
     flexGrow: 1, flexShrink: 1, flexBasis: '0px',
-    backgroundColor: '#121110',
+    backgroundColor: colors.bg,
     padding: '20px',
   },
   header: {
@@ -208,11 +211,11 @@ const styles = {
   title: {
     fontSize: '22px',
     fontWeight: '600',
-    color: '#EFEBDF',
+    color: colors.bright,
   },
   subtitle: {
     fontSize: '12px',
-    color: '#8A8780',
+    color: colors.faint,
   },
   capsule: {
     display: 'flex',
@@ -225,12 +228,12 @@ const styles = {
     paddingLeft: '14px',
     paddingRight: '14px',
     borderRadius: '999px',
-    backgroundColor: '#232220',
+    backgroundColor: colors.raised,
     alignSelf: 'flex-start',
   },
   capsuleText: {
     fontSize: '13px',
-    color: '#9A978D',
+    color: colors.dim,
   },
   dot: {
     width: '7px',
@@ -247,7 +250,7 @@ const styles = {
     paddingTop: '12px',
     paddingBottom: '12px',
     borderBottomWidth: '1px',
-    borderBottomColor: '#302E2B',
+    borderBottomColor: colors.border,
   },
   rowHead: {
     display: 'flex',
@@ -257,7 +260,7 @@ const styles = {
   },
   label: {
     fontSize: '15px',
-    color: '#D6D3C8',
+    color: colors.text,
   },
   phase: {
     fontSize: '11px',
@@ -265,13 +268,13 @@ const styles = {
   },
   detail: {
     fontSize: '12px',
-    color: '#8A8780',
+    color: colors.faint,
   },
   footer: {
     paddingTop: '12px',
   },
   footerText: {
     fontSize: '11px',
-    color: '#6E6C65',
+    color: colors.faint,
   },
-} as const
+} as const)

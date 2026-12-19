@@ -3,14 +3,18 @@ name: Android app
 # Builds and tests the native Android app (apps/android) on every push that touches it, and
 # publishes the debug APK as a build artifact (Interfrange-debug-apk) to install with adb or a file manager.
 on:
+  workflow_call:
   push:
+    branches: ['**']
     paths:
       - 'apps/android/**'
+      - 'apps/lynx/**'
       - 'tests-shared/**'
       - '.github/workflows/android.yml'
   pull_request:
     paths:
       - 'apps/android/**'
+      - 'apps/lynx/**'
       - 'tests-shared/**'
       - '.github/workflows/android.yml'
   workflow_dispatch:
@@ -29,6 +33,21 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/lynx/package-lock.json
+
+      - name: Test and build the shared mobile UI
+        working-directory: apps/lynx
+        run: |
+          npm ci
+          npm run typecheck
+          npm test
+          npm run build
+          test -s dist/main.lynx.bundle
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -40,6 +59,7 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug :app:lintDebug
+          unzip -p app/build/outputs/apk/debug/app-debug.apk assets/main.lynx | cmp - ../lynx/dist/main.lynx.bundle
 
       - name: Upload the debug APK
         uses: actions/upload-artifact@v4
@@ -47,6 +67,7 @@ jobs:
           name: Interfrange-debug-apk
           path: apps/android/app/build/outputs/apk/debug/app-debug.apk
           retention-days: 14
+          if-no-files-found: error
 
       - name: Upload test and lint reports
         if: always()

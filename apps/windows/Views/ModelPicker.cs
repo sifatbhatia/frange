@@ -43,13 +43,13 @@ public static class ModelPicker
             Children =
             {
                 new BlocksSpinner { Size = 14, VerticalAlignment = VerticalAlignment.Center },
-                new TextBlock { Text = "Refreshing providers…", FontSize = 12, FontFamily = new FontFamily("Cascadia Mono"), Foreground = Res("HermesTextDim"), VerticalAlignment = VerticalAlignment.Center },
+                new TextBlock { Text = "Refreshing providers…", FontSize = 12, FontFamily = Ui.Sans, Foreground = Res("HermesTextDim"), VerticalAlignment = VerticalAlignment.Center },
             },
         };
         var refreshError = new TextBlock { FontSize = 13, Foreground = Res("HermesError"), Margin = new Thickness(0, 0, 0, 8), Visibility = Visibility.Collapsed };
         var refreshButton = new Button
         {
-            Content = new TextBlock { Text = "Refresh", FontSize = 13, FontFamily = new FontFamily("Cascadia Mono"), Foreground = Res("HermesTextDim") },
+            Content = new TextBlock { Text = "Refresh", FontSize = 13, FontFamily = Ui.Sans, Foreground = Res("HermesTextDim") },
             Style = (Style)Application.Current.Resources["QuietButtonStyle"],
             Padding = new Thickness(8, 2, 0, 2),
             VerticalAlignment = VerticalAlignment.Center,

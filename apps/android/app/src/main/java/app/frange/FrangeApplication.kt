@@ -1,6 +1,9 @@
 package app.frange
 
+import android.app.Activity
 import android.app.Application
+import android.os.Bundle
+import app.frange.kit.RunNotifier
 import com.facebook.drawee.backends.pipeline.Fresco
 import com.facebook.imagepipeline.core.ImagePipelineConfig
 import com.facebook.imagepipeline.memory.PoolConfig
@@ -25,7 +28,28 @@ class FrangeApplication : Application() {
         LynxServiceCenter.inst().registerService(LynxHttpService)
         allowLongLivedStreams()
         LynxEnv.inst().init(this, null, LynxBundleTemplateProvider(this), null)
+        registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
+            // Started (not resumed) survives the configuration-change overlap: the incoming
+            // instance starts before the outgoing one stops.
+            override fun onActivityStarted(activity: Activity) {
+                startedActivities++
+                RunNotifier.appInForeground = startedActivities > 0
+            }
+
+            override fun onActivityStopped(activity: Activity) {
+                startedActivities = (startedActivities - 1).coerceAtLeast(0)
+                RunNotifier.appInForeground = startedActivities > 0
+            }
+
+            override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {}
+            override fun onActivityResumed(activity: Activity) {}
+            override fun onActivityPaused(activity: Activity) {}
+            override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) {}
+            override fun onActivityDestroyed(activity: Activity) {}
+        })
     }
+
+    private var startedActivities = 0
 
     /**
      * Lynx's HTTP service builds a default OkHttpClient, whose 10 s read timeout kills an agent

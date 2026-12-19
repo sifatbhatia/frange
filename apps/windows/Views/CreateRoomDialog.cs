@@ -10,7 +10,7 @@ namespace Hermes.Views;
 public static class CreateRoomDialog
 {
     private static Brush Res(string key) => (Brush)Application.Current.Resources[key];
-    private static FontFamily Mono => new("Cascadia Mono");
+    private static FontFamily Mono => Ui.Sans;
 
     private static TextBlock Header(string text) => new()
     {

@@ -14,8 +14,8 @@ android {
     applicationId = "app.frange.mobile"
     minSdk = 28
     targetSdk = 36
-    versionCode = 1
-    versionName = "1.0"
+    versionCode = 10129
+    versionName = "1.1.29"
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
 
@@ -28,6 +28,14 @@ android {
       // On this branch the debug build is the Lynx-UI app, installed beside the user's
       // real Interfrange app instead of replacing it.
       applicationIdSuffix = ".lynx"
+    }
+    // Release-like build for scrolling performance measurement: same Lynx package and
+    // debug key as the day-to-day build, without debugger overhead. Production unaffected.
+    create("benchmark") {
+      initWith(getByName("release"))
+      applicationIdSuffix = ".lynx"
+      signingConfig = signingConfigs.getByName("debug")
+      matchingFallbacks += listOf("release")
     }
   }
 
@@ -48,19 +56,16 @@ android {
 val lynxBundle = File(rootProject.projectDir, "../lynx/dist/main.lynx.bundle")
 val lynxAsset = layout.projectDirectory.file("src/main/assets/main.lynx")
 val copyLynxBundle by tasks.registering {
-  inputs.property("bundleExists", lynxBundle.exists())
-  if (lynxBundle.exists()) inputs.file(lynxBundle)
+  inputs.files(lynxBundle)
   outputs.file(lynxAsset)
   doLast {
+    check(lynxBundle.isFile && lynxBundle.length() > 0) {
+      "Missing Lynx UI. Run npm ci and npm run build in apps/lynx before packaging Android."
+    }
     val outputFile = lynxAsset.asFile
     outputFile.parentFile.mkdirs()
-    if (lynxBundle.isFile) {
-      lynxBundle.copyTo(outputFile, overwrite = true)
-      logger.lifecycle("Copied Lynx UI bundle from ${lynxBundle.absolutePath}")
-    } else {
-      outputFile.delete()
-      logger.lifecycle("Lynx UI bundle not built; app will show the bundle-not-built screen.")
-    }
+    lynxBundle.copyTo(outputFile, overwrite = true)
+    logger.lifecycle("Copied Lynx UI bundle from ${lynxBundle.absolutePath}")
   }
 }
 

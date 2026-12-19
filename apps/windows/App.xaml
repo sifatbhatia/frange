@@ -11,23 +11,33 @@
                 <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
             </ResourceDictionary.MergedDictionaries>
 
+            <!-- Inter (SIL OFL, bundled in Assets/Fonts as Assets/Fonts/Inter.ttf) for every voice in the app;
+                 code stays Cascadia Mono. -->
+            <FontFamily x:Key="FontSans">ms-appx:///Assets/Fonts/Inter.ttf#Inter</FontFamily>
+            <!-- Controls (buttons, text boxes, flyouts) inherit their face from this theme resource. -->
+            <FontFamily x:Key="ContentControlThemeFontFamily">ms-appx:///Assets/Fonts/Inter.ttf#Inter</FontFamily>
+
             <!-- Warm ink on soft charcoal, one sky-blue accent. Mirrors the web app's theme. -->
             <SolidColorBrush x:Key="HermesCanvas" Color="#121110" />
             <SolidColorBrush x:Key="HermesBg" Color="#1A1918" />
             <SolidColorBrush x:Key="HermesSidebar" Color="#161514" />
             <SolidColorBrush x:Key="HermesRaised" Color="#232220" />
-            <SolidColorBrush x:Key="HermesBubble" Color="#2B2A27" />
+            <!-- Bubble is only an alias of raised: there are no bubbles in this interface. -->
+            <SolidColorBrush x:Key="HermesBubble" Color="#232220" />
             <SolidColorBrush x:Key="HermesComposer" Color="#232220" />
             <SolidColorBrush x:Key="HermesBorder" Color="#302E2B" />
             <SolidColorBrush x:Key="HermesBorderStrong" Color="#413F3A" />
             <SolidColorBrush x:Key="HermesText" Color="#D6D3C8" />
             <SolidColorBrush x:Key="HermesTextBright" Color="#EFEBDF" />
             <SolidColorBrush x:Key="HermesTextDim" Color="#9A978D" />
-            <SolidColorBrush x:Key="HermesTextFaint" Color="#8A8780" />
+            <!-- Faint is reserved for hints, placeholders and large decorative type (3.3:1 — never small reading text). -->
+            <SolidColorBrush x:Key="HermesTextFaint" Color="#6E6C65" />
             <SolidColorBrush x:Key="HermesLink" Color="#8DB8E8" />
             <SolidColorBrush x:Key="HermesError" Color="#E07B6A" />
-            <SolidColorBrush x:Key="HermesWorking" Color="#7FB285" />
-            <SolidColorBrush x:Key="HermesNeedsAnswer" Color="#D9A86C" />
+            <!-- Working is the one accent; green would be a second accent. -->
+            <SolidColorBrush x:Key="HermesWorking" Color="#8DB8E8" />
+            <!-- Needs-answer is the brightest ink plus a visible word — never colour alone, never ochre (that is a code colour). -->
+            <SolidColorBrush x:Key="HermesNeedsAnswer" Color="#EFEBDF" />
             <SolidColorBrush x:Key="HermesIdle" Color="#6E6C65" />
             <SolidColorBrush x:Key="HermesUnknown" Color="#413F3A" />
             <SolidColorBrush x:Key="SynKeyword" Color="#8DB8E8" />
@@ -62,6 +72,24 @@
             <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="#8DB8E8" />
             <SolidColorBrush x:Key="TextControlSelectionHighlightColor" Color="#5F87B0" />
 
+            <!-- Every TextBlock defaults to the sans voice; serif is opt-in for reading prose. -->
+            <Style TargetType="TextBlock">
+                <Setter Property="FontFamily" Value="{StaticResource FontSans}" />
+            </Style>
+
+            <!-- The two brand type voices, fixed roles: mono 11 for labels/headings/dates/key hints.
+                 Small secondary text is dim; faint is never small reading text. -->
+            <Style x:Key="BrandLabel" TargetType="TextBlock">
+                <Setter Property="FontFamily" Value="{StaticResource FontSans}" />
+                <Setter Property="FontSize" Value="11" />
+                <Setter Property="Foreground" Value="{StaticResource HermesTextDim}" />
+            </Style>
+            <Style x:Key="BrandHeading" TargetType="TextBlock">
+                <Setter Property="FontFamily" Value="{StaticResource FontSans}" />
+                <Setter Property="FontSize" Value="11" />
+                <Setter Property="Foreground" Value="{StaticResource HermesTextDim}" />
+            </Style>
+
             <!-- A calm primary button: light fill, dark text, no system accent colour. -->
             <Style x:Key="PrimaryButtonStyle" TargetType="Button">
                 <Setter Property="Padding" Value="20,9" />
@@ -69,7 +97,7 @@
                     <Setter.Value>
                         <ControlTemplate TargetType="Button">
                             <Grid>
-                                <Border x:Name="Fill" Background="#8DB8E8" CornerRadius="10">
+                                <Border x:Name="Fill" Background="#8DB8E8" CornerRadius="4">
                                     <Border.BackgroundTransition>
                                         <BrushTransition Duration="0:0:0.15" />
                                     </Border.BackgroundTransition>
@@ -142,6 +170,164 @@
                                     </VisualStateGroup>
                                 </VisualStateManager.VisualStateGroups>
                             </ContentPresenter>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <!-- Composer controls: the accent send disc, a neutral stop disc, and quiet icon / chip buttons
+                 that only show a fill on hover. -->
+            <Style x:Key="ComposerSendButtonStyle" TargetType="Button">
+                <Setter Property="Width" Value="34" />
+                <Setter Property="Height" Value="34" />
+                <Setter Property="Padding" Value="0" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="Fill" Background="#8DB8E8" CornerRadius="17">
+                                <Border.BackgroundTransition>
+                                    <BrushTransition Duration="0:0:0.15" />
+                                </Border.BackgroundTransition>
+                                <ContentPresenter x:Name="Content" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="#161514" />
+                                <VisualStateManager.VisualStateGroups>
+                                    <VisualStateGroup x:Name="CommonStates">
+                                        <VisualState x:Name="Normal" />
+                                        <VisualState x:Name="PointerOver">
+                                            <VisualState.Setters>
+                                                <Setter Target="Fill.Background" Value="#A5C8EE" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                        <VisualState x:Name="Pressed">
+                                            <VisualState.Setters>
+                                                <Setter Target="Fill.Background" Value="#6F9BC9" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                        <VisualState x:Name="Disabled">
+                                            <VisualState.Setters>
+                                                <Setter Target="Fill.Background" Value="#2E2C28" />
+                                                <Setter Target="Content.Foreground" Value="#6E6C65" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                    </VisualStateGroup>
+                                </VisualStateManager.VisualStateGroups>
+                            </Border>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <Style x:Key="ComposerStopButtonStyle" TargetType="Button">
+                <Setter Property="Width" Value="34" />
+                <Setter Property="Height" Value="34" />
+                <Setter Property="Padding" Value="0" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="Fill" Background="#34322D" CornerRadius="17">
+                                <Border.BackgroundTransition>
+                                    <BrushTransition Duration="0:0:0.15" />
+                                </Border.BackgroundTransition>
+                                <ContentPresenter x:Name="Content" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="#EFEBDF" />
+                                <VisualStateManager.VisualStateGroups>
+                                    <VisualStateGroup x:Name="CommonStates">
+                                        <VisualState x:Name="Normal" />
+                                        <VisualState x:Name="PointerOver">
+                                            <VisualState.Setters>
+                                                <Setter Target="Fill.Background" Value="#403D37" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                        <VisualState x:Name="Pressed">
+                                            <VisualState.Setters>
+                                                <Setter Target="Fill.Background" Value="#2B2926" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                        <VisualState x:Name="Disabled">
+                                            <VisualState.Setters>
+                                                <Setter Target="Content.Opacity" Value="0.35" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                    </VisualStateGroup>
+                                </VisualStateManager.VisualStateGroups>
+                            </Border>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <Style x:Key="ComposerIconButtonStyle" TargetType="Button">
+                <Setter Property="Width" Value="30" />
+                <Setter Property="Height" Value="30" />
+                <Setter Property="Padding" Value="0" />
+                <Setter Property="Foreground" Value="#9A978D" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="Fill" Background="Transparent" CornerRadius="8">
+                                <Border.BackgroundTransition>
+                                    <BrushTransition Duration="0:0:0.15" />
+                                </Border.BackgroundTransition>
+                                <ContentPresenter x:Name="Content" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{TemplateBinding Foreground}" />
+                                <VisualStateManager.VisualStateGroups>
+                                    <VisualStateGroup x:Name="CommonStates">
+                                        <VisualState x:Name="Normal" />
+                                        <VisualState x:Name="PointerOver">
+                                            <VisualState.Setters>
+                                                <Setter Target="Fill.Background" Value="#2E2C28" />
+                                                <Setter Target="Content.Foreground" Value="#EFEBDF" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                        <VisualState x:Name="Pressed">
+                                            <VisualState.Setters>
+                                                <Setter Target="Fill.Background" Value="#383530" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                        <VisualState x:Name="Disabled">
+                                            <VisualState.Setters>
+                                                <Setter Target="Content.Opacity" Value="0.35" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                    </VisualStateGroup>
+                                </VisualStateManager.VisualStateGroups>
+                            </Border>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <Style x:Key="ComposerChipButtonStyle" TargetType="Button">
+                <Setter Property="Height" Value="30" />
+                <Setter Property="Padding" Value="8,0" />
+                <Setter Property="Foreground" Value="#9A978D" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="Fill" Padding="{TemplateBinding Padding}" Background="Transparent" CornerRadius="8">
+                                <Border.BackgroundTransition>
+                                    <BrushTransition Duration="0:0:0.15" />
+                                </Border.BackgroundTransition>
+                                <ContentPresenter x:Name="Content" VerticalAlignment="Center" HorizontalAlignment="Left" Foreground="{TemplateBinding Foreground}" />
+                                <VisualStateManager.VisualStateGroups>
+                                    <VisualStateGroup x:Name="CommonStates">
+                                        <VisualState x:Name="Normal" />
+                                        <VisualState x:Name="PointerOver">
+                                            <VisualState.Setters>
+                                                <Setter Target="Fill.Background" Value="#2E2C28" />
+                                                <Setter Target="Content.Foreground" Value="#EFEBDF" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                        <VisualState x:Name="Pressed">
+                                            <VisualState.Setters>
+                                                <Setter Target="Fill.Background" Value="#383530" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                        <VisualState x:Name="Disabled">
+                                            <VisualState.Setters>
+                                                <Setter Target="Content.Opacity" Value="0.35" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                    </VisualStateGroup>
+                                </VisualStateManager.VisualStateGroups>
+                            </Border>
                         </ControlTemplate>
                     </Setter.Value>
                 </Setter>

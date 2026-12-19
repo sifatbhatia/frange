@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { brandDateLabel, shouldShowConversationLoader, showPhaseLoop } from './motion-state.js'
-import type { ChatState } from '../ui/store.js'
-
-const base: ChatState = { segments: [], running: false, startedAt: null, error: null }
+import { agentPhase, brandDateLabel, shouldShowConversationLoader, statusSlots } from './motion-state.js'
+import { chatReducer, initialChatState } from '../ui/store.js'
+import { phaseMotion } from './motion.generated.js'
 
 describe('shouldShowConversationLoader', () => {
   it('stays hidden before the delay and shows after it', () => {
@@ -15,50 +14,44 @@ describe('shouldShowConversationLoader', () => {
   })
 })
 
-describe('showPhaseLoop', () => {
-  it('shows while running with no streaming text and no pending approval', () => {
-    expect(showPhaseLoop({ ...base, running: true })).toBe(true)
-    expect(
-      showPhaseLoop({
-        ...base,
-        running: true,
-        segments: [{ id: 't', kind: 'tool', name: 'terminal', result: '', status: 'running' }],
-      }),
-    ).toBe(true)
+describe('v4 phases', () => {
+  const sent = chatReducer(initialChatState, { type: 'send', text: 'hello' })
+  it('reserves the reply position for live reasoning and tool work only', () => {
+    const thinking = chatReducer(sent, { type: 'reasoning', active: true })
+    const tool = chatReducer(thinking, { type: 'tool', name: 'read', id: 'tool' })
+    expect(statusSlots('connected', sent)).toEqual({ header: 'working', transcript: null })
+    expect(statusSlots('connected', thinking)).toEqual({ header: 'connected', transcript: 'working' })
+    expect(statusSlots('connected', tool)).toEqual({ header: 'connected', transcript: 'tool' })
+    expect(statusSlots('reconnecting', thinking)).toEqual({ header: 'reconnecting', transcript: null })
+    expect(statusSlots('connected', chatReducer(tool, { type: 'finish' }))).toEqual({ header: 'complete', transcript: null })
   })
-  it('never shows when idle or after an error stopped the run', () => {
-    expect(showPhaseLoop(base)).toBe(false)
-    expect(showPhaseLoop({ ...base, running: false, error: 'failed' })).toBe(false)
+  it('does not replay completion for idle or restored history', () => {
+    expect(agentPhase(initialChatState)).toBeNull()
+    expect(agentPhase(sent)).toBe('working')
+    const reply = chatReducer(sent, { type: 'append', segment: { id: 'a', kind: 'message', role: 'assistant', text: 'hi', streaming: true } })
+    expect(agentPhase(reply)).toBe('streaming')
+    const done = chatReducer(reply, { type: 'finish' })
+    expect(agentPhase(done)).toBe('complete')
+    expect(agentPhase(chatReducer(done, { type: 'hydrate', segments: done.segments, running: false }))).toBeNull()
   })
-  it('hands off while assistant or reasoning text streams, and returns when a tool follows', () => {
-    const streaming = { ...base, running: true, segments: [{ id: 'a', kind: 'message', role: 'assistant', text: 'hi', streaming: true } as const] }
-    expect(showPhaseLoop(streaming)).toBe(false)
-    const toolAfter = { ...streaming, segments: [...streaming.segments, { id: 't', kind: 'tool', name: 'terminal', result: '', status: 'running' } as const] }
-    expect(showPhaseLoop(toolAfter)).toBe(true)
-    const reasoning = { ...base, running: true, segments: [{ id: 'r', kind: 'message', role: 'reasoning', text: '…', streaming: true } as const] }
-    expect(showPhaseLoop(reasoning)).toBe(false)
+  it.each([['hermes_prompt_approval', 'approval'], ['hermes_prompt_clarify', 'question']])('prioritizes %s over parallel tools', (name, expected) => {
+    const tool = chatReducer(sent, { type: 'tool', id: 't', name: 'read' })
+    const prompt = chatReducer(tool, { type: 'tool', id: 'p', name })
+    expect(agentPhase(prompt)).toBe(expected)
+    const answered = chatReducer(prompt, { type: 'toolResult', id: 'p', result: 'yes' })
+    expect(agentPhase(answered)).toBe('tool')
+    expect(agentPhase(chatReducer(answered, { type: 'toolResult', id: 't', result: 'ok' }))).toBe('working')
   })
-  it('hands off while an approval prompt is pending anywhere in the transcript', () => {
-    expect(
-      showPhaseLoop({
-        ...base,
-        running: true,
-        segments: [{ id: 'p', kind: 'tool', name: 'approval', result: '', status: 'running', prompt: true }],
-      }),
-    ).toBe(false)
-    // a answered (complete) prompt does not block the pulse
-    expect(
-      showPhaseLoop({
-        ...base,
-        running: true,
-        segments: [{ id: 'p', kind: 'tool', name: 'approval', result: 'yes', status: 'complete', prompt: true }],
-      }),
-    ).toBe(true)
+  it('does not overwrite a stop or failure with a late finish', () => {
+    const stopped = chatReducer(sent, { type: 'stop' })
+    const failed = chatReducer(sent, { type: 'error', text: 'failed' })
+    expect(agentPhase(chatReducer(stopped, { type: 'finish' }))).toBe('stopped')
+    expect(agentPhase(chatReducer(failed, { type: 'finish' }))).toBe('error')
   })
-  it('does not hand off for finished (non-streaming) trailing text', () => {
-    expect(
-      showPhaseLoop({ ...base, running: true, segments: [{ id: 'a', kind: 'message', role: 'assistant', text: 'done', streaming: false }] }),
-    ).toBe(true)
+  it('keeps the supplied durations and geometry', () => {
+    expect(Object.values(phaseMotion).map(m => m.durationMs)).toEqual([1840,1640,2080,2240,2800,1920,1960,2280,2040,1760,1920,2040])
+    const paths = (motion: typeof phaseMotion.working) => motion.arcs.map(a => a.svg.match(/ d="([^"]+)"/)?.[1])
+    for (const motion of Object.values(phaseMotion)) expect(paths(motion)).toEqual(paths(phaseMotion.working))
   })
 })
 

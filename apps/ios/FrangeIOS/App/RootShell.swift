@@ -1,63 +1,91 @@
 import SwiftUI
 
-/// The app's chrome. Native, because Liquid Glass is a material the system renders — the glass here
-/// is real glass, and everything inside the panes is Lynx.
-///
-/// Design intent, in the order it decides things:
-/// 1. Quiet. This app shows a private conversation with an agent on the user's own machine. Nothing
-///    in the chrome competes with the words.
-/// 2. One accent, used only for "is your PC reachable" and the primary action.
-/// 3. Glass belongs to controls that float over content (tab bar, status capsule, composer). It is
-///    never a background for reading — text sits on a calm solid, glass sits above it.
+/// The app's chrome is one shared Lynx page — the same bundle Android runs — with no native
+/// panes around it. What stays native is only what the bundle cannot do itself: the safe-area
+/// backdrop following the bundle's own theme preference, pairing links arriving from outside
+/// the app, and the camera sheet for scanning a pairing code.
 struct RootShell: View {
-    /// Where the Lynx pane is pointed. Kept here so the tab bar stays native while the routes are
-    /// strings the bundle understands.
-    private enum Pane: String, CaseIterable, Identifiable {
-        case chats, bots, activity
-        var id: String { rawValue }
-        var title: String {
-            switch self {
-            case .chats: "Chats"
-            case .bots: "Bots"
-            case .activity: "Activity"
+    /// Written by the bundle's own theme toggle through the FrangeHost module, so the shell
+    /// and the page never disagree about light and dark.
+    @AppStorage("frange.appearance") private var appearance = "dark"
+
+    /// The last pairing link handed to the Lynx page. Delivered as data, not by rebuilding
+    /// the engine, so a running turn survives pairing.
+    @State private var pairLink: String?
+    /// A pair link waiting for the user to confirm replacing the existing bridge.
+    @State private var pendingPairLink: String?
+    @State private var scanning = false
+
+    private var light: Bool { appearance == "light" }
+    private var canvas: Color { FrangePalette.canvas(light: light) }
+
+    var body: some View {
+        LynxHost(route: "chats", pairLink: pairLink, canvas: canvas)
+            .background(canvas)
+            .background(canvas.ignoresSafeArea())
+            .preferredColorScheme(light ? .light : .dark)
+            .onOpenURL { url in
+                handle(url: url)
             }
-        }
-        var symbol: String {
-            switch self {
-            case .chats: "bubble.left.and.bubble.right"
-            case .bots: "person.2"
-            case .activity: "waveform.path.ecg"
+            .alert("Replace the current bridge?", isPresented: pairConfirmation) {
+                Button("Cancel", role: .cancel) { pendingPairLink = nil }
+                Button("Replace", role: .destructive) {
+                    if let pendingPairLink { pairLink = pendingPairLink }
+                    pendingPairLink = nil
+                }
+            } message: {
+                Text("This link pairs with a different bridge. The current pairing is removed when the new one connects.")
             }
+            .onReceive(NotificationCenter.default.publisher(for: .init("FrangeScanRequested"))) { _ in
+                scanning = true
+            }
+            .sheet(isPresented: $scanning) {
+                // Any dismissal — swipe, cancel, or a found code — resolves the scan exactly
+                // once; FrangeHost.finishScan ignores a second resolution.
+                FrangeHost.finishScan("")
+            } content: {
+                NavigationStack {
+                    QRScanner(found: { text in
+                        scanning = false
+                        FrangeHost.finishScan(text)
+                    })
+                    .navigationTitle("Scan pairing code")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("Cancel") { scanning = false }
+                        }
+                    }
+                }
+            }
+    }
+
+    /// Only pairing links belong to this app; anything else is ignored entirely.
+    private func handle(url: URL) {
+        guard url.scheme == "hc" || url.scheme == "hermescompanion", url.host == "pair" else { return }
+        let configured = UserDefaults.standard.string(forKey: "interfrange.bridge.url")?.isEmpty == false
+        if configured {
+            pendingPairLink = url.absoluteString
+        } else {
+            pairLink = url.absoluteString
         }
     }
 
-    @State private var pane: Pane = .chats
-
-    var body: some View {
-        // One LynxView per pane, kept alive: switching tabs must not drop a streaming reply.
-        // Reachability is shown by the Lynx header, which knows the real health result; a native
-        // capsule here could only guess.
-        TabView(selection: $pane) {
-            ForEach(Pane.allCases) { pane in
-                LynxHost(route: pane.rawValue)
-                    .background(FrangePalette.canvas)
-                    .tag(pane)
-                    .tabItem { Label(pane.title, systemImage: pane.symbol) }
-            }
-        }
-        .background(FrangePalette.canvas.ignoresSafeArea())
-        .tint(FrangePalette.accent)
+    /// true only while a scanned link awaits the replace confirmation.
+    private var pairConfirmation: Binding<Bool> {
+        Binding(
+            get: { pendingPairLink != nil },
+            set: { if !$0 { pendingPairLink = nil } }
+        )
     }
 }
 
 enum FrangePalette {
-    /// Warm near-black, matching the transcript's own canvas so glass never sits on a different
-    /// colour than the text beside it.
-    static let canvas = Color(red: 0.071, green: 0.067, blue: 0.063)
-    static let ink = Color(red: 0.937, green: 0.922, blue: 0.875)
-    static let inkDim = Color(red: 0.604, green: 0.592, blue: 0.553)
-    static let accent = Color(red: 0.553, green: 0.722, blue: 0.910)
-    static let offline = Color(red: 0.878, green: 0.482, blue: 0.416)
+    /// Matches the bundle's own canvas so the safe areas are the same colour as the page.
+    static func canvas(light: Bool) -> Color {
+        light ? Color(red: 0.980, green: 0.973, blue: 0.949) : Color(red: 0.071, green: 0.067, blue: 0.063)
+    }
+
 }
 
 #Preview {

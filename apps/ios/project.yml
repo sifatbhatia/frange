@@ -23,6 +23,9 @@ targets:
       - path: FrangeIOS
         excludes:
           - Support/FrangeIOS-Bridging-Header.h
+      # The scanner is shared with the macOS/iOS Apple app verbatim — a file reference, not a
+      # copy, so fixes there apply here without edits drifting apart.
+      - path: ../apple/Frange/Views/QRScanner.swift
       - path: Resources/main.lynx.bundle
         buildPhase: resources
     # An explicit Info.plist because App Transport Security and the local-network prompt cannot be
@@ -32,12 +35,20 @@ targets:
       path: FrangeIOS/Info.plist
       properties:
         CFBundleDisplayName: Interfrange
+        CFBundleShortVersionString: "1.1.29"
+        CFBundleVersion: "10129"
         UILaunchScreen: {}
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
         NSLocalNetworkUsageDescription: Interfrange talks to your own bridge on this network — nothing leaves it.
+        NSCameraUsageDescription: Scan the pairing code shown on your PC, or take a photo to attach to a conversation.
+        CFBundleURLTypes:
+          - CFBundleURLName: app.frange.ios.pairing
+            CFBundleURLSchemes:
+              - hermescompanion
+              - hc
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.frange.ios

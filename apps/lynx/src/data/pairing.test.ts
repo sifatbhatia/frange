@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { normalizeBaseURL, parsePairingLink } from './pairing.js'
+import { manualPairing, normalizeBaseURL, parsePairingLink } from './pairing.js'
 
 // Mirrors the Kotlin pairing tests in apps/android HelperTests.kt.
 describe('normalizeBaseURL', () => {
@@ -37,5 +37,29 @@ describe('parsePairingLink', () => {
   it('rejects unknown schemes and non-pair hosts', () => {
     expect(parsePairingLink('ftp://x/#pair=abc')).toBeNull()
     expect(parsePairingLink('hermescompanion://other?host=localhost&token=abc')).toBeNull()
+  })
+})
+
+describe('manualPairing', () => {
+  it('accepts host:port, bare hosts and explicit https origins', () => {
+    expect(manualPairing('192.168.1.10:8787', 'tok')).toEqual({ baseURL: 'http://192.168.1.10:8787', token: 'tok' })
+    expect(manualPairing('bridge.local', 'tok')).toEqual({ baseURL: 'http://bridge.local:8787', token: 'tok' })
+    expect(manualPairing('https://bridge.example.com', 'tok')).toEqual({ baseURL: 'https://bridge.example.com:8787', token: 'tok' })
+    expect(manualPairing('https://bridge.example.com:9443', 'tok')).toEqual({ baseURL: 'https://bridge.example.com:9443', token: 'tok' })
+  })
+
+  it('rejects whitespace, query, fragment, userinfo and non-http schemes', () => {
+    expect(manualPairing('192.168.1.10 8787', 'tok')).toBeNull()
+    expect(manualPairing('http://bridge:8787?x=1', 'tok')).toBeNull()
+    expect(manualPairing('http://bridge:8787#frag', 'tok')).toBeNull()
+    expect(manualPairing('http://user@bridge:8787', 'tok')).toBeNull()
+    expect(manualPairing('ftp://bridge', 'tok')).toBeNull()
+    expect(manualPairing('   ', 'tok')).toBeNull()
+  })
+
+  it('requires a nonempty trimmed token', () => {
+    expect(manualPairing('bridge:8787', '')).toBeNull()
+    expect(manualPairing('bridge:8787', '   ')).toBeNull()
+    expect(manualPairing('bridge:8787', '  tok  ')).toEqual({ baseURL: 'http://bridge:8787', token: 'tok' })
   })
 })

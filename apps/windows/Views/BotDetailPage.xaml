@@ -15,8 +15,8 @@
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <TextBlock FontFamily="Cascadia Mono" FontSize="13" Foreground="{StaticResource HermesText}" Text="{x:Bind Name, Mode=OneWay}" />
-                <TextBlock Grid.Column="1" FontFamily="Cascadia Mono" FontSize="11" Foreground="{StaticResource HermesTextFaint}" Text="{x:Bind StateText, Mode=OneWay}" />
+                <TextBlock FontFamily="{StaticResource FontSans}" FontSize="13" Foreground="{StaticResource HermesText}" Text="{x:Bind Name, Mode=OneWay}" />
+                <TextBlock Grid.Column="1" FontFamily="{StaticResource FontSans}" FontSize="11" Foreground="{StaticResource HermesTextDim}" Text="{x:Bind StateText, Mode=OneWay}" />
             </Grid>
         </DataTemplate>
 
@@ -28,7 +28,7 @@
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <TextBlock FontSize="13" Foreground="{StaticResource HermesText}" Text="{x:Bind Title, Mode=OneWay}" />
-                    <TextBlock Grid.Column="1" FontFamily="Cascadia Mono" FontSize="11" Foreground="{StaticResource HermesTextFaint}" Text="{x:Bind Detail, Mode=OneWay}" />
+                    <TextBlock Grid.Column="1" FontFamily="{StaticResource FontSans}" FontSize="11" Foreground="{StaticResource HermesTextDim}" Text="{x:Bind Detail, Mode=OneWay}" />
                 </Grid>
                 <TextBlock FontSize="12" Foreground="{StaticResource HermesTextDim}" Text="{x:Bind Description, Mode=OneWay}" TextWrapping="Wrap" Visibility="{x:Bind local:Ui.Show(HasDescription), Mode=OneWay}" />
             </StackPanel>
@@ -40,8 +40,8 @@
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <TextBlock FontFamily="Cascadia Mono" FontSize="13" Foreground="{StaticResource HermesText}" Text="{x:Bind Name, Mode=OneWay}" />
-                <TextBlock Grid.Column="1" FontFamily="Cascadia Mono" FontSize="11" Foreground="{StaticResource HermesTextFaint}" Text="{x:Bind Detail, Mode=OneWay}" />
+                <TextBlock FontFamily="{StaticResource FontSans}" FontSize="13" Foreground="{StaticResource HermesText}" Text="{x:Bind Name, Mode=OneWay}" />
+                <TextBlock Grid.Column="1" FontFamily="{StaticResource FontSans}" FontSize="11" Foreground="{StaticResource HermesTextDim}" Text="{x:Bind Detail, Mode=OneWay}" />
             </Grid>
         </DataTemplate>
 
@@ -53,7 +53,7 @@
                 </Grid.ColumnDefinitions>
                 <StackPanel Spacing="3">
                     <TextBlock FontSize="13" Foreground="{StaticResource HermesText}" Text="{x:Bind Title, Mode=OneWay}" />
-                    <TextBlock FontFamily="Cascadia Mono" FontSize="11" Foreground="{StaticResource HermesTextFaint}" Text="{x:Bind Detail, Mode=OneWay}" TextWrapping="Wrap" />
+                    <TextBlock FontFamily="{StaticResource FontSans}" FontSize="11" Foreground="{StaticResource HermesTextDim}" Text="{x:Bind Detail, Mode=OneWay}" TextWrapping="Wrap" />
                 </StackPanel>
                 <Button Grid.Column="1" VerticalAlignment="Center" Click="OnCronAction" Style="{StaticResource QuietButtonStyle}">
                     <TextBlock FontSize="12" Foreground="{StaticResource HermesLink}" Text="{x:Bind ActionLabel, Mode=OneWay}" />
@@ -79,10 +79,10 @@
                     <Ellipse Width="10" Height="10" VerticalAlignment="Center" Fill="{x:Bind local:Ui.PresenceBrush(ViewModel.Presence), Mode=OneWay}" />
                     <TextBlock Grid.Column="1" FontSize="22" FontWeight="SemiBold" Foreground="{StaticResource HermesTextBright}" Text="{x:Bind ViewModel.Title, Mode=OneWay}" />
                 </Grid>
-                <TextBlock FontFamily="Cascadia Mono" FontSize="12" Foreground="{StaticResource HermesTextFaint}" Text="{x:Bind ViewModel.ProfileText, Mode=OneWay}" />
-                <TextBlock FontFamily="Cascadia Mono" FontSize="12" Foreground="{StaticResource HermesTextDim}" Text="{x:Bind ViewModel.PresenceText, Mode=OneWay}" />
+                <TextBlock FontFamily="{StaticResource FontSans}" FontSize="12" Foreground="{StaticResource HermesTextDim}" Text="{x:Bind ViewModel.ProfileText, Mode=OneWay}" />
+                <TextBlock FontFamily="{StaticResource FontSans}" FontSize="12" Foreground="{StaticResource HermesTextDim}" Text="{x:Bind ViewModel.PresenceText, Mode=OneWay}" />
                 <TextBlock FontSize="14" Foreground="{StaticResource HermesTextDim}" Text="{x:Bind ViewModel.Description, Mode=OneWay}" TextWrapping="Wrap" Visibility="{x:Bind local:Ui.Show(ViewModel.HasDescription), Mode=OneWay}" />
-                <TextBlock FontFamily="Cascadia Mono" FontSize="12" Foreground="{StaticResource HermesTextFaint}" Text="{x:Bind ViewModel.ModelText, Mode=OneWay}" TextWrapping="Wrap" />
+                <TextBlock FontFamily="{StaticResource FontSans}" FontSize="12" Foreground="{StaticResource HermesTextDim}" Text="{x:Bind ViewModel.ModelText, Mode=OneWay}" TextWrapping="Wrap" />
                 <StackPanel Orientation="Horizontal" Spacing="16" Margin="-12,0,0,0">
                     <Button Click="OnOpenDm" Style="{StaticResource QuietButtonStyle}">
                         <TextBlock FontSize="14" Foreground="{StaticResource HermesLink}" Text="Open DM" />
@@ -99,7 +99,7 @@
 
             <Border Padding="16" Background="{StaticResource HermesRaised}" BorderBrush="{StaticResource HermesBorder}" BorderThickness="1" CornerRadius="6" Visibility="{x:Bind local:Ui.Show(ViewModel.EditorExpanded), Mode=OneWay}">
                 <StackPanel Spacing="10">
-                    <TextBlock FontFamily="Cascadia Mono" FontSize="12" Foreground="{StaticResource HermesTextFaint}" Text="EDIT PERSONA, MODEL &amp; FALLBACK" />
+                    <TextBlock FontFamily="{StaticResource FontSans}" FontSize="12" Foreground="{StaticResource HermesTextDim}" Text="EDIT PERSONA, MODEL &amp; FALLBACK" />
                     <Grid ColumnSpacing="10">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
@@ -117,17 +117,17 @@
                         <TextBox Grid.Column="1" Header="Fallback model" PlaceholderText="gpt-6-luna" Text="{x:Bind ViewModel.EditFallbackModel, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                     </Grid>
                     <CheckBox Content="Seatable in groupchat rooms" IsChecked="{x:Bind ViewModel.EditSeatable, Mode=TwoWay}" />
-                    <TextBox Header="SOUL.md" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="140" MaxHeight="320" ScrollViewer.VerticalScrollBarVisibility="Auto" FontFamily="Cascadia Mono" FontSize="12" Text="{x:Bind ViewModel.EditSoul, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                    <TextBox Header="SOUL.md" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="140" MaxHeight="320" ScrollViewer.VerticalScrollBarVisibility="Auto" FontFamily="{StaticResource FontSans}" FontSize="12" Text="{x:Bind ViewModel.EditSoul, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                     <StackPanel Orientation="Horizontal" Spacing="12">
                         <Button Click="OnSaveConfig" IsEnabled="{x:Bind ViewModel.CanSaveConfig, Mode=OneWay}" Content="Save changes" />
-                        <TextBlock VerticalAlignment="Center" FontFamily="Cascadia Mono" FontSize="12" Foreground="{StaticResource HermesLink}" Text="{x:Bind ViewModel.ConfigStatus, Mode=OneWay}" Visibility="{x:Bind local:Ui.Show(ViewModel.HasConfigStatus), Mode=OneWay}" />
+                        <TextBlock VerticalAlignment="Center" FontFamily="{StaticResource FontSans}" FontSize="12" Foreground="{StaticResource HermesLink}" Text="{x:Bind ViewModel.ConfigStatus, Mode=OneWay}" Visibility="{x:Bind local:Ui.Show(ViewModel.HasConfigStatus), Mode=OneWay}" />
                     </StackPanel>
                 </StackPanel>
             </Border>
 
             <Border Padding="16" Background="{StaticResource HermesRaised}" BorderBrush="{StaticResource HermesBorder}" BorderThickness="1" CornerRadius="6" Visibility="{x:Bind local:Ui.Show(ViewModel.CreateExpanded), Mode=OneWay}">
                 <StackPanel Spacing="10">
-                    <TextBlock FontFamily="Cascadia Mono" FontSize="12" Foreground="{StaticResource HermesTextFaint}" Text="CREATE NEW FRIEND / BOT" />
+                    <TextBlock FontFamily="{StaticResource FontSans}" FontSize="12" Foreground="{StaticResource HermesTextDim}" Text="CREATE NEW FRIEND / BOT" />
                     <TextBox Header="Handle (lowercase)" PlaceholderText="e.g. jordan" Text="{x:Bind ViewModel.NewBotName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                     <Grid ColumnSpacing="10">
                         <Grid.ColumnDefinitions>
@@ -149,7 +149,7 @@
                     <TextBox Header="Persona / SOUL.md" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="100" MaxHeight="260" PlaceholderText="Describe their personality, vibe, and friend-group lore..." Text="{x:Bind ViewModel.NewBotSoul, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                     <StackPanel Orientation="Horizontal" Spacing="12">
                         <Button Click="OnCreateBot" IsEnabled="{x:Bind ViewModel.CanCreateBot, Mode=OneWay}" Content="Create friend" />
-                        <TextBlock VerticalAlignment="Center" FontFamily="Cascadia Mono" FontSize="12" Foreground="{StaticResource HermesLink}" Text="{x:Bind ViewModel.CreateStatus, Mode=OneWay}" Visibility="{x:Bind local:Ui.Show(ViewModel.HasCreateStatus), Mode=OneWay}" />
+                        <TextBlock VerticalAlignment="Center" FontFamily="{StaticResource FontSans}" FontSize="12" Foreground="{StaticResource HermesLink}" Text="{x:Bind ViewModel.CreateStatus, Mode=OneWay}" Visibility="{x:Bind local:Ui.Show(ViewModel.HasCreateStatus), Mode=OneWay}" />
                     </StackPanel>
                 </StackPanel>
             </Border>
@@ -157,8 +157,8 @@
             <StackPanel Spacing="8">
                 <Button Click="OnToggleSkills" Style="{StaticResource QuietButtonStyle}" HorizontalAlignment="Left" Margin="-12,0,0,0">
                     <StackPanel Orientation="Horizontal" Spacing="8">
-                        <TextBlock FontFamily="Cascadia Mono" FontSize="12" Foreground="{StaticResource HermesTextFaint}" Text="{x:Bind ViewModel.SkillsHeader, Mode=OneWay}" />
-                        <FontIcon FontSize="10" Foreground="{StaticResource HermesTextFaint}" Glyph="{x:Bind local:Ui.Chevron(ViewModel.SkillsExpanded), Mode=OneWay}" />
+                        <TextBlock FontFamily="{StaticResource FontSans}" FontSize="12" Foreground="{StaticResource HermesTextDim}" Text="{x:Bind ViewModel.SkillsHeader, Mode=OneWay}" />
+                        <FontIcon FontSize="10" Foreground="{StaticResource HermesTextDim}" Glyph="{x:Bind local:Ui.Chevron(ViewModel.SkillsExpanded), Mode=OneWay}" />
                     </StackPanel>
                 </Button>
                 <ItemsControl ItemTemplate="{StaticResource SkillTemplate}" ItemsSource="{x:Bind ViewModel.Skills, Mode=OneWay}" Visibility="{x:Bind local:Ui.Show(ViewModel.SkillsExpanded), Mode=OneWay}" />
@@ -167,8 +167,8 @@
             <StackPanel Spacing="8">
                 <Button Click="OnToggleToolsets" Style="{StaticResource QuietButtonStyle}" HorizontalAlignment="Left" Margin="-12,0,0,0">
                     <StackPanel Orientation="Horizontal" Spacing="8">
-                        <TextBlock FontFamily="Cascadia Mono" FontSize="12" Foreground="{StaticResource HermesTextFaint}" Text="{x:Bind ViewModel.ToolsetsHeader, Mode=OneWay}" />
-                        <FontIcon FontSize="10" Foreground="{StaticResource HermesTextFaint}" Glyph="{x:Bind local:Ui.Chevron(ViewModel.ToolsetsExpanded), Mode=OneWay}" />
+                        <TextBlock FontFamily="{StaticResource FontSans}" FontSize="12" Foreground="{StaticResource HermesTextDim}" Text="{x:Bind ViewModel.ToolsetsHeader, Mode=OneWay}" />
+                        <FontIcon FontSize="10" Foreground="{StaticResource HermesTextDim}" Glyph="{x:Bind local:Ui.Chevron(ViewModel.ToolsetsExpanded), Mode=OneWay}" />
                     </StackPanel>
                 </Button>
                 <ItemsControl ItemTemplate="{StaticResource ToolsetTemplate}" ItemsSource="{x:Bind ViewModel.Toolsets, Mode=OneWay}" Visibility="{x:Bind local:Ui.Show(ViewModel.ToolsetsExpanded), Mode=OneWay}" />
@@ -177,8 +177,8 @@
             <StackPanel Spacing="8">
                 <Button Click="OnToggleMcp" Style="{StaticResource QuietButtonStyle}" HorizontalAlignment="Left" Margin="-12,0,0,0">
                     <StackPanel Orientation="Horizontal" Spacing="8">
-                        <TextBlock FontFamily="Cascadia Mono" FontSize="12" Foreground="{StaticResource HermesTextFaint}" Text="{x:Bind ViewModel.McpHeader, Mode=OneWay}" />
-                        <FontIcon FontSize="10" Foreground="{StaticResource HermesTextFaint}" Glyph="{x:Bind local:Ui.Chevron(ViewModel.McpExpanded), Mode=OneWay}" />
+                        <TextBlock FontFamily="{StaticResource FontSans}" FontSize="12" Foreground="{StaticResource HermesTextDim}" Text="{x:Bind ViewModel.McpHeader, Mode=OneWay}" />
+                        <FontIcon FontSize="10" Foreground="{StaticResource HermesTextDim}" Glyph="{x:Bind local:Ui.Chevron(ViewModel.McpExpanded), Mode=OneWay}" />
                     </StackPanel>
                 </Button>
                 <ItemsControl ItemTemplate="{StaticResource McpTemplate}" ItemsSource="{x:Bind ViewModel.McpServers, Mode=OneWay}" Visibility="{x:Bind local:Ui.Show(ViewModel.McpExpanded), Mode=OneWay}" />
@@ -187,22 +187,22 @@
             <StackPanel Spacing="8">
                 <Button Click="OnToggleCron" Style="{StaticResource QuietButtonStyle}" HorizontalAlignment="Left" Margin="-12,0,0,0">
                     <StackPanel Orientation="Horizontal" Spacing="8">
-                        <TextBlock FontFamily="Cascadia Mono" FontSize="12" Foreground="{StaticResource HermesTextFaint}" Text="{x:Bind ViewModel.CronHeader, Mode=OneWay}" />
-                        <FontIcon FontSize="10" Foreground="{StaticResource HermesTextFaint}" Glyph="{x:Bind local:Ui.Chevron(ViewModel.CronExpanded), Mode=OneWay}" />
+                        <TextBlock FontFamily="{StaticResource FontSans}" FontSize="12" Foreground="{StaticResource HermesTextDim}" Text="{x:Bind ViewModel.CronHeader, Mode=OneWay}" />
+                        <FontIcon FontSize="10" Foreground="{StaticResource HermesTextDim}" Glyph="{x:Bind local:Ui.Chevron(ViewModel.CronExpanded), Mode=OneWay}" />
                     </StackPanel>
                 </Button>
                 <StackPanel Visibility="{x:Bind local:Ui.Show(ViewModel.CronExpanded), Mode=OneWay}" Spacing="5">
                     <TextBlock FontSize="12" Foreground="{StaticResource HermesTextDim}" Text="{x:Bind ViewModel.CronNote, Mode=OneWay}" TextWrapping="Wrap" />
                     <ItemsControl ItemTemplate="{StaticResource CronTemplate}" ItemsSource="{x:Bind ViewModel.CronJobs, Mode=OneWay}" />
-                    <TextBlock FontSize="12" Foreground="{StaticResource HermesTextFaint}" Text="No jobs in the visible cron store." Visibility="{x:Bind local:Ui.Hide(ViewModel.HasCronJobs), Mode=OneWay}" />
+                    <TextBlock FontSize="12" Foreground="{StaticResource HermesTextDim}" Text="No jobs in the visible cron store." Visibility="{x:Bind local:Ui.Hide(ViewModel.HasCronJobs), Mode=OneWay}" />
                 </StackPanel>
             </StackPanel>
 
             <StackPanel Spacing="8">
                 <Button Click="OnToggleSoul" Style="{StaticResource QuietButtonStyle}" HorizontalAlignment="Left" Margin="-12,0,0,0">
                     <StackPanel Orientation="Horizontal" Spacing="8">
-                        <TextBlock FontFamily="Cascadia Mono" FontSize="12" Foreground="{StaticResource HermesTextFaint}" Text="SOUL" />
-                        <FontIcon FontSize="10" Foreground="{StaticResource HermesTextFaint}" Glyph="{x:Bind local:Ui.Chevron(ViewModel.SoulExpanded), Mode=OneWay}" />
+                        <TextBlock FontFamily="{StaticResource FontSans}" FontSize="12" Foreground="{StaticResource HermesTextDim}" Text="SOUL" />
+                        <FontIcon FontSize="10" Foreground="{StaticResource HermesTextDim}" Glyph="{x:Bind local:Ui.Chevron(ViewModel.SoulExpanded), Mode=OneWay}" />
                     </StackPanel>
                 </Button>
                 <Border Padding="16" Background="{StaticResource HermesRaised}" BorderBrush="{StaticResource HermesBorder}" BorderThickness="1" CornerRadius="4" Visibility="{x:Bind local:Ui.Show(ViewModel.SoulExpanded), Mode=OneWay}">
@@ -210,7 +210,7 @@
                         <views:MarkdownView Markdown="{x:Bind ViewModel.Soul, Mode=OneWay}" />
                     </ScrollViewer>
                 </Border>
-                <TextBlock FontSize="12" Foreground="{StaticResource HermesTextFaint}" Text="This bot has no soul text." Visibility="{x:Bind local:Ui.Hide(ViewModel.HasSoul), Mode=OneWay}" />
+                <TextBlock FontSize="12" Foreground="{StaticResource HermesTextDim}" Text="This bot has no soul text." Visibility="{x:Bind local:Ui.Hide(ViewModel.HasSoul), Mode=OneWay}" />
             </StackPanel>
         </StackPanel>
     </ScrollViewer>

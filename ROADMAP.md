@@ -3,13 +3,33 @@
 Where Interfrange is heading. These are priorities, not promises: there are no dates, and the order can change as people
 use it. If something here matters to you, or something is missing, [open an issue](../../issues) and say so.
 
-**The principles stay the same.** A calm interface. Native on every platform: WinUI 3 on Windows, SwiftUI on iPhone
-and Mac, Jetpack Compose on Android. Your conversations and files stay on your own machines (Interfrange talks to your
+**The principles stay the same.** A calm interface. WinUI 3 on Windows, ReactLynx in SwiftUI and Kotlin hosts
+on iOS and Android, React in the browser. Your conversations and files stay on your own machines (Interfrange talks to your
 Hermes and your coding agents, not to a service of ours). And the [status table](README.md#status) stays honest about
 what has been exercised and what has only been built.
 
 How to read the marks: **Done** = shipped and exercised. **Built** = shipped, compiles and passes its tests, not yet
 exercised on a real device. Everything else is not started.
+
+## Windows and web delivery track
+
+Where the Windows app and the browser app stand, layer by layer. **Built locally** means it
+compiles and passes its tests and packaging on this machine; it becomes **released** only
+when it ships in a build people actually install — nothing in this track has been released yet.
+
+- **P0 — reliability.** Shipped locally: model changes are verified against a live readback
+  instead of believed, Windows saves encrypted text drafts after a short delay, browser drafts last for this tab, and a cached
+  copy is always read-only with live recovery once the gateway answers. Pending: a durable
+  outbox for messages written while offline, continuity of a conversation across devices, and
+  diagnostics you can hand over when something goes wrong.
+- **P1 — chat and workspace parity.** Pending: full parity with the mobile apps, plus file
+  and agent management.
+- **P2 — turn metrics.** Built on the web (real `hermes.turn.metrics` values only, never
+  estimated). Pending: routing, budgets, memory and context controls.
+- **P3 — activity.** Built: per-thread subagent activity with expandable output. Pending:
+  the global mission view, the inbox, and the workflow editor.
+- **P4 — notes.** Built: per-conversation notes scoped to the tab, with `.md` export.
+  Pending: the canvas, realtime voice, and continuity.
 
 ## Just shipped
 
@@ -61,10 +81,9 @@ What stands between today and calling it 1.0 is verification on real devices, no
 
 ## Next: easier to install and to reach
 
-- **Automatic releases.** **Done** (`.github/workflows/release.yml`, first full ship v1.1.25): every tagged version
-  ships with its Windows installer, Mac app, Android APK and iPhone build attached, built and tested by CI. Mac and iPhone releases also include the required embedded widget/signing artifacts
-  where applicable. Windows and Android artifacts must not displace existing checks; signed releases are separate from
-  local debug/unsigned builds.
+- **Automatic releases.** The [current release workflow](docs/RELEASE-CI.md) targets Windows MSIX,
+  Android APK, iOS IPA and a static web ZIP. Store signing and device checks are separate.
+  The original Mac app and widget-enabled Apple client retain their own CI.
 - **Installers you don't have to trust by hand.** Signing with a trusted certificate, then winget and the Microsoft
   Store; signing + notarization for Mac; trusted signing for Windows.
 - **iPhone through TestFlight and the App Store,** as a signed build, alongside the sideloadable one.
@@ -101,7 +120,7 @@ What stands between today and calling it 1.0 is verification on real devices, no
 - **Windows on ARM.**
 - **A cleaner hand-off to Hermes.** Today Interfrange adds a private note to the first message of a chat. A proper way to
   tell Hermes which app it is in would remove it.
-- **Retire or keep the Expo web client.** It is the browser path today; the native apps have passed it everywhere else.
+- **Retire the Expo web client** after checking the remaining shared card-document dependency.
 
 ## Later: ideas
 

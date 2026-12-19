@@ -55,6 +55,22 @@ class ModelChoiceTests {
     }
 
     @Test
+    fun capsStopAtTheAccountsRealExtendedBudget() {
+        // This account's Codex catalog tops out at 872K: a 900K cap would be a promise it cannot keep.
+        val options = ModelChoice.contextOptions(hasExtended = true, window = null, extendedWindow = 872_000)
+        assertEquals(listOf("Auto", "Extended", "256K cap", "384K cap", "512K cap", "768K cap"), options.map { it.label })
+        assertEquals("872K", options[1].detail)
+        assertEquals(ModelChoice.ContextPick.Auto(extended = true), options[1].pick)
+    }
+
+    @Test
+    fun aStatedExtendedBudgetLabelsTheSwitch() {
+        val options = ModelChoice.contextOptions(hasExtended = true, window = 1_000_000, extendedWindow = 900_000)
+        assertEquals("900K", options[1].detail)
+        assertEquals("1M", options[0].detail)
+    }
+
+    @Test
     fun unknownWindowStillListsEveryBudget() {
         val options = ModelChoice.contextOptions(hasExtended = false, window = null)
         assertEquals(1 + ModelChoice.CONTEXT_PRESETS.size, options.size)

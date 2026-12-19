@@ -14,22 +14,33 @@ final class BundleProvider: NSObject, LynxTemplateProvider {
     func loadTemplate(withUrl url: String!, onComplete callback: LynxTemplateLoadBlock!) {
         #if DEBUG
         if let devServer = Self.devServer {
-            URLSession.shared.dataTask(with: devServer) { data, _, error in
-                if let data, error == nil {
+            let request = URLRequest(url: devServer, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 3)
+            URLSession.shared.dataTask(with: request) { data, response, error in
+                if let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
+                   let data, !data.isEmpty, error == nil, http.mimeType != "text/html" {
                     callback(data, nil)
-                } else {
+                } else if let bundled = Self.bundled(named: url) {
                     // Falling back beats a blank screen when the dev server is not running.
-                    callback(Self.bundled(named: url), error)
+                    // The fallback is a complete load, so it must not carry the dev error.
+                    callback(bundled, nil)
+                } else {
+                    callback(nil, error ?? URLError(.badServerResponse))
                 }
             }.resume()
             return
         }
         #endif
-        callback(Self.bundled(named: url), nil)
+        guard let data = Self.bundled(named: url) else {
+            callback(nil, URLError(.fileDoesNotExist))
+            return
+        }
+        callback(data, nil)
     }
 
     private static func bundled(named url: String) -> Data? {
         guard let path = Bundle.main.path(forResource: url, ofType: "bundle") else { return nil }
-        return try? Data(contentsOf: URL(fileURLWithPath: path))
+        guard let data = try? Data(contentsOf: URL(fileURLWithPath: path), options: .mappedIfSafe),
+              !data.isEmpty else { return nil }
+        return data
     }
 }

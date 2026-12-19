@@ -17,6 +17,12 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
 
+  <!-- Brand artwork: single source of truth in the repo's brand folder, never redrawn. -->
+  <ItemGroup>
+    <Content Include="..\..\brand\lockup-horizontal.svg" Link="Assets\Brand\lockup-horizontal.svg" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="..\..\brand\emblem.svg" Link="Assets\Brand\emblem.svg" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <ItemGroup>
     <Content Include="Assets\SplashScreen.scale-200.png" />
     <Content Include="Assets\LockScreenLogo.scale-200.png" />
@@ -25,6 +31,8 @@
     <Content Include="Assets\Square44x44Logo.targetsize-24_altform-unplated.png" />
     <Content Include="Assets\Square44x44Logo.targetsize-48_altform-lightunplated.png" />
     <Content Include="Assets\StoreLogo.png" />
+    <!-- Inter (SIL OFL), bundled as content so ms-appx:///Assets/Fonts resolves unpackaged. -->
+    <Content Include="Assets\Fonts\*.ttf" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="Assets/Sounds/*.wav" />
     <Content Include="Assets\Wide310x150Logo.scale-200.png" />
   </ItemGroup>

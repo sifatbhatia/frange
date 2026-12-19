@@ -1,6 +1,7 @@
 name: Lynx iOS unsigned IPA
 
 on:
+  workflow_call:
   workflow_dispatch:
     inputs:
       deployment_target:
@@ -8,9 +9,11 @@ on:
         required: true
         default: "27.0"
   push:
+    branches: ['**']
     paths:
       - "apps/ios/**"
       - "apps/lynx/**"
+      - "apps/apple/Frange/Views/QRScanner.swift"
       - ".github/workflows/lynx-ios.yml"
 
 jobs:
@@ -43,6 +46,8 @@ jobs:
         working-directory: apps/lynx
         run: |
           npm ci
+          npm run typecheck
+          npm test
           npm run build
           test -s dist/main.lynx.bundle
 
@@ -61,17 +66,15 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/Library/Developer/Xcode/DerivedData
-          key: xcode-${{ runner.os }}-${{ hashFiles('apps/ios/Podfile', 'apps/ios/project.yml', 'apps/ios/FrangeIOS/**/*.swift', 'apps/ios/FrangeIOS/**/*.h') }}
+          key: xcode-${{ runner.os }}-${{ hashFiles('apps/ios/Podfile', 'apps/ios/project.yml', 'apps/ios/FrangeIOS/**/*.swift', 'apps/ios/FrangeIOS/**/*.h', 'apps/ios/FrangeIOS/**/*.m') }}
           restore-keys: |
             xcode-${{ runner.os }}-
 
       - name: Install CocoaPods
         working-directory: apps/ios
         run: |
-          # The runner ships a trunk clone; declaring it as a source then fails with "Unable to add a
-          # source ... named trunk". Removing the stale clone lets CocoaPods set up the CDN itself.
-          rm -rf "$HOME/.cocoapods/repos/trunk"
-          pod install
+          # Isolate the CDN specs from the preinstalled trunk clone on the runner.
+          CP_HOME_DIR="$RUNNER_TEMP/cocoapods" pod install
 
       - name: Archive without signing
         working-directory: apps/ios
@@ -102,6 +105,7 @@ jobs:
         run: |
           APP=$(find build/FrangeIOS.xcarchive/Products/Applications -maxdepth 1 -name '*.app' -print -quit)
           test -n "$APP"
+          cmp "$APP/main.lynx.bundle" ../lynx/dist/main.lynx.bundle
           mkdir -p Payload
           cp -R "$APP" Payload/
           ditto -c -k --sequesterRsrc --keepParent Payload Interfrange-lynx-unsigned.ipa

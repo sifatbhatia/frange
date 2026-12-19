@@ -206,6 +206,13 @@ class ChatModel(
         settings.play(SettingsModel.Sound.NewChat)
     }
 
+    /** A local draft has a client-generated ID but no server session to resume yet. */
+    fun adoptDraft(id: String) {
+        if (!exists && canChangeThread && id.isNotBlank()) threadID = id
+    }
+
+    val hasServerThread: Boolean get() = exists
+
     private fun reset() {
         threadID = UUID.randomUUID().toString()
         title = "Interfrange"

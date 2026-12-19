@@ -1,0 +1,11 @@
+@keyframes work-expression {
+  0% { opacity: 0.45; transform: translateY(2px) rotate(-4deg); }
+  55% { opacity: 1; transform: translateY(-1px) rotate(2deg); }
+  100% { opacity: 1; transform: translateY(0px) rotate(0deg); }
+}
+.work-face {
+  animation-name: work-expression;
+  animation-duration: 250ms;
+  animation-timing-function: cubic-bezier(0.23, 1, 0.32, 1);
+  transform-origin: 50% 75%;
+}

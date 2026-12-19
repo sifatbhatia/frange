@@ -12,6 +12,7 @@
     <Compile Include="..\windows\Models\AutomationModels.cs" Link="Linked\AutomationModels.cs" />
     <Compile Include="..\windows\Models\BotModels.cs" Link="Linked\BotModels.cs" />
     <Compile Include="..\windows\Models\ChatItems.cs" Link="Linked\ChatItems.cs" />
+    <Compile Include="..\windows\Models\TranscriptWindow.cs" Link="Linked\TranscriptWindow.cs" />
     <Compile Include="..\windows\Models\RoomCadence.cs" Link="Linked\RoomCadence.cs" />
     <Compile Include="..\windows\Models\RoomModels.cs" Link="Linked\RoomModels.cs" />
     <Compile Include="..\windows\Models\RoomItems.cs" Link="Linked\RoomItems.cs" />
@@ -22,6 +23,10 @@
     <Compile Include="..\windows\Services\Highlight.cs" Link="Linked\Highlight.cs" />
     <Compile Include="..\windows\Services\MediaRef.cs" Link="Linked\MediaRef.cs" />
     <Compile Include="..\windows\Services\HistoryBuilder.cs" Link="Linked\HistoryBuilder.cs" />
+    <Compile Include="..\windows\Services\LiveConversation.cs" Link="Linked\LiveConversation.cs" />
+    <Compile Include="..\windows\Services\FusionVerify.cs" Link="Linked\FusionVerify.cs" />
+    <Compile Include="..\windows\Services\ActivitySnapshot.cs" Link="Linked\ActivitySnapshot.cs" />
+    <Compile Include="..\windows\Services\ConversationDrafts.cs" Link="Linked\ConversationDrafts.cs" />
     <Compile Include="..\windows\Services\ModelNames.cs" Link="Linked\ModelNames.cs" />
     <Compile Include="..\windows\Services\Pairing.cs" Link="Linked\Pairing.cs" />
     <Compile Include="..\windows\Services\Sounds.cs" Link="Linked\Sounds.cs" />

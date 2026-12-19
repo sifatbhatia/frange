@@ -94,7 +94,10 @@ fun WorkspaceView(
     embedded: Boolean = false,
     changeAddress: suspend (String, String) -> Unit = { _, _ -> },
     menuRequest: Int = 0,
+    attachmentRequest: String? = null,
+    closeManagement: (() -> Unit)? = null,
 ) {
+    var managing by remember { mutableStateOf(closeManagement != null) }
     val scope = rememberCoroutineScope()
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     // The shell's app bar owns the menu button; it asks for the drawer by bumping this.
@@ -113,6 +116,7 @@ fun WorkspaceView(
     var showAutomation by remember { mutableStateOf(false) }
 
     val open: (ChatModel.Destination) -> Unit = { destination ->
+        managing = false
         focus.clearFocus()
         keyboard?.hide()
         activeRoom = null
@@ -121,6 +125,7 @@ fun WorkspaceView(
         scope.launch { drawerState.close() }
     }
     val newChat: () -> Unit = {
+        managing = false
         focus.clearFocus()
         keyboard?.hide()
         activeRoom = null
@@ -129,6 +134,7 @@ fun WorkspaceView(
         scope.launch { drawerState.close() }
     }
     val openRoom: (RoomSummary) -> Unit = { room ->
+        managing = false
         focus.clearFocus()
         keyboard?.hide()
         activeBot = null
@@ -136,6 +142,7 @@ fun WorkspaceView(
         scope.launch { drawerState.close() }
     }
     val openBotDetail: (BotSummary) -> Unit = { bot ->
+        managing = false
         focus.clearFocus()
         keyboard?.hide()
         activeRoom = null
@@ -217,12 +224,19 @@ fun WorkspaceView(
                     onAutomation = { showAutomation = true },
                     onSettings = { showSettings = true },
                 )
-                ChatView(chat, settings)
+                ChatView(chat, settings, attachmentRequest)
             }
         }
     }
 
-    if (wide) {
+    if (managing && closeManagement != null) {
+        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
+            InterfrangeAction(onClick = closeManagement) {
+                Text("‹  More", style = Theme.body.copy(color = Theme.accent), modifier = Modifier.padding(14.dp))
+            }
+            sidebarContent()
+        }
+    } else if (wide) {
         Row(Modifier.fillMaxSize().background(Theme.canvas).then(if (embedded) Modifier else Modifier.navigationBarsPadding())) {
             Column(
                 Modifier

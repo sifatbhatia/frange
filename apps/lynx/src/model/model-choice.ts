@@ -10,6 +10,8 @@ export interface ModelCapabilities {
 }
 
 export interface ModelProvider {
+  names?: Record<string, string>;
+  is_current?: boolean;
   slug?: string;
   name?: string;
   models?: string[];

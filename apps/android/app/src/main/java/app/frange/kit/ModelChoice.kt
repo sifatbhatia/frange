@@ -64,26 +64,29 @@ object ModelChoice {
 
     /**
      * Context choices for one model: Auto (and the extended variant when the provider lists one), then
-     * every preset below the advertised window. Budgets at or above the window are pointless and are
-     * dropped; when the window is unknown every preset is offered rather than hiding the control.
+     * every preset below the ceiling. The ceiling is the larger of the model's own window and the
+     * extended variant's — an account whose catalog tops out at 872K must not be offered a 900K cap.
+     * A window the catalog never states offers every preset rather than hiding the control.
      */
-    fun contextOptions(hasExtended: Boolean, window: Int?): List<ContextOption> {
+    fun contextOptions(hasExtended: Boolean, window: Int?, extendedWindow: Int? = null): List<ContextOption> {
+        val ceiling = listOfNotNull(window, extendedWindow).maxOrNull()
         val options = mutableListOf(
             ContextOption(
                 label = if (hasExtended) "Auto" else "Standard",
-                detail = if (!hasExtended && window != null) budgetLabel(window) else if (hasExtended) "advertised window" else null,
+                detail = window?.let { budgetLabel(it) }
+                    ?: if (hasExtended) "advertised window" else null,
                 pick = ContextPick.Auto(extended = false),
             ),
         )
         if (hasExtended) {
             options += ContextOption(
                 label = "Extended",
-                detail = window?.let { budgetLabel(it) } ?: "large window",
+                detail = (extendedWindow ?: window)?.let { budgetLabel(it) } ?: "large window",
                 pick = ContextPick.Auto(extended = true),
             )
         }
         for (tokens in CONTEXT_PRESETS) {
-            if (window != null && tokens >= window) continue
+            if (ceiling != null && tokens >= ceiling) continue
             options += ContextOption("${budgetLabel(tokens)} cap", null, ContextPick.Cap(tokens))
         }
         return options

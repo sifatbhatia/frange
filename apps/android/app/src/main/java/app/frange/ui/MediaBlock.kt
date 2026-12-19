@@ -3,6 +3,7 @@ package app.frange.ui
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -11,7 +12,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.gestures.rememberTransformableState
+import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,8 +21,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -46,6 +53,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -55,8 +64,10 @@ import app.frange.kit.MarkdownBlock
 import app.frange.kit.MediaFetcher
 import app.frange.kit.MediaRef
 import app.frange.mobile.R
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 /** `frange-media:` block: image (tap → viewer), audio (inline player), else a file chip. */
@@ -171,18 +182,78 @@ private fun MediaImage(ref: MediaRef, label: String) {
                     modifier = Modifier.padding(top = 4.dp),
                 )
             }
-            if (viewer) MediaViewer(ref, bmp) { viewer = false }
+            if (viewer) MediaViewer(listOf(ref), bmp) { viewer = false }
         }
     }
 }
 
-/** Full-screen viewer: pinch/double-tap zoom on a dark canvas, Save + Share top bar. */
 @Composable
-private fun MediaViewer(ref: MediaRef, bitmap: android.graphics.Bitmap, onClose: () -> Unit) {
+internal fun MessageMedia(refs: List<MediaRef>) {
+    val photos = refs.filter { it.isImage }
+    for (ref in refs) {
+        if (ref.isImage && photos.size > 1) {
+            if (ref == photos.first()) PhotoStack(photos)
+        } else MediaBlock(MarkdownBlock.Media(ref.name, ref, ref.isImage))
+    }
+}
+
+private data class Photo(val bitmap: Bitmap? = null, val loading: Boolean = true)
+
+@Composable
+private fun loadPhoto(ref: MediaRef, target: Int): Photo {
+    val result by produceState(Photo(), ref.id, target) {
+        val bitmap = withContext(Dispatchers.IO) {
+            val bytes = MediaFetcher.bytes(ref.id) ?: return@withContext null
+            val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+            options.inJustDecodeBounds = false
+            options.inSampleSize = 1
+            while (maxOf(options.outWidth, options.outHeight) / (options.inSampleSize * 2) >= target) {
+                options.inSampleSize *= 2
+            }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+        }
+        value = Photo(bitmap, false)
+    }
+    return result
+}
+
+@Composable
+private fun PhotoStack(photos: List<MediaRef>) {
+    var open by remember(photos) { mutableStateOf(false) }
+    val shape = RoundedCornerShape(14.dp)
+    Box(Modifier.size(186.dp, 162.dp).semantics { contentDescription = "${photos.size} photos" }
+        .clickable(onClickLabel = "Open gallery") { open = true }) {
+        for (index in minOf(2, photos.lastIndex) downTo 0) {
+            val photo = loadPhoto(photos[index], 600)
+            Box(Modifier.offset((index * 7).dp, (14 - index * 6).dp).size(170.dp, 148.dp)
+                .clip(shape).background(Theme.raised).border(1.dp, Theme.borderStrong, shape)) {
+                if (photo.bitmap != null) {
+                    Image(photo.bitmap.asImageBitmap(), null, Modifier.fillMaxSize(),
+                        alignment = Alignment.TopCenter, contentScale = ContentScale.Crop)
+                } else if (index == 0) {
+                    if (photo.loading) Blocks(Modifier.align(Alignment.Center))
+                    else Text("Open photos", style = Theme.body, modifier = Modifier.align(Alignment.Center))
+                }
+                if (index > 0) Box(Modifier.fillMaxSize().background(Color(0x44000000)))
+                else Text("${photos.size} photos", color = Color.White, fontSize = 12.sp,
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(9.dp)
+                        .background(Color(0xBB101010), RoundedCornerShape(16.dp)).padding(horizontal = 10.dp, vertical = 5.dp))
+            }
+        }
+    }
+    if (open) MediaViewer(photos) { open = false }
+}
+
+/** Only the current page owns the zoom gesture. At 1x the pager owns horizontal drags. */
+@Composable
+private fun MediaViewer(photos: List<MediaRef>, single: Bitmap? = null, onClose: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var scale by remember { mutableFloatStateOf(1f) }
-    var offset by remember { mutableStateOf(Offset.Zero) }
+    val pager = rememberPagerState { photos.size }
+    val ref = photos[pager.currentPage]
+    val target = context.resources.displayMetrics.widthPixels * 2
+    val ink = Color(0xFFEFEBDF)
     var notice by remember { mutableStateOf<String?>(null) }
     val save = rememberSaver { ok -> notice = if (ok) "Saved" else "Save failed" }
 
@@ -190,21 +261,22 @@ private fun MediaViewer(ref: MediaRef, bitmap: android.graphics.Bitmap, onClose:
         onDismissRequest = onClose,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
-        Column(Modifier.fillMaxSize().background(Color(0xFF0D0C0B))) {
+        Column(Modifier.fillMaxSize().background(Color(0xFF0D0C0B)).safeDrawingPadding()) {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(ref.name, style = Theme.monoLabel, modifier = Modifier.weight(1f))
+                Text(if (photos.size > 1) "${pager.currentPage + 1} / ${photos.size}" else ref.name,
+                    style = Theme.monoLabel, color = ink, maxLines = 1, modifier = Modifier.weight(1f))
                 if (notice != null) {
-                    Text(notice!!, style = Theme.monoLabel.copy(color = Theme.textFaint))
+                    Text(notice!!, style = Theme.monoLabel, color = ink)
                     Box(Modifier.width(10.dp))
                 }
                 InterfrangeIconAction(
                     icon = R.drawable.ic_download,
                     label = "Save",
                     onClick = { save(ref) },
-                    tint = Theme.textDim,
+                    tint = ink,
                 )
                 InterfrangeIconAction(
                     icon = R.drawable.ic_share,
@@ -214,24 +286,26 @@ private fun MediaViewer(ref: MediaRef, bitmap: android.graphics.Bitmap, onClose:
                             downloadToCache(context, ref)?.let { shareFile(context, it, ref.mime, ref.name) }
                         }
                     },
-                    tint = Theme.textDim,
+                    tint = ink,
                 )
                 InterfrangeIconAction(
                     icon = R.drawable.ic_close,
                     label = "Close",
                     onClick = onClose,
-                    tint = Theme.textDim,
+                    tint = ink,
                 )
             }
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .pointerInput(Unit) {
-                        detectTransformGestures { _, pan, zoom, _ ->
-                            scale = (scale * zoom).coerceIn(1f, 8f)
-                            offset = if (scale > 1f) offset + pan else Offset.Zero
-                        }
-                    }
+            HorizontalPager(state = pager, modifier = Modifier.fillMaxSize()) { page ->
+                val item = photos[page]
+                val photo = if (single != null) Photo(single, false) else loadPhoto(item, target)
+                var scale by remember { mutableFloatStateOf(1f) }
+                var offset by remember { mutableStateOf(Offset.Zero) }
+                val transform = rememberTransformableState { zoom, pan, _ ->
+                    scale = (scale * zoom).coerceIn(1f, 8f)
+                    offset = if (scale > 1f) offset + pan else Offset.Zero
+                }
+                Box(Modifier.fillMaxSize()
+                    .transformable(state = transform, canPan = { scale > 1f })
                     .pointerInput(Unit) {
                         detectTapGestures(
                             onDoubleTap = {
@@ -242,9 +316,11 @@ private fun MediaViewer(ref: MediaRef, bitmap: android.graphics.Bitmap, onClose:
                     },
                 contentAlignment = Alignment.Center,
             ) {
-                Image(
-                    bitmap = bitmap.asImageBitmap(),
-                    contentDescription = ref.name,
+                if (photo.loading) Blocks(Modifier)
+                else if (photo.bitmap == null) Text("Could not load ${item.name}", color = ink)
+                else Image(
+                    bitmap = photo.bitmap.asImageBitmap(),
+                    contentDescription = item.name,
                     contentScale = ContentScale.Fit,
                     modifier = Modifier
                         .fillMaxSize()
@@ -253,6 +329,7 @@ private fun MediaViewer(ref: MediaRef, bitmap: android.graphics.Bitmap, onClose:
                             translationX = offset.x; translationY = offset.y
                         },
                 )
+                }
             }
         }
     }

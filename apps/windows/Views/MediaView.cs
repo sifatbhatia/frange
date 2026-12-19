@@ -35,7 +35,7 @@ public static class MediaView
     private static TextBlock ErrorLine(MediaRef media) => new()
     {
         Text = $"Couldn't load {media.Name}",
-        FontFamily = new FontFamily("Cascadia Mono, Consolas"),
+        FontFamily = Ui.Sans,
         FontSize = 13,
         Foreground = Res("HermesTextFaint"),
     };
@@ -108,7 +108,7 @@ public static class MediaView
             host.Children.Add(new TextBlock
             {
                 Text = $"{label} · {media.SizeLabel}",
-                FontFamily = new FontFamily("Cascadia Mono, Consolas"),
+                FontFamily = Ui.Sans,
                 FontSize = 12,
                 Foreground = Res("HermesTextFaint"),
             });
@@ -142,7 +142,7 @@ public static class MediaView
         bar.Children.Add(new TextBlock
         {
             Text = media.Name,
-            FontFamily = new FontFamily("Cascadia Mono, Consolas"),
+            FontFamily = Ui.Sans,
             FontSize = 13,
             Foreground = Res("HermesTextDim"),
             VerticalAlignment = VerticalAlignment.Center,
@@ -195,7 +195,7 @@ public static class MediaView
         var time = new TextBlock
         {
             Text = "--:-- / --:--",
-            FontFamily = new FontFamily("Cascadia Mono, Consolas"),
+            FontFamily = Ui.Sans,
             FontSize = 12,
             Foreground = Res("HermesTextDim"),
             VerticalAlignment = VerticalAlignment.Center,
@@ -298,7 +298,7 @@ public static class MediaView
     {
         var notice = new TextBlock
         {
-            FontFamily = new FontFamily("Cascadia Mono, Consolas"),
+            FontFamily = Ui.Sans,
             FontSize = 12,
             Foreground = Res("HermesTextFaint"),
             VerticalAlignment = VerticalAlignment.Center,
@@ -309,7 +309,7 @@ public static class MediaView
         var name = new TextBlock
         {
             Text = media.Name + (media.Size >= 0 ? $" · {media.SizeLabel}" : ""),
-            FontFamily = new FontFamily("Cascadia Mono, Consolas"),
+            FontFamily = Ui.Sans,
             FontSize = 13,
             Foreground = Res("HermesTextDim"),
             VerticalAlignment = VerticalAlignment.Center,

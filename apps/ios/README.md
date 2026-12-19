@@ -1,21 +1,29 @@
 # Interfrange for iOS (Lynx)
 
-The iOS app is a **native SwiftUI shell around a ReactLynx UI**.
+The iOS app is a **thin SwiftUI host for the same ReactLynx bundle Android runs** — one shared
+UI codebase, not a parallel native one.
 
-Why split it that way:
+What stays native is only what the bundle cannot do itself:
 
-- Liquid Glass is a native material. `glassEffect(_:in:)`, `GlassEffectContainer` and
-  `.buttonStyle(.glass)` render on-device from the system's own materials; a web-style renderer can
-  only fake it. So the tab bar, navigation, sheets and the composer's floating bar are SwiftUI.
-- Everything that is *conversation* — transcript, tool cards, prompts, the model menu — is
-  ReactLynx, rendered in a `LynxView`, so it is one codebase with Android and Windows instead of
-  three.
+- `RootShell` — safe-area backdrop following the bundle's own light/dark preference,
+  `hc://pair`/`hermescompanion://pair` deep links (with a confirmation before replacing an
+  existing bridge pairing), and the camera sheet for scanning a pairing code.
+- `FrangeHost` (ObjC `LynxModule`) — the bundle's key/value storage (`interfrange.bridge.token`
+  in the Keychain, ThisDeviceOnly, no plaintext fallback; URL, last thread and appearance in
+  UserDefaults), clipboard copy, the scanner bridge, and the attachment flow.
+- `FrangeAttachmentPicker` (ObjC, one per module instance) — camera (`UIImagePickerController`,
+  JPEG, camera permission), gallery (`PHPickerViewController` multiselect images/video, no
+  full-library permission) and files (`UIDocumentPickerViewController` as copies). Reads and
+  uploads are strictly serial off the UI thread, capped at 10 files and the bridge's 25 MB
+  upload limit, posted to `/api/uploads` over an ephemeral, redirect- and cookie-less
+  `NSURLSession` with the pairing captured at pick time — a re-pair discards the result.
+- XElement's `input`/`textarea`/`svg`/`blur-view` components, registered on the Lynx config.
 
 The bridge contract is unchanged. This app is a client of the same private bridge on your PC.
 
 ## Requirements
 
-- Xcode with the **iOS 27 SDK**, deployment target iOS 27 (Liquid Glass), CocoaPods 1.11.3+
+- Xcode with the **iOS 27 SDK**, deployment target iOS 27, CocoaPods 1.11.3+
 - Ruby 2.6.10+ for CocoaPods
 - Node 20.19+ / 22.12+ for the Lynx bundle
 - **User Script Sandboxing = NO** in Build Settings (the Lynx pod needs it off)
@@ -23,46 +31,51 @@ The bridge contract is unchanged. This app is a client of the same private bridg
 ## Setup
 
 ```bash
-cd apps/ios
-pod install                      # Lynx, PrimJS, LynxService, SDWebImage
+cd apps/lynx
+npm ci
+npm run build                    # or npm run dev for the Rspeedy dev server
+cd ../ios
+mkdir -p Resources
+cp ../lynx/dist/main.lynx.bundle Resources/main.lynx.bundle
+xcodegen generate
+pod install                      # Lynx, PrimJS, LynxService, XElement, SDWebImage
 open FrangeIOS.xcworkspace       # the workspace, not the project
 ```
 
-Build the UI bundle (from `apps/lynx`):
-
-```bash
-pnpm install
-pnpm dev                         # Rspeedy dev server; prints the bundle URL
-```
-
 The app loads `main.lynx.bundle` from the bundle resources in Release, and from the dev server in
-Debug (see `BundleProvider.swift`).
+Debug (see `BundleProvider.swift`; when the dev server is unreachable it falls back to the bundled
+copy).
 
 ## Layout
 
 ```
 apps/ios/
   Podfile
+  project.yml                    # XcodeGen spec; QRScanner.swift is referenced from ../apple verbatim
   FrangeIOS/
     App/FrangeApp.swift          # @main, LynxEnv init
-    App/RootShell.swift          # the Liquid Glass chrome: tabs, glass bars
-    Lynx/LynxHost.swift          # LynxView in SwiftUI (UIViewRepresentable)
+    App/RootShell.swift          # single LynxHost, appearance backdrop, pairing links, scan sheet
+    Lynx/LynxHost.swift          # LynxView in SwiftUI (UIViewRepresentable), sizing + props
     Lynx/BundleProvider.swift    # LynxTemplateProvider: bundled or dev-server bundle
+    Lynx/FrangeHost.h/.m         # ObjC LynxModule: storage, clipboard, scanner, attachments
+    Lynx/FrangeAttachmentPicker  # camera/gallery/files picking + serial bridge uploads
     Support/FrangeIOS-Bridging-Header.h
 ```
 
 ## Current state
 
-Scaffold only — it does not build yet, and that is deliberate: this was written on Windows, where
-the iOS SDK is unavailable, so nothing here is compiled or verified. The Apple CI workflow is the
-first real check.
+This shell is written on Windows, where the iOS SDK is unavailable: nothing here is compiled or
+verified locally yet. The first CI build (or a Mac `pod install` + build) is the first real check,
+and the API details most likely to need adjustment are the XElement header names/registration
+selectors and the exact Lynx module callback conventions.
 
-Order of work (see `docs/LYNX-REWRITE-SCOPE.md`):
+Known parity gaps with the Android host, by design of a first iteration:
 
-1. Get this host to launch and render a Lynx "hello" bundle (proves pods, bridging header, sizing).
-2. Then the M0 spike: `EventSource` against a real bridge, with the token question answered.
-3. Only then does chrome get built out — a beautiful empty shell is worth nothing if the
-   conversation cannot stream into it.
+- No notification routing, no attention foreground service, no terminal backend (terminal-only
+  agents show as unavailable), no rich-content native cards (markdown
+  degrades to formatted text; cards/browser views show an inline fallback).
+- Slash commands, steer/redirect, threads/bots/agents browsing, streaming and the theme toggle
+  are all shared bundle code and work the same as on Android.
 
 ## CI unsigned IPA
 
@@ -72,39 +85,7 @@ Xcode project from `project.yml`, installs CocoaPods, and archives with signing 
 therefore expects the staged resource at `./Resources/main.lynx.bundle` when run from `apps/ios`.
 The project is generated in CI; no generated `.xcodeproj` is committed.
 
-Run it from **Actions → Lynx iOS unsigned IPA → Run workflow**. The workflow selects the newest
-installed Xcode and prints its version and SDK list. The deployment-target input defaults to
-`27.0`; it is not automatically lowered if the runner lacks that SDK. Pushes touching `apps/ios`,
-`apps/lynx`, or the workflow run it automatically.
-
-Download the artifact **`Interfrange-lynx-unsigned-ipa`** from the completed Actions run. It contains
-an unsigned `Interfrange-lynx-unsigned.ipa`; it requires signing before device installation.
-The runner-images documentation currently lists the `xcode-27` hosted runner and iOS 27 SDKs:
-https://github.com/actions/runner-images/blob/main/images/macos/xcode-27-arm64-Readme.md .
-The project has never compiled locally (this workspace is Windows-only). First-run risks include
-the bridging-header path, whether CocoaPods exposes Lynx headers/modules as expected, iOS 27 SDK
-availability in the selected image, and confirming the resource is embedded under the exact
-`main.lynx.bundle` name.
-
-### Dependency and runner checks (2026-12-13)
-
-The runner-images README lists `xcode-27` as a hosted macOS runner. Its image software page lists
-Xcode 27.2 and `iphoneos27.0`, `iphoneos27.1`, and `iphoneos27.2`, so the required iOS 27 SDK is
-documented as available. CI still selects the newest installed Xcode and prints `xcodebuild -version`
-and `xcodebuild -showsdks` because image contents can change.
-
-Pod version checks used the lynx-family Specs GitHub API and its raw podspecs. Lynx 4.2.0 and
-LynxService 4.2.0 exist, but PrimJS 4.2.0 does not: the published PrimJS versions include
-4.2.2-alpha.1, 4.3.0, and newer alpha versions. Accordingly `Podfile` pins PrimJS separately to
-4.2.2-alpha.1. This is an available 4.2-line spec, but its compatibility with Lynx 4.2.0 is
-unverified until `pod install` and the first CI compile; it intentionally does not claim all three
-components share an identical version.
-
-Evidence:
-- https://github.com/actions/runner-images (available image labels)
-- https://github.com/actions/runner-images/blob/main/images/macos/xcode-27-arm64-Readme.md
-- https://github.com/lynx-family/Specs (the custom Specs source is required by the Podfile)
-- https://api.github.com/repos/lynx-family/Specs/contents/Lynx?ref=master
-- https://api.github.com/repos/lynx-family/Specs/contents/LynxService?ref=master
-- https://api.github.com/repos/lynx-family/Specs/contents/PrimJS?ref=master
-- https://raw.githubusercontent.com/lynx-family/Specs/master/Lynx/4.2.0/Lynx.podspec.json
+Check the **Lynx iOS unsigned IPA** workflow for the exact branch commit, or the
+**Release** workflow for a version tag. Download the artifact
+**`Interfrange-lynx-unsigned-ipa`** from the completed Actions run; it contains an unsigned IPA
+that requires signing before device installation.

@@ -46,6 +46,13 @@ public sealed class MarkdownView : UserControl
 
     private void Schedule()
     {
+        // Measure historical rows with their content on the first layout. Deferring
+        // each one separately made a long thread grow underneath the viewport.
+        if (!IsLoaded)
+        {
+            Render();
+            return;
+        }
         if (_scheduled) return;
         _scheduled = true;
         DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () =>
@@ -117,7 +124,7 @@ public sealed class MarkdownView : UserControl
                     media = media.WithLabelFallback(InlineText(mediaLink));
                     return MediaView.Create(media, media.Name);
                 }
-                return Text(p.Inline, 17);
+                return Text(p.Inline, 16);
             case HeadingBlock h:
             {
                 var text = Text(h.Inline, h.Level <= 2 ? 22 : 18);
@@ -147,7 +154,7 @@ public sealed class MarkdownView : UserControl
             case ThematicBreakBlock:
                 return new Border { Height = 1, Background = Res("HermesBorder"), Margin = new Thickness(0, 4, 0, 4) };
             case HtmlBlock html:
-                return new TextBlock { Text = html.Lines.ToString(), TextWrapping = TextWrapping.Wrap, Foreground = Res("HermesTextDim"), IsTextSelectionEnabled = true };
+                return new TextBlock { Text = html.Lines.ToString(), FontFamily = Ui.Sans, FontSize = 14, TextWrapping = TextWrapping.Wrap, Foreground = Res("HermesTextDim"), IsTextSelectionEnabled = true };
             case ContainerBlock container:
             {
                 var inner = new StackPanel { Spacing = 10 };
@@ -163,6 +170,7 @@ public sealed class MarkdownView : UserControl
     {
         var text = new TextBlock
         {
+            FontFamily = Ui.Sans,
             FontSize = size,
             LineHeight = size * 1.55,
             TextWrapping = TextWrapping.Wrap,
@@ -294,7 +302,8 @@ public sealed class MarkdownView : UserControl
             var marker = new TextBlock
             {
                 Text = list.IsOrdered ? $"{index++}." : "–",
-                FontSize = 17,
+                FontFamily = Ui.Sans,
+                FontSize = 16,
                 LineHeight = 26,
                 MinWidth = 18,
                 Foreground = Res("HermesTextFaint"),
@@ -372,7 +381,7 @@ public sealed class MarkdownView : UserControl
                 new TextBlock
                 {
                     Text = $"Writing HTML · {lines} lines",
-                    FontFamily = new FontFamily("Cascadia Mono, Consolas"),
+                    FontFamily = Ui.Sans,
                     FontSize = 12,
                     Foreground = Res("HermesTextDim"),
                     VerticalAlignment = VerticalAlignment.Center,
@@ -439,7 +448,7 @@ public sealed class MarkdownView : UserControl
         header.Children.Add(new TextBlock
         {
             Text = language.Length == 0 ? "code" : language,
-            FontFamily = new FontFamily("Cascadia Mono, Consolas"),
+            FontFamily = Ui.Sans,
             FontSize = 12,
             Foreground = Res("HermesTextFaint"),
             VerticalAlignment = VerticalAlignment.Center,

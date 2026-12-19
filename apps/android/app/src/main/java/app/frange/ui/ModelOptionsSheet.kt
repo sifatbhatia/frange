@@ -77,10 +77,15 @@ fun ModelOptionsSheet(
     val window = ModelChoice.window(caps)
     val rows = provider?.let { ModelChoice.rows(it.models.orEmpty()) } ?: emptyList()
     val row = rows.firstOrNull { it.baseId == ModelChoice.baseId(modelId) }
-    val options = remember(rows.size, window, allowCaps) {
+    // The extended sibling carries the account's real budget (e.g. 872K), so it sets the ceiling.
+    val extendedWindow = ModelChoice.window(
+        row?.extendedId?.let { ModelChoice.capabilities(provider?.capabilities, it) },
+    )
+    val options = remember(rows.size, window, extendedWindow, allowCaps) {
         ModelChoice.contextOptions(
             hasExtended = row?.hasExtended == true,
             window = window,
+            extendedWindow = extendedWindow,
         ).filter { allowCaps || it.pick is ModelChoice.ContextPick.Auto }
     }
     val levels = ReasoningEffort.choices(caps)
