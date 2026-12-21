@@ -1,6 +1,6 @@
 name: Release
 
-# Manual runs only build. Publishing requires a tag and a verified Windows signature.
+# Manual runs only build. Publishing and optional signing require a tag push.
 # The separate SwiftUI/Mac project keeps its own checks in apple.yml.
 
 on:
@@ -35,10 +35,7 @@ jobs:
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           if [[ "$GITHUB_EVENT_NAME" == push ]]; then
             test "$GITHUB_REF_NAME" = "v$version"
-            if [[ "$SIGN" != true ]]; then
-              echo "::error::Public packages require Windows signing. Use workflow_dispatch for an unsigned rehearsal."
-              exit 1
-            fi
+            [[ "$SIGN" == true || "$SIGN" == false ]]
           else
             SIGN=false
           fi
@@ -80,16 +77,18 @@ jobs:
           retention-days: 14
 
   android:
-    needs: mobile
+    needs: [version, mobile]
     uses: ./.github/workflows/android.yml
     with:
       bundle: ${{ needs.mobile.outputs.bundle }}
+      version: ${{ needs.version.outputs.version }}
 
   ios:
-    needs: mobile
+    needs: [version, mobile]
     uses: ./.github/workflows/lynx-ios.yml
     with:
       bundle: ${{ needs.mobile.outputs.bundle }}
+      version: ${{ needs.version.outputs.version }}
 
   web:
     needs: version
@@ -171,7 +170,7 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $package = "Hermes_$($env:VERSION).0_x64"
           Copy-Item "apps/windows/AppPackages/${package}_Test/$package.msix" windows.msix -ErrorAction Stop
-          python apps/remote/check_msix.py windows.msix
+          python apps/remote/check_msix.py windows.msix --version "$env:VERSION.0"
 
       - name: Upload the MSIX
         uses: actions/upload-artifact@v4
@@ -259,7 +258,7 @@ jobs:
           if [[ "$SIGN" == true ]]; then
             cp builds/Interfrange-windows-signed/windows.msix "$prefix-win-x64.msix"
           else
-            cp builds/Interfrange-windows/windows.msix "$prefix-win-x64.msix"
+            cp builds/Interfrange-windows/windows.msix "$prefix-win-x64-unsigned.msix"
           fi
           cp builds/Interfrange-web/web.zip "$prefix-web.zip"
           for file in assets/*; do
@@ -281,7 +280,7 @@ jobs:
   release:
     name: GitHub release
     needs: [version, verify]
-    if: "!cancelled() && github.event_name == 'push' && needs.version.outputs.sign == 'true' && needs.verify.result == 'success'"
+    if: "!cancelled() && github.event_name == 'push' && needs.verify.result == 'success'"
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -295,15 +294,18 @@ jobs:
       - name: Create a prerelease without replacing assets from a previous run
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SIGN: ${{ needs.version.outputs.sign }}
         run: |
           (cd assets && sha256sum --strict -c SHA256SUMS)
+          WINDOWS_NOTE="Unsigned MSIX for verification only. Requires a trusted signature before installation."
+          if [[ "$SIGN" == true ]]; then WINDOWS_NOTE="Signed and timestamped MSIX."; fi
           gh release create "$GITHUB_REF_NAME" assets/* --repo "$GITHUB_REPOSITORY" \
             --verify-tag --prerelease --title "Interfrange $GITHUB_REF_NAME" \
             --notes "Rooms, session-specific agent models, streaming comparison controls and opt-in phone access through OpenTunnel. Private pairing is still available.
 
           - Android 9+: debug APK (Interfrange Lynx, installed alongside the regular app).
           - iOS 27+: unsigned IPA. Sign with a provisioning profile before installing.
-          - Windows x64: signed and timestamped MSIX.
+          - Windows x64: $WINDOWS_NOTE
           - Web: serve the extracted ZIP over trusted HTTPS or on loopback.
 
           A compatible Hermes gateway is required. Windows includes an optional device gateway helper that requires Node.js. No pairing data or signing keys are bundled."

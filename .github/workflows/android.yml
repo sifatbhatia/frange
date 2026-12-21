@@ -8,6 +8,9 @@ on:
       bundle:
         description: Tested Lynx artifact ID from this release run
         type: string
+      version:
+        description: Expected release version inside the APK
+        type: string
   push:
     branches: ['**']
     paths:
@@ -24,8 +27,9 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: android-${{ github.ref }}
-  cancel-in-progress: true
+  # A standalone push must not cancel the Release workflow on the same ref.
+  group: android-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ inputs.bundle == '' }}
 
 jobs:
   build:
@@ -73,6 +77,16 @@ jobs:
           chmod +x gradlew
           ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug :app:lintDebug
           unzip -p app/build/outputs/apk/debug/app-debug.apk assets/main.lynx | cmp - ../lynx/dist/main.lynx.bundle
+
+      - name: Check the packaged Android identity and release version
+        if: inputs.version != ''
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          analyzer="$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer"
+          test "$("$analyzer" manifest application-id "$apk")" = app.frange.mobile.lynx
+          test "$("$analyzer" manifest version-name "$apk")" = "$VERSION"
 
       - name: Upload the debug APK
         uses: actions/upload-artifact@v4

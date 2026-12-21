@@ -6,6 +6,9 @@ on:
       bundle:
         description: Tested Lynx artifact ID from this release run
         type: string
+      version:
+        description: Expected release version inside the IPA
+        type: string
   workflow_dispatch:
     inputs:
       deployment_target:
@@ -116,13 +119,15 @@ jobs:
 
       - name: Package unsigned IPA
         working-directory: apps/ios
+        env:
+          VERSION: ${{ inputs.version }}
         run: |
           APP=$(find build/FrangeIOS.xcarchive/Products/Applications -maxdepth 1 -name '*.app' -print -quit)
           test -n "$APP"
           mkdir -p Payload
           cp -R "$APP" Payload/
           ditto -c -k --sequesterRsrc --keepParent Payload Interfrange-lynx-unsigned.ipa
-          python3 check_ipa.py Interfrange-lynx-unsigned.ipa ../lynx/dist/main.lynx.bundle
+          python3 check_ipa.py Interfrange-lynx-unsigned.ipa ../lynx/dist/main.lynx.bundle --version "$VERSION"
           ls -lh Interfrange-lynx-unsigned.ipa
 
       - uses: actions/upload-artifact@v4

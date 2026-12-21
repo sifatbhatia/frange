@@ -6,7 +6,7 @@ from pathlib import Path
 from zipfile import ZipFile
 
 
-def verify(ipa: Path, bundle: Path) -> None:
+def verify(ipa: Path, bundle: Path, version: str = "") -> None:
     with ZipFile(ipa) as archive:
         targets = [n for n in archive.namelist() if re.fullmatch(r"Payload/[^/]+\.app/Info\.plist", n)]
         if len(targets) != 1:
@@ -15,6 +15,8 @@ def verify(ipa: Path, bundle: Path) -> None:
         root = targets[0].removesuffix("Info.plist")
         if info.get("CFBundleIdentifier") != "app.frange.ios":
             raise ValueError("Not the Interfrange Lynx app")
+        if version and info.get("CFBundleShortVersionString") != version:
+            raise ValueError(f"Expected iOS version {version} in the packaged app")
         icon = info.get("CFBundleIcons", {}).get("CFBundlePrimaryIcon", {})
         if icon.get("CFBundleIconName") != "AppIcon":
             raise ValueError("Missing AppIcon primary icon in the packaged app")
@@ -29,5 +31,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("ipa", type=Path)
     parser.add_argument("bundle", type=Path)
+    parser.add_argument("--version", default="", help="Expected iOS release version")
     args = parser.parse_args()
-    verify(args.ipa, args.bundle)
+    verify(args.ipa, args.bundle, args.version)
