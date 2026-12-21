@@ -396,7 +396,7 @@ public sealed partial class SettingsPage : Page
                 var block = new StackPanel { Spacing = 2 };
                 block.Children.Add(new TextBlock { Text = $"{name}  ·  {status}", FontSize = 15, Foreground = Res(status == "online" ? "HermesText" : "HermesTextDim") });
                 var sub = $"{plat}  ·  {profiles} profiles  ·  {rooms} rooms" + (addrs.Length > 0 ? $"  ·  {string.Join(", ", addrs)}" : "");
-                block.Children.Add(new TextBlock { Text = sub, FontFamily = new FontFamily("Cascadia Mono"), FontSize = 12, Foreground = Res("HermesTextFaint"), TextWrapping = TextWrapping.Wrap });
+                block.Children.Add(new TextBlock { Text = sub, FontFamily = Ui.Sans, FontSize = 12, Foreground = Res("HermesTextFaint"), TextWrapping = TextWrapping.Wrap });
                 MachinesPanel.Children.Add(block);
             }
         }
@@ -433,8 +433,8 @@ public sealed partial class SettingsPage : Page
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
                 var text = new StackPanel { Spacing = 2 };
-                text.Children.Add(new TextBlock { Text = name, FontFamily = new FontFamily("Cascadia Mono"), FontSize = 14, Foreground = Res(disabled ? "HermesTextDim" : "HermesText") });
-                var statusBlock = new TextBlock { Text = $"{status}  ·  {tools} tools  ·  {transport}", FontFamily = new FontFamily("Cascadia Mono"), FontSize = 11, Foreground = Res("HermesTextFaint") };
+                text.Children.Add(new TextBlock { Text = name, FontFamily = Ui.Sans, FontSize = 14, Foreground = Res(disabled ? "HermesTextDim" : "HermesText") });
+                var statusBlock = new TextBlock { Text = $"{status}  ·  {tools} tools  ·  {transport}", FontFamily = Ui.Sans, FontSize = 11, Foreground = Res("HermesTextFaint") };
                 text.Children.Add(statusBlock);
                 row.Children.Add(text);
 

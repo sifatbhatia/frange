@@ -26,6 +26,15 @@ public sealed class MarkdownView : UserControl
     public static readonly DependencyProperty MarkdownProperty = DependencyProperty.Register(
         nameof(Markdown), typeof(string), typeof(MarkdownView), new PropertyMetadata("", (d, _) => ((MarkdownView)d).Schedule()));
 
+    public static readonly DependencyProperty StreamingProperty = DependencyProperty.Register(
+        nameof(Streaming), typeof(bool), typeof(MarkdownView), new PropertyMetadata(false, (d, _) => ((MarkdownView)d).Schedule()));
+
+    public bool Streaming
+    {
+        get => (bool)GetValue(StreamingProperty);
+        set => SetValue(StreamingProperty, value);
+    }
+
     public string Markdown
     {
         get => (string)GetValue(MarkdownProperty);
@@ -46,6 +55,13 @@ public sealed class MarkdownView : UserControl
 
     private void Schedule()
     {
+        // Measure historical rows with their content on the first layout. Deferring
+        // each one separately made a long thread grow underneath the viewport.
+        if (!IsLoaded)
+        {
+            Render();
+            return;
+        }
         if (_scheduled) return;
         _scheduled = true;
         DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () =>
@@ -69,10 +85,32 @@ public sealed class MarkdownView : UserControl
                 index++;
                 continue;
             }
-            var element = RenderBlock(block) ?? new Border();
+            if (index < _sources.Count && Streaming && block is ParagraphBlock paragraph &&
+                _root.Children[index] is TextBlock { FontSize: 16 } existing && !TryMediaInline(paragraph.Inline, out _))
+            {
+                // Keep the live paragraph mounted. Only touch its final run when the
+                // parser still sees the same literal; a closing emphasis/link can reclassify it.
+                var old = _sources[index];
+                if (paragraph.Inline?.LastChild is LiteralInline literal &&
+                    existing.Inlines.LastOrDefault() is Run last && old.EndsWith(last.Text, StringComparison.Ordinal) &&
+                    source.StartsWith(old, StringComparison.Ordinal) &&
+                    source.AsSpan(old.Length - last.Text.Length).SequenceEqual(literal.Content.ToString()))
+                    last.Text = literal.Content.ToString();
+                else
+                {
+                    existing.Inlines.Clear();
+                    if (paragraph.Inline is not null) AddInlines(existing.Inlines, paragraph.Inline, false, false, false);
+                }
+                _sources[index++] = source;
+                continue;
+            }
+            var current = index < _root.Children.Count ? _root.Children[index] : null;
+            var element = block is FencedCodeBlock fence
+                ? CodeBlockView(fence, current)
+                : RenderBlock(block) ?? new Border();
             if (index < _sources.Count)
             {
-                _root.Children[index] = element;
+                if (!ReferenceEquals(current, element)) _root.Children[index] = element;
                 _sources[index] = source;
             }
             else
@@ -95,10 +133,10 @@ public sealed class MarkdownView : UserControl
     /// arrives the element is rebuilt once (loading row → final view), but the
     /// fence line itself never re-triggers a rebuild — the preview is not re-created.
     /// </summary>
-    private static string SourceKey(Block block, string text)
+    private string SourceKey(Block block, string text)
     {
         if (block is FencedCodeBlock f)
-            return "\u0001" + (f.Info ?? "") + "\u0001" + (f.ClosingFencedCharCount > 0 ? "c" : "o") + "\u0001" + f.Lines.ToString();
+            return "\u0001" + (f.Info ?? "") + "\u0001" + (f.ClosingFencedCharCount > 0 ? "c" : Streaming ? "o" : "s") + "\u0001" + f.Lines.ToString();
         var start = Math.Min(block.Span.Start, text.Length);
         return text.Substring(start, Math.Min(block.Span.Length, text.Length - start));
     }
@@ -117,7 +155,7 @@ public sealed class MarkdownView : UserControl
                     media = media.WithLabelFallback(InlineText(mediaLink));
                     return MediaView.Create(media, media.Name);
                 }
-                return Text(p.Inline, 17);
+                return Text(p.Inline, 16);
             case HeadingBlock h:
             {
                 var text = Text(h.Inline, h.Level <= 2 ? 22 : 18);
@@ -147,7 +185,7 @@ public sealed class MarkdownView : UserControl
             case ThematicBreakBlock:
                 return new Border { Height = 1, Background = Res("HermesBorder"), Margin = new Thickness(0, 4, 0, 4) };
             case HtmlBlock html:
-                return new TextBlock { Text = html.Lines.ToString(), TextWrapping = TextWrapping.Wrap, Foreground = Res("HermesTextDim"), IsTextSelectionEnabled = true };
+                return new TextBlock { Text = html.Lines.ToString(), FontFamily = Ui.Sans, FontSize = 14, TextWrapping = TextWrapping.Wrap, Foreground = Res("HermesTextDim"), IsTextSelectionEnabled = true };
             case ContainerBlock container:
             {
                 var inner = new StackPanel { Spacing = 10 };
@@ -163,6 +201,7 @@ public sealed class MarkdownView : UserControl
     {
         var text = new TextBlock
         {
+            FontFamily = Ui.Sans,
             FontSize = size,
             LineHeight = size * 1.55,
             TextWrapping = TextWrapping.Wrap,
@@ -294,7 +333,8 @@ public sealed class MarkdownView : UserControl
             var marker = new TextBlock
             {
                 Text = list.IsOrdered ? $"{index++}." : "–",
-                FontSize = 17,
+                FontFamily = Ui.Sans,
+                FontSize = 16,
                 LineHeight = 26,
                 MinWidth = 18,
                 Foreground = Res("HermesTextFaint"),
@@ -329,13 +369,13 @@ public sealed class MarkdownView : UserControl
         return button;
     }
 
-    internal static Button CopyButton(string code)
+    private static Button CopyButton(Func<string> readCode)
     {
         var copy = QuietAction("Copy");
         copy.Click += async (_, _) =>
         {
             var package = new DataPackage();
-            package.SetText(code);
+            package.SetText(readCode());
             Clipboard.SetContent(package);
             Hermes.Services.Sounds.Play("copy");
             copy.Content = "Copied";
@@ -345,39 +385,49 @@ public sealed class MarkdownView : UserControl
         return copy;
     }
 
-    private UIElement CodeBlockView(LeafBlock block)
+    private sealed record FenceUpdate(string Language, bool Html, Action<string> SetText);
+
+    private UIElement CodeBlockView(LeafBlock block, UIElement? current = null)
     {
         var language = ((block as FencedCodeBlock)?.Info ?? "").Trim().ToLowerInvariant();
         var code = block.Lines.ToString().TrimEnd('\n', '\r');
         var closed = block is not FencedCodeBlock f || f.ClosingFencedCharCount > 0;
 
-        if (IsHtmlBlock(language, code))
-            return closed ? HtmlPreviewView(code) : StreamingRow(code);
-
+        var html = IsHtmlBlock(language, code);
+        if (!closed && Streaming)
+        {
+            // Keep the viewer, horizontal scroll, fold and any running animation while
+            // a fence grows. Highlight once when the fence closes or the stream stops.
+            if (current is FrameworkElement { Tag: FenceUpdate live } && live.Language == language && live.Html == html)
+            {
+                live.SetText(code);
+                return current;
+            }
+            return html ? StreamingRow(language, code) : CodeContainer(language, code, streaming: true);
+        }
+        if (html && closed) return HtmlPreviewView(code);
         return CodeContainer(language, code);
     }
 
     /// Quiet loading row while an HTML/SVG fence is still open during streaming.
-    private UIElement StreamingRow(string code)
+    private static UIElement StreamingRow(string language, string code)
     {
-        var lines = code.Length == 0 ? 1 : code.Split('\n').Length;
+        var label = new TextBlock
+        {
+            FontFamily = Ui.Sans,
+            FontSize = 12,
+            Foreground = Res("HermesTextDim"),
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        void Update(string value) => label.Text = $"Writing HTML · {value.Count(c => c == '\n') + 1} lines";
+        Update(code);
         return new StackPanel
         {
+            Tag = new FenceUpdate(language, true, Update),
             Orientation = Orientation.Horizontal,
             Spacing = 10,
             Margin = new Thickness(0, 4, 0, 4),
-            Children =
-            {
-                new BlocksSpinner { Size = 14 },
-                new TextBlock
-                {
-                    Text = $"Writing HTML · {lines} lines",
-                    FontFamily = new FontFamily("Cascadia Mono, Consolas"),
-                    FontSize = 12,
-                    Foreground = Res("HermesTextDim"),
-                    VerticalAlignment = VerticalAlignment.Center,
-                },
-            },
+            Children = { new BrandMotion { Size = 16 }, label },
         };
     }
 
@@ -408,7 +458,7 @@ public sealed class MarkdownView : UserControl
         };
         var source = QuietAction("Source");
         actions.Children.Add(source);
-        actions.Children.Add(CopyButton(code));
+        actions.Children.Add(CopyButton(() => code));
         stack.Children.Add(actions);
 
         UIElement? codeView = null;
@@ -431,7 +481,7 @@ public sealed class MarkdownView : UserControl
     }
 
     /// Framed code container: header (language + copy), hairline, highlighted mono body, 30-line fold.
-    internal static UIElement CodeContainer(string language, string code)
+    internal static UIElement CodeContainer(string language, string code, bool streaming = false)
     {
         var stack = new StackPanel();
 
@@ -439,13 +489,13 @@ public sealed class MarkdownView : UserControl
         header.Children.Add(new TextBlock
         {
             Text = language.Length == 0 ? "code" : language,
-            FontFamily = new FontFamily("Cascadia Mono, Consolas"),
+            FontFamily = Ui.Sans,
             FontSize = 12,
             Foreground = Res("HermesTextFaint"),
             VerticalAlignment = VerticalAlignment.Center,
         });
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, HorizontalAlignment = HorizontalAlignment.Right };
-        actions.Children.Add(CopyButton(code));
+        actions.Children.Add(CopyButton(() => code));
         header.Children.Add(actions);
         stack.Children.Add(header);
         stack.Children.Add(new Border { Height = 1, Background = Res("HermesBorder") });
@@ -469,36 +519,28 @@ public sealed class MarkdownView : UserControl
         };
         stack.Children.Add(scroll);
 
-        var lines = code.Split('\n');
-        if (lines.Length > 30)
+        Button? fold = null;
+        var expanded = false;
+        void Update(string value)
         {
-            var collapsed = string.Join('\n', lines[..30]);
-            SetCode(body, collapsed, language);
-            var fold = QuietAction($"Show all {lines.Length} lines", accent: true);
-            var expanded = false;
-            fold.Click += (_, _) =>
+            code = value;
+            var lines = value.Count(c => c == '\n') + 1;
+            if (lines > 30 && fold is null)
             {
-                expanded = !expanded;
-                if (expanded)
-                {
-                    SetCode(body, code, language);
-                    fold.Content = "Show less";
-                }
-                else
-                {
-                    SetCode(body, collapsed, language);
-                    fold.Content = $"Show all {lines.Length} lines";
-                }
-            };
-            stack.Children.Add(fold);
+                fold = QuietAction("", accent: true);
+                fold.Click += (_, _) => { expanded = !expanded; Update(code); };
+                stack.Children.Add(fold);
+            }
+            if (fold is not null) fold.Content = expanded ? "Show less" : $"Show all {lines} lines";
+            var visible = lines > 30 && !expanded ? string.Join('\n', value.Split('\n', 31).Take(30)) : value;
+            if (streaming) body.Text = visible;
+            else SetCode(body, visible, language);
         }
-        else
-        {
-            SetCode(body, code, language);
-        }
+        Update(code);
 
         return new Border
         {
+            Tag = streaming ? new FenceUpdate(language, false, Update) : null,
             Background = Res("HermesBg"),
             BorderBrush = Res("HermesBorder"),
             BorderThickness = new Thickness(1),

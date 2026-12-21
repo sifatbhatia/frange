@@ -1,6 +1,6 @@
 namespace Hermes.Services;
 
-public enum BridgeConnection { Connected, Offline, Reconnecting }
+public enum BridgeConnection { Connected, Offline, GatewayDown, Reconnecting }
 
 /// <summary>
 /// The one answer to "can the app reach the PC right now": a quiet /health poll every ten
@@ -12,6 +12,9 @@ public sealed class ConnectionMonitor : IDisposable
     private readonly BridgeClient _bridge;
     private readonly CancellationTokenSource _cts = new();
     private bool? _reachable;
+    // Gateway readiness is separate from edge reachability: only a health answer may change it,
+    // so a successful control call can never clear a restarting gateway's gateway:false early.
+    private bool _gatewayReady = true;
     private bool _reconnecting;
     private BridgeConnection _state = BridgeConnection.Connected;
 
@@ -53,8 +56,11 @@ public sealed class ConnectionMonitor : IDisposable
 
     private void Recompute()
     {
+        // Edge reachability and gateway readiness are named separately: the PC answering while its
+        // gateway restarts is a different situation from the PC not answering at all.
         State = _reconnecting ? BridgeConnection.Reconnecting
             : _reachable == false ? BridgeConnection.Offline
+            : !_gatewayReady ? BridgeConnection.GatewayDown
             : BridgeConnection.Connected;
     }
 
@@ -74,17 +80,39 @@ public sealed class ConnectionMonitor : IDisposable
         catch (OperationCanceledException) { }
     }
 
+    private int _polling;
+
     private async Task PollOnceAsync(CancellationToken ct)
     {
+        // Never overlap polls: a slow answer plus the timer would otherwise stack requests.
+        if (Interlocked.Exchange(ref _polling, 1) != 0) return;
         try
         {
-            await _bridge.HealthAsync(ct);
-            NoteReachable(true);
+            // Bounded: a hung health read is indistinguishable from the edge being down after 6s.
+            using var bounded = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            bounded.CancelAfter(TimeSpan.FromSeconds(6));
+            try
+            {
+                var health = await _bridge.HealthAsync(bounded.Token);
+                // The bridge answers while its gateway is still restarting (gateway:false): the edge is
+                // reachable but the gateway is not usable until a later health check says it is ready.
+                _gatewayReady = health["gateway"]?.GetValue<bool>() != false;
+                NoteReachable(true);
+            }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+            {
+                // The 6s budget ran out: treat the edge as unreachable.
+                NoteReachable(false);
+            }
+            catch (OperationCanceledException) { }
+            catch
+            {
+                if (!ct.IsCancellationRequested) NoteReachable(false);
+            }
         }
-        catch (OperationCanceledException) { }
-        catch
+        finally
         {
-            if (!ct.IsCancellationRequested) NoteReachable(false);
+            _polling = 0;
         }
     }
 

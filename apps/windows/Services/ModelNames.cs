@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 
 namespace Hermes.Services;
@@ -29,8 +30,46 @@ public static partial class ModelNames
     public static Dictionary<string, string> Labels(IEnumerable<string> models, Func<string, string?> name)
     {
         var pretty = new Dictionary<string, string>();
-        foreach (var m in models) pretty.TryAdd(m, name(m) ?? Pretty(m));
+        foreach (var m in models)
+        {
+            var supplied = name(m)?.Trim();
+            pretty.TryAdd(m, string.IsNullOrEmpty(supplied) || supplied == m ? Pretty(m) : supplied);
+        }
         var counts = pretty.Values.GroupBy(v => v).ToDictionary(g => g.Key, g => g.Count());
-        return pretty.ToDictionary(e => e.Key, e => counts[e.Value] > 1 ? $"{e.Value} · {e.Key.Split('/').Last()}" : e.Value);
+        return pretty.ToDictionary(e => e.Key, e => counts[e.Value] > 1 ? $"{e.Value} · {e.Key}" : e.Value);
     }
+}
+
+public sealed record ModelOption(string Model, string Provider, string Label, string ProviderName, bool Active)
+{
+    public override string ToString() => $"{Label}, {ProviderName}";
+
+    public static ModelOption[] Catalog(JsonNode options, string current)
+    {
+        var selected = options["model"]?.GetValue<string>() ?? current;
+        var owner = options["provider"]?.GetValue<string>();
+        var rows = new List<ModelOption>();
+        var seen = new HashSet<(string, string)>();
+        foreach (var group in (options["providers"] as JsonArray ?? []).OfType<JsonObject>())
+        {
+            var slug = group["slug"]?.GetValue<string>() ?? "";
+            var name = group["name"]?.GetValue<string>() ?? slug;
+            var ids = (group["models"] as JsonArray ?? []).OfType<JsonValue>()
+                .Select(m => m.GetValue<string>()).Where(m => !string.IsNullOrWhiteSpace(m) && seen.Add((slug, m)));
+            var names = group["names"] as JsonObject;
+            var labels = ModelNames.Labels(ids, id => names?[id]?.GetValue<string>());
+            foreach (var (model, label) in labels)
+            {
+                var match = (model == selected || label == selected) && (string.IsNullOrEmpty(owner) || owner == slug);
+                rows.Add(new(model, slug, label, name, match));
+            }
+        }
+        return rows.OrderByDescending(r => r.Active).ToArray();
+    }
+
+    public bool Matches(string query) =>
+        Label.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+        Model.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+        ProviderName.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+        Provider.Contains(query, StringComparison.OrdinalIgnoreCase);
 }

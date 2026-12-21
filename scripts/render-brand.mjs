@@ -3,6 +3,7 @@
 //   emblem.png 1254x1254 — the mark centred at (627,627), 360 px wide, on #1A1918
 //   lockup.png 1568x686  — mark + wordmark centred, 1240 px wide, on #1A1918
 //   tile.png   1024x1024 — the rounded-square app tile as drawn in brand/app-icon.svg
+// Also renders the shared Apple catalog icon. iOS applies its own corner mask.
 // Edge/WebView2 over CDP (playwright-core), same approach as card-shell-check.mjs.
 // Run: node scripts/render-brand.mjs
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
@@ -58,15 +59,21 @@ const jobs = []
 {
   const svg = readFileSync(join(brandDir, 'app-icon.svg'), 'utf8')
   jobs.push({ name: 'tile.png', width: 1024, height: 1024, html: pageHtml(1024, 1024, 'transparent', sized(svg, 1024, 1024)) })
+  jobs.push({
+    name: 'AppIcon.png', width: 1024, height: 1024,
+    dir: join(root, 'apps/apple/Frange/Assets.xcassets/AppIcon.appiconset'),
+    html: pageHtml(1024, 1024, '#1A1918', sized(svg, 1024, 1024)),
+  })
 }
 
 const browser = await chromium.launch({ channel: 'msedge', headless: true })
 try {
   for (const job of jobs) {
+    if (process.argv.includes('--apple-only') && job.name !== 'AppIcon.png') continue
     const page = await browser.newPage({ viewport: { width: job.width, height: job.height }, deviceScaleFactor: 1 })
     await page.setContent(job.html, { waitUntil: 'load' })
     await page.waitForTimeout(150)
-    const out = join(outDir, job.name)
+    const out = join(job.dir ?? outDir, job.name)
     writeFileSync(out, await page.screenshot({ type: 'png', omitBackground: job.name === 'tile.png', clip: { x: 0, y: 0, width: job.width, height: job.height } }))
     await page.close()
     console.log('wrote', out, `${job.width}x${job.height}`)

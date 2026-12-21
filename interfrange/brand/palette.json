@@ -1,0 +1,32 @@
+{
+  "name": "Interfrange",
+  "colors": {
+    "Charcoal": "#1A1918", "Text bright": "#EFEBDF", "Sky": "#8DB8E8",
+    "Canvas": "#121110", "Sidebar": "#161514", "Raised": "#232220",
+    "Border": "#302E2B", "Border strong": "#413F3A",
+    "Text": "#D6D3C8", "Text dim": "#9A978D", "Text faint": "#6E6C65",
+    "Sky hover": "#A5C8EE", "Sky mid": "#76A0CC", "Sky deep": "#5F87B0", "Sky pressed": "#6F9BC9",
+    "Error": "#E07B6A", "Code string": "#B5C99A", "Code number": "#D9A86C", "Code type": "#C3A6D8"
+  },
+  "approvedPairs": [
+    { "bg": "Charcoal", "fg": "Text bright", "ratio": 14.7 },
+    { "bg": "Charcoal", "fg": "Text", "ratio": 11.7 },
+    { "bg": "Charcoal", "fg": "Sky", "ratio": 8.5 },
+    { "bg": "Canvas", "fg": "Text bright", "ratio": 15.8 },
+    { "bg": "Canvas", "fg": "Text", "ratio": 12.6 },
+    { "bg": "Canvas", "fg": "Sky", "ratio": 9.1 },
+    { "bg": "Raised", "fg": "Text", "ratio": 10.6 },
+    { "bg": "Charcoal", "fg": "Text dim", "ratio": 6.0 },
+    { "bg": "Charcoal", "fg": "Error", "ratio": 6.0 },
+    { "bg": "Charcoal", "fg": "Sky deep", "ratio": 4.7 },
+    { "bg": "Text bright", "fg": "Charcoal", "ratio": 14.7 },
+    { "bg": "Sky", "fg": "Charcoal", "ratio": 8.5 }
+  ],
+  "never": [
+    { "bg": "Charcoal", "fg": "Text faint", "why": "3.3:1 — hints and large type only" },
+    { "bg": "Text bright", "fg": "Sky deep", "why": "3.2:1 — sky is too light for small text on paper" },
+    { "bg": "Text bright", "fg": "Sky mid", "why": "2.3:1 — never" }
+  ],
+  "motion": { "ease": "cubic-bezier(0.23, 1, 0.32, 1)", "press": 120, "state": 150, "release": 160, "menu": 160, "pulse": 1400 },
+  "type": { "sans": "Inter", "mono": "Cascadia Mono" }
+}

@@ -174,8 +174,13 @@ public sealed class BridgeClient
             ? RpcAsync("model.options", refresh ? new JsonObject { ["refresh"] = true } : new JsonObject(), null, refresh ? 180_000 : null, ct)
             : SendAsync(HttpMethod.Get, $"/api/threads/model?threadId={Uri.EscapeDataString(threadId)}{(refresh ? "&refresh=1" : "")}", null, ct);
 
-    public Task<JsonNode> SetModelAsync(string threadId, string model, string? provider, CancellationToken ct = default) =>
-        SendAsync(HttpMethod.Post, "/api/threads/model", new JsonObject { ["threadId"] = threadId, ["model"] = model, ["provider"] = provider }, ct);
+    public Task<JsonNode> SetModelAsync(string threadId, string model, string? provider, CancellationToken ct = default, string? confirm = null)
+    {
+        var body = new JsonObject { ["threadId"] = threadId, ["model"] = model, ["provider"] = provider };
+        // A confirmation token goes only on the explicit retry the user approved — never invented.
+        if (!string.IsNullOrEmpty(confirm)) body["confirm"] = confirm;
+        return SendAsync(HttpMethod.Post, "/api/threads/model", body, ct);
+    }
 
     public Task<JsonNode> ProvidersAsync(bool refresh = false, CancellationToken ct = default) =>
         SendAsync(HttpMethod.Get, refresh ? "/api/providers?refresh=1" : "/api/providers", null, ct);
@@ -245,13 +250,36 @@ public sealed class BridgeClient
 
     public Task<JsonNode> FusionStatusAsync(CancellationToken ct = default) => SendAsync(HttpMethod.Get, "/api/fusion/status", null, ct);
 
-    public Task<JsonNode> EnableFusionAsync(string threadId, string leadModel, string leadProvider, string sideModel, string sideProvider, CancellationToken ct = default) =>
-        SendAsync(HttpMethod.Post, "/api/threads/fusion", new JsonObject
+    public Task<JsonNode> EnableFusionAsync(string threadId, string leadModel, string leadProvider, string sideModel, string sideProvider, CancellationToken ct = default, string? confirm = null)
+    {
+        var body = new JsonObject
         {
             ["threadId"] = threadId, ["enabled"] = true,
             ["lead"] = new JsonObject { ["model"] = leadModel, ["provider"] = leadProvider },
             ["sidekick"] = new JsonObject { ["model"] = sideModel, ["provider"] = sideProvider },
+        };
+        // A confirmation token is only ever serialized when the user explicitly confirmed — never stored, never repeated.
+        if (!string.IsNullOrWhiteSpace(confirm)) body["confirm"] = confirm;
+        return SendAsync(HttpMethod.Post, "/api/threads/fusion", body, ct);
+    }
+
+    /// <summary>
+    /// Answers a fusion route challenge after the user explicitly confirmed the switch. The gateway
+    /// verifies the token and applies the pick; nothing is sent and the pair is not altered here.
+    /// </summary>
+    public Task<JsonNode> ConfirmFusionRouteAsync(string threadId, string route, string model, string provider, string confirm, CancellationToken ct = default) =>
+        SendAsync(HttpMethod.Post, "/api/threads/fusion", new JsonObject
+        {
+            ["threadId"] = threadId,
+            ["confirmRoute"] = route,
+            ["model"] = model,
+            ["provider"] = provider,
+            ["confirm"] = confirm,
         }, ct);
+
+    /// <summary>The gateway's own read of which bots need an answer or are working; missing profiles mean unknown, never idle.</summary>
+    public Task<JsonNode> BotPresenceAsync(CancellationToken ct = default) =>
+        SendAsync(HttpMethod.Get, "/api/bots/presence", null, ct);
 
     /// <summary>Hands text to the reply that is running now. Returns the gateway's verdict: queued, redirected or rejected.</summary>
     public async Task<string> SteerAsync(string threadId, string text, CancellationToken ct = default)
@@ -260,8 +288,14 @@ public sealed class BridgeClient
         return result["status"]?.GetValue<string>() ?? "queued";
     }
 
-    public Task InterruptAsync(string threadId, CancellationToken ct = default) =>
-        SendAsync(HttpMethod.Post, "/api/threads/interrupt", new JsonObject { ["threadId"] = threadId }, ct);
+    /// <summary>Ask the gateway to stop the thread's run. Throws unless the bridge explicitly acks with ok:true —
+    /// anything less is not evidence the reply actually stopped.</summary>
+    public async Task InterruptAsync(string threadId, CancellationToken ct = default)
+    {
+        var result = await SendAsync(HttpMethod.Post, "/api/threads/interrupt", new JsonObject { ["threadId"] = threadId }, ct);
+        if (result["ok"]?.GetValue<bool>() != true)
+            throw new InvalidOperationException(result["error"]?.GetValue<string>() ?? "The bridge did not confirm the interruption.");
+    }
 
     public Task RespondPromptAsync(string threadId, string kind, string promptId, string value, int? generation, CancellationToken ct = default) =>
         SendAsync(HttpMethod.Post, "/api/prompts/respond", new JsonObject

@@ -1,0 +1,14 @@
+{
+  "threadId": "handoff",
+  "sessionId": "handoff",
+  "running": false,
+  "messages": [
+    { "id": "h-11", "role": "user", "content": "Which proof is ready?" },
+    {
+      "id": "h-12", "role": "assistant", "content": "I will check the print queue.",
+      "toolCalls": [{ "id": "queue-1", "function": { "name": "lookup", "arguments": "{}" } }]
+    },
+    { "id": "h-13", "role": "tool", "toolCallId": "queue-1", "content": "Proof 09 is packed." },
+    { "id": "h-14", "role": "assistant", "content": "You can collect proof 09." }
+  ]
+}

@@ -15,12 +15,15 @@ public sealed partial class SidebarViewModel(BridgeClient bridge) : ObservableOb
     private readonly List<SidebarRow> _rooms = [];
     private readonly List<SidebarRow> _agents = [];
     private readonly List<SidebarRow> _agentThreads = [];
+    public IReadOnlyList<string> AgentProjects { get; private set; } = ["Scratch"];
     private readonly BotPresenceService _presence = new(bridge);
     private string? _cursor;
     private bool _loading;
     private bool _loadInFlight;
     private DateTimeOffset _lastPresenceProbe = DateTimeOffset.MinValue;
     private int _generation;
+    private int _sessionRead;
+    private string? _loadedQuery;
     private string? _activeId;
     private CancellationTokenSource? _debounce;
     private bool _selecting;
@@ -72,6 +75,7 @@ public sealed partial class SidebarViewModel(BridgeClient bridge) : ObservableOb
 
     private static string Group(double ts)
     {
+        if (ts <= 0) return "Earlier";
         var date = DateTimeOffset.FromUnixTimeSeconds((long)ts).LocalDateTime.Date;
         var days = (DateTime.Today - date).Days;
         if (days <= 0) return "Today";
@@ -270,21 +274,40 @@ public sealed partial class SidebarViewModel(BridgeClient bridge) : ObservableOb
 
     private async Task LoadSessionsAsync(int generation)
     {
+        var request = ++_sessionRead;
+        var query = Query;
         try
         {
-            var page = await bridge.SessionsAsync(40, null, Query);
-            if (generation != _generation) return;
+            var page = await bridge.SessionsAsync(40, null, query);
+            if (generation != _generation || request != _sessionRead || query != Query) return;
             var fresh = new List<SidebarRow>();
             foreach (var s in page["sessions"]?.AsArray() ?? []) if (s is not null && HasContent(s)) fresh.Add(ToRow(s));
+            var next = page["next_cursor"]?.GetValue<string>();
+            // Preserve already paged rows when a push refreshes only the first page.
+            var keepPages = false;
+            if (next is not null && query == _loadedQuery && _paged && fresh.Count > 0)
+            {
+                var at = _rows.FindIndex(row => row.Id == fresh[^1].Id);
+                if (at >= 0 && _rows.Count > at + 1)
+                {
+                    var seen = fresh.Select(row => row.Id).ToHashSet();
+                    fresh.AddRange(_rows.Skip(at + 1).Where(row => seen.Add(row.Id)));
+                    next = _cursor;
+                    keepPages = true;
+                }
+            }
+            var reused = Reuse(fresh);
+            _paged = keepPages;
+            _loadedQuery = query;
             _rows.Clear();
-            _rows.AddRange(Reuse(fresh));
-            _cursor = page["next_cursor"]?.GetValue<string>();
+            _rows.AddRange(reused);
+            _cursor = next;
             Error = null;
             Rebuild();
         }
         catch (Exception e)
         {
-            if (generation == _generation) Error = $"Couldn’t load conversations — {Errors.Friendly(e, bridge)}";
+            if (generation == _generation && request == _sessionRead && query == Query) Error = $"Couldn’t load conversations — {Errors.Friendly(e, bridge)}";
         }
     }
 
@@ -308,16 +331,26 @@ public sealed partial class SidebarViewModel(BridgeClient bridge) : ObservableOb
         if (generation == _generation) Rebuild();
     }
 
+    private bool _paged;
+
     public async Task MoreAsync()
     {
-        if (_loading || _cursor is null) return;
+        if (_loading || _cursor is null || _loadedQuery != Query) return;
         _loading = true;
         var generation = _generation;
+        var cursor = _cursor;
         try
         {
-            var page = await bridge.SessionsAsync(40, _cursor, Query);
-            if (generation != _generation) return;
-            foreach (var s in page["sessions"]?.AsArray() ?? []) if (s is not null && HasContent(s)) _rows.Add(ToRow(s));
+            var page = await bridge.SessionsAsync(40, cursor, Query);
+            if (generation != _generation || cursor != _cursor || _loadedQuery != Query) return;
+            _paged = true;
+            var seen = _rows.Select(row => row.Id).ToHashSet();
+            foreach (var s in page["sessions"]?.AsArray() ?? [])
+            {
+                if (s is null || !HasContent(s)) continue;
+                var row = ToRow(s);
+                if (seen.Add(row.Id)) _rows.Add(row);
+            }
             _cursor = page["next_cursor"]?.GetValue<string>();
             Rebuild();
         }
@@ -479,6 +512,9 @@ public sealed partial class SidebarViewModel(BridgeClient bridge) : ObservableOb
             await threadsTask;
             if (generation != _generation) return;
             var existing = _agents.ToDictionary(a => a.Id);
+            AgentProjects = (result["projects"] as JsonArray ?? []).OfType<JsonObject>()
+                .Select(p => p["name"]?.GetValue<string>()).OfType<string>().Where(n => n.Length > 0)
+                .Prepend("Scratch").Distinct().ToArray();
             var fresh = new List<SidebarRow>();
             foreach (var agent in result["agents"]?.AsArray() ?? [])
             {
@@ -486,9 +522,10 @@ public sealed partial class SidebarViewModel(BridgeClient bridge) : ObservableOb
                 var id = agent["id"]!.GetValue<string>();
                 var name = agent["name"]?.GetValue<string>() ?? id;
                 var rowId = "agent:" + id;
-                fresh.Add(existing.TryGetValue(rowId, out var old) && old.Title == name
+                var transport = agent["transport"]?.GetValue<string>() == "terminal" ? "Terminal" : "ACP";
+                fresh.Add(existing.TryGetValue(rowId, out var old) && old.Title == name && old.Source == transport
                     ? old
-                    : new SidebarRow(rowId, name, null, 0) { AgentId = id, Active = rowId == _activeId });
+                    : new SidebarRow(rowId, name, transport, 0) { AgentId = id, Active = rowId == _activeId });
             }
             _agents.Clear();
             _agents.AddRange(fresh);
@@ -513,7 +550,12 @@ public sealed partial class SidebarViewModel(BridgeClient bridge) : ObservableOb
                 if (t is null) continue;
                 var id = t["threadId"]!.GetValue<string>();
                 var title = Clean(t["title"]?.GetValue<string>());
-                if (title.Length == 0) continue;
+                if (title.Length == 0)
+                {
+                    var owner = t["agent"]?.GetValue<string>();
+                    var name = _agents.FirstOrDefault(a => a.AgentId == owner)?.Title ?? (owner == "freebuff" ? "Freebuff" : owner);
+                    title = $"{name} · {t["project"]?.GetValue<string>() ?? "Scratch"}";
+                }
                 var at = (t["updatedAt"]?.GetValue<double>() ?? 0) / 1000;
                 var running = t["running"]?.GetValue<bool>() == true;
                 fresh.Add(existing.TryGetValue(id, out var old) && old.Title == title && old.LastActive == at && old.ServerRunning == running ? old : new SidebarRow(id, title, null, at) { Active = id == _activeId, ServerRunning = running });
@@ -587,29 +629,7 @@ public sealed partial class SidebarViewModel(BridgeClient bridge) : ObservableOb
     private void Rebuild()
     {
         var desired = new List<SidebarEntry>();
-        if (!_selecting && _bots.Count > 0)
-        {
-            desired.Add(new SidebarHeader("Bots"));
-            desired.AddRange(_bots);
-        }
-        // Rooms are a first-class conversation collection beside Bots. The header carries creation;
-        // when the gateway predates rooms LoadRoomsAsync leaves both collections empty and the section hides.
-        if (!_selecting && (_rooms.Count > 0 || SeatableProfiles.Count > 0))
-        {
-            desired.Add(new SidebarHeader("Rooms", "+ New room", SeatableProfiles.Count >= 2));
-            if (_rooms.Count == 0) desired.Add(new SidebarNote("No rooms yet"));
-            else desired.AddRange(_rooms);
-        }
-        if (!_selecting && _agents.Count > 0)
-        {
-            desired.Add(new SidebarHeader("Coding agents"));
-            desired.AddRange(_agents);
-        }
-        if (_agentThreads.Count > 0)
-        {
-            if (!_selecting) desired.Add(new SidebarHeader("With agents"));
-            desired.AddRange(_agentThreads);
-        }
+        // Conversations first: the reason the sidebar exists. Day groups, then the collections.
         string? last = null;
         foreach (var row in _rows)
         {
@@ -621,17 +641,42 @@ public sealed partial class SidebarViewModel(BridgeClient bridge) : ObservableOb
             }
             desired.Add(row);
         }
+        // Rooms are a first-class conversation collection beside Bots. The header carries creation;
+        // when the gateway predates rooms LoadRoomsAsync leaves both collections empty and the section hides.
+        if (!_selecting && (_rooms.Count > 0 || SeatableProfiles.Count > 0))
+        {
+            desired.Add(new SidebarHeader("Rooms", "+ New room", SeatableProfiles.Count >= 2));
+            if (_rooms.Count == 0) desired.Add(new SidebarNote("No rooms yet"));
+            else desired.AddRange(_rooms);
+        }
+        if (!_selecting && _bots.Count > 0)
+        {
+            desired.Add(new SidebarHeader("Bots"));
+            desired.AddRange(_bots);
+        }
+        if (!_selecting && _agents.Count > 0)
+        {
+            desired.Add(new SidebarHeader("Coding agents"));
+            desired.AddRange(_agents);
+        }
+        if (_agentThreads.Count > 0)
+        {
+            if (!_selecting) desired.Add(new SidebarHeader("With agents"));
+            desired.AddRange(_agentThreads);
+        }
 
+        // Discard missing rows first, then move survivors instead of replacing
+        // every container below a new/removed conversation.
+        var kept = desired.OfType<SidebarRow>().ToHashSet();
+        for (var i = Entries.Count - 1; i >= 0; i--)
+            if (Entries[i] is SidebarRow row && !kept.Contains(row)) Entries.RemoveAt(i);
         for (var i = 0; i < desired.Count; i++)
         {
-            if (i < Entries.Count)
-            {
-                if (!Same(Entries[i], desired[i])) Entries[i] = desired[i];
-            }
-            else
-            {
-                Entries.Add(desired[i]);
-            }
+            if (i < Entries.Count && Same(Entries[i], desired[i])) continue;
+            var from = i + 1;
+            while (from < Entries.Count && !Same(Entries[from], desired[i])) from++;
+            if (from < Entries.Count) Entries.Move(from, i);
+            else Entries.Insert(i, desired[i]);
         }
         while (Entries.Count > desired.Count) Entries.RemoveAt(Entries.Count - 1);
         OnPropertyChanged(nameof(IsEmpty));

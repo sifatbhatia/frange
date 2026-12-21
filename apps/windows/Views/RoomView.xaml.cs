@@ -79,8 +79,6 @@ public sealed partial class RoomView : UserControl
         flyout.ShowAt(anchor);
     }
 
-    private bool _stick = true;
-    private bool _programmaticScroll;
     private bool _initialAnchorPending = true;
     private double? _prependExtent;
     private double _prependOffset;
@@ -102,7 +100,6 @@ public sealed partial class RoomView : UserControl
         ViewModel = new RoomViewModel(rooms, room);
         ViewModel.Updated += OnModelUpdated;
         ViewModel.DraftReplaced += OnDraftReplaced;
-        _stick = true;
         _initialAnchorPending = true;
         _prependExtent = null;
         Bindings.Update();
@@ -124,8 +121,11 @@ public sealed partial class RoomView : UserControl
 
     private void OnModelUpdated()
     {
+        if (!_initialAnchorPending && _prependExtent is null) return;
+        var room = ViewModel;
         DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
         {
+            if (ViewModel != room) return;
             if (_prependExtent is { } oldExtent)
             {
                 var delta = Scroller.ExtentHeight - oldExtent;
@@ -133,32 +133,17 @@ public sealed partial class RoomView : UserControl
                 _prependExtent = null;
                 return;
             }
-            if (_stick) ScrollToBottom();
+            if (_initialAnchorPending && !room.Opening)
+            {
+                _initialAnchorPending = false;
+                if (Scroller.ScrollableHeight > 0) Scroller.ChangeView(null, Scroller.ScrollableHeight, null, true);
+            }
         });
-    }
-
-    private void ScrollToBottom()
-    {
-        _programmaticScroll = true;
-        Scroller.ChangeView(null, Scroller.ScrollableHeight, null, true);
-        _initialAnchorPending = false;
-    }
-
-    private void OnScrollerLayoutUpdated(object? sender, object e)
-    {
-        // ItemsControl layout can finish after the row publication that asked for bottom anchoring.
-        // While the user is pinned, keep the tail attached as markdown measure settles.
-        if (_stick && Scroller.ScrollableHeight > 0) ScrollToBottom();
     }
 
     private void OnViewChanged(object? sender, ScrollViewerViewChangedEventArgs e)
     {
-        if (_initialAnchorPending && Scroller.VerticalOffset == 0) return;
-        if (_programmaticScroll)
-        {
-            if (!e.IsIntermediate) _programmaticScroll = false;
-        }
-        else _stick = Scroller.ScrollableHeight - Scroller.VerticalOffset < 120;
+        if (_initialAnchorPending || ViewModel?.LoadingOlder == true) return;
         if (ViewModel is null || !ViewModel.CanLoadOlder || Scroller.VerticalOffset >= 40 || Scroller.ScrollableHeight <= 0) return;
         _prependExtent = Scroller.ExtentHeight;
         _prependOffset = Scroller.VerticalOffset;

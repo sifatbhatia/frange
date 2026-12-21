@@ -2,36 +2,26 @@
 
 Short-lived working list. Delete a line when it ships.
 
-## Next: Lynx rewrite (branch `experimental-ui`)
+## Verify the four clients
 
-Decision: the next UI is a **Lynx (ReactLynx) app**, built on that branch, not a second Compose shell.
-The Compose app on `master` stays as the reference implementation for behaviour.
+Start with the [build instructions](../README.md#run-from-source). The
+[shared UI](../apps/lynx/README.md) runs in the Android and iOS hosts.
+`apps/apple` is the separate SwiftUI app with the widget extension.
 
-Quick start (verified against lynxjs.org, Lynx 4.2):
-
-- Node 20.19+ (22.12 also supported).
-- `npm create rspeedy@latest` → Rspeedy (Rspack) project, entry `src/App.tsx`; `npm run dev` prints a
-  QR code / bundle URL.
-- Preview with **Lynx Explorer** (Android APK or iOS simulator) — no native toolchain needed.
-- Production means either embedding a `LynxView` in the native app or building on a Lynx app
-  framework; decide that before writing much UI.
-- Debug with the Lynx DevTool desktop app.
-
-Open questions for the rewrite:
-
-- [ ] Which shell? Reuse the removed Experimental UI's shape (Chats / Bots / Automations tabs) or
-      start from the Classic sidebar?
-- [ ] Transport: the bridge is plain HTTP + SSE with a bearer token, so a `fetch`/EventSource client in
-      Lynx should work — confirm SSE and streaming text against a real bridge early.
-- [ ] The two non-negotiables to port first: the transcript (tool/prompt folding, reasoning rows) and
-      the model menu (thinking level, `-900k` variant, context cap).
-- [ ] Terminal (xterm) and the generated-UI card WebView have no Lynx equivalent yet — decide whether
-      to drop them, iframe them, or keep a native escape hatch.
+- [ ] Check the [packaged iOS app](../apps/ios/README.md) on macOS. After signing
+      approval, verify the icon on the Home Screen and in Settings on an iPhone.
+- [ ] Run the APK on a device and check QR pairing, attachments, terminal reconnect
+      and returning to a conversation from the native workspace.
+- [ ] Open a running thread on two clients. Interrupt the network, reconnect, and
+      confirm a pending approval appears once and is resolved on both clients.
+- [ ] Try the web pairing flow over trusted private HTTPS on a real phone.
+- [ ] Verify the signed Windows package on a clean machine before distributing it.
 
 ## Done recently
 
-- [x] Experimental UI removed from `master`; preserved intact on branch `experimental-ui`
-      (commit `3ec45ce`). Nothing to recover: check out that branch to see the old shell.
+- [x] Add readable search, task and skill summaries in the shared phone UI, web and Windows.
+- [x] Check long-thread reconnect and text/tool order with replay fixtures.
+- [x] Build and test the landing page, guide and browser pairing as one static site.
 - [x] Model menu: thinking levels, large-context variant, context caps, bot-profile writing.
 - [x] Backend: `/api/bots/config` reads/writes `agent.reasoning_effort` + `model.context_length`;
       `/api/threads/model` takes `reasoning`; `/api/threads/reasoning`; `/api/providers` keeps

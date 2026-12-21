@@ -1,14 +1,13 @@
-// Drives the running Windows app through the WinApp CLI: window, sidebar, a real reply, Ctrl+N, Settings.
-// Needs the bridge running and the app launched (`winapp run . --detach` in apps/windows).
-//   node scripts/win-smoke.mjs
+// UI test, not headless. Use an isolated instance paired to a mock bridge.
+//   $env:FRANGE_APP = '<test PID>'; node scripts/win-smoke.mjs --background
 import { execFileSync } from 'node:child_process'
 
-// The bundled bridge is also called frange-bridge, so a name match is ambiguous: target the app by process id.
-const APP =
-  process.env.FRANGE_APP ||
-  execFileSync('powershell', ['-NoProfile', '-Command', "(Get-Process Hermes | Where-Object { $_.MainWindowTitle -eq 'Interfrange' } | Select-Object -First 1).Id"], { encoding: 'utf8' }).trim()
+// Never rediscover a different window if the test process exits.
+const APP = process.env.FRANGE_APP
+if (!APP || !/^[1-9]\d*$/.test(APP)) throw new Error('Set FRANGE_APP to the PID of an isolated test instance.')
 const winapp = (...args) =>
-  execFileSync('winapp', args, { encoding: 'utf8', env: { ...process.env, MSYS_NO_PATHCONV: '1' }, timeout: 60_000 }).replace(/\x1b\[[0-9;]*m/g, '')
+  execFileSync('winapp', args, { windowsHide: true, encoding: 'utf8', env: { ...process.env, MSYS_NO_PATHCONV: '1' }, timeout: 60_000 }).replace(/\x1b\[[0-9;]*m/g, '')
+const invoke = id => winapp('ui', 'invoke', id, '--type', 'Button', '--action', 'invoke', '-a', APP)
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 const found = text => {
   try {
@@ -31,22 +30,27 @@ const check = (name, ok) => {
   if (!ok) failed++
 }
 
-check('app window is open', found('Search conversations'))
+if (!found('SearchBox') || !found('NewChatButton')) throw new Error('Test instance unavailable or sidebar closed.')
+check('app window is open', true)
 check('bots roster is shown', found('Bots'))
-check('conversations are listed', found('Today') || found('Yesterday'))
+check('conversation list is available', found('SessionList'))
 
+invoke('NewChatButton')
+if (!await until('composer', () => found('Input') && !found('copy') && !found('StopMessageButton'), 10)) {
+  throw new Error('Could not confirm an empty test conversation.')
+}
 winapp('ui', 'set-value', 'Input', 'Say hi in four words.', '-a', APP)
-winapp('ui', 'send-keys', 'enter', '-a', APP, '--via', 'send-input')
-check('a reply streams in and can be copied', await until('copy', () => found('copy')))
+invoke('SendMessageButton')
+check('a reply streams in and can be copied', await until('copy', () => found('copy') && !found('StopMessageButton')))
 
-winapp('ui', 'send-keys', 'ctrl+n', '-a', APP, '--via', 'send-input')
-await sleep(1500)
-check('Ctrl+N starts a fresh chat', !found('Say hi in four words.') || found('Today'))
+invoke('NewChatButton')
+check('New chat starts a fresh chat', await until('composer', () => found('Input') && !found('Say hi in four words.') && !found('copy'), 10))
 
 try {
-  winapp('ui', 'invoke', 'Settings', '-a', APP)
-  check('Settings opens and shows the connection', await until('connection', () => found('CONNECTION'), 10))
-} catch {
+  invoke('OpenSettingsButton')
+  check('Settings opens and shows the connection', await until('connection', () => found('SettingsConnectionHeading'), 10))
+} catch (error) {
+  console.error(error.message)
   check('Settings opens and shows the connection', false)
 }
 

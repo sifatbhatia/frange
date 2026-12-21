@@ -1,79 +1,94 @@
 # Interfrange
 
-Interfrange is one native app for [Hermes Agent](https://github.com/NousResearch/hermes-agent) and your coding agents —
-OpenCode, Devin, Cursor, Claude Code, Codex, Antigravity, Freebuff — on **Windows**, **iPhone**, **Mac** and **Android**
-(plus a **web** client), all talking to a private bridge that runs on your own PC. A calm, text-first design: one chat
-column, hairlines instead of boxes, one soft blue accent. Everything Hermes does is here: streaming replies, tools,
-approvals, files of any type, every past session from every surface, your bots, model switching, and generated
-interactive UI — and the coding agents get the same chat, with their streaming, tools, plans and permission questions.
+Talk to [Hermes Agent](https://github.com/NousResearch/hermes-agent) and the coding agents
+on your PC from Windows, iOS, Android or the web. Start a task at your desk, review a tool
+call on your phone and come back to the same thread. The agents keep running on your PC.
 
-Interfrange was called Frange until December 2026; package identifiers, the Xcode project and a few internal names still carry the old name so existing installs, pairing and saved data keep working.
+[Try the preview](#try-the-preview) · [Install](#install) · [What changed](#what-changed) ·
+[Build from source](#run-from-source) · [Security](#security) · [Status](#status)
 
-<p align="center">
-  <img src="docs/screenshots/home.png" width="49%" alt="Home">
-  <img src="docs/screenshots/chat.png" width="49%" alt="A conversation">
-</p>
-<p align="center">
-  <img src="docs/screenshots/html-preview.png" width="49%" alt="Inline HTML preview">
-  <img src="docs/screenshots/working.png" width="49%" alt="Working state">
-</p>
+<picture>
+  <source media="(max-width: 560px)" srcset="docs/screenshots/interfrange-phone.png">
+  <img src="docs/screenshots/interfrange.png" width="100%" alt="Interfrange's landing page with a sample conversation turning six commits into release notes">
+</picture>
 
-> **Status: 1.0 pre-release, built in the open.** The Windows and Android apps are tested end to end against a real
-> Hermes. The web app is tested in a browser. An earlier native build ran on an iPhone; the current Apple revision's
-> live checks are pending. See [Status](#status) for what is proven and what is not, and the
-> [Roadmap](#roadmap) for what comes next.
+## Try the preview
 
-## Contents
+With Node 22.12+ installed, run these commands from the repository root:
 
-[Install](#install) · [What it does](#what-it-does) · [How it works](#how-it-works) · [Status](#status) ·
-[Roadmap](#roadmap) · [Run from source](#run-from-source) · [Development](#development) · [Troubleshooting](#troubleshooting) ·
-[Security](#security) · [FAQ](#faq) · [Contributing](#contributing) · [Credits](#credits)
+```sh
+npm --prefix apps/web ci
+npm --prefix apps/web run build:site
+npm --prefix apps/web run preview:site
+```
+
+Open [the homepage](http://127.0.0.1:4196/) and switch between the six sample conversations.
+You can replay a reply, expand its tool call or pause the waves. The samples and
+[brand guide](http://127.0.0.1:4196/guide/) run without a Hermes installation.
+
+**Connect on web** opens [the pairing screen](http://127.0.0.1:4196/app/). To use your own
+conversations you need a compatible private Hermes endpoint. Check the address before
+choosing **Connect**. Pasting a pairing link fills the form but does not contact the host.
+The browser keeps the token in memory until you disconnect, reload or close the tab.
+See the [web setup guide](apps/web/README.md) for hosting and network requirements.
+
+## What changed
+
+- **Tool calls:** expand a search to see the query and sources, a task update to see one
+  list with statuses, or a skill to read an excerpt. The raw input and output are still available.
+- **Long conversations:** Windows and web start with the newest 60 rows. Load older history
+  when you need it. Reopening a thread preserves the order of text and tool calls.
+- **Interrupted replies:** after an accepted request loses its stream, the browser checks
+  the running turn and reloads the result without sending the prompt again.
+- **Phone builds:** iOS and Android share the [ReactLynx interface](apps/lynx/README.md).
+  Release CI builds it once, compares both embedded copies and checks the iOS app icon
+  metadata and compiled asset catalog inside the IPA.
+
+These are changes in source. The [published prereleases](../../releases) are snapshots
+of their own tags. Check [verification status](#status) before installing.
 
 ## Install
 
 ### Windows (x64)
 
-Needs Windows 10 1809+ and [Hermes](https://github.com/NousResearch/hermes-agent) installed (`hermes gateway attach` must work).
+The current [prereleases](../../releases) provide an **unsigned MSIX** for Windows 10 1809+
+and Windows 11. It requires a trusted signature before installation. The package includes the
+.NET and Windows App SDK runtimes, not a Hermes server. See the [Windows guide](apps/windows/README.md).
 
-1. From the [latest release](../../releases/latest) download `Interfrange-<version>-x64.msix`, `Interfrange.cer` and
-   `install-windows.ps1` into one folder.
-2. Right-click `install-windows.ps1` > **Run with PowerShell**. It asks for administrator rights once, to trust
-   `Interfrange.cer`, then installs the package.
-3. Open **Interfrange** from the Start menu. On first launch it starts its own bridge, finds Hermes and connects.
+### iOS
 
-The package is signed with a development certificate (that is why step 2 trusts it first). Uninstall any time from
-*Settings > Apps*. More: [`apps/windows/README.md`](apps/windows/README.md).
+The [iOS 27+ host](apps/ios/README.md) runs the same ReactLynx chat as Android. The unsigned
+IPA needs signing and a provisioning profile before device installation. Pair via QR, a
+pairing link or a reachable private host address and token. Allow local-network access.
 
-### iPhone and Mac (native)
+### Separate SwiftUI project (not the current release IPA)
 
 The SwiftUI app in [`apps/apple`](apps/apple/README.md) requires iOS 17+ or macOS 14+. To build it, open
 `apps/apple/Frange.xcodeproj` in Xcode 26.5 and run **Frange iOS** or **Frange macOS**. On iPhone, enable Live Activities
 to see the Interfrange mark, live title, run phase and elapsed time on the Lock Screen and, on supported devices, in Dynamic Island;
 approvals alert, and Done/Error stays for four minutes.
 
-The **Apple app** GitHub Actions workflow compiles the FrangeKit tests, the macOS app and the iPhone app on every change and
+The **Apple app** GitHub Actions workflow compiles the FrangeKit tests, the macOS app and the iPhone app on relevant changes and
 publishes `Interfrange-unsigned-ipa`. It is unsigned: sign both the app and its embedded **FrangeWidgets** extension before
 sideloading; see the [Apple build and signing guide](apps/apple/README.md#unsigned-ipa-and-sideloading). To create the same
 artifact locally on a Mac, run `apps/apple/scripts/build-unsigned-ipa.sh`.
 
-Run the bridge on the Hermes host (from Interfrange for Windows or with `pnpm start`). On your iPhone, scan the bridge's
-pairing QR, or on either Apple platform paste its pairing link or enter `<host>:8787` and the token. Use the same
-network or [Tailscale](https://tailscale.com) and allow local network access when prompted.
-
 ### Android / web
 
-- **Android:** the native Kotlin app in [`apps/android`](apps/android/README.md) needs Android 9+. Download the
-  `Interfrange-debug-apk` artifact from the **Android app** GitHub Actions workflow run (debug-signed; Android asks to allow
-  installs from that source), or build with `apps/android/gradlew :app:assembleDebug` and `adb install`. It has been
-  tested on Android 15 phones over Tailscale.
-- **Web:** run the bridge and open the `Desktop` link it prints; use the browser's *Install app*. The Expo client in
-  `apps/mobile` still serves the web app; its Android path is superseded by the native app.
+- **Android 9+:** the [debug APK](apps/android/README.md) installs as Interfrange Lynx
+  (`app.frange.mobile.lynx`), separately from the regular app.
+- **Web:** the [browser client](apps/web/README.md) is a static React app. Serve the
+  extracted ZIP at the root of a trusted local origin or use `npm run web` after building.
+  The release ZIP contains the client only. Use the [combined build](#try-the-preview) for the homepage and guide.
 
 ## What it does
 
+Features vary by client and host. The catalog includes earlier native clients; in particular,
+the widget and Live Activity belong to `apps/apple`, not the new `apps/ios` host.
+
 | | |
 |---|---|
-| **Talk** | Streaming replies; a Blocks loader the moment you press send, beside "Working…", under a reply that is still arriving, and while a chat opens. A folded "Worked for N seconds" line for thinking and tools; markdown, tables, code with copy. |
+| **Talk** | Follow a streaming reply, expand the work behind it and copy code. Activity indicators distinguish thinking, using a tool, writing and waiting for input. |
 | **Steer** | Type while a reply runs. **Enter** adds a note to it (it reads it at its next tool result); **Enter again** redirects (stops, then sends it as a new message). **Stop** ends it. On the phone, Send steers and a hint offers "tap to redirect instead". |
 | **Bots** | Every Hermes profile is a bot with one permanent chat ("Bot Chat", resolved by title, never by remembered id). Open any bot from the sidebar. All bots share your providers, MCP servers and models ([`share-default-capabilities.py`](scripts/share-default-capabilities.py)). |
 | **Preview** | HTML and SVG replies render as the preview by default, with **Source** and **Copy** underneath. Scripts run, including the three/echarts/chart.js import map; while the block is still being written you get a quiet loader instead of scrolling code. |
@@ -93,7 +108,7 @@ network or [Tailscale](https://tailscale.com) and allow local network access whe
 | **Coding agents** | Talk to the coding-agent CLIs installed on your PC from the same app: OpenCode, Devin, Cursor, Codex, Claude Code, Antigravity (agy), GitHub Copilot, Goose and any other [ACP](https://agentclientprotocol.com) agent (Freebuff runs in a terminal, below). Streaming text, thinking, tool calls with their arguments and results, plans, permission questions that appear as the same approval card, and model switching. Stop ends a turn. Threads reopen with their history. They work in a scratch folder or a project you list yourself (see below). |
 | **Terminal agents** | An agent that is a terminal program rather than an ACP server (Freebuff) opens in a real interactive terminal inside the chat: your keystrokes go to the program on your PC, with an Esc/Tab/arrows/Ctrl+C key row on the phone. The terminal survives leaving the thread and reconnecting; deleting the thread ends it. |
 | **Stays connected** | If the network drops under a reply (Wi-Fi to LTE, a tunnel flap), the app says "Reconnecting…", retries for about 30 seconds and picks the reply back up, because the bridge keeps the turn running. Windows shows a status line (connection, who you are talking to, the model); phones show a banner only when the PC cannot be reached. A small dot in the sidebar marks threads that are running. |
-| **Tool details** | Tool calls fold to one line; open one for its arguments and output, with **Show full details** for long output. Reopened threads keep their tool output: it stays on your PC until you open the fold, so long chats open lighter. |
+| **Tool details** | Open the summary first, then inspect the original arguments and output. On hosts with lazy tool results, reopening a conversation does not fetch every result up front. |
 | **Settings** | Connection, sounds, notifications, scheduled jobs (pause/resume), installed skills. **Change address or token** checks a replacement before replacing an existing pairing; a blank token keeps the current one, and no explicit disconnect is required. On Windows, **Pair a phone** shows a pairing code for each address the PC can be reached on. |
 | **Restart Hermes** | Windows Settings can restart the local Hermes gateway, optionally reopen the conversation that was active before restarting after a successful restart; no interrupted or partially executed turn is replayed. Requires native Hermes `POST /api/restart`. |
 
@@ -104,18 +119,16 @@ Windows extras: a custom header in the app's colour, `Ctrl+N` new chat, `Ctrl+K`
 ## How it works
 
 ```
-Interfrange (Windows) ─┐
-iPhone / Mac ─────┤
-Android ──────────┼──HTTP + SSE (bearer token)──▶ bridge (Node) ──hermes-gateway-v1 (WebSocket)──▶ Hermes gateway
-web app ──────────┘                                    │
-                                                       └─ one connection per profile (bots)
+WinUI 3 (Windows) ────┐
+ReactLynx (iOS) ──────┤
+ReactLynx (Android) ──┼──HTTP + SSE (bearer token)──▶ Hermes Edge :8787 ──▶ Frange API :8788
+React (web) ──────────┘
 ```
 
-- **Bridge** (`apps/bridge`): the only thing that speaks Hermes' native gateway protocol. It attaches with
-  `hermes gateway attach` (tickets are single-use), turns Hermes events into AG-UI/CopilotKit events, stages uploads,
-  serves the web app, and keeps one connection per Hermes profile so each bot is reached as itself. It builds into one
-  executable (`pnpm --filter @hermes-companion/bridge exe`, Node single-executable via esbuild) that the Windows
-  installer ships and starts when the saved address is this PC.
+- **Current endpoint:** `apps/edge` fronts the native Python Frange API in the Hermes host.
+  Only the host manages gateway sessions. The browser app is served separately.
+- **Legacy Node bridge** (`apps/bridge`): retained for older clients. The following ACP
+  and terminal implementation notes describe that bridge.
 - **Coding agents** (`apps/bridge/src/acp*.ts`, `agents.ts`): the bridge also speaks ACP, the Agent Client Protocol, which is
   JSON-RPC over an agent process's stdin/stdout. It starts each agent on demand (one process per agent), opens sessions,
   sends prompts and turns the agent's streamed updates into the same events a Hermes turn produces, so every app renders
@@ -131,9 +144,8 @@ web app ──────────┘                                    │
   bridge ships `node-pty` and xterm beside the executable.
 - **Windows app** (`apps/windows`): WinUI 3 / Windows App SDK in C#. Pure HTTP client of the bridge. Generated UI and HTML
   previews render in WebView2 with devtools, context menus and host objects off, https-only links, and a size cap.
-- **Native Apple app** (`apps/apple`): SwiftUI for iPhone and Mac, a shared Swift protocol package, and a WidgetKit Live Activity extension on iOS.
-- **Native Android app** (`apps/android`): Kotlin + Jetpack Compose, minSdk 28, with a foreground-service notification that keeps replies streaming in the background.
-- **Web client** (`apps/mobile`): Expo SDK 58 (React Native 0.88). Its Android and iOS paths are superseded by the native apps.
+- **Phone clients** (`apps/ios`, `apps/android`): native shells embed `apps/lynx` and supply platform capabilities.
+- **Web client** (`apps/web`): React and Vite, using the shared TypeScript protocol and transcript code.
 - **Brand** (`brand/`): emblem, app icon, mono variants, outlined wordmark, lockup, all as vectors; icons for every
   platform are generated from them.
 
@@ -142,7 +154,21 @@ needs is in [`docs/PLATFORM-HANDOFF.md`](docs/PLATFORM-HANDOFF.md). Picking the 
 
 ## Status
 
-What has actually been exercised, not what is merely written. **Tested** = driven against a real Hermes and seen working.
+| Target | Checked locally on this source snapshot | Separate checks |
+|---|---|---|
+| Windows | Release tests and unsigned x64 MSIX | Signing and clean-machine installation |
+| Web | Standalone and combined builds, browser fixtures, keyboard navigation and reduced motion | Live endpoint and other browser engines |
+| Android | Shared UI typecheck, tests and bundle | Native Gradle checks, APK and device run |
+| iOS | Shared UI typecheck, tests and bundle | Xcode archive, IPA check, signing and icon on an iPhone |
+
+Check [Actions](../../actions) for the exact revision and [release CI](docs/RELEASE-CI.md)
+for signing requirements. A passing JavaScript suite does not verify a native phone build.
+The iOS icon change needs a new IPA; it cannot update an existing installation.
+
+<details>
+<summary>Historical checks for earlier Windows, Expo, Compose and SwiftUI clients</summary>
+
+**Tested** = driven against a real Hermes and seen working.
 **Built** = compiles and typechecks, not exercised. **-** = not there.
 
 | Area | Windows | Web | Android | iPhone/Mac | Expo phone client |
@@ -182,6 +208,8 @@ Windows has 60 unit tests and a 19-check end-to-end script that drives the real 
 Last full run: all 19 passed in one go. The two checks that stop the bridge are skipped unless you set `KILL_BRIDGE=1`,
 so the script can run while phones use the same bridge. It only ever deletes conversations it created itself.
 
+</details>
+
 ### Fusion routing
 
 In a Hermes conversation, open the model picker and choose **Use Hermes pair** to enable Fusion for that chat. The pair comes from the default Hermes model and delegation settings; you can also choose two models manually. Selecting a single model later switches that chat back to manual mode.
@@ -197,12 +225,9 @@ Fusion routing is separate from Hermes plugin guidance: installing the plugin al
   format of a generated card. The gateway refuses a hidden seed message on this build, so the note is visible to Hermes
   (and could be repeated if asked point-blank). Interfrange strips it from what you see. A coding agent gets a similar note
   with the first message of a new thread; it is sent to the agent but never stored in the thread.
-- **The Windows bridge is HTTP, bound to all interfaces.** Fine on your LAN or Tailscale; do not expose it. See [Security](#security).
-- **Long chats are capped to the last 200 items** when opened (the list is not virtualised yet); a bot's permanent chat
-  can run to thousands of rows.
-- **The installed Windows app's bridge does not serve the web app** (the web build is not bundled). The phone apps do
-  not need it: pair them from **Settings → Pair a phone** on Windows. That pairing code is new and has been decoded by
-  a test, not yet scanned by a phone.
+- **Remote access needs a private network path.** The website does not relay traffic to your PC. See [Security](#security).
+- **Long chats** open on the newest rows. Windows and web initially mount up to 60 rows and let you load earlier history.
+- **The web app is not bundled with Windows.** It runs separately and pairs to the same private endpoint.
 - **A coding agent's reply is saved when its turn ends.** If the connection drops mid-turn, the app keeps what is on
   screen and shows the finished reply when the turn completes; a different device that opens the thread meanwhile sees it
   running but not the text so far. Reconnecting is tested as logic, not yet over a real network switch.
@@ -218,70 +243,67 @@ Fusion routing is separate from Hermes plugin guidance: installing the plugin al
 
 ## Roadmap
 
-The full list, with what is done and what is only built, is in [`ROADMAP.md`](ROADMAP.md). In short:
-
-- **Just shipped:** generated cards that behave the same on every app (placeholder while a card is written, text in the
-  right order, repaired card data, a visible script-error line, tap-only actions), cards from coding agents, cards
-  without installing a skill, and pairing a phone from the installed Windows app.
-- **Getting to 1.0:** verification on real devices. The iPhone and Mac build against a live bridge, an Android pass over
-  what is new, a phone scanning the Windows pairing code, a clean-machine Windows install, and a real coding agent
-  drawing a card.
-- **Next:** automatic releases, trusted signing, TestFlight and a signed Android build, more for coding agents (files,
-  approval modes, projects, diffs), safe access away from home, self-updating on Windows.
-- **Then:** generated UI further (open a card on its own, cards that keep their state, native pieces for common
-  results, a light theme through the same variables), long conversations, approvals that show their scope, replayable
-  streams, accessibility, Windows on ARM.
-
-These are priorities, not promises: there are no dates, and the order can change as people use it. If something matters
-to you, or something is missing, [open an issue](../../issues) and say so.
+Next up: verify reconnects on real devices, check the signed install paths and make
+approvals clearer about what will run. [The roadmap](ROADMAP.md) separates current
+work from experiments, including cards that keep your choices while an answer streams.
 
 ## Run from source
 
-Needs Node 22+, pnpm, and Hermes installed.
+The standalone web app suggests the local Edge listener on port `8787`. The
+[combined site](#try-the-preview) suggests the native API on `8788`. Both defaults
+refer to the computer running the browser. From another device use a reachable
+private address with trusted HTTPS. Neither build includes a server for Hermes.
 
 ```bash
-pnpm install
-npm --prefix apps/mobile install
-pnpm build:web          # the web app the bridge serves
-pnpm start              # the bridge: prints a QR code, pairing links and the token
+npm --prefix apps/web ci
+npm run build:web
+npm run web             # loopback preview on port 4173
 ```
 
 - **Windows app:** `cd apps/windows && winapp run . --detach` (needs the [WinApp CLI](https://github.com/microsoft/WinAppCli),
   .NET 10 SDK and Developer Mode). Release: `winapp run . -c Release --detach`.
-- **Android app:** `apps/android/gradlew :app:assembleDebug` then `adb install` (or grab `Interfrange-debug-apk` from CI).
-- **Web / desktop window:** open the `Desktop` link the bridge prints, or `pnpm desktop`.
-- **iPhone / Mac:** see the [native SwiftUI setup guide](apps/apple/README.md).
-- **Expo client:** `cd apps/mobile && npx expo start` for the web app; its Android path is superseded.
+- **Mobile UI:** `npm --prefix apps/lynx ci` then `npm --prefix apps/lynx run build`.
+- **Android:** use [Gradle with JDK 21 and SDK 37](apps/android/README.md) after building the mobile UI.
+- **iOS:** [stage the bundle, generate the workspace and archive](apps/ios/README.md) on macOS with Xcode 27.
+- **Legacy:** `pnpm start` runs the older Node bridge. `npm run build:web:legacy` targets Expo.
 
 ## Development
 
 ```
-apps/windows/          Native WinUI 3 app (C#); tests in apps/windows.tests (60, xUnit, linking the real source)
-apps/android/          Native Kotlin + Compose app; JVM tests in apps/android/app/src/test (71)
+apps/windows/          Native WinUI 3 app (C#); xUnit tests in apps/windows.tests
+apps/android/          Kotlin host and native workspace; JVM tests in apps/android/app/src/test
+apps/ios/              SwiftUI host, Objective-C modules, XcodeGen project
+apps/lynx/             Shared phone UI, bridge client, transcript and model logic
+apps/web/              React/Vite browser app and headless smoke suite
+interfrange/           Homepage, brand guide, fonts and assets for the combined site
+apps/edge/             Rust HTTP/SSE front end for the native Frange API
 apps/bridge/           Node bridge (TypeScript): gateway + ACP agents -> AG-UI, media, terminals, uploads, pairing, one-file exe build
 integrations/          hermes-ui: the Hermes skill with the full guide to generated cards (optional; copy it into
                        <Hermes home>/skills). hermes-alibaba-image: a Hermes plugin for Alibaba Token Plan image generation
 apps/apple/            Native SwiftUI iOS/macOS app, FrangeKit tests, and iOS widget extension
-apps/mobile/           Expo web client. npm, not pnpm: Metro and pnpm symlinks do not mix
+apps/mobile/           Legacy Expo client; shared generated-card document
 packages/hermes-gateway/  vendored subset of Hermes' gateway client + generated contract (MIT, see LICENSE-upstream)
 brand/                 logo vectors; apps/windows/Assets/Brand holds the generation sources
 scripts/               icons, sounds, installer, profile sync, end-to-end tests
 docs/                  PLATFORM-HANDOFF.md, screenshots
 HANDOFF.md            moving to macOS and a native iPhone app: API, events, design, what is verified, open items
-.github/workflows/     android.yml, apple.yml, ios-unsigned.yml, ios-simulator-smoke.yml
+.github/workflows/     release.yml, android.yml, lynx-ios.yml and separate Apple/Expo checks
 ```
 
 | Command | What it does |
 |---|---|
 | `pnpm typecheck && npm --prefix apps/mobile run lint` | typecheck bridge/packages and lint the Expo app |
 | `dotnet test apps/windows.tests/Frange.Tests.csproj` | Windows unit tests |
+| `npm --prefix apps/lynx run typecheck && npm --prefix apps/lynx test` | Shared phone UI |
+| `npm run build:web && npm --prefix apps/web test` | Browser build and fixture checks (requires Chromium) |
+| `npm --prefix apps/web run build:site && npm --prefix apps/web run test:site` | Homepage, guide and private pairing handoff (Chromium or Edge) |
 | `cd apps/android && gradlew testDebugUnitTest lintDebug` | Android unit tests and lint |
 | `cd apps/bridge && npx tsx scripts/media.test.ts` (also `acp-media`, `acp-resume`, `terminal-env`, `ui-spec`, `thread-history`) | bridge tests: media rules, agent files, resuming a running agent turn, terminal environment, generated cards and pairing, thread history and on-demand tool output (50, 15, 8, 18, 35, 12 checks) |
 | `cd apps/bridge && npx tsx ../../scripts/thread-open-compare.ts` | opens real threads through the live bridge and a throwaway one running this checkout: same rendering, and how long each open takes |
 | `node scripts/card-shell-check.mjs <card.html>…` | runs a card document in the real browser engine (Edge): fails on a page error, a missing helper, or a start-up script that did not run |
 | `node scripts/terminal-e2e.mjs` | 17 checks of the terminal against a throwaway bridge and the real Freebuff (isolated port and data dir) |
 | `node scripts/win-e2e.mjs` | 19 end-to-end checks driving the real Windows app (needs it built and Hermes running; `ONLY="regex"` runs a subset) |
-| `node scripts/win-smoke.mjs` | the quick 6-check version |
+| `node scripts/win-smoke.mjs` | Interactive smoke, requires an isolated mock-paired test process identified by `FRANGE_APP` |
 | `node scripts/make-icons.cjs` | every icon size from `brand/` |
 | `bash scripts/make-sounds.sh` | the sound family, one earshot command each |
 | `pnpm --filter @hermes-companion/bridge exe` | the bridge as one executable |
@@ -294,9 +316,7 @@ Notes that will save you an afternoon (details in [`AGENTS.md`](AGENTS.md) and [
 - `localhost` can stall a request for ~2.5 s on some PCs (IPv6 first); the app talks to `127.0.0.1`.
 - Canonical `session.steer` takes `execution_generation` and refuses `submission_id`; the bridge probes the next generations.
 - `session.create` refuses a `messages` seed on this gateway.
-- Driving the app with `winapp ui`: target it by process id (the bundled bridge is also called `frange-bridge`), bring the window
-  to the foreground before sending keys (`scripts/foreground-frange.ps1`), and set `MSYS_NO_PATHCONV=1` in Git Bash so `/commands`
-  are not turned into paths.
+- For background verification, use `dotnet test`, not Windows UI automation. The web smoke suite is headless.
 
 ## Troubleshooting
 
@@ -307,17 +327,24 @@ Notes that will save you an afternoon (details in [`AGENTS.md`](AGENTS.md) and [
 | A bot lists only a few models (e.g. 2 NVIDIA models) | That profile has no key for the provider, so Hermes shows an offline fallback. Run `share-default-capabilities.py --apply --copy-keys`, then refresh the model list. |
 | Everything feels a couple of seconds slow on Windows | An older build using `localhost`. Update (it uses `127.0.0.1` now). |
 | Shortcuts stop working after hiding the sidebar | Fixed in current builds; update. |
-| The installer says the publisher is unknown | It is signed with a development certificate. Run `install-windows.ps1`, which trusts `Interfrange.cer` first. |
-| The iPhone cannot reach the bridge | Same Wi-Fi or Tailscale; the PC's firewall must allow port 8787; iOS asks for local-network permission the first time: allow it. |
-| The token is rejected | Delete `~/.hermes-companion/bridge.json` and restart the bridge to mint a new one, then pair again. |
+| The MSIX does not install | CI produces an unsigned package. Sign it with a trusted certificate first. |
+| The iPhone cannot reach the bridge | Check that the endpoint listens on a private interface the phone can reach. Allow local-network access on iOS. Same Wi-Fi alone cannot reach a loopback listener. |
+| The token is rejected | Confirm the host, then pair again with the current token from that PC. Never post a pairing link or QR code in an issue. |
 | Preview shows a blank frame | The page may need the network (scripts from a CDN) or be a fragment that draws nothing; open the code and check it stands alone. |
 
 ## Security
 
-The token is the only lock. The bridge binds `0.0.0.0` so phones can reach it, and the connection is plain HTTP: do not
-expose the port to the internet; put it behind Tailscale or a TLS tunnel. Regenerate the token by deleting
-`~/.hermes-companion/bridge.json`. Uploaded files sit in the OS temp dir until their turn consumes them (max 1 hour).
-CopilotKit telemetry is disabled.
+Treat a pairing link or QR code like a password. A paired client can access conversations
+and approve work on your PC. Keep the API private; never forward its port to the public
+internet. The browser accepts plain HTTP only on loopback. For another device, use a
+trusted HTTPS endpoint reachable over your private network or VPN.
+
+The static site has no bridge proxy. Serve it from an origin you control, without
+third-party scripts. Apply the [response headers](apps/web/README.md#landing-page-and-web-client-together)
+even if your host ignores `_headers`. The homepage links to `/app/` without forwarding
+credentials or the referring URL. Browser drafts and notes use tab-scoped storage,
+separately from the in-memory token. Your chosen agents, model providers and tools can
+still send data to their own services.
 
 Generated cards and previews run in an isolated web view with the same rules on every app: no host objects, no devtools
 or context menu, and a content policy that allows inline code and `https:` only (no plain-http requests, frames or form
@@ -329,7 +356,7 @@ written to get around it; the app still validates every message. Text a card rep
 `scripts/share-default-capabilities.py --copy-keys` copies provider keys between profile `.env` files and MCP server
 definitions (which may carry tokens) between profile `config.yaml` files. It is additive, backs every file up first as
 `*.bak-<time>`, never overwrites, and never prints a value. Hermes profiles are islands on purpose: use it only if you want
-your bots to share your accounts. Do not commit `.env`, `*.pfx` or `bridge.json` (the `.gitignore` already excludes them).
+your bots to share your accounts. Do not commit `.env`, `*.pfx` or `bridge.json`.
 
 **Coding agents run on your PC with that agent's own permissions.** Starting a thread and answering its permission questions
 from a phone is as powerful as sitting at the keyboard, so treat the token accordingly. The API can only pick an agent id and a
@@ -357,8 +384,10 @@ and keeps the protocol knowledge in one place.
 anywhere that can reach the bridge.
 
 **Why is the iOS app an unsigned IPA?** Apple only lets signed apps run, and signing needs an Apple account. Giving you the
-unsigned build lets you sign it with yours. The [native build script](apps/apple/README.md#unsigned-ipa-and-sideloading)
-runs on a Mac with Xcode.
+unsigned build lets you sign it with yours. See the [iOS build guide](apps/ios/README.md).
+
+**Why do some names still say Frange?** The Xcode project and package identifiers keep
+the original name so existing installs, pairing and saved data stay compatible.
 
 **Why Plus Jakarta Sans and that blue?** The wordmark is outlined from Plus Jakarta Sans 500 (SIL OFL); the palette
 (`#1A1918` charcoal, `#D6D3C8` ink, `#8DB8E8` sky blue) is listed in [`docs/PLATFORM-HANDOFF.md`](docs/PLATFORM-HANDOFF.md).
@@ -381,7 +410,8 @@ Created by [Sifat Bhatia](https://github.com/sifatbhatia), built together with
 [Devin](https://devin.ai) (Cognition's AI software engineer), who is credited as co-author on the commits.
 
 Built on [Hermes Agent](https://github.com/NousResearch/hermes-agent) (MIT: the gateway contract and client code in
-`packages/hermes-gateway`), [Expo](https://expo.dev) and React Native, the Windows App SDK and WinUI 3,
+`packages/hermes-gateway`), [Lynx](https://lynxjs.org), React, Vite, the Windows App SDK and WinUI 3,
+[Expo](https://expo.dev) and React Native in the legacy client,
 [CopilotKit](https://copilotkit.ai) / AG-UI, [loading.dev](https://loading.dev) (MIT: the Blocks loader),
 [earshot](https://github.com/Leonxlnx/earshot) (MIT: the sounds), [Penpot](https://penpot.app) (the logo was drawn there),
-and Plus Jakarta Sans (SIL OFL).
+Plus Jakarta Sans and [Inter and Cascadia Mono](apps/web/public/FONT-LICENSES.txt) (SIL OFL).

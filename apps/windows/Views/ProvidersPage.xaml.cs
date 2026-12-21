@@ -264,7 +264,7 @@ public sealed partial class ProvidersPage : Page
                 ["provider"] = _defaultProvider,
             };
             var pick = await Views.ModelPicker.PickAsync(XamlRoot, options, _defaultModel ?? "", title: "Default model");
-            if (pick is not { } choice || string.IsNullOrWhiteSpace(choice.Provider)) return;
+            if (!IsLoaded || bridge != App.Bridge || pick is not { } choice || string.IsNullOrWhiteSpace(choice.Provider)) return;
             Status("Saving default model…");
             await bridge.SetDefaultModelAsync(choice.Model, choice.Provider);
             await LoadAllAsync();

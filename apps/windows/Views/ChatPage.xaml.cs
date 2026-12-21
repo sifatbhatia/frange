@@ -2,6 +2,7 @@ using Hermes.Models;
 using Hermes.Services;
 using Hermes.ViewModels;
 using System.Runtime.InteropServices.WindowsRuntime;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -21,9 +22,28 @@ public sealed partial class ChatPage : Page
     private void OnTerminalNavigationStarting(WebView2 sender, Microsoft.Web.WebView2.Core.CoreWebView2NavigationStartingEventArgs args)
     {
         var origin = ViewModel?.TerminalUrl;
-        if (!Uri.TryCreate(args.Uri, UriKind.Absolute, out var target) || origin is null ||
-            target.Scheme != origin.Scheme || target.Host != origin.Host || target.Port != origin.Port || target.AbsolutePath != "/terminal")
+        if (!Uri.TryCreate(args.Uri, UriKind.Absolute, out var target) || origin is null || target != origin || args.IsRedirected)
             args.Cancel = true;
+    }
+
+    private async void OnTerminalNavigationCompleted(WebView2 sender, Microsoft.Web.WebView2.Core.CoreWebView2NavigationCompletedEventArgs args)
+    {
+        var vm = ViewModel;
+        var thread = vm.ThreadId;
+        if (!vm.IsTerminal || sender != AgentTerminal || sender.Source != vm.TerminalUrl) return;
+        if (args.IsSuccess)
+        {
+            var page = JsonSerializer.Serialize(vm.TerminalUrl!.AbsoluteUri);
+            var id = JsonSerializer.Serialize(thread);
+            var key = JsonSerializer.Serialize(vm.Bridge.Pairing.Token);
+            try
+            {
+                var status = await sender.ExecuteScriptAsync($"location.href === {page} && (window.interfrangeConnect({id},{key}), true)");
+                if (status == "true") return;
+            }
+            catch (InvalidOperationException) { return; } // WebView detached during navigation.
+        }
+        if (vm.IsTerminal && thread == vm.ThreadId) vm.Error = "Could not open the terminal. Check the Interfrange bridge on your PC.";
     }
     private const double WideBreakpoint = 900;
 
@@ -47,8 +67,9 @@ public sealed partial class ChatPage : Page
         Notifications.ClearTransientHandoffs();
     }
 
-    // Follow the newest line while the user is at the bottom; stop following once they scroll up.
-    private bool _stick = true;
+    private bool _openingTail;
+    private int _tailRequest = -1;
+    private double _requestedEnd;
     private bool _sidebarOpen = true;
     private bool _wide = true;
     private bool _pagingHooked;
@@ -93,20 +114,42 @@ public sealed partial class ChatPage : Page
         });
         Bindings.Update();
 
-        ViewModel.Updated += OnUpdated;
         ViewModel.DraftReplaced += () => DispatcherQueue.TryEnqueue(() =>
         {
             Input.Focus(FocusState.Programmatic);
             Input.SelectionStart = Input.Text.Length;
         });
         ViewModel.ModelPickerRequested += () => DispatcherQueue.TryEnqueue(() => OnModelClick(this, new RoutedEventArgs()));
+        ViewModel.ConfirmModelChange += async message =>
+        {
+            // The picker stays open over the challenge; navigating away in the meantime must not
+            // let the answer land on a different conversation.
+            var conversation = ViewModel;
+            var dialog = new ContentDialog
+            {
+                XamlRoot = XamlRoot,
+                Title = "Confirm model change",
+                Content = new ScrollViewer
+                {
+                    MaxHeight = 360,
+                    VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                    Content = new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap },
+                },
+                PrimaryButtonText = "Confirm switch",
+                CloseButtonText = "Cancel",
+                DefaultButton = ContentDialogButton.Close,
+            };
+            var answer = await dialog.ShowAsync();
+            return answer == ContentDialogResult.Primary && ReferenceEquals(conversation, ViewModel);
+        };
         ViewModel.SessionChanged += id =>
         {
             App.ActiveThreadId = id;
             // A Hermes/agent conversation and a room are mutually exclusive occupants of the main pane.
             CloseRoomSurface();
             Sidebar.SetActive(id);
-            _stick = true;
+            // Learning the permanent id of a new chat is not a navigation.
+            _openingTail = ViewModel.IsOpening && !ViewModel.IsTerminal && !ViewModel.IsEmpty;
         };
         ViewModel.RunFinished += Sidebar.RefreshAfterRun;
         ViewModel.PropertyChanged += (_, e) =>
@@ -126,12 +169,18 @@ public sealed partial class ChatPage : Page
                 else ViewModel.ThreadTitle = title ?? ViewModel.ThreadTitle;
             });
 
-        await ViewModel.InitAsync();
-        await Sidebar.LoadAsync();
-        Input.Focus(FocusState.Programmatic);
         HookPaging();
+        Input.Loaded += FocusInitialComposer;
+        ViewModel.Init();
+        _ = Sidebar.LoadAsync();
         await ConsumePendingHandoffsAsync();
         await OpenQueuedBotAsync();
+    }
+
+    private void FocusInitialComposer(object sender, RoutedEventArgs args)
+    {
+        Input.Loaded -= FocusInitialComposer;
+        if (!ViewModel.IsTerminal && !ViewModel.IsOpening) Input.Focus(FocusState.Programmatic);
     }
 
     /// <summary>Consume restart and toast handoffs independently, in that order.</summary>
@@ -159,6 +208,14 @@ public sealed partial class ChatPage : Page
         SetSidebar(wide);
     }
 
+    private void OnHeaderSizeChanged(object sender, SizeChangedEventArgs e) =>
+        ActivityLabel.Visibility = AutomationLabel.Visibility = SettingsLabel.Visibility = Ui.Show(e.NewSize.Width >= 720);
+
+    private static readonly string[] Waves = [.. Fringes.Lines("wave"), "(＾▽＾)ノ", "(づ｡◕‿‿◕｡)づ", "(・ω・)ノ"];
+    private string FirstWave => Waves[0];
+    private int _wave;
+    private void OnWave(object sender, RoutedEventArgs e) => Greeting.Text = Waves[++_wave % Waves.Length];
+
     private void SetSidebar(bool open)
     {
         _sidebarOpen = open;
@@ -166,9 +223,9 @@ public sealed partial class ChatPage : Page
         SidebarColumn.Width = open ? new GridLength(264) : new GridLength(0);
         SidebarPane.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
         ShowSidebarButton.Visibility = open ? Visibility.Collapsed : Visibility.Visible;
-        RoomSurface.SetShowSidebarButton(!open);
+        RoomSurface?.SetShowSidebarButton(!open);
         // Hiding the pane that held focus would drop it out of the page and silence every shortcut; keep it in the composer.
-        if (!open && RoomSurface.Visibility != Visibility.Visible) Input.Focus(FocusState.Programmatic);
+        if (!open && RoomSurface?.Visibility != Visibility.Visible) Input.Focus(FocusState.Programmatic);
     }
 
     /// <summary>The only path that opens a bot DM: BotDetailPage navigates back, this page uses the existing flow.</summary>
@@ -257,7 +314,7 @@ public sealed partial class ChatPage : Page
             OnCancelSelection(sender, new RoutedEventArgs());
             return;
         }
-        if (RoomSurface.Visibility == Visibility.Visible)
+        if (RoomSurface?.Visibility == Visibility.Visible)
         {
             if (RoomSurface.ViewModel?.Running != true) return;
             args.Handled = true;
@@ -269,25 +326,44 @@ public sealed partial class ChatPage : Page
         ViewModel.StopCommand.Execute(null);
     }
 
-    // ----- Transcript column -----
-
-    /// <summary>
-    /// The reading column is 780 wide plus 24 of padding each side (828), centred, and never wider than the pane.
-    /// It is sized explicitly so it lines up with the input below whatever the text inside is.
-    /// </summary>
-    private void OnScrollerSizeChanged(object sender, SizeChangedEventArgs e) =>
-        TranscriptColumn.Width = Math.Min(828, e.NewSize.Width);
-
     // ----- Transcript scrolling -----
 
-    private void OnUpdated()
+    private static readonly ScrollingScrollOptions Immediate = new(ScrollingAnimationMode.Disabled, ScrollingSnapPointsMode.Ignore);
+
+    private void OnTranscriptExtentChanged(ScrollView sender, object args)
     {
-        if (!_stick) return;
-        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => Scroller.ChangeView(null, Scroller.ScrollableHeight, null, true));
+        if (_openingTail)
+        {
+            _openingTail = false;
+            if (sender.ScrollableHeight > 0) JumpToEnd();
+        }
+        OnTranscriptViewChanged(sender, args);
     }
 
-    private void OnViewChanged(object? sender, ScrollViewerViewChangedEventArgs e) =>
-        _stick = Scroller.ScrollableHeight - Scroller.VerticalOffset < 120;
+    private void OnTranscriptViewChanged(ScrollView sender, object args)
+    {
+        LatestButton.Visibility = Ui.Show(!ViewModel.IsTerminal && sender.ScrollableHeight - sender.VerticalOffset > 90);
+    }
+
+    private void OnLatest(object sender, RoutedEventArgs args) => JumpToEnd();
+
+    private void JumpToEnd()
+    {
+        _requestedEnd = Scroller.ScrollableHeight;
+        _tailRequest = Scroller.ScrollTo(0, _requestedEnd, Immediate);
+    }
+
+    private void OnTranscriptScrollCompleted(ScrollView sender, ScrollingScrollCompletedEventArgs args)
+    {
+        if (_tailRequest < 0 || args.CorrelationId != _tailRequest) return;
+        _tailRequest = -1;
+        // ScrollTo is asynchronous even without animation. Only catch up if this
+        // exact jump landed at its old target while a new block was arriving.
+        if (Math.Abs(sender.VerticalOffset - _requestedEnd) < 1 &&
+            sender.ScrollableHeight - sender.VerticalOffset > 0.5 &&
+            sender.State == ScrollingInteractionState.Idle)
+            JumpToEnd();
+    }
 
     // ----- Sidebar -----
 
@@ -322,16 +398,17 @@ public sealed partial class ChatPage : Page
         CloseRoomSurface();
         App.ActiveThreadId = null;
         Sidebar.SetActive("room:" + room.StableId);
-        RoomSurface.Open(room, Sidebar.Rooms);
+        var surface = (Views.RoomView)FindName(nameof(RoomSurface));
+        surface.Open(room, Sidebar.Rooms);
         ChatSurface.Visibility = Visibility.Collapsed;
-        RoomSurface.Visibility = Visibility.Visible;
-        RoomSurface.SetShowSidebarButton(!_sidebarOpen);
+        surface.Visibility = Visibility.Visible;
+        surface.SetShowSidebarButton(!_sidebarOpen);
         if (!_wide) SetSidebar(false);
     }
 
     private void CloseRoomSurface()
     {
-        if (RoomSurface.Visibility != Visibility.Visible) return;
+        if (RoomSurface?.Visibility != Visibility.Visible) return;
         RoomSurface.Close();
         RoomSurface.Visibility = Visibility.Collapsed;
         ChatSurface.Visibility = Visibility.Visible;
@@ -363,14 +440,37 @@ public sealed partial class ChatPage : Page
             Frame.Navigate(typeof(BotDetailPage), new BotDetailNavigation(row.BotProfile, row.Title, row.BotCanonicalId, row));
             return;
         }
-        CloseRoomSurface();
-        ViewModel.ThreadTitle = row.Title;
-        try
+        if (RoomSurface?.Visibility != Visibility.Visible && row.AgentId is null &&
+            row.Active && ViewModel.Exists && !ViewModel.IsOfflineSnapshot && !ViewModel.IsOpening)
         {
-            if (row.AgentId is { } agent) await ViewModel.StartAgentAsync(agent, row.Title);
-            else await ViewModel.OpenAsync(row.Id);
             if (!_wide) SetSidebar(false);
             Input.Focus(FocusState.Programmatic);
+            return;
+        }
+        try
+        {
+            string? project = null;
+            if (row.AgentId is not null && Sidebar.AgentProjects.Count > 1)
+            {
+                var projects = new ComboBox { ItemsSource = Sidebar.AgentProjects, SelectedIndex = 0, HorizontalAlignment = HorizontalAlignment.Stretch };
+                var choose = new ContentDialog
+                {
+                    XamlRoot = XamlRoot, Title = $"Start {row.Title} in", Content = projects,
+                    PrimaryButtonText = "Start", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Primary,
+                };
+                if (await choose.ShowAsync() != ContentDialogResult.Primary || !IsLoaded || !ViewModel.CanChangeThread) return;
+                project = projects.SelectedItem as string;
+            }
+            CloseRoomSurface();
+            ViewModel.ThreadTitle = row.Title;
+            if (row.AgentId is { } agent)
+            {
+                await ViewModel.StartAgentAsync(agent, row.Title, project);
+                _ = Sidebar.LoadAsync();
+            }
+            else await ViewModel.OpenAsync(row.Id);
+            if (!_wide) SetSidebar(false);
+            if (!ViewModel.IsTerminal) Input.Focus(FocusState.Programmatic);
         }
         catch (Exception ex) { ViewModel.Error = Errors.Friendly(ex, ViewModel.Bridge); }
     }
@@ -411,7 +511,7 @@ public sealed partial class ChatPage : Page
     private void UpdateBulkSelection()
     {
         var count = SessionList.SelectedItems.OfType<SidebarRow>().Count();
-        DeleteSelectedButton.Content = $"Delete ({count})";
+        DeleteSelectionLabel.Text = $"Delete ({count})";
         DeleteSelectedButton.IsEnabled = count > 0 && !_deletingConversations;
     }
 
@@ -468,7 +568,16 @@ public sealed partial class ChatPage : Page
         Input.Focus(FocusState.Programmatic);
     }
 
-    private void OnLoadEarlier(object sender, RoutedEventArgs e) => ViewModel.LoadEarlier();
+    private void OnLoadEarlier(object sender, RoutedEventArgs e)
+    {
+        if (!ViewModel.CanLoadEarlier || TranscriptList.ContainerFromIndex(0) is not FrameworkElement anchor) return;
+        var before = anchor.TransformToVisual(Scroller).TransformPoint(default).Y;
+        ViewModel.LoadEarlier();
+        // This is the one explicit paging action, not the per-token layout path.
+        Scroller.UpdateLayout();
+        var after = anchor.TransformToVisual(Scroller).TransformPoint(default).Y;
+        Scroller.ScrollTo(0, Math.Max(0, Scroller.VerticalOffset + after - before), Immediate);
+    }
 
     /// <summary>Right-click on a history or agent-thread row: the single delete affordance.</summary>
     private void OnSidebarRowRightTapped(object sender, RightTappedRoutedEventArgs e)
@@ -478,13 +587,14 @@ public sealed partial class ChatPage : Page
         var flyout = new MenuFlyout();
         if (Sidebar.CanRename(row))
         {
-            var rename = new MenuFlyoutItem { Text = "Rename conversation" };
+            var rename = new MenuFlyoutItem { Text = "Rename conversation", Icon = new SymbolIcon(Symbol.Rename) };
             rename.Click += async (_, _) => await RenameConversationAsync(row);
             flyout.Items.Add(rename);
         }
         var item = new MenuFlyoutItem
         {
             Text = "Delete conversation",
+            Icon = new SymbolIcon(Symbol.Delete),
             Foreground = (Brush)Application.Current.Resources["HermesError"],
             IsEnabled = !IsRowRunning(row),
         };
@@ -595,29 +705,26 @@ public sealed partial class ChatPage : Page
 
     private void OnAutomation(object sender, RoutedEventArgs e) => Frame.Navigate(typeof(AutomationPage));
 
+    private async void OnActivity(object sender, RoutedEventArgs e) => await Views.ActivityDialog.ShowAsync(XamlRoot, ViewModel);
+
     private void OnSettings(object sender, RoutedEventArgs e) => Frame.Navigate(typeof(SettingsPage));
 
     // ----- Model -----
 
+    private bool _pickingModel;
     private async void OnModelClick(object sender, RoutedEventArgs e)
     {
+        var vm = ViewModel;
+        if (_pickingModel || vm.IsOpening || vm.IsOfflineSnapshot || vm.IsAgentThread || vm.IsRunning) return;
+        var thread = vm.ThreadId;
+        bool Current() => IsLoaded && ReferenceEquals(vm, ViewModel) && thread == vm.ThreadId && !vm.IsOpening && !vm.IsAgentThread;
+        _pickingModel = true;
         try
         {
-            var options = await ViewModel.ModelOptionsAsync();
-            JsonNode? fusionStatus = null;
-            if (!ViewModel.IsAgentThread) { try { fusionStatus = await ViewModel.FusionStatusAsync(); } catch { } }
-            var pick = await Views.ModelPicker.PickAsync(XamlRoot, options, ViewModel.ModelName, ViewModel.AgentName, ViewModel.FusionActive,
-                refresh: () => ViewModel.ModelOptionsAsync(refresh: true), fusionStatus: fusionStatus, showFusion: !ViewModel.IsAgentThread);
-            if (pick is not { } choice) return;
-            if (choice.Model == "__fusion_defaults__")
-            {
-                var pair = fusionStatus?["defaults"];
-                if (pair?["lead"]?["model"]?.GetValue<string>() is not { } lead || pair["lead"]?["provider"]?.GetValue<string>() is not { } leadProvider ||
-                    pair["sidekick"]?["model"]?.GetValue<string>() is not { } side || pair["sidekick"]?["provider"]?.GetValue<string>() is not { } sideProvider)
-                    throw new InvalidOperationException("The Hermes pair is unavailable.");
-                await ViewModel.EnableFusionAsync(lead, leadProvider, side, sideProvider);
-            }
-            else if (!string.IsNullOrWhiteSpace(choice.SidekickModel) && !string.IsNullOrWhiteSpace(choice.Provider) && !string.IsNullOrWhiteSpace(choice.SidekickProvider))
+            var pick = await Views.ModelPicker.PickAsync(XamlRoot, vm.CachedModels, vm.ModelName,
+                vm.ModelOptionsAsync, vm.Bridge.FusionStatusAsync, vm.FusionActive);
+            if (!Current() || vm.IsRunning || pick is not { } choice) return;
+            if (!string.IsNullOrWhiteSpace(choice.SidekickModel) && !string.IsNullOrWhiteSpace(choice.Provider) && !string.IsNullOrWhiteSpace(choice.SidekickProvider))
             {
                 await ViewModel.EnableFusionAsync(choice.Model, choice.Provider, choice.SidekickModel, choice.SidekickProvider);
             }
@@ -625,8 +732,9 @@ public sealed partial class ChatPage : Page
         }
         catch (Exception ex)
         {
-            ViewModel.Error = $"Couldn’t change the model — {Errors.Friendly(ex, ViewModel.Bridge)}";
+            if (Current()) ViewModel.Error = $"Couldn’t change the model — {Errors.Friendly(ex, ViewModel.Bridge)}";
         }
+        finally { _pickingModel = false; }
     }
 
     // ----- Composer -----
@@ -647,6 +755,13 @@ public sealed partial class ChatPage : Page
         if (ViewModel.CanRedirect) ViewModel.RedirectCommand.Execute(null);
         else if (ViewModel.CanSend && ViewModel.SendCommand.CanExecute(null)) ViewModel.SendCommand.Execute(null);
     }
+
+    /// <summary>The composer field takes the accent edge while the text box has focus.</summary>
+    private void OnInputGotFocus(object sender, RoutedEventArgs e) =>
+        ComposerField.BorderBrush = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["HermesLink"];
+
+    private void OnInputLostFocus(object sender, RoutedEventArgs e) =>
+        ComposerField.BorderBrush = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["HermesBorder"];
 
     private async void OnAttach(object sender, RoutedEventArgs e)
     {

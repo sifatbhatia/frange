@@ -1,0 +1,16 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "strict": true,
+    "noUnusedLocals": false,
+    "skipLibCheck": true,
+    "isolatedModules": true,
+    "noEmit": true,
+    "types": ["vite/client"]
+  },
+  "include": ["src", "../lynx/src/data/index.ts", "../lynx/src/data/pairing.ts", "../lynx/src/ui/store.ts", "../lynx/src/ui/reopen.ts", "../lynx/src/ui/steer.ts", "../lynx/src/ui/title.ts", "../lynx/src/model/model-choice.ts"]
+}

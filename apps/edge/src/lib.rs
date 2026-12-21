@@ -508,7 +508,14 @@ async fn auth_cors_timing_middleware(
         return resp;
     }
 
-    if req.uri().path() != "/health" {
+    // The native terminal bootstraps from a static page. Its data and input use
+    // authenticated fetches, never a token in a resource request URL.
+    let terminal_asset = req.method() == Method::GET
+        && matches!(
+            req.uri().path(),
+            "/terminal" | "/terminal/app.js" | "/terminal/xterm.js" | "/terminal/fit.js" | "/terminal/xterm.css"
+        );
+    if req.uri().path() != "/health" && !terminal_asset {
         let auth_hdr = req
             .headers()
             .get(header::AUTHORIZATION)
@@ -614,6 +621,25 @@ mod tests {
             upload_dir: uploads,
         };
         AppState::new(cfg)
+    }
+
+    #[tokio::test]
+    async fn terminal_shell_can_load_but_terminal_sessions_still_require_pairing() {
+        let dir = tempdir().unwrap();
+        let app = build_router(test_state(dir.path()));
+        for (method, uri, public) in [
+            ("GET", "/terminal", true),
+            ("GET", "/terminal/app.js", true),
+            ("GET", "/terminal/other", false),
+            ("POST", "/terminal", false),
+            ("GET", "/api/terminal/stream", false),
+            ("POST", "/api/terminal/input", false),
+            ("POST", "/api/agents/threads", false),
+        ] {
+            let req = Request::builder().method(method).uri(uri).body(Body::empty()).unwrap();
+            let resp = app.clone().oneshot(req).await.unwrap();
+            assert_eq!(resp.status() != StatusCode::UNAUTHORIZED, public, "{method} {uri}");
+        }
     }
 
     #[tokio::test]

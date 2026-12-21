@@ -83,9 +83,8 @@ async function main() {
   await save(square(520, 48), path.join(mobile, 'favicon.png'))
   await save(square(520, 512), path.join(mobile, 'splash-icon.png'))
 
-  // ---- Apple app icons (same 712 crop as the main icon: the mark is about half the icon)
+  // ---- Loose legacy Apple icons. render-brand.mjs owns the opaque AppIcon catalog.
   const apple = path.join(root, 'apps/apple/Frange')
-  await save(square(712, 1024), path.join(apple, 'Assets.xcassets/AppIcon.appiconset/AppIcon.png'))
   await save(square(712, 120), path.join(apple, 'AppIcon60x60@2x.png'))
   await save(square(712, 180), path.join(apple, 'AppIcon60x60@3x.png'))
 

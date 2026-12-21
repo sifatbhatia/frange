@@ -28,6 +28,7 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -48,20 +49,21 @@ import app.frange.mobile.R
 import kotlin.math.sin
 
 object Theme {
-    val canvas = Color(0xFF121110)
-    val bg = Color(0xFF1A1918)
-    val sidebar = Color(0xFF161514)
-    val raised = Color(0xFF232220)
-    val border = Color(0xFF302E2B)
-    val borderStrong = Color(0xFF413F3A)
-    val text = Color(0xFFD6D3C8)
-    val textBright = Color(0xFFEFEBDF)
-    val textDim = Color(0xFF9A978D)
-    val textFaint = Color(0xFF8A8780)
-    val accent = Color(0xFF8DB8E8)
-    val accentHover = Color(0xFFA5C8EE)
-    val accentPressed = Color(0xFF6F9BC9)
-    val error = Color(0xFFE07B6A)
+    var light by androidx.compose.runtime.mutableStateOf(false)
+    val canvas get() = if (light) Color(0xFFFAF8F2) else Color(0xFF121110)
+    val bg get() = if (light) Color(0xFFF3F0E9) else Color(0xFF1A1918)
+    val sidebar get() = if (light) Color(0xFFF6F3EC) else Color(0xFF161514)
+    val raised get() = if (light) Color.White else Color(0xFF232220)
+    val border get() = if (light) Color(0xFFE4E0D6) else Color(0xFF302E2B)
+    val borderStrong get() = if (light) Color(0xFFC9C5BA) else Color(0xFF413F3A)
+    val text get() = if (light) Color(0xFF35332F) else Color(0xFFD6D3C8)
+    val textBright get() = if (light) Color(0xFF191815) else Color(0xFFEFEBDF)
+    val textDim get() = if (light) Color(0xFF615F57) else Color(0xFF9A978D)
+    val textFaint get() = if (light) Color(0xFF6C685F) else Color(0xFF8A8780)
+    val accent get() = if (light) Color(0xFF205C98) else Color(0xFF8DB8E8)
+    val accentHover get() = if (light) Color(0xFF164D82) else Color(0xFFA5C8EE)
+    val accentPressed get() = if (light) Color(0xFF103D66) else Color(0xFF6F9BC9)
+    val error get() = if (light) Color(0xFFA13728) else Color(0xFFE07B6A)
 
     val synKeyword = Color(0xFF8DB8E8)
     val synString = Color(0xFFB5C99A)
@@ -72,9 +74,19 @@ object Theme {
     val synFunction = Color(0xFFE0C98A)
     val synPunctuation = Color(0xFF9A978D)
 
+    // Experimental shell: a slightly raised surface and a quiet glass capsule.
+    val expCanvas = Color(0xFF1A1918)
+    val expCard = Color(0xFF232220)
+    val expCardBorder = Color(0x14EFEBDF)
+    val expRow = Color(0xFF282724)
+    val expGlassTop = Color(0xF2262522)
+    val expGlassBottom = Color(0xF21F1E1C)
+    val expGlassBorder = Color(0x18EFEBDF)
+    val expPill = Color(0x17EFEBDF)
+
     val mono = FontFamily.Monospace
-    val monoLabel = TextStyle(fontFamily = mono, fontSize = 12.sp, color = textDim)
-    val body = TextStyle(fontSize = 17.sp, color = text)
+    val monoLabel get() = TextStyle(fontFamily = mono, fontSize = 12.sp, color = textDim)
+    val body get() = TextStyle(fontSize = 17.sp, color = text)
 }
 
 @Composable

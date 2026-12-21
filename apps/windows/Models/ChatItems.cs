@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Text.Json;
 using Windows.ApplicationModel.DataTransfer;
 using System.Windows.Input;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -66,23 +67,16 @@ public sealed partial class AssistantItem : ChatItem
     [ObservableProperty]
     public partial string CopyLabel { get; set; } = "copy";
 
-    /// <summary>True while this reply is still arriving: shows the small blocks under it.</summary>
+    /// <summary>True until the reply ends or another transcript segment begins.</summary>
     [ObservableProperty]
     public partial bool Streaming { get; set; }
 
     public bool HasText => Text.Length > 0;
 
-    /// <summary>Anything to show in the footer row — the copy action or the streaming blocks.
-    /// The row is fixed-height once visible, so it never pops the layout when streaming ends.</summary>
-    public bool HasFooter => HasText || Streaming;
-
-    partial void OnTextChanged(string value)
+    partial void OnTextChanged(string oldValue, string newValue)
     {
-        OnPropertyChanged(nameof(HasText));
-        OnPropertyChanged(nameof(HasFooter));
+        if ((oldValue.Length == 0) != (newValue.Length == 0)) OnPropertyChanged(nameof(HasText));
     }
-
-    partial void OnStreamingChanged(bool value) => OnPropertyChanged(nameof(HasFooter));
 
     [RelayCommand]
     private async Task Copy()
@@ -142,15 +136,17 @@ public sealed partial class WorkEntry : ObservableObject
     /// <summary>Fetches a pending output by tool call id (set by the chat that owns the history).</summary>
     public static Func<string, Task<string?>>? LoadOutput { get; set; }
 
-    public string DetailsTitle => $"{(DetailsExpanded ? "▾" : "▸")} {Title}";
-    public int DetailMaxLines => ShowAllDetails ? 0 : 8;
-    public string MoreDetailsLabel => ShowAllDetails ? "Show less" : "Show full details";
-    public bool HasLongDetails => Text.Length > 600 || (Result?.Length ?? 0) > 600 || Text.Count(c => c == '\n') > 7 || (Result?.Count(c => c == '\n') ?? 0) > 7;
-    partial void OnTextChanged(string value) => OnPropertyChanged(nameof(HasLongDetails));
-    partial void OnResultChanged(string? value) => OnPropertyChanged(nameof(HasLongDetails));
+    public string DetailsTitle => $"{(DetailsExpanded ? "▾" : "▸")} {ToolPresentation.Title(ToolKey)}";
+    private string ToolKey => Name.StartsWith("hermes_", StringComparison.Ordinal) ? Name[7..] : Name;
+    public string MoreDetailsLabel => ShowAllDetails ? "Hide raw details" : "Show raw details";
+    public IReadOnlyList<ToolLine> Lines => DetailsExpanded && IsTool ? ToolPresentation.Lines(ToolKey, Text, Result) : [];
+    partial void OnTextChanged(string value) { if (DetailsExpanded) OnPropertyChanged(nameof(Lines)); }
+    partial void OnResultChanged(string? value) { if (DetailsExpanded) OnPropertyChanged(nameof(Lines)); }
     partial void OnDetailsExpandedChanged(bool value)
     {
         OnPropertyChanged(nameof(DetailsTitle));
+        OnPropertyChanged(nameof(Lines));
+        if (!value) ShowAllDetails = false;
         if (value && Pending && string.IsNullOrEmpty(Result) && LoadOutput is { } load) _ = FetchOutputAsync(load);
     }
 
@@ -161,18 +157,37 @@ public sealed partial class WorkEntry : ObservableObject
         try { Result = await load(CallId) ?? ""; }
         catch { Result = ""; }
     }
-    partial void OnShowAllDetailsChanged(bool value) { OnPropertyChanged(nameof(DetailMaxLines)); OnPropertyChanged(nameof(MoreDetailsLabel)); }
+    partial void OnShowAllDetailsChanged(bool value) => OnPropertyChanged(nameof(MoreDetailsLabel));
     [RelayCommand] private void ToggleDetails() => DetailsExpanded = !DetailsExpanded;
     [RelayCommand] private void ToggleMoreDetails() => ShowAllDetails = !ShowAllDetails;
 
     public bool IsThought => !IsTool;
-    public string Title => Name == "hermes_delegated_agent" ? "Delegated agent" : Name.StartsWith("hermes_", StringComparison.Ordinal) ? Name[7..] : Name;
+    public string Title => Name == "hermes_delegated_agent" ? "Delegated agent" : ToolKey;
 }
 
-public sealed partial class WorkItem : ChatItem
+internal static class Fringes
 {
-    public static readonly string[] KaomojiFrames =
+    private static readonly JsonElement Collection = Load();
+
+    private static JsonElement Load()
+    {
+        using var source = typeof(Fringes).Assembly.GetManifestResourceStream("Interfrange.Kaomoji");
+        return JsonSerializer.Deserialize<JsonElement>(source!);
+    }
+
+    public static IEnumerable<string> Lines(string phase) =>
+        Collection.GetProperty(phase).EnumerateArray().Select(line => line.GetString()!);
+
+    public static string? Tool(string name) =>
+        Collection.GetProperty("tools").TryGetProperty(name, out var text) ? text.GetString() : null;
+}
+
+/// <summary>One small companion in the header. Status-only events never create transcript rows.</summary>
+public sealed partial class RunPresence : ObservableObject
+{
+    private static readonly string[] Thinking =
     [
+        .. Fringes.Lines("thinking"),
         "(ᵔ_ᵔ) reasoning…",
         "(¬‿¬) scheming politely…",
         "(•‿•) consulting the void…",
@@ -193,33 +208,155 @@ public sealed partial class WorkItem : ChatItem
         "(´･_･`) asking the rubber duck…",
         "(╯°□°)╯︵ ┻━┻ debugging reality…",
         "┬─┬ノ( º _ ºノ) putting the table back…",
+        "(｡･ω･｡) following a hunch…",
+        "( •̀ ω •́ )✧ sharpening a pencil…",
+        "(っ˘ω˘ς ) quietly percolating…",
+        "( •_•)ノ untangling a few knots…",
+        "(´• ω •`) looking for the loose end…",
+        "(ノ・ω・)ノ sorting tiny ideas…",
+        "φ(．．) taking mental notes…",
+        "(￣ω￣) listening for the click…",
+        "(๑•̀ㅂ•́)و✧ lining up the pieces…",
+        "(つ✧ω✧)つ summoning a thought…",
+        "(・へ・) turning it sideways…",
+        "(っ˘ڡ˘ς) letting it simmer…",
+        "( ˙꒳˙ ) counting parentheses…",
+        "(o˘◡˘o) thinking in lowercase…",
+        "( •̀ᴗ•́ )و following the thread…",
+        "(ง'̀-'́)ง wrestling a semicolon…",
     ];
 
-    public static string KaomojiForTool(string rawName)
+    private static readonly string[] Writing =
+    [
+        .. Fringes.Lines("writing"),
+        "φ(．．) writing…", "(っ•̀ω•́)っ typing…", "( •̀ᴗ•́ )و finding the words…",
+        "( ˘͈ ᵕ ˘͈ ) putting it on paper…", "✎(･ω･ ) drafting…", "(｡•̀ᴗ-)✧ writing…",
+    ];
+
+    private static readonly string[] Ready = [.. Fringes.Lines("complete"), "(＾▽＾) done", "(•̀ᴗ•́)و ready", "(⌐■_■) done", "(´▽`ʃ♡ƪ) ready", "(ﾉ◕ヮ◕)ﾉ*:･ﾟ✧ done"];
+    private static readonly string Approval = Fringes.Lines("approval").Single();
+    private static readonly string Question = Fringes.Lines("question").Single();
+
+    private static string Tool(string rawName)
     {
-        var name = rawName.StartsWith("hermes_", StringComparison.Ordinal) ? rawName[7..] : rawName;
+        var name = rawName.ToLowerInvariant();
+        if (name.StartsWith("hermes_", StringComparison.Ordinal)) name = name[7..];
+        if (Fringes.Tool(name) is { } label) return label;
         return name switch
         {
-            "read_file" or "search_files" or "skill_view" or "skills_list" => "(◔_◔) snooping through files…",
-            "terminal" or "execute_code" => "(°_°) poking the terminal…",
-            "patch" or "write_file" => "(•̀ᴗ•́)و performing code surgery…",
+            "read" or "read_file" or "skill_view" => "(◔_◔) reading the fine print…",
+            "search_files" or "glob" or "grep" or "skills_list" or "list_directory" => "(・_・ヾ looking through files…",
+            "terminal" or "execute_code" or "shell" or "bash" or "powershell" => "(°_°) poking the terminal…",
+            "edit" or "write" or "apply_patch" or "patch" or "write_file" => "(•̀ᴗ•́)و performing code surgery…",
+            "run_tests" or "test" => "(ง •̀_•́)ง running checks…",
+            "memory" or "memory_search" => "( ˘ω˘ ) flipping through memories…",
+            "todo" or "todo_write" => "φ(．．) updating the list…",
             "web_search" or "web_extract" => "(•‿•) scouring the internet…",
             "browser_exec" or "browser_navigate" or "browser_click" or "browser_snapshot" => "(◉_◉) clicking around in the dark…",
             "media_watch" or "vision_analyze" or "video_analyze" => "(✧ω✧) watching closely…",
             "image_generate" => "(ง •̀_•́)ง painting with math…",
-            "delegated_agent" or "delegate_task" => "(¬‿¬) delegating the hard part…",
+            "delegated_agent" or "delegate_task" or "run_subagent" => "(¬‿¬) calling in a friend…",
             _ => $"(ᵔ_ᵔ) {name.Replace('_', ' ')}…",
         };
     }
 
+    private int _frame;
+    private int _lastRotation;
+    private bool _writing;
+    private string? _status;
+    private string? _request;
+    private int _holdUntil;
+    private bool _running;
+
+    [ObservableProperty] public partial string Label { get; private set; } = "";
+    [ObservableProperty] public partial string Elapsed { get; private set; } = "";
+    [ObservableProperty] public partial bool Working { get; private set; }
+    [ObservableProperty] public partial bool NeedsAnswer { get; private set; }
+    [ObservableProperty] public partial bool Complete { get; private set; }
+    public bool Visible => Label.Length != 0;
+    partial void OnLabelChanged(string oldValue, string newValue)
+    {
+        if ((oldValue.Length == 0) != (newValue.Length == 0)) OnPropertyChanged(nameof(Visible));
+    }
+
+    public void Begin()
+    {
+        _running = true;
+        Complete = _writing = false;
+        _lastRotation = 0;
+        _frame = Random.Shared.Next(Thinking.Length);
+        _status = null;
+        Elapsed = "0:00";
+        Refresh();
+    }
+
+    public void Tick(int seconds, bool animate)
+    {
+        if (!_running) return;
+        Elapsed = $"{seconds / 60}:{seconds % 60:00}";
+        if (seconds >= _holdUntil) _status = null;
+        if (animate && seconds - _lastRotation >= 4 && _request is null && _status is null)
+        {
+            _lastRotation = seconds;
+            _frame++;
+        }
+        Refresh();
+    }
+
+    public void SetStatus(string? text, int seconds, bool tool = false)
+    {
+        if (!_running) return;
+        _writing = false;
+        _status = string.IsNullOrWhiteSpace(text) ? null : tool ? Tool(text) : text.Trim();
+        _holdUntil = seconds + 5;
+        Refresh();
+    }
+
+    public void Write()
+    {
+        if (!_running || _writing) return;
+        _writing = true;
+        _status = null;
+        Refresh();
+    }
+
+    public void SetRequest(string? kind)
+    {
+        _request = kind;
+        if (kind is not null) Complete = false;
+        Refresh();
+    }
+
+    public void End(bool completed = false)
+    {
+        _running = false;
+        Complete = completed && _request is null;
+        if (!Complete) Elapsed = "";
+        Refresh();
+    }
+
+    private void Refresh()
+    {
+        NeedsAnswer = _request is not null;
+        Working = _running && !NeedsAnswer;
+        Label = _request switch
+        {
+            "approval" => Approval,
+            not null => Question,
+            _ when Complete => Ready[_frame % Ready.Length],
+            _ when !_running => "",
+            _ => _status ?? (_writing ? Writing[_frame % Writing.Length] : Thinking[_frame % Thinking.Length]),
+        };
+    }
+}
+
+public sealed partial class WorkItem : ChatItem
+{
     public ObservableCollection<WorkEntry> Entries { get; } = [];
     public DateTime StartedAt { get; init; } = DateTime.UtcNow;
 
     /// <summary>False for stored history rows that carry no timestamps, so no duration is claimed.</summary>
     public bool HasTimes { get; init; } = true;
-
-    private int _kaomojiIndex;
-    private DateTime _statusHoldUntil = DateTime.MinValue;
 
     [ObservableProperty]
     public partial bool Live { get; set; } = true;
@@ -228,34 +365,7 @@ public sealed partial class WorkItem : ChatItem
     public partial bool IsExpanded { get; set; }
 
     [ObservableProperty]
-    public partial string Label { get; set; } = KaomojiFrames[0];
-
-    public void SetLiveStatus(string? text)
-    {
-        if (!Live) return;
-        var clean = (text ?? "").Trim();
-        if (clean.Length == 0)
-        {
-            _statusHoldUntil = DateTime.MinValue;
-            return;
-        }
-        Label = clean;
-        _statusHoldUntil = DateTime.UtcNow.AddSeconds(5);
-    }
-
-    public void SetToolStatus(string toolName)
-    {
-        if (!Live) return;
-        Label = KaomojiForTool(toolName);
-        _statusHoldUntil = DateTime.UtcNow.AddSeconds(4);
-    }
-
-    public void AdvanceKaomoji()
-    {
-        if (!Live || DateTime.UtcNow < _statusHoldUntil) return;
-        _kaomojiIndex = (_kaomojiIndex + 1) % KaomojiFrames.Length;
-        Label = KaomojiFrames[_kaomojiIndex];
-    }
+    public partial string Label { get; set; } = "Thinking…";
 
     [RelayCommand]
     private void Toggle() => IsExpanded = !IsExpanded;

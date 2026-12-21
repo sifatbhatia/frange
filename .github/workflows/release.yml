@@ -1,23 +1,10 @@
 name: Release
 
-# Automatic releases (ROADMAP.md: "every tagged version ships with Windows installer, Mac app,
-# Android APK and iPhone build attached, built and tested by CI").
-#
-# Triggered only by pushing a version tag (v*), e.g.:
-#   git tag v1.2.0 && git push origin v1.2.0
-#
-# Each platform job reuses the exact build/test invocation of its existing per-push workflow
-# (android.yml / apple.yml) and uploads one artifact named release-<platform>. The release job
-# then creates the GitHub release with all four assets attached. Releases are prereleases until
-# 1.0 verification (see ROADMAP.md "Getting to a solid 1.0").
-#
-# No signing secrets are used and none are needed: the Android build is the usual debug APK,
-# the Windows MSIX is built with AppxPackageSigningEnabled=false, and the Apple builds use
-# CODE_SIGNING_ALLOWED=NO (the unsigned IPA is ad-hoc re-signed inside-out by
-# apps/apple/scripts/build-unsigned-ipa.sh so on-device signers accept the widget extension).
-# Signed store releases are separate later steps (ROADMAP.md); see docs/RELEASE-CI.md.
+# Manual runs only build; publishing and optional signing require a tag push.
+# The separate SwiftUI/Mac project keeps its own checks in apple.yml.
 
 on:
+  workflow_dispatch:
   push:
     tags:
       - 'v*'
@@ -32,56 +19,109 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  android:
+  version:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
-    defaults:
-      run:
-        working-directory: apps/android
-    env:
-      TAG: ${{ github.ref_name }}
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+      sign: ${{ steps.check.outputs.sign }}
     steps:
       - uses: actions/checkout@v4
-
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 21
-
-      - uses: gradle/actions/setup-gradle@v4
-
-      # Same command as android.yml: unit tests, debug APK and lint must all pass.
-      - name: Test, build and lint
+      - name: Match every client and, on a release, the tag
+        id: check
+        env:
+          SIGN: ${{ vars.WINDOWS_SIGNING || 'false' }}
         run: |
-          chmod +x gradlew
-          ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug :app:lintDebug
+          version="$(node -p 'require("./apps/web/package.json").version')"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            test "$GITHUB_REF_NAME" = "v$version"
+          else
+            SIGN=false
+          fi
+          [[ "$SIGN" == true || "$SIGN" == false ]]
+          grep -Fq "Version=\"$version.0\"" apps/windows/Package.appxmanifest
+          grep -Fq "versionName = \"$version\"" apps/android/app/build.gradle.kts
+          grep -Fq "CFBundleShortVersionString: \"$version\"" apps/ios/project.yml
+          test "$(node -p 'require("./apps/web/package-lock.json").version')" = "$version"
+          test "$(node -p 'require("./apps/web/package-lock.json").packages[""].version')" = "$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "sign=$SIGN" >> "$GITHUB_OUTPUT"
 
-      - name: Stage the APK
-        run: |
-          mkdir -p release-assets
-          cp app/build/outputs/apk/debug/app-debug.apk "release-assets/Interfrange-$TAG-android.apk"
-          ls -lh release-assets
-
-      - name: Upload the APK
-        uses: actions/upload-artifact@v4
+  mobile:
+    needs: version
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      bundle: ${{ steps.bundle.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
-          name: release-android
-          # Staged inside apps/android (the run working directory). Upload paths
-          # resolve from the workspace root, and upload-artifact rejects '..'.
-          path: apps/android/release-assets
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/lynx/package-lock.json
+      - name: Test and build one UI for both native packages
+        working-directory: apps/lynx
+        run: |
+          npm ci
+          npm run typecheck
+          npm test
+          npm run build
+          test -s dist/main.lynx.bundle
+      - uses: actions/upload-artifact@v4
+        id: bundle
+        with:
+          name: mobile-ui-${{ github.run_attempt }}
+          path: apps/lynx/dist/main.lynx.bundle
+          if-no-files-found: error
+          retention-days: 14
+
+  android:
+    needs: mobile
+    uses: ./.github/workflows/android.yml
+    with:
+      bundle: ${{ needs.mobile.outputs.bundle }}
+
+  ios:
+    needs: mobile
+    uses: ./.github/workflows/lynx-ios.yml
+    with:
+      bundle: ${{ needs.mobile.outputs.bundle }}
+
+  web:
+    needs: version
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      - run: ./node_modules/.bin/playwright-core install --with-deps chromium
+      - run: npm test
+      - name: Package the tested static client, not the landing page
+        run: cd dist && zip -qr ../web.zip .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Interfrange-web
+          path: apps/web/web.zip
           retention-days: 14
           if-no-files-found: error
 
   windows:
+    needs: version
     runs-on: windows-latest
     timeout-minutes: 45
-    env:
-      TAG: ${{ github.ref_name }}
     steps:
       - uses: actions/checkout@v4
 
-      # No Windows workflow existed before this one; the target framework is net10.0
-      # (apps/windows/Hermes.csproj, apps/windows.tests/Frange.Tests.csproj), so .NET 10.
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
@@ -89,163 +129,122 @@ jobs:
       - name: Test
         run: dotnet test apps/windows.tests/Frange.Tests.csproj -c Release
 
-      # Unsigned MSIX via the MSBuild packaging targets (same path Visual Studio's
-      # "Package and Publish" uses; verified locally 2026-12: produces
-      # apps/windows/AppPackages/Hermes_<version>_x64_Test/Hermes_<version>_x64.msix).
-      # PublishTrimmed stays False: with trimming on, the Release app crashes at startup
-      # binding ItemsSource (see apps/windows/README.md).
+      # Trimming breaks WinUI collection bindings at startup.
       - name: Build the unsigned MSIX
-        run: dotnet build apps/windows/Hermes.csproj -c Release -p:Platform=x64 -r win-x64 -p:WindowsPackageType=MSIX -p:GenerateAppxPackageOnBuild=true -p:AppxPackageSigningEnabled=false -p:PublishTrimmed=false
-
-      - name: Stage the MSIX
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
         run: |
-          $msix = Get-ChildItem apps/windows/AppPackages -Recurse -Filter *.msix | Where-Object { $_.FullName -notmatch 'Dependencies' } | Select-Object -First 1
-          if (-not $msix) { throw "No .msix found under apps/windows/AppPackages" }
-          New-Item -ItemType Directory -Force release-assets | Out-Null
-          Copy-Item $msix.FullName "release-assets\Interfrange-$env:TAG-win-x64.msix"
-          Get-ChildItem release-assets | Select-Object Name, Length
+          dotnet build apps/windows/Hermes.csproj -c Release -p:Platform=x64 -r win-x64 -p:WindowsPackageType=MSIX -p:GenerateAppxPackageOnBuild=true -p:AppxPackageSigningEnabled=false -p:PublishTrimmed=false -p:SelfContained=true -p:WindowsAppSDKSelfContained=true
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $package = "Hermes_$($env:VERSION).0_x64"
+          Copy-Item "apps/windows/AppPackages/${package}_Test/$package.msix" windows.msix -ErrorAction Stop
 
       - name: Upload the MSIX
         uses: actions/upload-artifact@v4
         with:
-          name: release-windows
-          path: release-assets
+          name: Interfrange-windows
+          path: windows.msix
           retention-days: 14
           if-no-files-found: error
 
-  apple-kit:
-    runs-on: macos-26
-    timeout-minutes: 30
+  sign:
+    name: Sign the tested Windows package
+    needs: [version, windows, android, ios, web]
+    if: github.event_name == 'push' && needs.version.outputs.sign == 'true'
+    runs-on: windows-latest
+    environment: windows-signing
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
     steps:
-      - uses: actions/checkout@v4
-
-      - name: Use the newest Xcode
-        run: |
-          NEWEST=$(ls -d /Applications/Xcode_[0-9]*.app | sort -V | tail -1)
-          echo "using $NEWEST"
-          sudo xcode-select -s "$NEWEST/Contents/Developer"
-          xcodebuild -version
-          swift --version
-
-      # Same command as apple.yml's FrangeKit job.
-      - name: FrangeKit tests
-        run: |
-          cd apps/apple/FrangeKit
-          swift build && swift test
-
-  macos:
-    runs-on: macos-26
-    timeout-minutes: 45
-    env:
-      TAG: ${{ github.ref_name }}
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Use the newest Xcode
-        run: |
-          NEWEST=$(ls -d /Applications/Xcode_[0-9]*.app | sort -V | tail -1)
-          echo "using $NEWEST"
-          sudo xcode-select -s "$NEWEST/Contents/Developer"
-          xcodebuild -version
-          swift --version
-
-      # Exact invocation from apple.yml's macOS job (scheme, not target, so the local
-      # FrangeKit package resolves; CODE_SIGNING_ALLOWED=NO — unsigned).
-      - name: Build the Mac app
-        run: |
-          xcodebuild -list -project apps/apple/Frange.xcodeproj
-          xcodebuild -project apps/apple/Frange.xcodeproj -scheme 'Frange macOS' -destination 'generic/platform=macOS' -derivedDataPath "$RUNNER_TEMP/derived" \
-            -configuration Debug CODE_SIGNING_ALLOWED=NO build
-
-      - name: Stage the Mac app
-        run: |
-          APP="$RUNNER_TEMP/derived/Build/Products/Debug/Frange.app"
-          test -d "$APP"
-          mkdir -p release-assets
-          ditto -c -k --keepParent "$APP" "release-assets/Interfrange-$TAG-macos.zip"
-          ls -lh release-assets
-
-      - name: Upload the Mac app
-        uses: actions/upload-artifact@v4
+      - uses: actions/download-artifact@v4
         with:
-          name: release-macos
-          path: release-assets
-          retention-days: 14
-          if-no-files-found: error
-
-  ios:
-    runs-on: macos-26
-    timeout-minutes: 45
-    env:
-      TAG: ${{ github.ref_name }}
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Use the newest Xcode
-        run: |
-          NEWEST=$(ls -d /Applications/Xcode_[0-9]*.app | sort -V | tail -1)
-          echo "using $NEWEST"
-          sudo xcode-select -s "$NEWEST/Contents/Developer"
-          xcodebuild -version
-          swift --version
-
-      # Exact invocation from apple.yml's iPhone job: the repo script builds scheme
-      # 'Frange iOS' for a real device (Release, CODE_SIGNING_ALLOWED=NO), fails if the
-      # FrangeWidgets.appex is missing, ad-hoc signs extension-then-app, and zips the IPA.
-      - name: Build the unsigned IPA
-        run: |
-          mkdir -p "$RUNNER_TEMP/out"
-          apps/apple/scripts/build-unsigned-ipa.sh "$RUNNER_TEMP/out/Interfrange-unsigned.ipa"
-          unzip -l "$RUNNER_TEMP/out/Interfrange-unsigned.ipa" | grep 'Payload/Frange.app/PlugIns/FrangeWidgets.appex'
-
-      - name: Stage the IPA
-        run: |
-          mkdir -p release-assets
-          cp "$RUNNER_TEMP/out/Interfrange-unsigned.ipa" "release-assets/Interfrange-$TAG-ios-unsigned.ipa"
-          ls -lh release-assets
-
-      - name: Upload the IPA
-        uses: actions/upload-artifact@v4
+          name: Interfrange-windows
+      - uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
         with:
-          name: release-ios
-          path: release-assets
-          retention-days: 14
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
+        with:
+          endpoint: ${{ vars.SIGNING_ENDPOINT }}
+          signing-account-name: ${{ vars.SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.SIGNING_PROFILE }}
+          files: ${{ github.workspace }}\windows.msix
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+      - name: Require a trusted, timestamped package
+        run: |
+          $tool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" |
+            Sort-Object { [version]$_.Directory.Parent.Name } -Descending | Select-Object -First 1
+          if (!$tool) { throw 'Windows SDK SignTool missing' }
+          & $tool.FullName verify /pa /v /tw windows.msix
+          if ($LASTEXITCODE) { throw 'Windows signature or timestamp verification failed' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Interfrange-windows-signed
+          path: windows.msix
           if-no-files-found: error
+          retention-days: 14
 
   release:
     name: GitHub release
-    needs: [android, windows, apple-kit, macos, ios]
+    needs: [version, android, windows, ios, web, sign]
+    if: >-
+      !cancelled() && github.event_name == 'push' && needs.version.result == 'success' &&
+      needs.android.result == 'success' && needs.windows.result == 'success' &&
+      needs.ios.result == 'success' && needs.web.result == 'success' &&
+      ((needs.version.outputs.sign == 'true' && needs.sign.result == 'success') ||
+       (needs.version.outputs.sign == 'false' && needs.sign.result == 'skipped'))
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
-
       - name: Collect all platform artifacts
         uses: actions/download-artifact@v4
         with:
-          pattern: release-*
-          path: assets
-          merge-multiple: true
+          pattern: Interfrange-*
+          path: builds
 
-      - name: Check every expected asset is present
+      - name: Stage only the four expected files
+        env:
+          SIGN: ${{ needs.version.outputs.sign }}
         run: |
-          TAG="${{ github.ref_name }}"
-          ls -lh assets
-          for f in "Interfrange-$TAG-android.apk" "Interfrange-$TAG-win-x64.msix" "Interfrange-$TAG-macos.zip" "Interfrange-$TAG-ios-unsigned.ipa"; do
-            test -f "assets/$f" || { echo "missing asset: $f"; exit 1; }
+          mkdir assets
+          prefix="assets/Interfrange-$GITHUB_REF_NAME"
+          cp builds/Interfrange-debug-apk/app-debug.apk "$prefix-android.apk"
+          cp builds/Interfrange-lynx-unsigned-ipa/Interfrange-lynx-unsigned.ipa "$prefix-ios-unsigned.ipa"
+          unzip -p "$prefix-android.apk" assets/main.lynx > android.bundle
+          unzip -p "$prefix-ios-unsigned.ipa" 'Payload/*.app/main.lynx.bundle' > ios.bundle
+          test -s android.bundle
+          cmp android.bundle ios.bundle
+          if [[ "$SIGN" == true ]]; then
+            cp builds/Interfrange-windows-signed/windows.msix "$prefix-win-x64.msix"
+            echo "WINDOWS_NOTE=Signed and timestamped MSIX." >> "$GITHUB_ENV"
+          else
+            cp builds/Interfrange-windows/windows.msix "$prefix-win-x64.msix"
+            echo "WINDOWS_NOTE=Unsigned MSIX. Sign with a trusted certificate before installing." >> "$GITHUB_ENV"
+          fi
+          cp builds/Interfrange-web/web.zip "$prefix-web.zip"
+          for file in assets/*; do
+            unzip -tq "$file"
           done
+          unzip -Z1 "$prefix-web.zip" | grep -Fx index.html
 
-      # Idempotent: a re-run uploads over the existing release's assets instead of failing.
-      # Prerelease until 1.0 verification completes (ROADMAP.md).
-      - name: Create the release and attach the assets
+      - name: Create a prerelease without replacing assets from a previous run
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          TAG="${{ github.ref_name }}"
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" assets/* --clobber
-          else
-            gh release create "$TAG" assets/* --title "Interfrange $TAG" --prerelease --generate-notes
-          fi
+          gh release create "$GITHUB_REF_NAME" assets/* --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --prerelease --title "Interfrange $GITHUB_REF_NAME" \
+            --notes "Smoother thread loading, ordered replies around tools, and recovery after a dropped stream without resending. The new web client includes rooms, files, cards and terminal agents.
+
+          - Android 9+: debug APK (Interfrange Lynx, installed alongside the regular app).
+          - iOS 27+: unsigned IPA. Sign with a provisioning profile before installing.
+          - Windows x64: $WINDOWS_NOTE
+          - Web: serve the extracted ZIP over trusted HTTPS or on loopback.
+
+          All four clients need a private Hermes endpoint. No server, pairing data or signing keys are bundled."

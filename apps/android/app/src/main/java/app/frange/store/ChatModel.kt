@@ -62,7 +62,6 @@ class ChatModel(
 ) {
     val bridgeHost: String get() = client.host
     val bridgeClient: BridgeClient get() = client
-    val terminalUrl: String? get() = if (isTerminal) client.terminalUrl(threadID) else null
     var isTerminal by mutableStateOf(false)
         private set
 
@@ -205,6 +204,13 @@ class ChatModel(
         reset()
         settings.play(SettingsModel.Sound.NewChat)
     }
+
+    /** A local draft has a client-generated ID but no server session to resume yet. */
+    fun adoptDraft(id: String) {
+        if (!exists && canChangeThread && id.isNotBlank()) threadID = id
+    }
+
+    val hasServerThread: Boolean get() = exists
 
     private fun reset() {
         threadID = UUID.randomUUID().toString()

@@ -44,6 +44,19 @@ public class SharedFixtureTests
 
     // ── History fixtures ─────────────────────────────────────────────────────
 
+    [Fact]
+    public void ReopeningPreservesTheTextBeforeAndAfterATool()
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, "Fixtures", "thread-open-tool.json");
+        var snapshot = JsonNode.Parse(File.ReadAllText(path))!;
+        var items = HistoryBuilder.Build(snapshot["messages"]!.AsArray());
+        Assert.Collection(items,
+            row => Assert.IsType<UserItem>(row),
+            row => Assert.Equal("I will check the print queue.", Assert.IsType<AssistantItem>(row).Text),
+            row => Assert.Equal("Proof 09 is packed.", Assert.Single(Assert.IsType<WorkItem>(row).Entries).Result),
+            row => Assert.Equal("You can collect proof 09.", Assert.IsType<AssistantItem>(row).Text));
+    }
+
     [Theory]
     [MemberData(nameof(HistoryFiles))]
     public void HistoryFixtureRendersTheCanonicalOutline(string file)

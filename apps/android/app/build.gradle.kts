@@ -14,8 +14,8 @@ android {
     applicationId = "app.frange.mobile"
     minSdk = 28
     targetSdk = 36
-    versionCode = 1
-    versionName = "1.0"
+    versionCode = 10129
+    versionName = "1.1.29"
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
 
@@ -25,6 +25,17 @@ android {
     }
     debug {
       isMinifyEnabled = false
+      // On this branch the debug build is the Lynx-UI app, installed beside the user's
+      // real Interfrange app instead of replacing it.
+      applicationIdSuffix = ".lynx"
+    }
+    // Release-like build for scrolling performance measurement: same Lynx package and
+    // debug key as the day-to-day build, without debugger overhead. Production unaffected.
+    create("benchmark") {
+      initWith(getByName("release"))
+      applicationIdSuffix = ".lynx"
+      signingConfig = signingConfigs.getByName("debug")
+      matchingFallbacks += listOf("release")
     }
   }
 
@@ -41,6 +52,24 @@ android {
     targetCompatibility = JavaVersion.VERSION_17
   }
 }
+
+val lynxBundle = File(rootProject.projectDir, "../lynx/dist/main.lynx.bundle")
+val lynxAsset = layout.projectDirectory.file("src/main/assets/main.lynx")
+val copyLynxBundle by tasks.registering {
+  inputs.files(lynxBundle)
+  outputs.file(lynxAsset)
+  doLast {
+    check(lynxBundle.isFile && lynxBundle.length() > 0) {
+      "Missing Lynx UI. Run npm ci and npm run build in apps/lynx before packaging Android."
+    }
+    val outputFile = lynxAsset.asFile
+    outputFile.parentFile.mkdirs()
+    lynxBundle.copyTo(outputFile, overwrite = true)
+    logger.lifecycle("Copied Lynx UI bundle from ${lynxBundle.absolutePath}")
+  }
+}
+
+tasks.named("preBuild").configure { dependsOn(copyLynxBundle) }
 
 dependencies {
   implementation(platform(libs.androidx.compose.bom))
@@ -63,6 +92,29 @@ dependencies {
   implementation(libs.okhttp)
   implementation(libs.kotlinx.serialization.json)
   implementation(libs.kotlinx.coroutines.android)
+
+  // Lynx 4.2 Android host. PrimJS has its own independently versioned release.
+  implementation("org.lynxsdk.lynx:lynx:4.2.0")
+  implementation("org.lynxsdk.lynx:lynx-jssdk:4.2.0")
+  implementation("org.lynxsdk.lynx:lynx-trace:4.2.0")
+  implementation("org.lynxsdk.lynx:primjs:4.2.1")
+  implementation("org.lynxsdk.lynx:lynx-service-image:4.2.0")
+  implementation("org.lynxsdk.lynx:lynx-service-log:4.2.0")
+  implementation("org.lynxsdk.lynx:lynx-service-http:4.2.0")
+  // XElement registry + the extended elements the Lynx bundle uses (input, svg).
+  // Without these the native host logs "No BehaviorController defined for class input/svg"
+  // and the elements render nothing.
+  implementation("org.lynxsdk.lynx:xelement:4.2.0") {
+    exclude(group = "org.lynxsdk.lynx")
+  }
+  implementation("org.lynxsdk.lynx:xelement-input:4.2.0")
+  implementation("org.lynxsdk.lynx:xelement-svg:4.2.0")
+  implementation("org.lynxsdk.lynx:xelement-blur-view:4.2.0")
+  implementation("com.facebook.fresco:fresco:2.3.0")
+  implementation("com.facebook.fresco:animated-gif:2.3.0")
+  implementation("com.facebook.fresco:animated-webp:2.3.0")
+  implementation("com.facebook.fresco:webpsupport:2.3.0")
+  implementation("com.facebook.fresco:animated-base:2.3.0")
 
   debugImplementation(libs.androidx.compose.ui.tooling)
 

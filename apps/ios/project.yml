@@ -1,0 +1,65 @@
+name: FrangeIOS
+options:
+  bundleIdPrefix: app.frange
+  deploymentTarget:
+    iOS: "27.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    IPHONEOS_DEPLOYMENT_TARGET: "27.0"
+    SWIFT_VERSION: "5.0"
+    TARGETED_DEVICE_FAMILY: "1,2"
+    GENERATE_INFOPLIST_FILE: NO
+    PRODUCT_BUNDLE_IDENTIFIER: app.frange.ios
+    INFOPLIST_KEY_CFBundleDisplayName: Interfrange
+    INFOPLIST_KEY_UILaunchScreen_Generation: YES
+    CODE_SIGNING_ALLOWED: NO
+    ENABLE_USER_SCRIPT_SANDBOXING: NO
+targets:
+  FrangeIOS:
+    type: application
+    platform: iOS
+    sources:
+      - path: FrangeIOS
+        excludes:
+          - Support/FrangeIOS-Bridging-Header.h
+      # The scanner is shared with the macOS/iOS Apple app verbatim — a file reference, not a
+      # copy, so fixes there apply here without edits drifting apart.
+      - path: ../apple/Frange/Views/QRScanner.swift
+      - path: ../apple/Frange/Assets.xcassets
+        buildPhase: resources
+      - path: Resources/main.lynx.bundle
+        buildPhase: resources
+    # An explicit Info.plist because App Transport Security and the local-network prompt cannot be
+    # expressed as INFOPLIST_KEY_* build settings. Without these two keys the app connects to nothing
+    # on a real phone: the bridge is plain HTTP on the LAN, which iOS otherwise blocks silently.
+    info:
+      path: FrangeIOS/Info.plist
+      properties:
+        CFBundleDisplayName: Interfrange
+        CFBundleShortVersionString: "1.1.29"
+        CFBundleVersion: "10129"
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+        NSLocalNetworkUsageDescription: Interfrange talks to your own bridge on this network — nothing leaves it.
+        NSCameraUsageDescription: Scan the pairing code shown on your PC, or take a photo to attach to a conversation.
+        CFBundleURLTypes:
+          - CFBundleURLName: app.frange.ios.pairing
+            CFBundleURLSchemes:
+              - hermescompanion
+              - hc
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.frange.ios
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        SWIFT_OBJC_BRIDGING_HEADER: FrangeIOS/Support/FrangeIOS-Bridging-Header.h
+        IPHONEOS_DEPLOYMENT_TARGET: "27.0"
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
+    scheme:
+      configure:
+        build:
+          targets:
+            FrangeIOS: all

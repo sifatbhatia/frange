@@ -48,7 +48,7 @@ public sealed class BrowserLiveView : UserControl
 
     private readonly Image _previewImage;
     private readonly TextBlock _placeholderText;
-    private readonly BlocksSpinner _liveSpinner;
+    private readonly BrandMotion _liveSpinner;
     private readonly TextBlock _doneIcon;
     private readonly TextBlock _statusLabel;
     private readonly TextBlock _urlLine;
@@ -84,7 +84,7 @@ public sealed class BrowserLiveView : UserControl
         _placeholderText = new TextBlock
         {
             Text = "Loading browser view…",
-            FontFamily = new FontFamily("Cascadia Mono, Consolas"),
+            FontFamily = Ui.Sans,
             FontSize = 12,
             Foreground = new SolidColorBrush(ColTextFaint),
             HorizontalAlignment = HorizontalAlignment.Center,
@@ -104,11 +104,11 @@ public sealed class BrowserLiveView : UserControl
             e.Handled = true;
         };
 
-        _liveSpinner = new BlocksSpinner { Size = 12, Visibility = Visibility.Collapsed };
+        _liveSpinner = new BrandMotion { Size = 16, Visibility = Visibility.Collapsed };
         _doneIcon = new TextBlock
         {
             Text = "✓",
-            FontFamily = new FontFamily("Cascadia Mono, Consolas"),
+            FontFamily = Ui.Sans,
             FontSize = 12,
             Foreground = new SolidColorBrush(ColSage),
             VerticalAlignment = VerticalAlignment.Center,
@@ -126,7 +126,7 @@ public sealed class BrowserLiveView : UserControl
         _urlLine = new TextBlock
         {
             Text = "",
-            FontFamily = new FontFamily("Cascadia Mono, Consolas"),
+            FontFamily = Ui.Sans,
             FontSize = 11,
             Foreground = new SolidColorBrush(ColTextFaint),
             TextTrimming = TextTrimming.CharacterEllipsis,
@@ -143,7 +143,7 @@ public sealed class BrowserLiveView : UserControl
             Content = "Control",
             Style = (Style)Application.Current.Resources["QuietButtonStyle"],
             Foreground = new SolidColorBrush(ColSky),
-            FontFamily = new FontFamily("Cascadia Mono, Consolas"),
+            FontFamily = Ui.Sans,
             FontSize = 12,
             Padding = new Thickness(8, 4, 8, 4),
             VerticalAlignment = VerticalAlignment.Center,
@@ -429,7 +429,7 @@ public sealed class BrowserLiveView : UserControl
     private static readonly Color ColSkyHover = Color.FromArgb(255, 0xA5, 0xC8, 0xEE);
     private static readonly Color ColScrim = Color.FromArgb(0xD9, 0x12, 0x11, 0x10);
 
-    private static readonly FontFamily Mono = new("Cascadia Mono, Consolas");
+    private static readonly FontFamily Mono = Ui.Sans;
 
     /// <summary>A flat, hairline-bordered control button: Sky label, stronger border on hover.</summary>
     private static Button TakeoverButton(string text, string tip, Action onClick)

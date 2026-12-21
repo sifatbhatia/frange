@@ -59,6 +59,7 @@ fun BotDetailScreen(
     livePresence: BotPresenceState?,
     onBack: () -> Unit,
     onOpenDm: () -> Unit,
+    embedded: Boolean = false,
 ) {
     val scope = rememberCoroutineScope()
     var skillsExpanded by remember { mutableStateOf(false) }
@@ -84,8 +85,7 @@ fun BotDetailScreen(
         Modifier
             .fillMaxSize()
             .background(Theme.canvas)
-            .statusBarsPadding()
-            .navigationBarsPadding()
+            .then(if (embedded) Modifier else Modifier.statusBarsPadding().navigationBarsPadding())
             .imePadding()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp, vertical = 12.dp),

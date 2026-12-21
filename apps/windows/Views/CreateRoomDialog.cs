@@ -10,7 +10,7 @@ namespace Hermes.Views;
 public static class CreateRoomDialog
 {
     private static Brush Res(string key) => (Brush)Application.Current.Resources[key];
-    private static FontFamily Mono => new("Cascadia Mono");
+    private static FontFamily Mono => Ui.Sans;
 
     private static TextBlock Header(string text) => new()
     {
@@ -36,7 +36,7 @@ public static class CreateRoomDialog
         var leadPanel = new StackPanel { Spacing = 2 };
         var leadSection = new StackPanel { Spacing = 6, Visibility = Visibility.Collapsed };
         var error = new TextBlock { FontSize = 13, Foreground = Res("HermesError"), TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
-        var spinner = new BlocksSpinner { Size = 14, Visibility = Visibility.Collapsed, VerticalAlignment = VerticalAlignment.Center };
+        var spinner = new BrandMotion { Size = 16, Visibility = Visibility.Collapsed, VerticalAlignment = VerticalAlignment.Center };
         var create = new Button
         {
             Style = (Style)Application.Current.Resources["QuietButtonStyle"],

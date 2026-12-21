@@ -69,7 +69,14 @@ class BridgeClient(
     private val token: String,
     val unauthorized: () -> Unit = {},
 ) {
-    fun terminalUrl(threadId: String): String = baseURL.trimEnd('/') + "/terminal#threadId=" + android.net.Uri.encode(threadId) + "&token=" + android.net.Uri.encode(token)
+    internal val terminalPage: String get() = baseURL.trimEnd('/') + "/terminal"
+
+    internal fun connectTerminal(view: android.webkit.WebView, threadId: String) {
+        val id = org.json.JSONObject.quote(threadId)
+        val key = org.json.JSONObject.quote(token)
+        val page = org.json.JSONObject.quote(terminalPage)
+        view.evaluateJavascript("if(location.href === $page) window.interfrangeConnect($id,$key)", null)
+    }
 
     /** Fetch a live browser JPEG/snapshot frame with optional ETag revalidation (returns null bytes on 304/204). */
     suspend fun browserLiveFrame(path: String, ifNoneMatch: String? = null): Pair<ByteArray?, String?> =

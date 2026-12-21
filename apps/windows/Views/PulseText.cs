@@ -41,12 +41,13 @@ public sealed class PulseText : UserControl
     public PulseText()
     {
         Content = _label;
+        Loaded += (_, _) => Update();
         Unloaded += (_, _) => Stop();
     }
 
     private void Update()
     {
-        if (IsPulsing && new UISettings().AnimationsEnabled) Start();
+        if (IsLoaded && IsPulsing && new UISettings().AnimationsEnabled) Start();
         else Stop();
     }
 
@@ -57,7 +58,7 @@ public sealed class PulseText : UserControl
         {
             From = 1,
             To = 0.45,
-            Duration = new Duration(TimeSpan.FromMilliseconds(1400)),
+            Duration = new Duration(TimeSpan.FromMilliseconds(700)), // one half of the 1400 ms working pulse
             AutoReverse = true,
             RepeatBehavior = RepeatBehavior.Forever,
             EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseInOut },

@@ -87,8 +87,11 @@ public partial class App : Application
     /// <param name="args">Details about the launch request and process.</param>
     protected override void OnLaunched(Microsoft.UI.Xaml.LaunchActivatedEventArgs args)
     {
-        Window = new MainWindow();
         DispatcherQueue = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
+        var main = new MainWindow();
+        Window = main;
+        Window.Activate();
+        var pairing = Task.Run(Services.Pairing.Load);
         Services.Notifications.Register();
         // A toast click can be what started the process: its thread id waits for the chat page.
         var activated = Microsoft.Windows.AppLifecycle.AppInstance.GetCurrent().GetActivatedEventArgs();
@@ -98,6 +101,6 @@ public partial class App : Application
         {
             Services.Notifications.PendingThreadId = threadId;
         }
-        Window.Activate();
+        _ = main.StartAsync(pairing);
     }
 }

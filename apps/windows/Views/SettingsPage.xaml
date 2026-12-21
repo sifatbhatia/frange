@@ -20,7 +20,7 @@
 
             <TextBlock FontSize="22" FontWeight="SemiBold" Foreground="{StaticResource HermesTextBright}" Text="Settings" />
 
-            <TextBlock Margin="0,24,0,4" FontSize="12" Foreground="{StaticResource HermesTextFaint}" Text="CONNECTION" />
+            <TextBlock AutomationProperties.AutomationId="SettingsConnectionHeading" Margin="0,24,0,4" FontSize="12" Foreground="{StaticResource HermesTextDim}" Text="connection" />
             <TextBlock x:Name="AddressText" FontSize="16" Foreground="{StaticResource HermesText}" IsTextSelectionEnabled="True" />
             <TextBlock x:Name="StatusText" FontSize="14" Foreground="{StaticResource HermesTextDim}" Text="Checking…" />
             <Button
@@ -35,7 +35,7 @@
                 <TextBlock
                     x:Name="PairErrorText"
                     FontSize="13"
-                    Foreground="{StaticResource HermesTextFaint}"
+                    Foreground="{StaticResource HermesTextDim}"
                     Text="This bridge can’t show a pairing code. Update it, or pair with the address and token."
                     TextWrapping="Wrap"
                     Visibility="Collapsed" />
@@ -54,7 +54,7 @@
                         Foreground="{StaticResource HermesTextDim}"
                         Text="Open Interfrange on your phone and scan this code. The phone has to reach this PC: the same Wi-Fi, or Tailscale on both."
                         TextWrapping="Wrap" />
-                    <TextBlock x:Name="PairAddressText" FontSize="13" Foreground="{StaticResource HermesTextFaint}" IsTextSelectionEnabled="True" />
+                    <TextBlock x:Name="PairAddressText" FontSize="13" Foreground="{StaticResource HermesTextDim}" IsTextSelectionEnabled="True" />
                     <ComboBox
                         x:Name="PairLinkPicker"
                         MinWidth="240"
@@ -102,7 +102,7 @@
                 <TextBlock FontSize="14" Foreground="{StaticResource HermesLink}" Text="Refresh a chat’s tools and prompt" />
             </Button>
 
-            <TextBlock Margin="0,28,0,4" FontSize="12" Foreground="{StaticResource HermesTextFaint}" Text="RESTART" />
+            <TextBlock Margin="0,28,0,4" FontFamily="{StaticResource FontSans}" FontSize="11" Foreground="{StaticResource HermesTextDim}" Text="restart" />
             <ToggleSwitch
                 x:Name="RestartResumeToggle"
                 OffContent="Off"
@@ -111,7 +111,7 @@
                 Header="Resume current chat after restart" />
             <TextBlock
                 FontSize="13"
-                Foreground="{StaticResource HermesTextFaint}"
+                Foreground="{StaticResource HermesTextDim}"
                 Text="Restart the Hermes gateway, then reopen this conversation."
                 TextWrapping="Wrap" />
             <Button
@@ -130,7 +130,7 @@
                 TextWrapping="Wrap"
                 Visibility="Collapsed" />
 
-            <TextBlock Margin="0,28,0,4" FontSize="12" Foreground="{StaticResource HermesTextFaint}" Text="SOUNDS" />
+            <TextBlock Margin="0,28,0,4" FontFamily="{StaticResource FontSans}" FontSize="11" Foreground="{StaticResource HermesTextDim}" Text="sounds" />
             <ToggleSwitch
                 x:Name="SoundsToggle"
                 OffContent="Off"
@@ -138,11 +138,11 @@
                 Toggled="OnSoundsToggled" />
             <TextBlock
                 FontSize="13"
-                Foreground="{StaticResource HermesTextFaint}"
+                Foreground="{StaticResource HermesTextDim}"
                 Text="A soft tick when you send, a chime when a reply finishes while you are in another window, and a bell when Hermes needs an answer."
                 TextWrapping="Wrap" />
 
-            <TextBlock Margin="0,28,0,4" FontSize="12" Foreground="{StaticResource HermesTextFaint}" Text="NOTIFICATIONS" />
+            <TextBlock Margin="0,28,0,4" FontFamily="{StaticResource FontSans}" FontSize="11" Foreground="{StaticResource HermesTextDim}" Text="notifications" />
             <ToggleSwitch
                 x:Name="NotificationsToggle"
                 OffContent="Off"
@@ -150,30 +150,30 @@
                 Toggled="OnNotificationsToggled" />
             <TextBlock
                 FontSize="13"
-                Foreground="{StaticResource HermesTextFaint}"
+                Foreground="{StaticResource HermesTextDim}"
                 Text="A toast when Hermes needs an answer or a reply finishes while Interfrange is behind another window. Clicking it opens the conversation."
                 TextWrapping="Wrap" />
 
-            <TextBlock Margin="0,28,0,4" FontSize="12" Foreground="{StaticResource HermesTextFaint}" Text="MACHINES &amp; HOST" />
+            <TextBlock Margin="0,28,0,4" FontFamily="{StaticResource FontSans}" FontSize="11" Foreground="{StaticResource HermesTextDim}" Text="MACHINES &amp; HOST" />
             <TextBlock x:Name="MachinesNote" FontSize="14" Foreground="{StaticResource HermesTextDim}" Text="Loading…" />
             <StackPanel x:Name="MachinesPanel" Spacing="8" />
 
-            <TextBlock x:Name="McpTitle" Margin="0,28,0,4" FontSize="12" Foreground="{StaticResource HermesTextFaint}" Text="MCP SERVERS" />
+            <TextBlock x:Name="McpTitle" Margin="0,28,0,4" FontFamily="{StaticResource FontSans}" FontSize="11" Foreground="{StaticResource HermesTextDim}" Text="mcp servers" />
             <TextBlock x:Name="McpNote" FontSize="14" Foreground="{StaticResource HermesTextDim}" Text="Loading…" />
             <StackPanel x:Name="McpPanel" Spacing="10" />
 
-            <TextBlock Margin="0,28,0,4" FontSize="12" Foreground="{StaticResource HermesTextFaint}" Text="SCHEDULED JOBS" />
+            <TextBlock Margin="0,28,0,4" FontFamily="{StaticResource FontSans}" FontSize="11" Foreground="{StaticResource HermesTextDim}" Text="scheduled jobs" />
             <TextBlock x:Name="JobsNote" FontSize="14" Foreground="{StaticResource HermesTextDim}" Text="Loading…" />
             <StackPanel x:Name="JobsPanel" Spacing="14" />
 
-            <TextBlock x:Name="SkillsTitle" Margin="0,28,0,4" FontSize="12" Foreground="{StaticResource HermesTextFaint}" Text="SKILLS" />
+            <TextBlock x:Name="SkillsTitle" Margin="0,28,0,4" FontFamily="{StaticResource FontSans}" FontSize="11" Foreground="{StaticResource HermesTextDim}" Text="skills" />
             <TextBlock x:Name="SkillsNote" FontSize="14" Foreground="{StaticResource HermesTextDim}" Text="Loading…" />
             <StackPanel x:Name="SkillsPanel" Spacing="14" />
 
             <TextBlock
                 Margin="0,28,0,0"
                 FontSize="13"
-                Foreground="{StaticResource HermesTextFaint}"
+                Foreground="{StaticResource HermesTextDim}"
                 Text="Ask Hermes to install or remove skills, change memory, or edit schedules — it takes effect everywhere."
                 TextWrapping="Wrap" />
         </StackPanel>

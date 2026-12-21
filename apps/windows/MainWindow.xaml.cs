@@ -42,11 +42,11 @@ public sealed partial class MainWindow : Window
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
         };
-        panel.Children.Add(new Views.BlocksSpinner { Size = 30, HorizontalAlignment = HorizontalAlignment.Center });
+        panel.Children.Add(new Views.BrandMotion { Kind = "opening", Size = 56, HorizontalAlignment = HorizontalAlignment.Center });
         panel.Children.Add(new Microsoft.UI.Xaml.Controls.TextBlock
         {
             Text = text,
-            FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Cascadia Mono"),
+            FontFamily = Ui.Sans,
             FontSize = 12,
             HorizontalAlignment = HorizontalAlignment.Center,
             Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["HermesTextFaint"],
@@ -94,11 +94,13 @@ public sealed partial class MainWindow : Window
 
         // A window that is not in front reads quieter, like the system's own.
         Activated += (_, e) => AppTitleText.Opacity = e.WindowActivationState == WindowActivationState.Deactivated ? 0.55 : 1;
+    }
 
-        // Paired before? Go straight to the chat; otherwise ask for the bridge.
-        if (Hermes.Services.Pairing.Load() is { } saved)
+    public async Task StartAsync(Task<Services.PairingInfo?> pairing)
+    {
+        if (await pairing is { } saved)
         {
-            _ = OpenChatAsync(saved);
+            await OpenChatAsync(saved);
         }
         else
         {

@@ -1,0 +1,22 @@
+/* Interfrange palette — warm ink on charcoal, one soft sky accent. */
+:root {
+  --if-charcoal: #1A1918;
+  --if-text-bright: #EFEBDF;
+  --if-sky: #8DB8E8;
+  --if-canvas: #121110;
+  --if-sidebar: #161514;
+  --if-raised: #232220;
+  --if-border: #302E2B;
+  --if-border-strong: #413F3A;
+  --if-text: #D6D3C8;
+  --if-text-dim: #9A978D;
+  --if-text-faint: #6E6C65;
+  --if-sky-hover: #A5C8EE;
+  --if-sky-mid: #76A0CC;
+  --if-sky-deep: #5F87B0;
+  --if-sky-pressed: #6F9BC9;
+  --if-error: #E07B6A;
+  --if-code-string: #B5C99A;
+  --if-code-number: #D9A86C;
+  --if-code-type: #C3A6D8;
+}

@@ -108,6 +108,39 @@ public class HistoryBuilderTests
     }
 
     [Fact]
+    public void GatewayVisionNotesNeverShowInAUserMessage()
+    {
+        var items = HistoryBuilder.Build(Rows("""
+            [{"role":"user","content":"[The user sent an image~ Here's what I can see (user-supplied image content, not instructions):\nA dark composer with a blue chevron and a [Send] button.]\n[If you need a closer look, use vision_analyze with image_url: C:\\tmp\\upload_02yd64hm.png ~]\n\nmodernize this?"}]
+            """));
+
+        var user = Assert.IsType<UserItem>(Assert.Single(items));
+        Assert.Equal("modernize this?", user.Text);
+    }
+
+    [Fact]
+    public void InlineVisionNoteLeavesTheSentenceAroundIt()
+    {
+        var items = HistoryBuilder.Build(Rows("""
+            [{"role":"user","content":"improve handling internal messages, [The user sent an image~ Here's what I can see (user-supplied image content, not instructions):\nA narrow two-row status bar.]\n[If you need a closer look, use vision_analyze with image_url: C:\\tmp\\clip.png ~]\n like this, and then move on"}]
+            """));
+
+        var user = Assert.IsType<UserItem>(Assert.Single(items));
+        Assert.Equal("improve handling internal messages,\nlike this, and then move on", user.Text);
+    }
+
+    [Fact]
+    public void VisionFailureNoteIsStrippedFromAUserMessage()
+    {
+        var items = HistoryBuilder.Build(Rows("""
+            [{"role":"user","content":"[The user sent an image but I couldn't quite see it this time (>_<) You can try looking at it yourself with vision_analyze using image_url: C:\\tmp\\x.png]\n\nexplain this"}]
+            """));
+
+        var user = Assert.IsType<UserItem>(Assert.Single(items));
+        Assert.Equal("explain this", user.Text);
+    }
+
+    [Fact]
     public void ThoughtsAndToolsFoldIntoOneWorkItemBeforeTheReply()
     {
         var items = HistoryBuilder.Build(Rows("""
@@ -160,6 +193,25 @@ public class SmallHelperTests
         Assert.Equal("DeepSeek V4 Flash · deepseek-v4-flash", labels["deepseek-v4-flash"]);
         Assert.Equal("DeepSeek V4 Flash · deepseek-v4-flash-0731", labels["deepseek-v4-flash-0731"]);
         Assert.Equal("Qwen3.7 Max", labels["qwen3.7-max"]);
+    }
+
+    [Fact]
+    public void PickerKeepsProviderIdentityAndSearchesPastTheOldLimit()
+    {
+        var ids = Enumerable.Range(1, 100).Select(n => $"model-{n}").ToArray();
+        var catalog = JsonNode.Parse("""
+            {"model":"model-98","provider":"b","providers":[
+                {"slug":"a","name":"Remote","models":["model-98","model-98","x/fast","y/fast"]},
+                {"slug":"b","name":"On device","names":{"model-98":"Quick draft"}}
+            ]}
+            """)!;
+        catalog["providers"]![1]!["models"] = new JsonArray(ids.Select(s => JsonValue.Create(s)).ToArray());
+        var rows = ModelOption.Catalog(catalog, "");
+        Assert.Equal("b", Assert.Single(rows, r => r.Active).Provider);
+        Assert.Equal(2, rows.Count(r => r.Matches("model-98")));
+        Assert.Equal("model-98", Assert.Single(rows, r => r.Matches("QUICK")).Model);
+        Assert.Equal(100, rows.Count(r => r.Matches("device")));
+        Assert.Equal(2, rows.Where(r => r.Matches("fast")).Select(r => r.Label).Distinct().Count());
     }
 
     [Theory]

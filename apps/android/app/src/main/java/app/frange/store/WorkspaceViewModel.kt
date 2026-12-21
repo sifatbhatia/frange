@@ -17,7 +17,7 @@ class WorkspaceViewModel(val client: BridgeClient, settings: SettingsModel) : Vi
     val chat = ChatModel(client, settings, viewModelScope)
 
     // Single sync owner (I4): the push stream and the quiet backstop are scheduled here,
-    // once — the sidebar and the chat surface only render what this already loaded.
+    // once, for both shells — the classic sidebar and the experimental Chats tab only render.
     private var syncJob: Job? = null
     private var sseDown = true
 

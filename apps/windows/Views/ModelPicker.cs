@@ -1,12 +1,14 @@
 using System.Text.Json.Nodes;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Hermes.Services;
+using Windows.System;
 
 namespace Hermes.Views;
 
-/// <summary>A searchable list of every model, grouped by provider. Returns the choice, or null if dismissed.</summary>
+/// <summary>One virtualized catalogue for chat, default models and explicit Fusion pairing.</summary>
 public static class ModelPicker
 {
     public sealed record PickResult(
@@ -15,208 +17,208 @@ public static class ModelPicker
         string? SidekickModel = null,
         string? SidekickProvider = null);
 
-    private sealed record Choice(string Model, string? Provider);
-
-    private const int PerProviderCap = 60;
-
     private static Brush Res(string key) => (Brush)Application.Current.Resources[key];
 
-    /// <param name="refresh">Re-asks every provider for its live list (slow); null hides the Refresh button.</param>
-    public static async Task<PickResult?> PickAsync(XamlRoot root, JsonNode options, string currentModel, string? agentName = null, bool fusionActive = false, Func<Task<JsonNode>>? refresh = null, JsonNode? fusionStatus = null, bool showFusion = false, string? title = null)
+    private static Button Action(string label, string glyph)
     {
-        PickResult? picked = null;
-        var fusionStep = 0; // 0 = normal, 1 = pick custom lead, 2 = pick custom sidekick
-        Choice? customLead = null;
-        var search = new TextBox { PlaceholderText = "Search models", Margin = new Thickness(0, 0, 0, 10) };
-        var list = new ListView { SelectionMode = ListViewSelectionMode.Single, MaxHeight = 420 };
-        var providers = (options["providers"]?.AsArray() ?? []).Where(p => p is not null).Cast<JsonNode>().ToList();
-        var current = options["model"]?.GetValue<string>() ?? currentModel;
-        // Agent threads pass "<agent> · <display name>" as the current label; match raw value or display name.
-        var currentDisplay = currentModel.Contains("· ") ? currentModel[(currentModel.IndexOf("· ") + 2)..] : currentModel;
-
-        var refreshing = new StackPanel
+        var button = new Button
         {
-            Orientation = Orientation.Horizontal,
-            Spacing = 8,
-            Margin = new Thickness(0, 0, 0, 10),
-            Visibility = Visibility.Collapsed,
-            Children =
-            {
-                new BlocksSpinner { Size = 14, VerticalAlignment = VerticalAlignment.Center },
-                new TextBlock { Text = "Refreshing providers…", FontSize = 12, FontFamily = new FontFamily("Cascadia Mono"), Foreground = Res("HermesTextDim"), VerticalAlignment = VerticalAlignment.Center },
-            },
-        };
-        var refreshError = new TextBlock { FontSize = 13, Foreground = Res("HermesError"), Margin = new Thickness(0, 0, 0, 8), Visibility = Visibility.Collapsed };
-        var refreshButton = new Button
-        {
-            Content = new TextBlock { Text = "Refresh", FontSize = 13, FontFamily = new FontFamily("Cascadia Mono"), Foreground = Res("HermesTextDim") },
             Style = (Style)Application.Current.Resources["QuietButtonStyle"],
-            Padding = new Thickness(8, 2, 0, 2),
-            VerticalAlignment = VerticalAlignment.Center,
-            Visibility = refresh is null ? Visibility.Collapsed : Visibility.Visible,
-        };
-        var searchRow = new Grid { Margin = new Thickness(0, 0, 0, 10), ColumnSpacing = 8 };
-        searchRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        searchRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        search.Margin = new Thickness(0);
-        searchRow.Children.Add(search);
-        Grid.SetColumn(refreshButton, 1);
-        searchRow.Children.Add(refreshButton);
-
-        var pair = fusionStatus?["defaults"];
-        var available = fusionStatus?["available"]?.GetValue<bool>() == true;
-        var pairLabel = pair is null ? "Hermes pair is not configured." :
-            $"Hermes pair: {ModelNames.Pretty(pair["lead"]?["model"]?.GetValue<string>())} + {ModelNames.Pretty(pair["sidekick"]?["model"]?.GetValue<string>())}";
-        var usePair = new Button { Content = "Use Hermes pair", IsEnabled = pair is not null && available };
-        var customPair = new Button { Content = "Choose other Fusion models", IsEnabled = available };
-        var fusionStepBanner = new TextBlock
-        {
-            FontSize = 13,
+            Padding = new Thickness(8, 7, 8, 7),
             Foreground = Res("HermesLink"),
-            TextWrapping = TextWrapping.Wrap,
-            Margin = new Thickness(0, 0, 0, 8),
-            Visibility = Visibility.Collapsed,
-        };
-        var fusionPanel = new StackPanel
-        {
-            Spacing = 6, Margin = new Thickness(0, 0, 0, 12),
-            Visibility = showFusion ? Visibility.Visible : Visibility.Collapsed,
-            Children =
+            Content = new StackPanel
             {
-                new TextBlock { Text = "Fusion routing", FontSize = 15, Foreground = Res("HermesTextBright") },
-                new TextBlock { Text = pairLabel, FontSize = 13, Foreground = Res("HermesTextDim"), TextWrapping = TextWrapping.Wrap },
-                new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { usePair, customPair } },
-                new TextBlock { Text = fusionStatus is null ? "Couldn’t check Fusion setup." : available ? "The request and recent chat context are sent to OpenRouter for classification." : "Add an OpenRouter key to the bridge to enable routing.",
-                    FontSize = 12, Foreground = Res("HermesTextDim"), TextWrapping = TextWrapping.Wrap },
+                Orientation = Orientation.Horizontal, Spacing = 7,
+                Children =
+                {
+                    new FontIcon { Glyph = glyph, FontSize = 13 },
+                    new TextBlock { Text = label, FontFamily = Ui.Sans, FontSize = 13 },
+                },
             },
         };
+        AutomationProperties.SetName(button, label);
+        return button;
+    }
 
+    public static async Task<PickResult?> PickAsync(XamlRoot root, JsonNode? options, string currentModel,
+        Func<bool, CancellationToken, Task<JsonNode>>? load = null,
+        Func<CancellationToken, Task<JsonNode>>? fusion = null, bool fusionActive = false, string title = "Choose a model")
+    {
+        using var lifetime = new CancellationTokenSource();
+        var token = lifetime.Token;
+        PickResult? picked = null;
+        ModelOption[] catalog = [];
+        ModelOption? lead = null;
+        var pairing = false;
+        var search = new TextBox
+        {
+            PlaceholderText = "Search models or providers", FontFamily = Ui.Sans,
+            Background = Res("HermesCanvas"), BorderBrush = Res("HermesBorderStrong"),
+            Padding = new Thickness(12, 9, 12, 9), CornerRadius = new CornerRadius(8),
+        };
+        AutomationProperties.SetName(search, "Search models or providers");
+        var list = new ListView
+        {
+            IsItemClickEnabled = true, SelectionMode = ListViewSelectionMode.None,
+            ItemTemplate = (DataTemplate)Application.Current.Resources["ModelOptionTemplate"],
+            Height = Math.Clamp(root.Size.Height - 275, 110, 352),
+        };
+        var status = new TextBlock { FontFamily = Ui.Sans, FontSize = 12, Foreground = Res("HermesTextDim"), VerticalAlignment = VerticalAlignment.Center };
+        var refresh = Action("Refresh", "\uE72C");
+        refresh.Visibility = Ui.Show(load is not null);
+        refresh.HorizontalAlignment = HorizontalAlignment.Right;
+        var toolbar = new Grid { Children = { status, refresh } };
+        var route = Action(fusionActive ? "Fusion is on" : "Set up Fusion", "\uE8FD");
+        route.Visibility = Ui.Show(fusion is not null);
+        var back = Action("Back to models", "\uE72B");
+        back.Visibility = Visibility.Collapsed;
+        var note = new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = Res("HermesTextDim"), FontSize = 13 };
+        var usePair = Action("Use Hermes pair", "\uE73E");
+        var custom = Action("Choose a different pair", "\uE8FD");
+        var setup = new StackPanel { Spacing = 12, Visibility = Visibility.Collapsed, Children = { note, usePair, custom } };
+        var models = new StackPanel { Spacing = 4, Children = { search, toolbar, list, route } };
         var dialog = new ContentDialog
         {
-            XamlRoot = root,
-            Title = title ?? "Choose a model",
-            CloseButtonText = "Close",
-            DefaultButton = ContentDialogButton.None,
-            Background = Res("HermesRaised"),
-            Content = new StackPanel { Width = 460, Children =
-            {
-                new TextBlock { Text = "Fusion selects a model for each request. The selected model can delegate work.", FontSize = 13,
-                    Foreground = Res("HermesTextDim"), TextWrapping = TextWrapping.Wrap,
-                    Margin = new Thickness(0, 0, 0, 10), Visibility = fusionActive ? Visibility.Visible : Visibility.Collapsed },
-                fusionStepBanner, fusionPanel, searchRow, refreshing, refreshError, list,
-            } },
+            XamlRoot = root, Title = title, Background = Res("HermesBg"), CloseButtonText = "Cancel",
+            Content = new StackPanel { Width = Math.Clamp(root.Size.Width - 102, 208, 452), Spacing = 10, Children = { models, setup, back } },
         };
-
-        usePair.Click += (_, _) => { picked = new PickResult("__fusion_defaults__", null); dialog.Hide(); };
-        customPair.Click += (_, _) =>
+        var busy = false;
+        var failed = false;
+        void Filter()
         {
-            fusionStep = 1;
-            customLead = null;
-            fusionPanel.Visibility = Visibility.Collapsed;
-            dialog.Title = "Choose Fusion lead (1/2)";
-            fusionStepBanner.Text = "Step 1 of 2 — select the lead model from the list below.";
-            fusionStepBanner.Visibility = Visibility.Visible;
-            search.Text = "";
-            list.SelectedIndex = -1;
-        };
+            var query = search.Text.Trim();
+            var rows = catalog.Where(m => (!pairing || m.Provider.Length > 0) && m.Matches(query)).ToArray();
+            list.ItemsSource = rows;
+            if (rows.Length > 0) list.ScrollIntoView(rows[0]);
+            if (!busy && !failed)
+                status.Text = rows.Length switch { 0 => "No matching models", 1 => "1 model", _ => $"{rows.Length:N0} models" };
+        }
 
-        var running = false;
-        refreshButton.Click += async (_, _) =>
+        async Task Populate(bool force)
         {
-            if (running || refresh is null) return;
-            running = true;
-            refreshButton.IsEnabled = false;
-            refreshError.Visibility = Visibility.Collapsed;
-            refreshing.Visibility = Visibility.Visible;
+            if (busy || token.IsCancellationRequested) return;
+            busy = true;
+            failed = false;
+            refresh.IsEnabled = false;
+            status.Foreground = Res("HermesTextDim");
+            status.Text = force ? "Refreshing providers..." : "Loading models...";
             try
             {
-                var fresh = await refresh();
-                providers.Clear();
-                foreach (var provider in (fresh["providers"]?.AsArray() ?? []).Where(p => p is not null)) providers.Add(provider!);
-                Fill();
+                var data = !force && options is not null ? options : await load!(force, token);
+                var rows = await Task.Run(() => ModelOption.Catalog(data, currentModel), token);
+                if (token.IsCancellationRequested) return;
+                catalog = rows;
+                busy = false;
+                Filter();
             }
-            catch (Exception ex)
+            catch (Exception ex) when (!token.IsCancellationRequested)
             {
-                refreshError.Text = ex.Message;
-                refreshError.Visibility = Visibility.Visible;
+                failed = true;
+                status.Text = "Could not load models. Try again.";
+                status.Foreground = Res("HermesError");
+                ToolTipService.SetToolTip(status, ex.Message);
             }
+            catch (Exception) when (token.IsCancellationRequested) { }
             finally
             {
-                running = false;
-                refreshing.Visibility = Visibility.Collapsed;
-                refreshButton.IsEnabled = true;
-            }
-        };
-
-        void Fill()
-        {
-            list.Items.Clear();
-            var query = search.Text.Trim();
-            foreach (var provider in providers)
-            {
-                var slug = provider["slug"]?.GetValue<string>() ?? "";
-                var name = provider["name"]?.GetValue<string>() ?? slug;
-                var names = provider["names"] as JsonObject;
-                var models = (provider["models"]?.AsArray() ?? []).Select(m => m?.GetValue<string>()).Where(m => !string.IsNullOrEmpty(m)).Cast<string>().ToList();
-                var labels = ModelNames.Labels(models, m => names?[m]?.GetValue<string>());
-                string Display(string m) => labels.TryGetValue(m, out var label) ? label : ModelNames.Pretty(m);
-                var shown = query.Length == 0
-                    ? models.Take(PerProviderCap).ToList()
-                    : models.Where(m => m.Contains(query, StringComparison.OrdinalIgnoreCase) || Display(m).Contains(query, StringComparison.OrdinalIgnoreCase)).Take(PerProviderCap).ToList();
-                if (shown.Count == 0) continue;
-
-                list.Items.Add(new ListViewItem
-                {
-                    IsHitTestVisible = false,
-                    Padding = new Thickness(12, 14, 12, 4),
-                    Content = new TextBlock { Text = name, FontSize = 12, Foreground = Res("HermesTextFaint") },
-                });
-                foreach (var model in shown)
-                {
-                    var active = model == current || model == currentDisplay || Display(model) == current || Display(model) == currentDisplay;
-                    var row = new Grid();
-                    row.Children.Add(new TextBlock { Text = Display(model), FontSize = 15, Foreground = Res(active ? "HermesTextBright" : "HermesText") });
-                    if (active) row.Children.Add(new FontIcon { Glyph = "\uE73E", FontSize = 13, HorizontalAlignment = HorizontalAlignment.Right, Foreground = Res("HermesLink") });
-                    list.Items.Add(new ListViewItem { Tag = new Choice(model, slug), Padding = new Thickness(12, 8, 12, 8), CornerRadius = new CornerRadius(8), Content = row });
-                }
-            }
-            if (list.Items.Count == 0)
-            {
-                var empty = providers.Count == 0
-                    ? agentName is not null ? $"{agentName} doesn't offer a model choice." : "No models available."
-                    : "No models match.";
-                list.Items.Add(new ListViewItem { IsHitTestVisible = false, Content = new TextBlock { Text = empty, Foreground = Res("HermesTextDim") } });
+                busy = false;
+                if (!token.IsCancellationRequested) refresh.IsEnabled = true;
             }
         }
 
-        search.TextChanged += (_, _) => Fill();
-        // Selecting a row (mouse, touch, or arrow keys and Enter) is the choice. Headers carry no tag, so they never pick.
-        list.SelectionChanged += (_, _) =>
+        void Finish(PickResult choice)
         {
-            if (list.SelectedItem is not ListViewItem { Tag: Choice choice }) return;
-            if (fusionStep == 1)
-            {
-                if (string.IsNullOrWhiteSpace(choice.Provider)) return;
-                customLead = choice;
-                fusionStep = 2;
-                dialog.Title = "Choose Fusion sidekick (2/2)";
-                fusionStepBanner.Text = $"Lead: {ModelNames.Pretty(choice.Model)} · Step 2 of 2 — select the sidekick model.";
-                search.Text = "";
-                list.SelectedIndex = -1;
-                return;
-            }
-            if (fusionStep == 2 && customLead is not null)
-            {
-                if (string.IsNullOrWhiteSpace(choice.Provider)) return;
-                picked = new PickResult(customLead.Model, customLead.Provider, choice.Model, choice.Provider);
-                dialog.Hide();
-                return;
-            }
-            picked = new PickResult(choice.Model, choice.Provider);
+            picked = choice;
             dialog.Hide();
+        }
+
+        void Choose(ModelOption option)
+        {
+            if (!pairing) Finish(new(option.Model, option.Provider));
+            else if (lead is not null) Finish(new(lead.Model, lead.Provider, option.Model, option.Provider));
+            else
+            {
+                lead = option;
+                dialog.Title = "Choose a sidekick";
+                search.Text = "";
+                search.Focus(FocusState.Programmatic);
+                ToolTipService.SetToolTip(back, $"Lead: {lead.Label}");
+            }
+        }
+
+        search.TextChanged += (_, _) => Filter();
+        search.KeyDown += (_, e) =>
+        {
+            if (list.Items.Count == 0) return;
+            if (e.Key == VirtualKey.Down) { e.Handled = true; list.Focus(FocusState.Keyboard); }
+            if (e.Key == VirtualKey.Enter && search.Text.Trim().Length > 0 && list.Items[0] is ModelOption option)
+            {
+                e.Handled = true;
+                Choose(option);
+            }
         };
-        Fill();
-        await dialog.ShowAsync();
+        list.ItemClick += (_, e) => Choose((ModelOption)e.ClickedItem);
+        refresh.Click += async (_, _) => await Populate(true);
+        var routeRequest = 0;
+        PickResult? defaults = null;
+        route.Click += async (_, _) =>
+        {
+            if (fusion is null) return;
+            var ticket = ++routeRequest;
+            dialog.Title = "Fusion routing";
+            models.Visibility = Visibility.Collapsed;
+            setup.Visibility = back.Visibility = Visibility.Visible;
+            usePair.Visibility = custom.Visibility = Visibility.Collapsed;
+            note.Text = "Checking Fusion...";
+            try
+            {
+                var config = await fusion(token);
+                if (token.IsCancellationRequested || ticket != routeRequest) return;
+                if (config["available"]?.GetValue<bool>() != true)
+                {
+                    note.Text = "Add an OpenRouter key on your PC to use Fusion.";
+                    return;
+                }
+                note.Text = "Fusion sends your request and recent context to OpenRouter to choose between a lead and a sidekick.";
+                custom.Visibility = Visibility.Visible;
+                var pair = config["defaults"];
+                if (pair?["lead"]?["model"]?.GetValue<string>() is { Length: > 0 } first &&
+                    pair["lead"]?["provider"]?.GetValue<string>() is { Length: > 0 } firstProvider &&
+                    pair["sidekick"]?["model"]?.GetValue<string>() is { Length: > 0 } second &&
+                    pair["sidekick"]?["provider"]?.GetValue<string>() is { Length: > 0 } secondProvider)
+                {
+                    defaults = new(first, firstProvider, second, secondProvider);
+                    note.Text += $"\n\nLead: {ModelNames.Pretty(first)}\nSidekick: {ModelNames.Pretty(second)}";
+                    usePair.Visibility = Visibility.Visible;
+                }
+            }
+            catch (Exception)
+            {
+                if (!token.IsCancellationRequested && ticket == routeRequest) note.Text = "Could not check Fusion. Go back and try again.";
+            }
+        };
+        usePair.Click += (_, _) => { if (defaults is not null) Finish(defaults); };
+        void ShowModels(bool pair)
+        {
+            routeRequest++;
+            pairing = pair;
+            lead = null;
+            dialog.Title = pairing ? "Choose a lead" : title;
+            setup.Visibility = Visibility.Collapsed;
+            models.Visibility = Visibility.Visible;
+            back.Visibility = Ui.Show(pairing);
+            route.Visibility = Ui.Show(!pairing);
+            search.Text = "";
+            Filter();
+            search.Focus(FocusState.Programmatic);
+        }
+        custom.Click += (_, _) => ShowModels(true);
+        back.Click += (_, _) => ShowModels(false);
+        dialog.Opened += (_, _) => search.Focus(FocusState.Programmatic);
+        dialog.Closing += (_, _) => lifetime.Cancel();
+        var shown = dialog.ShowAsync();
+        _ = Populate(false);
+        await shown;
         return picked;
     }
 }

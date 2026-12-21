@@ -29,3 +29,8 @@ __pycache__/
 # Rust build output
 apps/edge/target/
 
+
+# Copied from apps/lynx/dist at build time, never committed.
+apps/android/app/src/main/assets/main.lynx.bundle
+apps/android/app/src/main/assets/main.lynx
+apps/ios/Resources/main.lynx.bundle

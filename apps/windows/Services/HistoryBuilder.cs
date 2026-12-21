@@ -53,6 +53,61 @@ public static partial class HistoryBuilder
     [GeneratedRegex(@"\n*\[Companion app\][^\n]*")]
     private static partial Regex CompanionNote();
 
+    // Model-facing vision scaffolding the gateway injects into a user turn when an image arrives:
+    // the auto-description + its vision_analyze hint, a standalone hint, and the failure notes.
+    // They are addressed to the model; the bubble shows the caption and the image (the gateway's
+    // `_clean_user_message` strips the same blocks server-side, this keeps old rows clean too).
+    [GeneratedRegex(@"\[The (?:user|assistant) (?:sent an image~ Here's what I can see|attached an image\. Here's what it contains)[^\n]*\n")]
+    private static partial Regex VisionNoteHead();
+
+    [GeneratedRegex(@"\n\[If you need a closer look, use vision_analyze with image_url:[^\n]*?\]")]
+    private static partial Regex VisionCloserLook();
+
+    [GeneratedRegex(@"\s*\[If you need a closer look, use vision_analyze with image_url:[^\n]*?\]")]
+    private static partial Regex VisionHintOnly();
+
+    [GeneratedRegex(@"\]\s*(?:\n|$)")]
+    private static partial Regex VisionNoteEnd();
+
+    [GeneratedRegex(@"\[The (?:user|assistant) (?:sent|attached) an image but [^\n]*?\]")]
+    private static partial Regex VisionFailedNote();
+
+    /// <summary>Drops gateway vision notes (image descriptions + vision_analyze hints) from user text.</summary>
+    public static string StripVisionNotes(string text)
+    {
+        var s = text;
+        while (true)
+        {
+            var head = VisionNoteHead().Match(s);
+            if (!head.Success) break;
+            var from = head.Index + head.Length;
+            var hint = VisionCloserLook().Match(s, from);
+            int end;
+            if (hint.Success && s[from..hint.Index].TrimEnd().EndsWith(']')) end = hint.Index + hint.Length;
+            else
+            {
+                var e = VisionNoteEnd().Match(s, from);
+                end = e.Success ? e.Index + e.Length : s.Length;
+            }
+            s = SpliceOut(s, head.Index, end);
+        }
+        s = VisionHintOnly().Replace(s, "");
+        s = VisionFailedNote().Replace(s, "");
+        return s;
+    }
+
+    private static string SpliceOut(string text, int start, int end)
+    {
+        var left = text[..start].TrimEnd(' ', '\t');
+        var right = text[end..].TrimStart(' ', '\t');
+        if (left.Length == 0) return right.TrimStart('\n');
+        if (right.Length == 0) return left;
+        if (right.StartsWith("\n\n", StringComparison.Ordinal)) return left + right;
+        if (right.StartsWith('\n')) return left + "\n" + right.TrimStart('\n', ' ', '\t');
+        if (left.EndsWith('\n')) return left + right;
+        return left + " " + right;
+    }
+
     [GeneratedRegex(@"\n*---\s*Attached Context\s*---")]
     private static partial Regex ContextMarker();
 
@@ -131,12 +186,18 @@ public static partial class HistoryBuilder
                 case "user":
                 {
                     CloseWork(at);
-                    var (body, files, media) = SplitAttachmentRefs(CompanionNote().Replace(content, ""));
+                    var (body, files, media) = SplitAttachmentRefs(StripVisionNotes(CompanionNote().Replace(content, "")));
                     if (body.Length > 0 || files.Count > 0 || media.Count > 0) items.Add(new UserItem { Text = body, Files = files, Media = media, MessageId = m["id"]?.GetValue<string>(), Reactions = ReactionsOf(m["reactions"]) });
                     break;
                 }
                 case "assistant":
                 {
+                    // A stored message may include both the lead-in and its tool calls.
+                    if (content.Trim().Length > 0)
+                    {
+                        CloseWork(at);
+                        items.Add(new AssistantItem { MessageId = m["id"]?.GetValue<string>() ?? Guid.NewGuid().ToString(), Text = content });
+                    }
                     foreach (var call in m["toolCalls"]?.AsArray() ?? [])
                     {
                         var name = call?["function"]?["name"]?.GetValue<string>() ?? "tool";
@@ -145,11 +206,6 @@ public static partial class HistoryBuilder
                         var entry = new WorkEntry { IsTool = true, CallId = id, Name = name, Text = call?["function"]?["arguments"]?.GetValue<string>() ?? "", Done = true };
                         tools[id] = entry;
                         Ensure(at).Entries.Add(entry);
-                    }
-                    if (content.Trim().Length > 0)
-                    {
-                        CloseWork(at);
-                        items.Add(new AssistantItem { MessageId = m["id"]?.GetValue<string>() ?? Guid.NewGuid().ToString(), Text = content });
                     }
                     break;
                 }
