@@ -1,6 +1,6 @@
 name: Release
 
-# Manual runs only build. Publishing and optional signing require a tag push.
+# Manual runs only build. Tag releases require trusted Windows signing.
 # The separate SwiftUI/Mac project keeps its own checks in apple.yml.
 
 on:
@@ -35,7 +35,10 @@ jobs:
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           if [[ "$GITHUB_EVENT_NAME" == push ]]; then
             test "$GITHUB_REF_NAME" = "v$version"
-            [[ "$SIGN" == true || "$SIGN" == false ]]
+            if [[ "$SIGN" != true ]]; then
+              echo "::error::Windows signing is required for public releases. Run the workflow manually for unsigned verification."
+              exit 1
+            fi
           else
             SIGN=false
           fi
@@ -279,8 +282,8 @@ jobs:
 
   release:
     name: GitHub release
-    needs: [version, verify]
-    if: "!cancelled() && github.event_name == 'push' && needs.verify.result == 'success'"
+    needs: [sign, verify]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && needs.sign.result == 'success' && needs.verify.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -294,18 +297,16 @@ jobs:
       - name: Create a prerelease without replacing assets from a previous run
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          SIGN: ${{ needs.version.outputs.sign }}
         run: |
           (cd assets && sha256sum --strict -c SHA256SUMS)
-          WINDOWS_NOTE="Unsigned MSIX for verification only. Requires a trusted signature before installation."
-          if [[ "$SIGN" == true ]]; then WINDOWS_NOTE="Signed and timestamped MSIX."; fi
+          test -s "assets/Interfrange-$GITHUB_REF_NAME-win-x64.msix"
           gh release create "$GITHUB_REF_NAME" assets/* --repo "$GITHUB_REPOSITORY" \
             --verify-tag --prerelease --title "Interfrange $GITHUB_REF_NAME" \
             --notes "Rooms, session-specific agent models, streaming comparison controls and opt-in phone access through OpenTunnel. Private pairing is still available.
 
           - Android 9+: debug APK (Interfrange Lynx, installed alongside the regular app).
           - iOS 27+: unsigned IPA. Sign with a provisioning profile before installing.
-          - Windows x64: $WINDOWS_NOTE
+          - Windows x64: signed and timestamped MSIX.
           - Web: serve the extracted ZIP over trusted HTTPS or on loopback.
 
           A compatible Hermes gateway is required. Windows includes an optional device gateway helper that requires Node.js. No pairing data or signing keys are bundled."

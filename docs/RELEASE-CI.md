@@ -20,11 +20,11 @@ Before tagging, match `X.Y.Z` across `apps/web/package.json` and its lockfile,
 iOS `CFBundleVersion`. Check the source tree includes the new client files; ignored
 build outputs and local credentials must not be added.
 
-Push only the reviewed tag. This publishes the tagged source and starts the Release
-workflow. The final job uses GitHub's built-in `GITHUB_TOKEN` and creates a public
-**prerelease** after all four packages pass verification. Windows signing is
-opt-in. Without it, the MSIX is labelled `-unsigned` for verification only.
-If signing is enabled, a missing or failed signature blocks publication.
+Confirm Windows distribution signing is configured before pushing a reviewed
+tag. A tag publishes the tagged source immediately and starts the Release
+workflow. The final job uses GitHub's built-in `GITHUB_TOKEN` to create a public
+**prerelease** only after signing and package verification both succeed.
+Manual runs label the review-only MSIX `-unsigned` and never publish it.
 
 The `static-site` artifact contains `site.zip` for separate review. This includes
 the homepage, guide, web pairing client and hosting headers, not the device
@@ -43,7 +43,7 @@ If the source needs correcting, use a new version instead of moving a published 
 | Job | Runner | Tests run first | Asset attached to the release |
 | --- | --- | --- | --- |
 | `android` | `ubuntu-latest` | Lynx + Gradle unit tests, assemble, lint and asset comparison | `Interfrange-<tag>-android.apk` |
-| `windows` | `windows-latest` | .NET 10 Release tests, loopback device pairing, untrimmed MSIX and embedded helper comparison | `Interfrange-<tag>-win-x64-unsigned.msix` or `Interfrange-<tag>-win-x64.msix` when signed |
+| `windows` | `windows-latest` | .NET 10 Release tests, loopback device pairing, untrimmed MSIX and embedded helper comparison | `Interfrange-<tag>-win-x64.msix` after signing |
 | `ios` | `xcode-27` | Lynx tests, XcodeGen, pods, device archive, IPA icon and UI checks | `Interfrange-<tag>-ios-unsigned.ipa` |
 | `web` | `ubuntu-latest` | TypeScript, Vite and headless Chromium with a mock bridge | `Interfrange-<tag>-web.zip` |
 | `verify` | `ubuntu-latest` | Compare phone bundles, check all four archives and web entry point, hash final packages | `SHA256SUMS` |
@@ -78,7 +78,7 @@ The first tag run (v1.1.24) failed 4 of 5 jobs; all fixed in v1.1.25:
 ## Signing status (read before installing anything)
 
 All builds produce unsigned or debug artifacts first. Windows distribution
-signing is a separate, opt-in job after the four client builds succeed on a tag.
+signing is a separate, required job after the four client builds succeed on a tag.
 
 - **Android** — the debug APK installs as `app.frange.mobile.lynx`, alongside the regular app.
   Runner debug keys can differ; this is not a signed upgrade channel.
@@ -105,5 +105,5 @@ signing is a separate, opt-in job after the four client builds succeed on a tag.
 4. Set the **repository** variable `WINDOWS_SIGNING` to `true` only when ready.
    On a tag push the signing job downloads only the tested MSIX and verifies trust and
    timestamp with SignTool. A failed, skipped or cancelled required signing job blocks
-   publication. An unset variable or `false` selects the unsigned verification
-   MSIX. Other values fail tag validation. Manual runs always skip signing.
+   publication. An unset variable or any value other than `true` fails tag
+   validation. Use a manual run for unsigned verification builds.
