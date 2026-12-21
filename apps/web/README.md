@@ -43,8 +43,12 @@ that do not support that format, set the equivalent HTTP response headers on
 the static origin, including the directory index at `/app/`. Verify the deployed
 headers before sharing the URL. Serve only over HTTPS outside loopback. Keep
 the entire origin trusted: scripts on that origin can affect the pairing page.
-Do not inject analytics or other third-party scripts. This does not authenticate
-a device, revoke a bridge token, or make a private endpoint public.
+Do not inject analytics or other third-party scripts. Keep `Cache-Control:
+no-transform` on the public site to prevent Cloudflare's automatic Web Analytics
+injection. Check the served HTML and network requests in a fresh browser:
+a command-line request can receive the original HTML even when a browser gets
+a beacon. These headers do not authenticate a device, revoke a bridge token,
+or make a private endpoint public.
 
 After `npm run build:site`, run `npm run test:site` for guide navigation, sample
 layout, no-script rendering, wave playback and the handoff to pairing. The tests

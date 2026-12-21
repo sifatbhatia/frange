@@ -7,6 +7,8 @@ const root = fileURLToPath(new URL('../../interfrange/', import.meta.url))
 const dist = join(root, 'dist')
 // Framing policy must be sent as an HTTP header, not a meta element.
 const headers = {
+  // Keep Cloudflare's automatic analytics script out of the pairing page.
+  'Cache-Control': 'public, max-age=0, must-revalidate, no-transform',
   'Content-Security-Policy': "frame-ancestors 'none'; object-src 'none'; base-uri 'none'",
   'Referrer-Policy': 'no-referrer',
   'X-Content-Type-Options': 'nosniff',
