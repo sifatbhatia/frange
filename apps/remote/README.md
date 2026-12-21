@@ -50,7 +50,9 @@ the fixed local target. Device access is powerful: it includes reading
 conversations and tool results, prompting agents, uploads, Rooms, model
 selection, stopping work and answering approvals. It is not read-only.
 Raw RPC, bridge pairing, restart, provider administration, browser takeover,
-media downloads and terminal control are not forwarded.
+media downloads and terminal control are not forwarded. In a Hermes chat,
+`/model`, `/new` and `/clear` still work locally. Other slash commands and
+the subagent inspector require a private connection.
 
 The browser keeps the grant in memory; reloading needs a new invitation.
 Use the browser if you want to keep a native private pairing unchanged.

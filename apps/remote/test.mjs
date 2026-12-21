@@ -26,7 +26,7 @@ test('Windows matrix decodes at the actual 200px budget with four quiet modules'
   assert.ok(jsQR(pixels, size, size)?.data === text)
 })
 
-async function fixture(t) {
+async function fixture(t, respond) {
   let now = Date.now()
   const access = new Access(() => {}, () => now)
   const master = randomBytes(32).toString('base64url')
@@ -36,7 +36,8 @@ async function fixture(t) {
     if (req.headers.authorization !== auth(master).authorization) return res.writeHead(401).end()
     const body = []
     for await (const part of req) body.push(part)
-    requests.push({ path: req.url, cookie: !!req.headers.cookie, body: Buffer.concat(body).toString() })
+    const content = Buffer.concat(body).toString()
+    requests.push({ path: req.url, cookie: !!req.headers.cookie, body: content })
     if (req.url === '/api/frange/events' || req.url === '/copilotkit/agent/hermes/run') {
       streams.add(res)
       res.once('close', () => streams.delete(res))
@@ -44,7 +45,7 @@ async function fixture(t) {
       res.write('data: {"type":"RUN_STARTED"}\n\n')
       return
     }
-    const data = { ok: true, gateway: true, rooms: [], bots: [], agents: [], threads: [], livePicker: true,
+    const data = respond?.(req, content) ?? { ok: true, gateway: true, rooms: [], bots: [], agents: [], threads: [], livePicker: true,
       sessions: [{ id: 'replay', title: 'Test conversation' }] }
     res.writeHead(200, { 'Content-Type': 'application/json', 'Set-Cookie': 'unused=true', 'Access-Control-Allow-Origin': '*' })
     res.end(JSON.stringify(data))
@@ -133,8 +134,7 @@ test('revocation and expiry cut off already-streaming replies and do not disconn
   assert.equal((await read('/api/bots', b.token)).status, 401)
 })
 
-test('phone browser removes the invitation, waits for PC approval, then loads the workspace', { timeout: 30000 }, async t => {
-  const { base, access, requests } = await fixture(t)
+async function approvedPhone(t, { base, access, requests }) {
   const browser = await chromium.launch({ headless: true }).catch(() => chromium.launch({ channel: 'msedge', headless: true }))
   t.after(() => browser.close())
   const page = await browser.newPage({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' })
@@ -153,8 +153,83 @@ test('phone browser removes the invitation, waits for PC approval, then loads th
   await page.locator('.app').waitFor()
   await page.getByText('Test conversation', { exact: true }).first().waitFor({ state: 'attached' })
   assert.ok(requests.some(r => r.path === '/api/bots'))
-  assert.deepEqual(errors, [])
+  t.after(() => assert.deepEqual(errors, []))
   assert.equal(await page.evaluate(() => localStorage.length), 0)
+  return page
+}
+
+test('phone browser removes the invitation, waits for PC approval, then loads the workspace', { timeout: 30000 }, async t => {
+  const service = await fixture(t)
+  const page = await approvedPhone(t, service)
+  const { access } = service
   access.revoke(1)
   await page.getByText(/Scan a new code/).waitFor({ timeout: 13000 })
+})
+
+test('phone keeps a room draft across an ACP switch and never needs private RPC', { timeout: 35000 }, async t => {
+  let room, model = 'local/fast'
+  const service = await fixture(t, (req, body) => {
+    const url = new URL(req.url, 'http://fixture.invalid')
+    if (url.pathname === '/api/rooms') {
+      if (req.method === 'GET') return { rooms: room ? [room] : [], seatableProfiles: ['editor', 'reader'] }
+      room = { name: JSON.parse(body).name, roomId: 'studio' }
+      return { room }
+    }
+    if (url.pathname === '/api/rooms/open') return { room, rows: [], paging: { latestSeq: 0 } }
+    if (url.pathname === '/api/agents/threads') return { threads: [
+      { threadId: 'review', title: 'Review thread', agent: 'reviewer', transport: 'acp' },
+      { threadId: 'console', title: 'Private console', agent: 'freebuff', transport: 'terminal' },
+    ] }
+    if (url.pathname === '/api/threads/model') {
+      if (req.method === 'POST') { model = JSON.parse(body).model; return { ok: true } }
+      if (url.searchParams.get('threadId') === 'review') return { model, agentModels: [
+        { value: 'local/fast', name: 'Fast' }, { value: 'local/careful', name: 'Careful' },
+      ] }
+    }
+    if (url.pathname === '/api/threads/open') {
+      const { sessionId } = JSON.parse(body)
+      return { threadId: sessionId, messages: [], running: false, info: { model },
+        agent: sessionId === 'review' ? { name: 'Reviewer', transport: 'acp' } : undefined }
+    }
+  })
+  const page = await approvedPhone(t, service)
+  const rpc = []
+  page.on('request', req => { if (new URL(req.url()).pathname === '/api/rpc') rpc.push(req.method()) })
+  const button = name => page.getByRole('button', { name })
+  const open = async name => {
+    await button('Open sidebar').click()
+    await button(name).click()
+  }
+  await open('New room')
+  await page.getByLabel('Room name').fill('Studio')
+  for (const name of ['editor', 'reader']) await page.getByLabel(name, { exact: true }).check()
+  await button('Create room').click()
+  await page.getByLabel('Room message').fill('Still editing')
+  await open('Review thread')
+  assert.equal(await page.getByText('Private console').count(), 0)
+  await button('Choose a model').click()
+  await page.locator('.model-row').filter({ hasText: 'Careful' }).click()
+  await button('Choose a model: local/careful').waitFor()
+  await open('Studio')
+  assert.equal(await page.getByLabel('Room message').inputValue(), 'Still editing')
+  await open('Review thread')
+  await button('Choose a model: local/careful').waitFor()
+  const posted = path => service.requests.filter(req => req.path === path && req.body).map(req => JSON.parse(req.body))
+  assert.deepEqual(posted('/api/rooms'), [{ name: 'Studio', members: ['editor', 'reader'] }])
+  assert.deepEqual(posted('/api/threads/model'), [{ threadId: 'review', model: 'local/careful' }])
+  assert.ok(posted('/api/threads/open').some(body => body.sessionId === 'review' && body.statusOnly))
+  await open('Test conversation')
+  await button('Activity').click()
+  await page.getByText(/private connection to view delegated tasks/).waitFor()
+  await page.getByLabel('Notes', { exact: true }).waitFor()
+  await button('Close activity').click()
+  const composer = page.getByLabel('Message', { exact: true })
+  await composer.fill('/status')
+  await button('Send').click()
+  assert.match(await page.getByRole('alert').innerText(), /private connection/i)
+  assert.equal(await composer.inputValue(), '/status')
+  await composer.fill('/model')
+  await button('Send').click()
+  await page.getByRole('dialog').waitFor()
+  assert.deepEqual(rpc, [])
 })

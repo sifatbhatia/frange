@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { joinRemote, remoteInvitation } from './remote.js'
-import { verifyPairing } from './index.js'
+import { createBridgeClient, verifyPairing } from './index.js'
 
 const origin = `https://if-${'b'.repeat(20)}.sample.opentunnel.xyz`
 const ticket = 'x'.repeat(43)
@@ -12,6 +12,20 @@ it('accepts only a complete remote invitation, without the native private port d
   for (const bad of [link.replace('https:', 'http:'), link.replace('.xyz', '.xyz.invalid'),
     link.replace('join=', 'pair='), link + '1', link.replace('/#', '/extra#')])
     expect(remoteInvitation(bad)).toBeNull()
+})
+
+it('does not call private RPC for the remote session list or composer', async () => {
+  const calls: string[] = []
+  vi.stubGlobal('fetch', async (url: string) => {
+    calls.push(url)
+    if (url.endsWith('/api/rpc')) return { ok: false, status: 403 }
+    return { ok: true, json: async () => ({ sessions: [{ id: 'saved' }] }) }
+  })
+  const client = createBridgeClient({ baseUrl: origin, token: 'ifd_' + 'z'.repeat(43) })
+  expect((await client.sessions()).sessions).toEqual([{ id: 'saved' }])
+  await expect(client.completeSlash('/st', 'saved')).resolves.toEqual({ items: [] })
+  await expect(client.execSlash('/status', 'saved')).rejects.toThrow(/private connection/i)
+  expect(calls).toEqual([origin + '/api/sessions?limit=50'])
 })
 
 it('exchanges once, shows the PC challenge and verifies health and bots with only the new grant', async () => {

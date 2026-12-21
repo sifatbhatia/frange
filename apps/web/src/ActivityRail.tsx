@@ -4,6 +4,8 @@ import type { TurnMetrics } from './chat-state.js'
 import { readScoped, scopedKey, writeScoped } from './storage.js'
 import { Icon } from './Controls.js'
 
+const remote = import.meta.env.MODE === 'remote'
+
 function isActive(row: SubagentRow): boolean {
   return row.status === 'running' || row.status === 'queued'
 }
@@ -70,7 +72,7 @@ export function ActivityRail({ client, threadId, baseUrl, destination, metrics, 
         if (!stopped) timer = setTimeout(() => void poll(), 3000)
       }
     }
-    if (threadId) void poll()
+    if (threadId && !remote) void poll()
     return () => { stopped = true; mounted.current = false; if (timer) clearTimeout(timer) }
   }, [client, threadId])
 
@@ -109,7 +111,9 @@ export function ActivityRail({ client, threadId, baseUrl, destination, metrics, 
       <section>
         <h2>Subagents</h2>
         {error ? <p className="sub-detail">{error}</p> : null}
-        {!error && !sorted.length ? <p className="sub-detail">No delegated tasks</p> : null}
+        {!error && !sorted.length ? <p className="sub-detail">
+          {remote ? 'Use your private connection to view delegated tasks.' : 'No delegated tasks'}
+        </p> : null}
         {sorted.map(row => (
           <div className="sub-row" key={row.subagent_id}>
             <button style={{ width: '100%', textAlign: 'left', padding: 0 }}

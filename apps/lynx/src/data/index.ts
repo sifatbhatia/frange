@@ -480,7 +480,9 @@ export const configStore = {
 
 export function createBridgeClient(config: BridgeConfig): BridgeClient {
   const base = config.baseUrl.replace(/\/+$/, '')
+  const remote = remoteDevice(config.token)
   async function request<T = unknown>(path: string, method = 'GET', body?: unknown, auth = true, signal?: AbortSignal): Promise<T> {
+    if (remote && path === '/api/rpc') throw new Error('This action needs your private connection to the PC.')
     let response: Response
     const timed = path === '/health' || /^\/api\/(bots\/open|threads\/(open|interrupt|steer)|rooms(?:\/(open|send|control))?)$/.test(path.split('?')[0])
     try {
@@ -542,14 +544,14 @@ export function createBridgeClient(config: BridgeConfig): BridgeClient {
       const result = await request<{ ok: boolean }>('/api/sessions/delete', 'POST', { sessionId })
       if (result?.ok !== true) throw new Error('Deletion was not confirmed by the bridge.')
     },
-    health: async signal => requireGateway(await request('/health', 'GET', undefined, remoteDevice(config.token), signal)),
+    health: async signal => requireGateway(await request('/health', 'GET', undefined, remote, signal)),
     async sessions(limit = 50, cursor, query) {
       const page = await request<{ sessions: SessionRow[]; next_cursor?: string; livePicker?: boolean; offlineFallback?: boolean }>(
         `/api/sessions?limit=${limit}` + (cursor ? `&cursor=${encodeURIComponent(cursor)}` : '') +
         (query ? `&query=${encodeURIComponent(query)}` : ''))
       // Older bridges merged active sessions without requesting picker fields.
       // Only enrich rows already returned by this profile's filtered page.
-      if (!cursor && !page.livePicker && !page.offlineFallback && page.sessions?.length) {
+      if (!remote && !cursor && !page.livePicker && !page.offlineFallback && page.sessions?.length) {
         const live = await request<{ result?: { sessions?: SessionRow[] } }>('/api/rpc', 'POST', {
           method: 'session.list', params: { limit: 200, picker: true },
         }).catch(() => null)
@@ -697,6 +699,7 @@ export function createBridgeClient(config: BridgeConfig): BridgeClient {
     interrupt: threadId => request('/api/threads/interrupt', 'POST', { threadId }),
     answerPrompt: (threadId, kind, promptId, value, generation) => request('/api/prompts/respond', 'POST', { threadId, kind, promptId, value, ...(generation === undefined ? {} : { generation }) }),
     async completeSlash(text, threadId) {
+      if (remote) return { items: [] }
       const response = await request<{ result?: SlashCompletions }>('/api/rpc', 'POST', {
         method: 'complete.slash', params: { text }, ...(threadId === undefined ? {} : { threadId }),
       })
