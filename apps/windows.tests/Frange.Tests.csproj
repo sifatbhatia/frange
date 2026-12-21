@@ -13,6 +13,7 @@
     <Compile Include="..\windows\Models\AutomationModels.cs" Link="Linked\AutomationModels.cs" />
     <Compile Include="..\windows\Models\BotModels.cs" Link="Linked\BotModels.cs" />
     <Compile Include="..\windows\Models\ChatItems.cs" Link="Linked\ChatItems.cs" />
+    <Compile Include="..\windows\Models\Comparison.cs" Link="Linked\Comparison.cs" />
     <Compile Include="..\windows\Models\ToolPresentation.cs" Link="Linked\ToolPresentation.cs" />
     <Compile Include="..\windows\Models\TranscriptWindow.cs" Link="Linked\TranscriptWindow.cs" />
     <Compile Include="..\windows\Models\RoomCadence.cs" Link="Linked\RoomCadence.cs" />

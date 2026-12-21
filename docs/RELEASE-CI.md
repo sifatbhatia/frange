@@ -8,7 +8,8 @@ The web archive is the chat client, not the public product site or a server depl
 
 For a build-only rehearsal, run **Release** manually on the reviewed ref.
 It checks all four versions and the web lockfile, tests and builds all clients,
-and uploads workflow artifacts. A manual run never signs or creates a release,
+and uploads `verified-packages-<attempt>` containing the four archives and
+`SHA256SUMS`. Compare the hashes against the run summary. A manual run never signs or creates a release,
 including when the selected ref is a tag. GitHub needs the workflow with
 `workflow_dispatch` on the default branch before it can offer this control.
 Do not push a tag just to test a build.
@@ -19,9 +20,13 @@ Before tagging, match `X.Y.Z` across `apps/web/package.json` and its lockfile,
 iOS `CFBundleVersion`. Check the source tree includes the new client files; ignored
 build outputs and local credentials must not be added.
 
-Push only the reviewed tag. This publishes the tagged source and starts the Release
+Confirm distribution signing is configured before tagging. Push only the reviewed
+tag. This publishes the tagged source and starts the Release
 workflow. The final job uses GitHub's built-in `GITHUB_TOKEN` and creates a public
-**prerelease** after all four builds pass. No separate site deployment runs.
+**prerelease** after all four builds pass and the Windows signature is verified.
+The `static-site` artifact contains `site.zip` for separate review. This includes
+the homepage, guide, web pairing client and hosting headers, not the device
+gateway. The workflow never deploys it or attaches it to the prerelease.
 
 ```sh
 git tag v1.2.0
@@ -36,15 +41,16 @@ If the source needs correcting, use a new version instead of moving a published 
 | Job | Runner | Tests run first | Asset attached to the release |
 | --- | --- | --- | --- |
 | `android` | `ubuntu-latest` | Lynx + Gradle unit tests, assemble, lint and asset comparison | `Interfrange-<tag>-android.apk` |
-| `windows` | `windows-latest` | .NET 10 Release tests, x64 MSIX without trimming | `Interfrange-<tag>-win-x64.msix` |
+| `windows` | `windows-latest` | .NET 10 Release tests, loopback device pairing, untrimmed MSIX and embedded helper comparison | `Interfrange-<tag>-win-x64.msix` |
 | `ios` | `xcode-27` | Lynx tests, XcodeGen, pods, device archive, IPA icon and UI checks | `Interfrange-<tag>-ios-unsigned.ipa` |
 | `web` | `ubuntu-latest` | TypeScript, Vite and headless Chromium with a mock bridge | `Interfrange-<tag>-web.zip` |
-| `release` | `ubuntu-latest` | Verify the four archives and web entry point | GitHub prerelease |
+| `verify` | `ubuntu-latest` | Compare phone bundles, check all four archives and web entry point, hash final packages | `SHA256SUMS` |
+| `release` | `ubuntu-latest` | Download the verified artifact by ID and check its hashes (tag push only) | GitHub prerelease |
 
 Release runs install, typecheck, test and compile `apps/lynx` once in `mobile`.
 `android.yml` and `lynx-ios.yml` download that exact artifact by ID. On standalone
 runs each builds its own bundle instead. Both compare the embedded resource with
-the input; the release job also compares the APK and IPA payloads byte for byte.
+the input; `verify` compares the APK and IPA payloads byte for byte on both manual and tag runs.
 The [IPA check](../apps/ios/check_ipa.py) reads the packaged app's identifier,
 primary icon name, compiled catalog and UI payload. A passing check does not
 verify the rendered icon. Check Home Screen and Settings on a signed device build.
@@ -68,7 +74,7 @@ The first tag run (v1.1.24) failed 4 of 5 jobs; all fixed in v1.1.25:
 ## Signing status (read before installing anything)
 
 All builds produce unsigned or debug artifacts first. Windows distribution
-signing is a separate, opt-in job after the four client builds succeed.
+signing is a separate job after the four client builds succeed on a tag.
 
 - **Android** — the debug APK installs as `app.frange.mobile.lynx`, alongside the regular app.
   Runner debug keys can differ; this is not a signed upgrade channel.
@@ -95,5 +101,5 @@ signing is a separate, opt-in job after the four client builds succeed.
 4. Set the **repository** variable `WINDOWS_SIGNING` to `true` only when ready.
    On a tag push the signing job downloads only the tested MSIX and verifies trust and
    timestamp with SignTool. A failed, skipped or cancelled required signing job blocks
-   publication. An unset variable or `false` keeps the labelled unsigned prerelease path.
-   The unsigned workflow artifact remains available for inspection either way.
+   publication. An unset variable or `false` blocks the tag workflow at version
+   validation. Use a manual run for unsigned verification artifacts.

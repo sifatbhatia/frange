@@ -54,6 +54,7 @@ data class RoomSummary(
 
 @Serializable
 data class RoomListResponse(
+    val offlineFallback: Boolean = false,
     val available: Boolean? = null,
     val driver: Boolean? = null,
     val reason: String? = null,

@@ -45,16 +45,41 @@ public sealed class RoomsService(BridgeClient bridge)
     private static T Decode<T>(JsonNode node) where T : new() => RoomJson.Deserialize<T>(node);
 
     private async Task<T> GetAsync<T>(string path, CancellationToken ct) where T : new() =>
-        await CallAsync(async () => Decode<T>(await bridge.SendAsync(HttpMethod.Get, path, null, ct)));
+        await CallAsync(async () => Decode<T>(await Bridge.SendAsync(HttpMethod.Get, path, null, ct)));
 
     private async Task<T> PostAsync<T>(string path, JsonObject body, CancellationToken ct) where T : new() =>
-        await CallAsync(async () => Decode<T>(await bridge.SendAsync(HttpMethod.Post, path, body, ct)));
+        await CallAsync(async () => Decode<T>(await Bridge.SendAsync(HttpMethod.Post, path, body, ct)));
 
     public Task<RoomListResponse> ListAsync(int limit = 40, int offset = 0, bool includeDisbanded = false, CancellationToken ct = default)
     {
         var path = $"/api/rooms?limit={limit}&offset={offset}";
         if (includeDisbanded) path += "&includeDisbanded=1";
         return GetAsync<RoomListResponse>(path, ct);
+    }
+
+    public async Task<RoomListResponse?> DirectoryAsync(Func<bool> current)
+    {
+        var rooms = new Dictionary<string, RoomSummary>();
+        RoomListResponse? first = null;
+        for (int offset = 0; current();)
+        {
+            var page = await ListAsync(limit: 100, offset: offset);
+            if (!current()) return null;
+            if (page.OfflineFallback || page.Rooms is null) throw new InvalidDataException("Room list unavailable");
+            first ??= page;
+            foreach (var room in page.Rooms)
+                if (room.StableId.Length > 0 && room.DisbandedAt is null && room.State != "disbanded")
+                    rooms[room.StableId] = room;
+            if (page.NextOffset is not int next)
+            {
+                first.Rooms = [.. rooms.Values];
+                first.NextOffset = null;
+                return first;
+            }
+            if (next <= offset || page.Rooms.Count == 0) throw new InvalidDataException("Incomplete room list");
+            offset = next;
+        }
+        return null;
     }
 
     public Task<RoomCreateResponse> CreateAsync(string name, IReadOnlyList<RoomMemberSpec> members, CancellationToken ct = default)
@@ -116,7 +141,7 @@ public sealed class RoomsService(BridgeClient bridge)
             ["routing"] = routing,
         };
         if (!string.IsNullOrWhiteSpace(leadMemberId)) body["leadMemberId"] = leadMemberId;
-        return bridge.SendAsync(HttpMethod.Post, "/api/rooms/context", body, ct);
+        return Bridge.SendAsync(HttpMethod.Post, "/api/rooms/context", body, ct);
     }
 
     private Task<RoomControlResponse> ControlAsync(string roomId, JsonObject fields, CancellationToken ct)
@@ -228,7 +253,7 @@ public sealed class RoomsService(BridgeClient bridge)
     /// </summary>
     public async Task EventsAsync(Func<RoomChangeEvent, Task> onEvent, CancellationToken ct = default)
     {
-        using var response = await bridge.SendStreamAsync(HttpMethod.Get, "/api/rooms/events", ct);
+        using var response = await Bridge.SendStreamAsync(HttpMethod.Get, "/api/rooms/events", ct);
         await using var stream = await response.Content.ReadAsStreamAsync(ct);
         using var reader = new StreamReader(stream, Encoding.UTF8);
         var data = new StringBuilder();

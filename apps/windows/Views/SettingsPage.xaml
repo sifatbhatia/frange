@@ -28,7 +28,7 @@
                 Click="OnPairPhone"
                 Padding="0,4"
                 Style="{StaticResource QuietButtonStyle}">
-                <TextBlock FontSize="14" Foreground="{StaticResource HermesLink}" Text="Pair a phone" />
+                <TextBlock FontSize="14" Foreground="{StaticResource HermesLink}" Text="Pair a phone on a private network" />
             </Button>
 
             <StackPanel x:Name="PairPanel" Margin="0,10,0,0" Spacing="10" Visibility="Collapsed">
@@ -75,6 +75,27 @@
                             <TextBlock FontSize="14" Foreground="{StaticResource HermesLink}" Text="Hide" />
                         </Button>
                     </StackPanel>
+                </StackPanel>
+            </StackPanel>
+
+            <StackPanel Margin="0,10,0,8" Spacing="10">
+                <TextBlock Text="Pair from anywhere" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource HermesTextBright}" />
+                <TextBlock x:Name="RemoteStatus" TextWrapping="Wrap" FontSize="14" Foreground="{StaticResource HermesTextDim}" />
+                <Button x:Name="RemoteToggle" Click="OnRemoteToggle" Content="Enable remote access" />
+                <StackPanel x:Name="RemotePanel" Visibility="Collapsed" Spacing="8">
+                    <Border x:Name="RemotePlate" Background="#EFEBDF" HorizontalAlignment="Left" CornerRadius="8" Visibility="Collapsed">
+                        <Canvas x:Name="RemoteQr" Margin="8" />
+                    </Border>
+                    <StackPanel x:Name="RemoteConfirm" Spacing="8" Visibility="Collapsed">
+                        <TextBlock Text="Only enter the number you see on your own phone." TextWrapping="Wrap" Foreground="{StaticResource HermesText}" />
+                        <PasswordBox x:Name="RemoteCode" MaxLength="6" Width="170" HorizontalAlignment="Left" PlaceholderText="Six digits" />
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                            <Button Content="Approve" Click="OnRemoteApprove" />
+                            <Button Content="Deny" Click="OnRemoteDeny" />
+                        </StackPanel>
+                    </StackPanel>
+                    <Button Content="New one-time code" Click="OnRemotePair" />
+                    <StackPanel x:Name="RemoteDevices" Spacing="6" />
                 </StackPanel>
             </StackPanel>
 

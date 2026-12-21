@@ -1,6 +1,6 @@
 name: Release
 
-# Manual runs only build; publishing and optional signing require a tag push.
+# Manual runs only build. Publishing requires a tag and a verified Windows signature.
 # The separate SwiftUI/Mac project keeps its own checks in apple.yml.
 
 on:
@@ -35,10 +35,13 @@ jobs:
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           if [[ "$GITHUB_EVENT_NAME" == push ]]; then
             test "$GITHUB_REF_NAME" = "v$version"
+            if [[ "$SIGN" != true ]]; then
+              echo "::error::Public packages require Windows signing. Use workflow_dispatch for an unsigned rehearsal."
+              exit 1
+            fi
           else
             SIGN=false
           fi
-          [[ "$SIGN" == true || "$SIGN" == false ]]
           grep -Fq "Version=\"$version.0\"" apps/windows/Package.appxmanifest
           grep -Fq "versionName = \"$version\"" apps/android/app/build.gradle.kts
           grep -Fq "CFBundleShortVersionString: \"$version\"" apps/ios/project.yml
@@ -114,6 +117,21 @@ jobs:
           path: apps/web/web.zip
           retention-days: 14
           if-no-files-found: error
+      - name: Test the separate public site without deploying it
+        run: |
+          npm run build:site
+          npm run test:site
+          cd ../../interfrange/dist
+          test -s _headers
+          test -s app/index.html
+          test -s guide/index.html
+          zip -qr ../site.zip .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: static-site
+          path: interfrange/site.zip
+          retention-days: 14
+          if-no-files-found: error
 
   windows:
     needs: version
@@ -125,6 +143,21 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Build and check opt-in device gateway (loopback only)
+        run: |
+          npm ci --prefix apps/web
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npm ci --prefix apps/remote
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          ./apps/remote/node_modules/.bin/playwright-core.cmd install chromium
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npm test --prefix apps/remote
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          if (!(Test-Path apps/remote/dist/remote.mjs)) { throw 'Missing remote helper' }
 
       - name: Test
         run: dotnet test apps/windows.tests/Frange.Tests.csproj -c Release
@@ -138,6 +171,7 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $package = "Hermes_$($env:VERSION).0_x64"
           Copy-Item "apps/windows/AppPackages/${package}_Test/$package.msix" windows.msix -ErrorAction Stop
+          python apps/remote/check_msix.py windows.msix
 
       - name: Upload the MSIX
         uses: actions/upload-artifact@v4
@@ -189,19 +223,19 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  release:
-    name: GitHub release
+  verify:
+    name: Verify the four client packages
     needs: [version, android, windows, ios, web, sign]
     if: >-
-      !cancelled() && github.event_name == 'push' && needs.version.result == 'success' &&
+      !cancelled() && needs.version.result == 'success' &&
       needs.android.result == 'success' && needs.windows.result == 'success' &&
       needs.ios.result == 'success' && needs.web.result == 'success' &&
       ((needs.version.outputs.sign == 'true' && needs.sign.result == 'success') ||
        (needs.version.outputs.sign == 'false' && needs.sign.result == 'skipped'))
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    permissions:
-      contents: write
+    outputs:
+      packages: ${{ steps.verified.outputs.artifact-id }}
     steps:
       - name: Collect all platform artifacts
         uses: actions/download-artifact@v4
@@ -212,9 +246,10 @@ jobs:
       - name: Stage only the four expected files
         env:
           SIGN: ${{ needs.version.outputs.sign }}
+          VERSION: ${{ needs.version.outputs.version }}
         run: |
           mkdir assets
-          prefix="assets/Interfrange-$GITHUB_REF_NAME"
+          prefix="assets/Interfrange-v$VERSION"
           cp builds/Interfrange-debug-apk/app-debug.apk "$prefix-android.apk"
           cp builds/Interfrange-lynx-unsigned-ipa/Interfrange-lynx-unsigned.ipa "$prefix-ios-unsigned.ipa"
           unzip -p "$prefix-android.apk" assets/main.lynx > android.bundle
@@ -223,28 +258,52 @@ jobs:
           cmp android.bundle ios.bundle
           if [[ "$SIGN" == true ]]; then
             cp builds/Interfrange-windows-signed/windows.msix "$prefix-win-x64.msix"
-            echo "WINDOWS_NOTE=Signed and timestamped MSIX." >> "$GITHUB_ENV"
           else
             cp builds/Interfrange-windows/windows.msix "$prefix-win-x64.msix"
-            echo "WINDOWS_NOTE=Unsigned MSIX. Sign with a trusted certificate before installing." >> "$GITHUB_ENV"
           fi
           cp builds/Interfrange-web/web.zip "$prefix-web.zip"
           for file in assets/*; do
             unzip -tq "$file"
           done
           unzip -Z1 "$prefix-web.zip" | grep -Fx index.html
+          (cd assets && sha256sum Interfrange-* > SHA256SUMS)
+          cat assets/SHA256SUMS >> "$GITHUB_STEP_SUMMARY"
 
+      - uses: actions/upload-artifact@v4
+        id: verified
+        with:
+          name: verified-packages-${{ github.run_attempt }}
+          path: assets/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+
+  release:
+    name: GitHub release
+    needs: [version, verify]
+    if: "!cancelled() && github.event_name == 'push' && needs.version.outputs.sign == 'true' && needs.verify.result == 'success'"
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          artifact-ids: ${{ needs.verify.outputs.packages }}
+          merge-multiple: true
+          path: assets
       - name: Create a prerelease without replacing assets from a previous run
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          (cd assets && sha256sum --strict -c SHA256SUMS)
           gh release create "$GITHUB_REF_NAME" assets/* --repo "$GITHUB_REPOSITORY" \
             --verify-tag --prerelease --title "Interfrange $GITHUB_REF_NAME" \
-            --notes "Smoother thread loading, ordered replies around tools, and recovery after a dropped stream without resending. The new web client includes rooms, files, cards and terminal agents.
+            --notes "Rooms, session-specific agent models, streaming comparison controls and opt-in phone access through OpenTunnel. Private pairing is still available.
 
           - Android 9+: debug APK (Interfrange Lynx, installed alongside the regular app).
           - iOS 27+: unsigned IPA. Sign with a provisioning profile before installing.
-          - Windows x64: $WINDOWS_NOTE
+          - Windows x64: signed and timestamped MSIX.
           - Web: serve the extracted ZIP over trusted HTTPS or on loopback.
 
-          All four clients need a private Hermes endpoint. No server, pairing data or signing keys are bundled."
+          A compatible Hermes gateway is required. Windows includes an optional device gateway helper that requires Node.js. No pairing data or signing keys are bundled."

@@ -74,8 +74,24 @@ fun RoomsListSection(
         loading = true
         try {
             val response = api.list(limit = 100)
+            val directory = linkedMapOf<String, RoomSummary>()
+            var page = response
+            var offset = 0
+            while (true) {
+                check(!page.offlineFallback) { "Room list unavailable" }
+                val entries = checkNotNull(page.rooms) { "Room list unavailable" }
+                for (room in entries) {
+                    if (room.stableId.isNotEmpty() && room.disbandedAt == null && room.state != "disbanded") {
+                        directory[room.stableId] = room
+                    }
+                }
+                val next = page.nextOffset ?: break
+                check(next > offset && entries.isNotEmpty()) { "Incomplete room list" }
+                offset = next
+                page = api.list(limit = 100, offset = next)
+            }
             available = response.available != false && response.driver != false
-            rooms = response.rooms.orEmpty().filter { it.stableId.isNotEmpty() && it.disbandedAt == null }
+            rooms = directory.values.toList()
             seatableProfiles = response.seatableProfiles.orEmpty()
             error = null
             loaded = true
@@ -107,7 +123,7 @@ fun RoomsListSection(
         }
     }
 
-    if (!loaded || !available) return
+    if (!loaded) return
 
     Column(Modifier.fillMaxWidth()) {
         Row(
@@ -115,17 +131,20 @@ fun RoomsListSection(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text("Rooms", style = Theme.monoLabel.copy(color = Theme.textFaint), modifier = Modifier.weight(1f))
+            InterfrangeAction(onClick = { refreshVersion += 1 }, enabled = !loading) {
+                Text("Refresh", style = Theme.monoLabel)
+            }
             InterfrangeAction(
                 onClick = { creating = true },
-                enabled = seatableProfiles.size >= 2,
+                enabled = available && error == null && seatableProfiles.size >= 2,
             ) {
                 Text("+ New room", style = Theme.monoLabel)
             }
         }
         when {
             loading && rooms.isEmpty() -> LoadingLabel("Loading rooms…", Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
-            rooms.isEmpty() -> Text(
-                "No rooms yet",
+            rooms.isEmpty() && error == null -> Text(
+                if (available) "No rooms yet" else "Room driver offline",
                 style = Theme.body.copy(fontSize = 13.sp, color = Theme.textFaint),
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
             )

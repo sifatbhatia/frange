@@ -42,7 +42,8 @@ public static class ModelPicker
 
     public static async Task<PickResult?> PickAsync(XamlRoot root, JsonNode? options, string currentModel,
         Func<bool, CancellationToken, Task<JsonNode>>? load = null,
-        Func<CancellationToken, Task<JsonNode>>? fusion = null, bool fusionActive = false, string title = "Choose a model")
+        Func<CancellationToken, Task<JsonNode>>? fusion = null, bool fusionActive = false, string title = "Choose a model",
+        bool agent = false)
     {
         using var lifetime = new CancellationTokenSource();
         var token = lifetime.Token;
@@ -52,7 +53,7 @@ public static class ModelPicker
         var pairing = false;
         var search = new TextBox
         {
-            PlaceholderText = "Search models or providers", FontFamily = Ui.Sans,
+            PlaceholderText = agent ? "Search agent models" : "Search models or providers", FontFamily = Ui.Sans,
             Background = Res("HermesCanvas"), BorderBrush = Res("HermesBorderStrong"),
             Padding = new Thickness(12, 9, 12, 9), CornerRadius = new CornerRadius(8),
         };
@@ -91,7 +92,11 @@ public static class ModelPicker
             list.ItemsSource = rows;
             if (rows.Length > 0) list.ScrollIntoView(rows[0]);
             if (!busy && !failed)
-                status.Text = rows.Length switch { 0 => "No matching models", 1 => "1 model", _ => $"{rows.Length:N0} models" };
+                status.Text = rows.Length switch
+                {
+                    0 when agent && catalog.Length == 0 => "No agent models offered",
+                    0 => "No matching models", 1 => "1 model", _ => $"{rows.Length:N0} models"
+                };
         }
 
         async Task Populate(bool force)
@@ -101,11 +106,11 @@ public static class ModelPicker
             failed = false;
             refresh.IsEnabled = false;
             status.Foreground = Res("HermesTextDim");
-            status.Text = force ? "Refreshing providers..." : "Loading models...";
+            status.Text = force ? "Refreshing models..." : "Loading models...";
             try
             {
                 var data = !force && options is not null ? options : await load!(force, token);
-                var rows = await Task.Run(() => ModelOption.Catalog(data, currentModel), token);
+                var rows = await Task.Run(() => agent ? ModelOption.AgentCatalog(data) : ModelOption.Catalog(data, currentModel), token);
                 if (token.IsCancellationRequested) return;
                 catalog = rows;
                 busy = false;

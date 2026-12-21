@@ -70,6 +70,7 @@ public sealed class RoomSummary
 
 public sealed class RoomListResponse
 {
+    public bool OfflineFallback { get; set; }
     public bool? Available { get; set; }
     public bool? Driver { get; set; }
     public string? Reason { get; set; }

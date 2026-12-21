@@ -44,6 +44,20 @@ public sealed record ModelOption(string Model, string Provider, string Label, st
 {
     public override string ToString() => $"{Label}, {ProviderName}";
 
+    public static ModelOption[] AgentCatalog(JsonNode options)
+    {
+        // Agent IDs are opaque. Never substitute Hermes providers on an older bridge.
+        var selected = options["model"]?.GetValue<string>();
+        var result = new List<ModelOption>();
+        foreach (var row in (options["agentModels"] as JsonArray ?? []).OfType<JsonObject>())
+        {
+            if (row["value"]?.GetValue<string>() is not { Length: > 0 } id) continue;
+            var label = row["name"]?.GetValue<string>() ?? id;
+            result.Add(new(id, "", label, label == id ? "Agent" : id, id == selected));
+        }
+        return [.. result.OrderByDescending(m => m.Active)];
+    }
+
     public static ModelOption[] Catalog(JsonNode options, string current)
     {
         var selected = options["model"]?.GetValue<string>() ?? current;

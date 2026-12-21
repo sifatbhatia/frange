@@ -74,6 +74,7 @@ interface DetailsProps {
   menu: NonNullable<ChatMenu>
   title: string
   model?: string
+  agent?: boolean
   bridge: BridgePhase
   address: string
   error: string | null
@@ -143,9 +144,9 @@ export function ChatDetails(props: DetailsProps) {
         <text style={{ fontSize: '13px', color: c.dim, marginTop: '8px', marginBottom: '12px' }}>{props.address}</text>
         {props.error ? <text style={{ color: c.error, fontSize: '13px', marginBottom: '12px' }}>{props.error}</text> : null}
         {item('Diagnostics', props.diagnostics)}
-        {props.bridge !== 'connected' ? item('Change bridge', props.change) : null}
+        {item('Change bridge', props.change)}
       </> : <>
-        {props.model ? item('Model & thinking', props.models, props.model) : null}
+        {props.model ? item(props.agent ? 'Agent model' : 'Model & thinking', props.models, props.model) : null}
         {props.rename ? <>
           {proposal ? <>
             <text style={{ fontSize: '12px', color: c.dim, marginBottom: '6px' }}>{proposal.source === 'local' ? 'Local suggestion' : proposal.source === 'manual' ? 'Type a title' : 'Hermes proposal'}</text>

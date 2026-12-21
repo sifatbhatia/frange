@@ -7,7 +7,7 @@ import { Message } from './Transcript.js'
 import { Icon, SidebarButton } from './Controls.js'
 import { scopedKey, readScoped, writeScoped } from './storage.js'
 import { useTranscriptScroll } from './useTranscriptScroll.js'
-import { isApproval, mergeRoomRows, roomApproval, rowKey } from './room-rows.js'
+import { isApproval, mergeRoomRows, roomApproval, rowKey } from '../../lynx/src/data/rooms.js'
 
 interface Props {
   destination: Destination
@@ -141,7 +141,7 @@ export default function Room({ destination, session, client, onMenu, tools }: Pr
     anchor.current = null
   }, [rows])
 
-  const disabled = !meta || busy || offline || meta.room.state === 'disbanded'
+  const disabled = !meta || busy || offline || meta.room.state === 'disbanded' || meta.capabilities?.driver === false
   function edit(text: string) { setDraft(text); writeScoped(draftKey, text) }
   async function submit(control?: RoomControl) {
     if (disabled || sending.current || (!control && !draft.trim())) return false
@@ -179,6 +179,7 @@ export default function Room({ destination, session, client, onMenu, tools }: Pr
       {tools}
     </header>
     {offline && <div role="status" className="offline-banner">Room unavailable. Reconnecting…</div>}
+    {!offline && meta?.capabilities?.driver === false && <div role="status" className="offline-banner">Read only. The room driver is offline.</div>}
     {error && <div role="alert" className="error-banner">{error}</div>}
     <div className="reading-pane">
       <div className="transcript-wrap" ref={scroll.scroller} onScroll={scroll.onScroll}>

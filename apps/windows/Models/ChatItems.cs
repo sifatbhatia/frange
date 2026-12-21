@@ -444,6 +444,7 @@ public sealed partial class PromptItem : ChatItem
 /// <summary>A generated interactive card, rendered in a sandboxed WebView2.</summary>
 public sealed class ActivityItem : ChatItem
 {
+    public Comparison? Comparison { get; set; }
     public required string MessageId { get; init; }
     public required System.Text.Json.Nodes.JsonObject Content { get; init; }
 }

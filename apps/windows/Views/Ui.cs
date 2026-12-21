@@ -89,9 +89,6 @@ public static class Ui
         state == Hermes.Services.BridgeConnection.Connected ? Brush("HermesText") : Brush("HermesError");
     public static string ModelLabel(string name) => name + " ▾";
 
-    /// <summary>A coding agent owns its model, so there is no picker arrow.</summary>
-    public static string ModelLabel(string name, bool agent) => agent ? name : name + " ▾";
-
     public static string Short(string? text, int max) => string.IsNullOrEmpty(text) ? "" : text.Length <= max ? text : text[..max] + "…";
 }
 
@@ -103,6 +100,7 @@ public sealed class ChatTemplateSelector : DataTemplateSelector
     public DataTemplate? Work { get; set; }
     public DataTemplate? Prompt { get; set; }
     public DataTemplate? Activity { get; set; }
+    public DataTemplate? Comparison { get; set; }
     public DataTemplate? BrowserLive { get; set; }
     public DataTemplate? Note { get; set; }
     public DataTemplate? System { get; set; }
@@ -114,6 +112,7 @@ public sealed class ChatTemplateSelector : DataTemplateSelector
         AssistantItem => Assistant,
         WorkItem => Work,
         PromptItem => Prompt,
+        ActivityItem { Comparison: not null } => Comparison,
         ActivityItem => Activity,
         BrowserLiveItem => BrowserLive,
         SystemItem => System,

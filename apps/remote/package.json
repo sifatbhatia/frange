@@ -1,0 +1,28 @@
+{
+  "name": "@interfrange/remote",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "scripts": {
+    "build": "tsc && node bundle.mjs && npm --prefix ../web run build -- --mode remote --outDir ../remote/dist/phone --emptyOutDir",
+    "pair": "node dist/pair.js",
+    "test": "npm run build && node --test test.mjs"
+  },
+  "dependencies": {
+    "@opentunnel/client": "0.7.0",
+    "effect": "4.2.1",
+    "qrcode": "1.5.4",
+    "undici": "8.14.1"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "@types/qrcode": "1.5.6",
+    "esbuild": "0.28.2",
+    "jsqr": "1.4.0",
+    "playwright-core": "1.65.1",
+    "typescript": "5.9.3"
+  }
+}

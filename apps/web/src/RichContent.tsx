@@ -5,6 +5,7 @@ import { buildDocument } from '../../mobile/src/lib/card-document.js'
 import type { Session } from './api.js'
 import { BrowserFrame, type BrowserPayload } from './BrowserFrame.js'
 import { activityContent } from '../../lynx/src/ui/store.js'
+import { comparison, type Comparison } from '../../lynx/src/ui/scale.js'
 import { Icon } from './Controls.js'
 
 export function Copy({ text }: { text: string }) {
@@ -139,12 +140,29 @@ function Card({ payload, onSuggest }: { payload: Payload; onSuggest: (text: stri
   </div>
 }
 
-export function Activity({ text, browser, session, live, onSuggest }: {
-  text: string; browser: boolean; session: Session; live: boolean; onSuggest: (text: string) => void
+function ScaleCard({ control }: { control: Comparison }) {
+  const [value, setValue] = useState(control.read)
+  return <section className="comparison">
+    <label>
+      <span>{control.label}</span><output>{value}</output>
+      <input type="range" aria-label={control.label} min={control.min} max={control.max} step={control.step} value={value}
+        onChange={event => { control.choose(event.currentTarget.valueAsNumber); setValue(control.read()) }} />
+    </label>
+    {control.rows.map((row, i) => <div key={i}>
+      <span>{row.label}</span><strong>{(row.rate * value).toFixed(2)} {control.unit}</strong>
+    </div>)}
+    {control.building && <small role="status">Comparing...</small>}
+  </section>
+}
+
+export function Activity({ text, browser, session, threadId, live, onSuggest }: {
+  text: string; browser: boolean; session: Session; threadId: string; live: boolean; onSuggest: (text: string) => void
 }) {
   const payload = useMemo<Payload | null>(() => activityContent(text), [text])
   if (!payload) return <p className="notice">Unreadable activity.</p>
   if (browser) return <BrowserFrame key={payload.sessionId} session={session} payload={payload} live={live} />
+  const control = comparison(session, threadId, payload)
+  if (control) return <ScaleCard key={control.key} control={control} />
   if (payload.status === 'building') return <div className="work-status"><i className="blocks" />Building card…</div>
   if (payload.status === 'error' || typeof payload.html !== 'string') return <p className="notice">This card could not be displayed.</p>
   return <Card payload={payload} onSuggest={onSuggest} />

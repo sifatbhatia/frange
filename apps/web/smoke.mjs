@@ -133,6 +133,9 @@ const roomPosts = []
 const roomReads = []
 const roomControls = []
 const createdRooms = []
+let directoryState = 'ready'
+let holdDirectory
+let agentModel = 'local/a'
 const seatableProfiles = ['producer', 'builder', 'designer', 'critic', 'editor', 'writer', 'reader']
 let roomRequest = false
 let roomWorking = false
@@ -181,7 +184,17 @@ await page.route(`${BRIDGE}/**`, async route => {
       createdRooms.push(body)
       return json({ room: { roomId: 'fixture-new', name: body.name, members: body.members.map(handle => ({ handle })) } })
     }
-    return json({ rooms: [roomFixture.room], seatableProfiles })
+    if (directoryState === 'failed') return json({ error: 'Unavailable' }, 502)
+    if (holdDirectory) {
+      const hold = holdDirectory
+      holdDirectory = undefined
+      hold.started()
+      await hold.wait
+      await json({ rooms: [], seatableProfiles })
+      hold.finished()
+      return
+    }
+    return json({ rooms: directoryState === 'empty' ? [] : [roomFixture.room], seatableProfiles })
   }
   if (url.pathname.startsWith('/api/rooms/')) {
     const body = route.request().postDataJSON()
@@ -295,6 +308,8 @@ await page.route(`${BRIDGE}/**`, async route => {
     item.title.toLowerCase().includes((url.searchParams.get('query') || '').toLowerCase())), next_cursor: undefined })
   if (url.pathname === '/api/threads/open' && route.request().method() === 'POST') {
     const body = JSON.parse(route.request().postData() || '{}')
+    if (body.sessionId === 'agent-acp') return json({ threadId: body.sessionId, messages: [], running: false,
+      info: { model: agentModel }, agent: { name: 'Code review', transport: 'acp' } })
     if (body.statusOnly) {
       state.statusCalls++
       state.statusIds.push(body.sessionId)
@@ -315,7 +330,7 @@ await page.route(`${BRIDGE}/**`, async route => {
     })) })
     if (body.sessionId === 'rich') return json({ threadId: 'rich', sessionId: 'stored', messages: rich, running: false })
     if (body.sessionId.startsWith('agent-')) return json({ threadId: body.sessionId, messages: [], running: false,
-      agent: body.sessionId === 'agent-acp' ? { name: 'Code review', transport: 'acp' } : { name: 'Console', transport: 'terminal' } })
+      agent: { id: 'freebuff', name: 'Console', transport: 'terminal' } })
     if (body.sessionId === 'thread-b') {
       return json({ threadId: 'thread-b', running: true, info: { model: 'claude-opus-4.6', provider: 'anthropic', title: 'Beta conversation' },
         messages: [{ id: 'b1', role: 'user', content: 'beta question' }, { id: 'b2', role: 'assistant', content: 'beta answer' }] })
@@ -323,6 +338,9 @@ await page.route(`${BRIDGE}/**`, async route => {
     return json({ ...historyA, threadId: body.sessionId })
   }
   if (url.pathname === '/api/threads/model' && route.request().method() === 'GET') {
+    if (url.searchParams.get('threadId') === 'agent-acp') return json({ model: agentModel, agentModels: [
+      { value: 'local/a', name: 'Fast' }, { value: 'local/b-900k', name: 'Careful' },
+    ] })
     state.modelGets++
     if (holdCatalog) await holdCatalog.promise
     return json({ model: 'claude-sonnet-4.6', provider: 'anthropic', reasoning_effort: state.effort,
@@ -358,6 +376,11 @@ await page.route(`${BRIDGE}/**`, async route => {
   }
   if (url.pathname === '/api/threads/model' && route.request().method() === 'POST') {
     const body = JSON.parse(route.request().postData() || '{}')
+    if (body.threadId === 'agent-acp') {
+      if (body.provider || body.reasoning || body.model !== 'local/b-900k') return json({ error: 'Unexpected model' }, 409)
+      agentModel = body.model
+      return json({ ok: true })
+    }
     state.modelPosts.push(body)
     if (!body.confirm) {
       return json({ status: 'confirmation_required', confirm: 'tok-1', confirm_message: 'Switch this conversation to the smaller model?' })
@@ -483,6 +506,17 @@ state.paired = true
 await page.click('.connect-btn')
 await page.waitForSelector('.rail', { timeout: 5000 })
 await page.getByRole('button', { name: 'Start Console' }).waitFor()
+const refreshRooms = page.getByRole('button', { name: 'Refresh rooms' })
+directoryState = 'empty'
+await refreshRooms.click()
+await page.getByText('No rooms yet').waitFor()
+directoryState = 'failed'
+await refreshRooms.click()
+await page.getByText('Could not refresh rooms').waitFor()
+check('a failed directory is not reported as an empty room list', !await page.getByText('No rooms yet').count())
+directoryState = 'ready'
+await refreshRooms.click()
+await page.locator('.rail').getByText(roomFixture.room.name, { exact: true }).waitFor()
 await page.evaluate(() => document.querySelector('.empty-chat .lockup img').decode())
 await page.screenshot({ path: path.join(shots, 'home-1440.png') })
 check('one rail exposes history, rooms, bots and terminal agents without switching tabs',
@@ -734,7 +768,7 @@ check('model search receives initial focus', await page.locator('.model-toolbar 
 await page.locator('.reasoning-setting select').waitFor()
 await page.screenshot({ path: path.join(shots, 'models-1440.png'), animations: 'disabled' })
 const getsBefore = state.modelGets
-await page.click('button:has-text("Refresh")')
+await page.locator('.model-dialog').getByRole('button', { name: 'Refresh', exact: true }).click()
 await page.waitForTimeout(500)
 check('refresh re-fetches the catalog', state.modelGets > getsBefore, `${getsBefore} -> ${state.modelGets}`)
 await page.fill('.model-toolbar input', 'sonnet')
@@ -880,6 +914,18 @@ thirdStream.write(sse([activity('offer', card), chunk('After the card.'), ['CUST
 await page.getByText('After the card.').waitFor()
 check('building card replaced once in order with surrounding text', await page.locator('.msg.assistant + .generated + .msg.assistant').count() === 1 && await page.locator('.generated').count() === 1)
 check('live reactions attach to the user turn', (await page.locator('.msg.user').last().textContent()).includes('👍'))
+const scale = { type: 'scale', id: 'recording', label: 'Minutes', min: 5, max: 180, step: 5, initial: 45, unit: 'MB', rows: [] }
+thirdStream.write(sse([activity('rates', { status: 'building', scale })]))
+const slider = page.getByRole('slider', { name: 'Minutes' })
+await slider.press('ArrowRight')
+scale.rows.push({ label: 'PCM', rate: 11.52 })
+thirdStream.write(sse([activity('rates', { status: 'building', scale })]))
+await page.getByText('576.00 MB').waitFor()
+scale.rows.push({ label: 'AAC', rate: 1.92 })
+thirdStream.write(sse([activity('rates', { status: 'ready', scale })]))
+await page.getByText('96.00 MB').waitFor()
+check('a mid-stream choice and keyboard focus survive incoming rows and the final snapshot',
+  await slider.inputValue() === '50' && await slider.evaluate(el => el === document.activeElement) && await page.locator('.comparison').count() === 1)
 thirdStream.write(sse([activity('browser', { sessionId: 'test', active: true, title: 'Reading list' }, 'hermes-browser-live')]))
 await page.getByRole('button', { name: 'Take over' }).waitFor()
 await page.waitForResponse(r => r.url().includes('/frame?after=1&wait=1500'))
@@ -980,6 +1026,17 @@ await page.locator('.project select').selectOption('Studio')
 await page.getByRole('button', { name: 'Start Code review' }).click()
 await page.getByRole('heading', { name: 'Code review' }).waitFor()
 await page.locator('.opening').waitFor({ state: 'detached' })
+await page.locator('.composer .model-btn').click()
+await page.locator('.model-row[aria-current][title="local/a"]').filter({ hasText: 'Fast' }).waitFor()
+await page.screenshot({ path: path.join(shots, 'agent-models.png'), animations: 'disabled' })
+check('ACP offers only session models, without Hermes provider controls', await page.locator('.model-row').count() === 2 &&
+  !await page.locator('.reasoning-setting, .model-footer').count())
+await page.locator('.model-row').filter({ hasText: 'Careful' }).click()
+await page.locator('.composer .model-btn').getByText('local/b-900k').waitFor()
+await page.locator('.composer .model-btn').click()
+await page.locator('.model-row[aria-current]').filter({ hasText: 'Careful' }).waitFor()
+check('ACP selection survives reopening with its exact agent model ID', agentModel === 'local/b-900k')
+await page.keyboard.press('Escape')
 await page.emulateMedia({ reducedMotion: 'reduce' })
 const agentStream = await playback('agent')
 check('reduced motion disables the loading animation', await page.locator('.blocks').evaluate(el => getComputedStyle(el).animationName === 'none'))
@@ -996,6 +1053,7 @@ const activeAgent = page.locator('.rail [aria-current="page"]')
 check('untitled agent sessions identify the agent and workspace', await activeAgent.getByText('Console', { exact: false }).count() > 0 &&
   await activeAgent.locator('small').innerText() === 'Studio')
 await page.getByLabel('Message for terminal agent').fill('local only')
+check('Freebuff cannot replace an existing draft with /model', await page.getByText('/model', { exact: true }).isDisabled())
 await Promise.all([page.waitForResponse(r => r.url().endsWith('/terminal/input')),
   page.getByRole('button', { name: 'Enter', exact: true }).click()])
 check('terminal starts, renders output and sends typed input to its own thread', state.terminal.some(t => t.path.endsWith('/start') && t.threadId === 'agent-term') &&
@@ -1013,6 +1071,15 @@ await waitFrames()
 check('mobile terminal fits and requests a narrower PTY', await page.getByRole('region', { name: 'Agent terminal' }).evaluate(el => el.scrollWidth === el.clientWidth) &&
   state.terminal.filter(t => t.path.endsWith('/resize')).at(-1)?.cols < 60)
 await page.screenshot({ path: path.join(shots, 'terminal-390.png') })
+await page.getByRole('button', { name: '/model' }).click()
+check('Freebuff stages /model without submitting a command', await page.getByLabel('Message for terminal agent').inputValue() === '/model' &&
+  state.terminal.filter(t => t.path.endsWith('/input')).length === 1)
+for (const name of ['Enter', 'Down', 'Up', 'Esc']) {
+  await Promise.all([page.waitForResponse(r => r.url().endsWith('/terminal/input')),
+    page.getByRole('button', { name, exact: true }).click()])
+}
+check('Freebuff model controls use the attached terminal in order', state.terminal.filter(t => t.path.endsWith('/input')).slice(-4)
+  .map(t => t.data).join('') === '/model\r\x1b[B\x1b[A\x1b')
 await page.setViewportSize({ width: 1440, height: 900 })
 check('pairing token stays out of browser storage and URLs', await page.evaluate(() =>
   !JSON.stringify([location.href, localStorage, sessionStorage, performance.getEntriesByType('resource').map(r => r.name)]).includes('test-token')))
@@ -1061,6 +1128,12 @@ check('room decision is scoped to its room, member, task and execution, and reti
   roomControls[0].executionGeneration === 4 && roomControls[0].memberId === 'builder' &&
   roomControls[0].taskId === 'task9' && roomControls[0].choice === 'deny')
 await composer.fill('Draft for the room')
+const held = Promise.withResolvers()
+const resume = Promise.withResolvers()
+const replied = Promise.withResolvers()
+holdDirectory = { started: held.resolve, wait: resume.promise, finished: replied.resolve }
+await refreshRooms.click()
+await held.promise
 await page.getByRole('button', { name: /New room/ }).click()
 const newRoom = page.getByRole('dialog', { name: 'New room' })
 await newRoom.getByLabel('Room name').fill('Fixture studio')
@@ -1070,6 +1143,11 @@ for (const name of seatableProfiles.slice(1, 6)) await newRoom.getByLabel(name).
 check('room creation caps the roster at six', await newRoom.getByLabel('reader').isDisabled())
 await newRoom.getByRole('button', { name: 'Create room' }).click()
 await page.getByRole('heading', { name: 'Fixture studio' }).waitFor()
+resume.resolve()
+await replied.promise
+await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))))
+check('an older empty refresh cannot erase a newly created room',
+  await page.locator('.rail').getByText('Fixture studio', { exact: true }).isVisible())
 check('creates one room from the selected profiles and opens it with a clean composer',
   createdRooms.length === 1 && createdRooms[0].members.join() === seatableProfiles.slice(0, 6).join() && await composer.inputValue() === '')
 await page.locator('.rail').getByText(roomFixture.room.name, { exact: true }).click()

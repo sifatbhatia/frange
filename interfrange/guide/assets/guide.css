@@ -237,9 +237,8 @@ a { color: inherit; }
 .g-sw-quiet { display: grid; gap: var(--s-tile-gap); grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); margin-top: var(--s-tile-gap); }
 .g-sw-quiet .g-sw { min-height: 76px; padding: 12px; }
 .g-sw-quiet .g-sw b { font-size: 12.5px; }
-.g-sw-quiet .g-sw .role { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.g-sw-quiet .g-sw .role { font-size: 11px; }
 .g-sw-quiet .g-sw .v { font-size: 11px; }
-@media (min-width: 861px) { .g-sw-quiet { grid-template-columns: repeat(6, 1fr); } }
 
 /* proportion */
 .g-prop { display: flex; gap: 2px; height: 180px; border-radius: var(--r); overflow: hidden; background: var(--line); box-shadow: 0 0 0 1px var(--line); }

@@ -1,5 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Pairing } from './Pairing.js'
+import { Remote } from './Remote.js'
+import { leaveRemote } from '../../lynx/src/data/remote.js'
 import { Sidebar } from './Sidebar.js'
 import { Chat, type Destination } from './Chat.js'
 import { createBridgeClient } from './api.js'
@@ -51,7 +53,12 @@ export function App() {
       try {
         await client.health()
         healthy = true
-      } catch { /* offline */ }
+      } catch (error) {
+        if (!stopped && import.meta.env.MODE === 'remote' && (error as {kind?: string})?.kind === 'unauthorized') {
+          setSession(null)
+          return
+        }
+      }
       if (stopped) return
       if (healthy !== connectedRef.current) {
         connectedRef.current = healthy
@@ -109,11 +116,12 @@ export function App() {
   }, [])
 
   if (!session) {
+    if (import.meta.env.MODE === 'remote') return <Remote connect={setSession} />
     return <Pairing onConnected={next => { setSession(next); setConnected(true); connectedRef.current = true }} />
   }
 
   const tools = <WorkspaceTools session={session} connected={connected} size={textSize} setSize={setTextSize}
-    disconnect={() => { setSession(null); newChat(); setCollapsed(false) }} />
+    disconnect={() => { if (import.meta.env.MODE === 'remote') leaveRemote(session); setSession(null); newChat(); setCollapsed(false) }} />
   return (
     <div className={`app${collapsed ? ' collapsed' : ''}`} style={{ '--reading-size': `${textSize}px` } as React.CSSProperties}>
       {sidebarOpen ? <div className="backdrop" onClick={() => setSidebarOpen(false)} /> : null}

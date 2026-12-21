@@ -25,8 +25,9 @@ type Pane =
 /** Model picker + explicit confirmation dialogs. Nothing optimistic: the parent is told only
  *  after the bridge client has verified the readback itself. Fusion is configured in two
  *  explicit steps — lead, then sidekick — and turned off through the same verified path. */
-export function ModelMenu({ client, threadId, fusionActive, cache, onChanged, onClose }: {
+export function ModelMenu({ client, threadId, agent, fusionActive, cache, onChanged, onClose }: {
   client: BridgeClient
+  agent: string
   threadId: string
   fusionActive: boolean
   cache: React.RefObject<Catalog | undefined>
@@ -35,7 +36,7 @@ export function ModelMenu({ client, threadId, fusionActive, cache, onChanged, on
 }) {
   // Only reuse the rows for this mounted conversation. Selection and effort
   // are always read from a fresh response, not inferred from cached options.
-  const [catalog, setCatalog] = useState<Catalog>(() => cache.current ?? {})
+  const [catalog, setCatalog] = useState<Catalog>(() => agent ? {} : cache.current ?? {})
   const [query, setQuery] = useState('')
   const [pane, setPane] = useState<Pane>({ kind: 'models' })
   const [error, setError] = useState('')
@@ -48,7 +49,7 @@ export function ModelMenu({ client, threadId, fusionActive, cache, onChanged, on
   const mounted = useRef(true)
   const owner = catalog.providers?.find(p => catalog.provider ? p.slug === catalog.provider : p.is_current)
   const caps = capabilities(owner?.capabilities, catalog.model || '')
-  const levels = caps?.reasoning || caps?.reasoning_efforts?.length ? reasoningChoices(caps) : []
+  const levels = !agent && (caps?.reasoning || caps?.reasoning_efforts?.length) ? reasoningChoices(caps) : []
 
   const load = async (refresh: boolean) => {
     const ticket = ++request.current
@@ -90,7 +91,7 @@ export function ModelMenu({ client, threadId, fusionActive, cache, onChanged, on
   }
 
   const applyModel = (choice: ModelChoice, confirm?: string) => guard(async () => {
-    const result = await client.setModel(threadId, choice.model, choice.provider, undefined, confirm)
+    const result = await client.setModel(threadId, choice.model, agent ? undefined : choice.provider, undefined, confirm)
     if (!mounted.current) return
     if (result?.status === 'confirmation_required' || result?.confirm_required) {
       // The retry resubmits the exact original choice with the token — never anything else.
@@ -125,7 +126,10 @@ export function ModelMenu({ client, threadId, fusionActive, cache, onChanged, on
     onClose()
   })
 
-  const rows = useMemo(() => (catalog.providers ?? []).flatMap(group => {
+  const rows = useMemo(() => agent ? (catalog.agentModels ?? []).map(({ value, name }) => ({
+    model: value, provider: '', label: name, detail: name === value ? agent : value,
+    active: value === catalog.model, search: `${value} ${name}`.toLowerCase(),
+  })) : (catalog.providers ?? []).flatMap(group => {
     const provider = group.slug ?? group.name ?? 'other'
     const name = group.name || modelName(provider)
     const labels = new Set<string>()
@@ -139,7 +143,7 @@ export function ModelMenu({ client, threadId, fusionActive, cache, onChanged, on
       return { model, provider, label, active, search: `${name} ${provider} ${model} ${label}`.toLowerCase() }
     })
     return models.map(row => ({ ...row, detail: duplicates.has(row.label) ? `${name} · ${row.model}` : name }))
-  }).sort((a, b) => Number(!!b.active) - Number(!!a.active)), [catalog])
+  }).sort((a, b) => Number(!!b.active) - Number(!!a.active)), [catalog, agent])
   const needle = query.trim().toLowerCase()
   const filtered = needle ? rows.filter(row => row.search.includes(needle)) : rows
   const search = useRef<HTMLInputElement>(null)
@@ -166,7 +170,7 @@ export function ModelMenu({ client, threadId, fusionActive, cache, onChanged, on
 
   const heading = pane.kind === 'fusion-lead' ? 'Fusion — choose the lead'
     : pane.kind === 'fusion-sidekick' ? 'Fusion — choose the sidekick'
-    : 'Choose a model'
+    : agent ? `${agent} models` : 'Choose a model'
 
   if (challenge) return <Dialog key="confirm" title="Confirm model change" className="confirm-dialog" alert busy={busy} close={() => setChallenge(null)}>
     <p>{challenge.message}</p>
@@ -177,10 +181,10 @@ export function ModelMenu({ client, threadId, fusionActive, cache, onChanged, on
     </div>
   </Dialog>
 
-  return <Dialog key="models" className="model-dialog" title={heading} busy={busy} close={onClose}>
+  return <Dialog key="models" className={agent ? 'model-dialog agent-models' : 'model-dialog'} title={heading} busy={busy} close={onClose}>
     <div className="model-toolbar">
       <label className="search-box"><Icon name="search" size={16} />
-        <input ref={search} type="search" aria-label="Search models" placeholder="Search models or providers"
+        <input ref={search} type="search" aria-label="Search models" placeholder={agent ? 'Search agent models' : 'Search models or providers'}
           value={query} onChange={event => setQuery(event.target.value)}
           onKeyDown={event => {
             if (event.nativeEvent.isComposing || busy) return
@@ -223,7 +227,8 @@ export function ModelMenu({ client, threadId, fusionActive, cache, onChanged, on
           <span>{label}<small>{detail}</small></span>{loaded && active && <Icon name="check" size={16} />}
         </button>
       ))}
-      {loaded && !error && !filtered.length && <p className="notice">{rows.length ? 'No models match.' : 'No models available.'}</p>}
+      {loaded && !error && !filtered.length && <p className="notice">{rows.length ? 'No models match.' :
+        agent ? 'This agent or bridge does not offer a model picker.' : 'No models available.'}</p>}
     </div>
     {!picking && !!levels.length && <label className="reasoning-setting">Reasoning
       <Dropdown disabled={!loaded || busy || refreshing} value={loaded ? catalog.reasoning_effort || '' : ''} onChange={event => {
@@ -241,7 +246,7 @@ export function ModelMenu({ client, threadId, fusionActive, cache, onChanged, on
         {['', ...levels].map(level => <option key={level} value={level}>{reasoningLabel(level)}</option>)}
       </Dropdown>
     </label>}
-    <div className="model-footer">
+    {!agent && <div className="model-footer">
       {picking ? (
         <button className="quiet" type="button" onClick={() => { setQuery(''); setPane({ kind: 'models' }) }}>Back to models</button>
       ) : (
@@ -251,6 +256,6 @@ export function ModelMenu({ client, threadId, fusionActive, cache, onChanged, on
           {(loaded ? catalog.fusion_routing ?? fusionActive : fusionActive) && <button className="quiet" type="button" disabled={busy} onClick={() => void applyFusion(null)}>Turn off Fusion</button>}
         </>
       )}
-    </div>
+    </div>}
   </Dialog>
 }

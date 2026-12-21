@@ -115,7 +115,7 @@ for (const width of [320, 390, 1440]) {
       const drift = Math.max(...positions) - Math.min(...positions)
       assert.ok(drift < 1, `Composer moved ${drift}px at ${scale}x`)
     }
-    await page.locator('summary:visible').press('Enter')
+    await page.locator('.activity summary:visible').press('Enter')
     assert.ok(await page.locator('.activity code:visible').count())
     await page.getByRole('button', { name: 'Previous preview' }).press('Enter')
     assert.equal(await page.locator('.activity code:visible').count(), 0)
@@ -123,12 +123,42 @@ for (const width of [320, 390, 1440]) {
   })
 }
 
+test('changing the preview device keeps the selected conversation and open tool', async t => {
+  const page = await visit(t, '/', 1440)
+  await page.locator('[data-thread="opencode"]').click()
+  await page.locator('.activity summary:visible').press('Enter')
+  const details = page.locator('.activity code:visible')
+  const command = await details.textContent()
+  const preview = page.locator('.demo')
+  const size = await preview.boundingBox()
+  await page.getByRole('button', { name: 'Phone view' }).press('Enter')
+  assert.ok((await preview.boundingBox()).width < size.width / 2)
+  assert.equal(await details.textContent(), command)
+  await page.getByRole('button', { name: 'Desktop view' }).press('Space')
+  assert.equal((await preview.boundingBox()).width, size.width)
+  assert.equal(await page.locator('#agent').textContent(), 'OpenCode')
+  assert.equal(await details.textContent(), command)
+})
+
+test('About leads to the name in the guide; pairing help works without scripts', async t => {
+  const page = await visit(t, '/', 320, false)
+  await page.locator('.mast').getByRole('link', { name: 'About' }).tap()
+  await page.waitForURL('**/#about')
+  assert.ok(await page.getByRole('heading', { name: 'About Interfrange' }).isVisible())
+  await page.locator('.pairing summary').tap()
+  assert.ok(await page.locator('.pairing p').last().isVisible())
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth === innerWidth))
+  await page.getByRole('link', { name: 'Explore the brand guide' }).tap()
+  await page.waitForURL('**/guide/#the-name')
+  assert.ok(await page.locator('#the-name').isVisible())
+})
+
 test('the static landing page has a real conversation and no inert actions', async t => {
   const page = await visit(t, '/', 1440, false)
   assert.equal(await page.locator('button:enabled:visible').count(), 0)
   assert.equal(await page.locator('.prompt:visible').count(), 1)
   assert.equal(await page.getByRole('link', { name: 'Connect on web' }).getAttribute('href'), '/app/')
-  await page.locator('summary:visible').click()
+  await page.locator('.activity summary:visible').click()
   assert.ok(await page.locator('.activity code').isVisible())
   await page.getByRole('link', { name: 'Start your own conversation' }).click()
   await page.waitForURL('**/app/')

@@ -39,6 +39,11 @@
     <Content Include="Assets\Wide310x150Logo.scale-200.png" />
   </ItemGroup>
 
+  <ItemGroup Condition="Exists('..\remote\dist\remote.mjs')">
+    <Content Include="..\remote\dist\remote.mjs" Link="remote\remote.mjs" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="..\remote\dist\phone\**\*" Link="remote\phone\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <!-- Native Hermes (:8787) replaces the legacy Node SEA bridge by default.
        Set -p:BundleLegacyBridge=true only when explicitly packaging the legacy bridge. -->
   <ItemGroup Condition="'$(BundleLegacyBridge)'=='true' and Exists('..\bridge\dist\frange-bridge.exe')">

@@ -34,6 +34,13 @@ See the [web setup guide](apps/web/README.md) for hosting and network requiremen
 
 ## What changed
 
+- **Pair from anywhere:** the [optional OpenTunnel helper](apps/remote/README.md)
+  gives a phone a single-use invitation. Confirm on the PC and revoke individual
+  devices. The ordinary private pairing flow remains separate.
+- **Rooms and agents:** create and refresh rooms, keep unsent edits, and select
+  models advertised by the current ACP session. Freebuff owns its terminal picker.
+- **Interactive comparisons:** [a bounded scale control](docs/design/streaming-comparisons.md)
+  can arrive before the answer finishes. Its value stays on this client.
 - **Tool calls:** expand a search to see the query and sources, a task update to see one
   list with statuses, or a skill to read an excerpt. The raw input and output are still available.
 - **Long conversations:** Windows and web start with the newest 60 rows. Load older history
@@ -93,7 +100,7 @@ the widget and Live Activity belong to `apps/apple`, not the new `apps/ios` host
 | **Bots** | Every Hermes profile is a bot with one permanent chat ("Bot Chat", resolved by title, never by remembered id). Open any bot from the sidebar. All bots share your providers, MCP servers and models ([`share-default-capabilities.py`](scripts/share-default-capabilities.py)). |
 | **Preview** | HTML and SVG replies render as the preview by default, with **Source** and **Copy** underneath. Scripts run, including the three/echarts/chart.js import map; while the block is still being written you get a quiet loader instead of scrolling code. |
 | **Code** | Syntax highlighting in a muted palette, a language header, **Copy**, and a fold after 30 lines. |
-| **Generated UI** | Hermes and the coding agents can answer with a `ui-spec` block: it renders as a live card (calculator, chart, comparison) in a sandbox, the same way on every app. A placeholder appears while the card is being written, text after it stays below it, a card can send a prompt or open a link when you tap something, and a card whose script fails says so. Nothing to install: the format travels with the first message of a chat. |
+| **Generated UI** | The native fork can stream declarative comparisons to all four interfaces. General HTML cards wait for a complete block and require a client with a sandboxed renderer. The shared iPhone interface does not yet render general HTML cards. |
 | **Attach** | Paste, drop or pick files of any type, and photos. Images shrink to 2048 px and upload as soon as they are attached; HEIC and other formats Hermes' vision path refuses arrive as files. Up to 25 MB each. Drag and drop works on every app. |
 | **Files from Hermes** | When Hermes sends a file with a `MEDIA:` path (as it does on Telegram), you get the file itself: images inline with a viewer, audio you can play, anything else with Open and Save. Paths are checked with Hermes' own delivery rules plus Interfrange's, so credentials and system folders are never served. |
 | **Files from coding agents** | Files an agent makes or sends render in the chat the same way: image, audio and resource content blocks arrive inline, and markdown links to local files (`![chart](out/chart.png)`, absolute paths, `file://` — relative ones resolve against the project) become real files when they pass the same checks. Web links and missing files stay plain text. |
@@ -223,14 +230,16 @@ Fusion routing is separate from Hermes plugin guidance: installing the plugin al
 - **A note trails your first message.** Hermes believes it is inside its Desktop app and writes HTML files. Interfrange
   appends a private `[Companion app]…` note to a chat's first message so it answers inline instead, and so it knows the
   format of a generated card. The gateway refuses a hidden seed message on this build, so the note is visible to Hermes
-  (and could be repeated if asked point-blank). Interfrange strips it from what you see. A coding agent gets a similar note
-  with the first message of a new thread; it is sent to the agent but never stored in the thread.
-- **Remote access needs a private network path.** The website does not relay traffic to your PC. See [Security](#security).
+  (and could be repeated if asked point-blank). Interfrange strips it from what you see.
+- **Private pairing needs a reachable private endpoint.** The website does not relay traffic to your PC.
+  For a phone without a VPN, [Pair from anywhere](apps/remote/README.md) uses a separate, opt-in
+  device gateway. It does not forward terminal control, raw RPC, media downloads or administration.
 - **Long chats** open on the newest rows. Windows and web initially mount up to 60 rows and let you load earlier history.
-- **The web app is not bundled with Windows.** It runs separately and pairs to the same private endpoint.
-- **A coding agent's reply is saved when its turn ends.** If the connection drops mid-turn, the app keeps what is on
-  screen and shows the finished reply when the turn completes; a different device that opens the thread meanwhile sees it
-  running but not the text so far. Reconnecting is tested as logic, not yet over a real network switch.
+- **Web builds serve different purposes.** The standalone web client pairs to a private endpoint.
+  The remote-enabled Windows package includes a separate phone web client and requires Node.js 22.19+
+  in Program Files for remote access. Neither replaces the public product site.
+- **Losing a reply stream does not resend the prompt.** After acceptance, the client keeps the partial
+  reply and checks for finished history. This is tested with local network interruptions, not a cellular handoff.
 - **Model lists are cached by Hermes per profile.** After adding a provider key, use **Refresh** in any app's model
   picker to ask every provider again.
 - A bot that has never had a permanent chat gets one created on first open. That path worked for the profiles tried here
@@ -338,6 +347,9 @@ Treat a pairing link or QR code like a password. A paired client can access conv
 and approve work on your PC. Keep the API private; never forward its port to the public
 internet. The browser accepts plain HTTP only on loopback. For another device, use a
 trusted HTTPS endpoint reachable over your private network or VPN.
+For a phone without a VPN, the [optional device gateway](apps/remote/README.md)
+uses a distinct public origin and short-lived grants. Only enable it on a
+trusted PC and approve devices you control.
 
 The static site has no bridge proxy. Serve it from an origin you control, without
 third-party scripts. Apply the [response headers](apps/web/README.md#landing-page-and-web-client-together)

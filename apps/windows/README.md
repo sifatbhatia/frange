@@ -1,7 +1,8 @@
 # Interfrange for Windows
 
 Native WinUI 3 client for Hermes. It uses the private Frange API over HTTP and Server-Sent
-Events, not the gateway protocol. The MSIX does not bundle a server.
+Events, not the gateway protocol. The MSIX does not contain the Hermes server.
+Remote-enabled packages include a separate, opt-in [device gateway](../remote/README.md).
 
 ## Run
 
@@ -55,6 +56,13 @@ run from `apps/windows`:
 ```powershell
 dotnet build Hermes.csproj -c Release -p:Platform=x64 -r win-x64 -p:WindowsPackageType=MSIX -p:GenerateAppxPackageOnBuild=true -p:AppxPackageSigningEnabled=false -p:PublishTrimmed=false -p:SelfContained=true -p:WindowsAppSDKSelfContained=true
 ```
+
+For **Pair from anywhere**, install the web and remote dependencies and run
+`npm --prefix apps/remote test` from the repository root *before* packaging.
+The project includes the helper only when its build output exists. Verify
+the unsigned package with `python apps/remote/check_msix.py <path-to-msix>`
+from the repository root. The helper needs Node.js 22.19 or later in Program
+Files on the target PC. No public route opens during build or verification.
 
 For a separately signed local development package:
 

@@ -106,6 +106,13 @@ function setupDemo(demo) {
   demo.querySelectorAll('[data-step]').forEach(button => {
     button.addEventListener('click', () => show(current + Number(button.dataset.step)))
   })
+  // Change the viewport, not the thread. Expanded tools and replay progress survive.
+  const view = demo.querySelector('.switch-view')
+  view.addEventListener('click', () => {
+    const phone = demo.classList.toggle('phone')
+    view.querySelector('span').textContent = phone ? 'Desktop view' : 'Phone view'
+    view.querySelector('use').setAttribute('href', `/assets/icons.svg#${phone ? 'panel' : 'phone'}`)
+  })
   demo.querySelector('.rail').hidden = false
   demo.querySelector('.pager').hidden = false
 }
@@ -245,7 +252,7 @@ face.addEventListener('click', () => {
 face.disabled = false
 face.title = face.getAttribute('aria-label')
 
-// At the last action the two fields resolve to the same thin line.
+// A single thread runs out from the last link.
 const horizon = document.querySelector('.handoff canvas')
 if (horizon) {
   const pen = horizon.getContext('2d')
@@ -256,33 +263,21 @@ if (horizon) {
     horizon.width = width * scale
     horizon.height = height * scale
     pen.scale(scale, scale)
-    const narrow = width <= 780
-    const y = height * (narrow ? .86 : .57)
-    const span = narrow ? width / 2 : (width - 410) / 2
-    const amplitude = narrow ? 34 : Math.min(height * .32, span * .5)
-    for (const side of [1, -1]) {
-      pen.save()
-      if (side < 0) {
-        pen.translate(width, 0)
-        pen.scale(-1, 1)
+    const ink = pen.createLinearGradient(0, 0, width, 0)
+    ink.addColorStop(0, '#8db8e800')
+    ink.addColorStop(.45, '#8db8e889')
+    ink.addColorStop(.8, '#8db8e860')
+    ink.addColorStop(1, '#8db8e800')
+    pen.strokeStyle = ink
+    pen.lineWidth = .75
+    for (let n = 0; n < 32; n++) {
+      pen.beginPath()
+      for (let x = 0; x <= width; x += 2) {
+        const t = x / width
+        const wave = Math.sin(12 * t + n * .085) * Math.sin(Math.PI * t) ** 2
+        pen.lineTo(x, height * (.5 + .44 * wave))
       }
-      const ink = pen.createLinearGradient(0, 0, span, 0)
-      ink.addColorStop(0, '#8db8e822')
-      ink.addColorStop(.62, '#8db8e899')
-      ink.addColorStop(1, '#8db8e800')
-      pen.strokeStyle = ink
-      pen.lineWidth = .8
-      for (let n = 0; n <= 26; n++) {
-        const k = n / 26
-        pen.beginPath()
-        for (let x = 0; x <= span; x += 2) {
-          const t = x / span
-          const wave = Math.sin(7 * t + k * 2.3) * Math.cos(k * 2 - t)
-          pen.lineTo(x, y + side * amplitude * (1 - t) * (wave + k - .5))
-        }
-        pen.stroke()
-      }
-      pen.restore()
+      pen.stroke()
     }
   }).observe(horizon)
 }

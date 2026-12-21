@@ -143,7 +143,7 @@ function Conversation({ segments, client, session, sessionId, speaker, live, thr
           )
         }
         if (row.role === 'card' || row.role === 'browser') {
-          return <Activity key={row.id} text={row.text} browser={row.role === 'browser'} session={session} live={live} onSuggest={onSuggest} />
+          return <Activity key={row.id} text={row.text} browser={row.role === 'browser'} session={session} threadId={threadId} live={live} onSuggest={onSuggest} />
         }
         if (row.role === 'notice') {
           return <p className="notice" key={row.id}>{row.text}{row.detail ? ` — ${row.detail}` : ''}</p>

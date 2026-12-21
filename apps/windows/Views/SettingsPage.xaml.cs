@@ -22,6 +22,8 @@ public sealed partial class SettingsPage : Page
         base.OnNavigatedTo(e);
         var bridge = App.Bridge;
         if (bridge is null) return;
+        RemoteHost.Changed += RenderRemote;
+        RenderRemote();
         AddressText.Text = bridge.Pairing.BaseUrl;
         RestartResumeToggle.IsOn = RestartResume.Enabled;
         SoundsToggle.IsOn = Sounds.Enabled;
@@ -92,7 +94,53 @@ public sealed partial class SettingsPage : Page
     protected override void OnNavigatedFrom(NavigationEventArgs e)
     {
         base.OnNavigatedFrom(e);
+        RemoteHost.Changed -= RenderRemote;
+        RemoteQr.Children.Clear();
+        RemoteCode.Password = "";
         HidePairing();
+    }
+
+    private async void OnRemoteToggle(object sender, RoutedEventArgs e)
+    {
+        if (RemoteHost.Running) { RemoteHost.Stop(); return; }
+        var dialog = new ContentDialog
+        {
+            XamlRoot = XamlRoot, Title = "Allow remote access to this PC?",
+            Content = "OpenTunnel creates a public address for this PC's device gateway. Approved devices can read chats, upload files, send prompts and approve work for up to 8 hours. Turn access off or exit this app to disconnect every device.",
+            PrimaryButtonText = "Enable remote access", CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Close,
+        };
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+        HidePairing();
+        await RemoteHost.StartAsync();
+    }
+
+    private void OnRemotePair(object sender, RoutedEventArgs e) => RemoteHost.Send("pair");
+    private void OnRemoteDeny(object sender, RoutedEventArgs e) => RemoteHost.Send("deny");
+    private void OnRemoteApprove(object sender, RoutedEventArgs e)
+    {
+        var code = RemoteCode.Password;
+        if (code.Length == 6 && code.All(char.IsAsciiDigit)) RemoteHost.Send(code);
+        RemoteCode.Password = "";
+    }
+
+    private void RenderRemote()
+    {
+        RemoteStatus.Text = RemoteHost.Status;
+        RemoteToggle.Content = RemoteHost.Running ? "Turn remote access off" : "Enable remote access";
+        RemotePanel.Visibility = RemoteHost.Running ? Visibility.Visible : Visibility.Collapsed;
+        RemoteConfirm.Visibility = RemoteHost.Waiting ? Visibility.Visible : Visibility.Collapsed;
+        if (!RemoteHost.Waiting) RemoteCode.Password = "";
+        RemotePlate.Visibility = RemoteHost.Qr.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        DrawQr(RemoteQr, RemoteHost.Qr);
+        RemoteDevices.Children.Clear();
+        foreach (var device in RemoteHost.Devices)
+        {
+            var until = DateTimeOffset.FromUnixTimeMilliseconds(device.Expires).LocalDateTime;
+            var revoke = new Button { Content = $"Revoke device {device.Id} (until {until:t})" };
+            revoke.Click += (_, _) => RemoteHost.Send($"revoke {device.Id}");
+            RemoteDevices.Children.Add(revoke);
+        }
     }
 
     private sealed record PairLink(string Kind, string Address, string Link, string[] Qr);
@@ -148,18 +196,18 @@ public sealed partial class SettingsPage : Page
         var link = _pairLinks[index];
         if (PairLinkPicker.SelectedIndex != index) PairLinkPicker.SelectedIndex = index;
         PairAddressText.Text = $"{link.Address} · {(link.Kind == "tailscale" ? "Tailscale" : "Network")}";
-        DrawQr(link.Qr);
+        DrawQr(QrCanvas, link.Qr);
     }
 
-    private void DrawQr(string[] matrix)
+    private static void DrawQr(Canvas canvas, string[] matrix)
     {
-        QrCanvas.Children.Clear();
+        canvas.Children.Clear();
         if (matrix.Length == 0) return;
         const int quiet = 4;
         var modules = Hermes.Services.QrGeometry.ModulePixels(matrix.Length, quiet, 200);
         var plate = Hermes.Services.QrGeometry.PlatePixels(matrix.Length, quiet, modules);
-        QrCanvas.Width = plate;
-        QrCanvas.Height = plate;
+        canvas.Width = plate;
+        canvas.Height = plate;
         var dark = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0x1A, 0x19, 0x18));
         foreach (var run in Hermes.Services.QrGeometry.DarkRuns(matrix))
         {
@@ -171,7 +219,7 @@ public sealed partial class SettingsPage : Page
             };
             Canvas.SetLeft(rect, (run.X + quiet) * modules);
             Canvas.SetTop(rect, (run.Y + quiet) * modules);
-            QrCanvas.Children.Add(rect);
+            canvas.Children.Add(rect);
         }
     }
 
@@ -261,6 +309,7 @@ public sealed partial class SettingsPage : Page
 
     private void OnDisconnect(object sender, RoutedEventArgs e)
     {
+        RemoteHost.Stop();
         ChatPage.ClearTransientHandoffs();
         Pairing.Clear();
         App.Bridge = null;

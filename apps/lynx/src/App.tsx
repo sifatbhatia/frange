@@ -15,6 +15,7 @@ import './ui/controls.css'
 import { ModelPicker, useModelCatalog } from './ui/ModelPicker.js'
 import { AttachmentMenu } from './ui/AttachmentMenu.js'
 import { manualPairing, parsePairingLink } from './data/pairing.js'
+import { joinRemote, leaveRemote, remoteDevice, remoteInvitation, type Invitation } from './data/remote.js'
 import { Diagnostics } from './ui/Diagnostics.js'
 import { chatReducer, historyToSegments, initialChatState, transcriptRows, type Segment } from './ui/store.js'
 import { LaunchLockup } from './brand/LaunchLockup.js'
@@ -62,6 +63,7 @@ function Chat({ initialSection }: { initialSection: Section | null }) {
   const { colors } = useTheme()
   const session = useRef('')
   const [config, setConfig] = useState<BridgeConfig | null>(() => configStore.load())
+  const [replacing, setReplacing] = useState(false)
   const [tab, setTab] = useState<'chat' | 'diagnostics'>('chat')
   const [state, dispatch] = useReducer(chatReducer, initialChatState)
   const draftRef = useRef('')
@@ -171,6 +173,7 @@ function Chat({ initialSection }: { initialSection: Section | null }) {
   }
   const changeBridge = (next: BridgeConfig | null) => {
     detach()
+    setReplacing(false)
     drafts.current.clear()
     setUploads({})
     draftRef.current = ''
@@ -248,7 +251,8 @@ function Chat({ initialSection }: { initialSection: Section | null }) {
       deleting.current.delete(id)
     }
   }
-  const catalog = useModelCatalog(client, !threadId || destination.kind === 'agent' ? null : destination.kind === 'new' ? '' : threadId)
+  const agent = destination.kind === 'agent'
+  const catalog = useModelCatalog(client, !threadId || agent && !showModels ? null : destination.kind === 'new' ? '' : threadId)
   const modelName = model.model || catalog.catalog?.model || 'Model'
 
   // Pairing deep links arrive as init data on cold start and as global props afterwards.
@@ -279,7 +283,7 @@ function Chat({ initialSection }: { initialSection: Section | null }) {
   const drawer = useDrawer(!!section, !!menu || picker || showModels || tab !== 'chat', next => next ? sidebar() : setSection(null))
   const lastSection = useRef<Section>('Threads')
   if (section) lastSection.current = section
-  const sections: Section[] = ['Threads', 'Bots', 'Agents', 'More']
+  const sections: Section[] = ['Threads', 'Rooms', 'Bots', 'Agents', 'More']
   const canAttach = (!!initData.androidWorkspace || !!initData.attachments) && destination.kind !== 'agent' &&
     !!threadId && !state.running && !hydrating && !recovering && online
   const fromSection = useRef<Section | null>(null)
@@ -288,7 +292,7 @@ function Chat({ initialSection }: { initialSection: Section | null }) {
     fromSection.current = section
     setPicker(false)
     if (route === 'models') {
-      if (!threadId || destination.kind === 'agent') return
+      if (!threadId || agent && (state.running || !online || recovering || hydrating)) return
       void composerInputRef.current?.blur()
       setShowModels(true)
       return
@@ -393,6 +397,11 @@ function Chat({ initialSection }: { initialSection: Section | null }) {
         if (!live) return
         clearTimeout(timer!)
         setBridge('disconnected')
+        if (config && remoteDevice(config.token) && (error as {status?: number})?.status === 401) {
+          configStore.clear()
+          changeBridge(null)
+          return
+        }
         setConnectionError(error instanceof Error ? error.message : String(error))
         timer = setTimeout(() => void probe(true), 3000)
       }
@@ -1036,10 +1045,15 @@ function Chat({ initialSection }: { initialSection: Section | null }) {
     })
   }
 
-  if (!config) {
-    return <OnboardingScreen pairingGeneration={pairingGeneration} onConnected={next => {
+  if (!config || replacing) {
+    return <OnboardingScreen pairingGeneration={pairingGeneration} cancel={config ? () => {
+      pairingGeneration.current++
+      setReplacing(false)
+    } : undefined} onConnected={next => {
       const previous = configStore.load()
       configStore.save(next)
+      setReplacing(false)
+      if (previous && previous.token !== next.token) leaveRemote(previous)
       if (next.baseUrl === previous?.baseUrl && next.token === previous.token) setConfig(next)
       else changeBridge(next)
     }} />
@@ -1107,7 +1121,7 @@ function Chat({ initialSection }: { initialSection: Section | null }) {
   }
 
   const modelPicker = client && showModels && threadId ? <ModelPicker key={threadId} client={client}
-    threadId={threadId} options={catalog} current={model} running={state.running}
+    threadId={threadId} options={catalog} current={model} running={state.running || !online || recovering || hydrating} agent={agent}
     onUpdate={info => { setFusionTurn(null); setFusionChallenge(null); setModel(info) }}
     routeCaption={fusionTurn ? fusionCaption(fusionTurn) : undefined}
     close={() => setShowModels(false)} back={globalProps?.modelBack} /> : null
@@ -1187,7 +1201,7 @@ function Chat({ initialSection }: { initialSection: Section | null }) {
                     </view>
                   ) : segment.role === 'card' ? (
                     <view style={styles.assistantWrap}>
-                      <RichContent variant="card" payload={segment.text}
+                      <RichContent variant="card" payload={segment.text} owner={config} thread={threadId || session.current}
                         prompt={value => {
                           const draft = [draftRef.current, value].filter(Boolean).join('\n')
                           draftRef.current = draft
@@ -1338,7 +1352,7 @@ function Chat({ initialSection }: { initialSection: Section | null }) {
       </view>
       {picker && canAttach ? <AttachmentMenu select={source => void pick(source)} /> : null}
       {menu ? <ChatDetails key={threadId || 'none'} menu={menu} title={title} bridge={bridge} address={config.baseUrl} error={connectionError}
-        rename={client && threadId && titleInput && !state.running && (destination.kind === 'new' || destination.kind === 'thread')
+        rename={client && !remoteDevice(config.token) && threadId && titleInput && !state.running && (destination.kind === 'new' || destination.kind === 'thread')
           ? { client, threadId, input: titleInput, saved: name => {
             if (currentDestination.current !== destination) return
             titleVersion.current++
@@ -1347,14 +1361,14 @@ function Chat({ initialSection }: { initialSection: Section | null }) {
             threadStore.save({ ...destination, kind: 'thread', title: name })
             setRecent(old => old.map(item => item.id === session.current ? { ...item, title: name } : item))
           } } : undefined}
-        model={threadId && destination.kind !== 'agent' ? fusionTurn ? fusionCaption(fusionTurn) : model.fusion_routing ? 'Fusion' : modelName.split('/').pop() : undefined}
+        agent={agent} model={threadId ? agent ? modelName : fusionTurn ? fusionCaption(fusionTurn) : model.fusion_routing ? 'Fusion' : modelName.split('/').pop() : undefined}
         models={() => launch('models')} threads={sidebar} close={() => setMenu(null)}
         diagnostics={() => { setMenu(null); setTab('diagnostics') }}
-        change={() => { setMenu(null); setConfig(null) }} /> : null}
+        change={() => { setMenu(null); setReplacing(true) }} /> : null}
       <Sidebar drawer={drawer} sections={sections} selected={lastSection.current} select={setSection} close={() => setSection(null)}>
         {(section || drawer.preview) && client ? <Workspace key={lastSection.current} section={lastSection.current} recent={recent}
           deleted={deleted} remove={removeThread} runningId={state.running ? session.current : undefined}
-          client={client} select={choose} launch={launch} canModel={!!threadId && destination.kind !== 'agent'}
+          client={client} remote={remoteDevice(config.token)} select={choose} launch={launch} canModel={!!threadId} agent={agent}
           threadId={section === 'Agents' && destination.kind !== 'agent' ? threadId : undefined} /> : null}
       </Sidebar>
       </view>
@@ -1416,9 +1430,10 @@ const QR_GLYPH =
  * before any config is saved, so a wrong address or token says so immediately instead
  * of looking like an empty chat.
  */
-function OnboardingScreen({ onConnected, pairingGeneration }: {
+function OnboardingScreen({ onConnected, pairingGeneration, cancel }: {
   onConnected: (config: BridgeConfig) => void
   pairingGeneration: { current: number }
+  cancel?: () => void
 }) {
   const styles = useStyles()
   const baseUrlRef = useRef('')
@@ -1427,6 +1442,35 @@ function OnboardingScreen({ onConnected, pairingGeneration }: {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const flight = useRef(false)
+  const [approvalNumber, setApprovalNumber] = useState('')
+  const remoteAttempt = useRef(0)
+  useEffect(() => () => { remoteAttempt.current = 0 }, [])
+
+  async function requestRemote(invitation: Invitation) {
+    if (flight.current) return
+    const generation = ++pairingGeneration.current
+    remoteAttempt.current = generation
+    const current = () => remoteAttempt.current === generation && pairingGeneration.current === generation
+    flight.current = true
+    setBusy(true)
+    setError(null)
+    let candidate: BridgeConfig | undefined
+    try {
+      candidate = await joinRemote(invitation, setApprovalNumber, current)
+      await verifyPairing(candidate)
+      if (current()) onConnected(candidate)
+      else leaveRemote(candidate)
+    } catch {
+      if (candidate) leaveRemote(candidate)
+      if (current()) setError('Could not connect. Check the PC and scan a fresh code.')
+    } finally {
+      if (remoteAttempt.current === generation) {
+        flight.current = false
+        setBusy(false)
+        setApprovalNumber('')
+      }
+    }
+  }
 
   const connectCandidate = (candidate: BridgeConfig) => {
     if (flight.current) return
@@ -1450,6 +1494,8 @@ function OnboardingScreen({ onConnected, pairingGeneration }: {
         setCameraMissing(true)
         return
       }
+      const invitation = remoteInvitation(text)
+      if (invitation) { void requestRemote(invitation); return }
       const parsed = parsePairingLink(text)
       if (!parsed) {
         setError('That code did not look like a pairing code. Scan the one shown on your PC.')
@@ -1463,6 +1509,8 @@ function OnboardingScreen({ onConnected, pairingGeneration }: {
   const connectManual = () => {
     if (flight.current) return
     const url = baseUrlRef.current.trim()
+    const invitation = remoteInvitation(url)
+    if (invitation) { void requestRemote(invitation); return }
     const clean = tokenRef.current.trim()
     if (!url) { setError('Enter the bridge address first.'); return }
     if (!clean) { setError('Paste the bridge token first.'); return }
@@ -1482,6 +1530,17 @@ function OnboardingScreen({ onConnected, pairingGeneration }: {
         </view>
 
         <text style={{ ...styles.onboardTagline, flexShrink: 0 }}>Connect to your bridge</text>
+        {cancel ? <text bindtap={cancel} style={styles.sectionAction}>Keep current connection</text> : null}
+        {approvalNumber ? <view>
+          <text style={styles.onboardNote}>Enter this number on your PC to approve this device</text>
+          <text style={{ ...styles.onboardTagline, fontSize: '28px' }}>{approvalNumber}</text>
+          <text style={styles.sectionAction} bindtap={() => {
+            remoteAttempt.current = 0
+            flight.current = false
+            setApprovalNumber('')
+            setBusy(false)
+          }}>Cancel</text>
+        </view> : null}
 
         <view style={{ ...styles.field, flexShrink: 0, marginBottom: '16px' }}>
           <text style={styles.pairLabel}>Bridge address</text>
@@ -1510,7 +1569,7 @@ function OnboardingScreen({ onConnected, pairingGeneration }: {
         {cameraMissing ? <text style={styles.onboardNote}>Camera not available — enter the address above.</text> : null}
         {error ? <text style={{ ...styles.errorText, flexShrink: 0 }}>{error}</text> : null}
 
-        <text style={{ ...styles.onboardFoot, marginTop: '24px' }}>private · same machine or your own network</text>
+        <text style={{ ...styles.onboardFoot, marginTop: '24px' }}>For remote access, scan a one-time code from your PC and approve it there.</text>
       </view>
     </scroll-view>
   )

@@ -240,6 +240,17 @@
             <views:GeneratedUiView Spec="{x:Bind Content}" />
         </DataTemplate>
 
+        <DataTemplate x:Key="ComparisonTemplate" x:DataType="models:ActivityItem">
+            <StackPanel Spacing="6" Margin="0,12">
+                <TextBlock Text="{x:Bind Comparison.Heading, Mode=OneWay}" TextWrapping="Wrap" Foreground="{StaticResource HermesTextBright}" FontWeight="SemiBold" />
+                <Slider AutomationProperties.Name="{x:Bind Comparison.Label}"
+                        Minimum="{x:Bind Comparison.Minimum}" Maximum="{x:Bind Comparison.Maximum}"
+                        StepFrequency="{x:Bind Comparison.Step}" SmallChange="{x:Bind Comparison.Step}"
+                        Value="{x:Bind Comparison.Value, Mode=TwoWay}" />
+                <TextBlock Text="{x:Bind Comparison.Results, Mode=OneWay}" TextWrapping="Wrap" Foreground="{StaticResource HermesText}" />
+            </StackPanel>
+        </DataTemplate>
+
         <DataTemplate x:Key="BrowserLiveTemplate" x:DataType="models:BrowserLiveItem">
             <views:BrowserLiveView Payload="{x:Bind Content}" />
         </DataTemplate>
@@ -283,6 +294,7 @@
         <local:ChatTemplateSelector
             x:Key="ChatTemplates"
             Activity="{StaticResource ActivityTemplate}"
+            Comparison="{StaticResource ComparisonTemplate}"
             Assistant="{StaticResource AssistantTemplate}"
             BrowserLive="{StaticResource BrowserLiveTemplate}"
             Note="{StaticResource NoteTemplate}"
@@ -882,7 +894,7 @@
                                 </Button>
                                 <Button
                                     x:Name="ModelButton"
-                                    Visibility="{x:Bind local:Ui.Hide(ViewModel.IsAgentThread), Mode=OneWay}"
+                                    Visibility="{x:Bind local:Ui.Hide(ViewModel.IsTerminal), Mode=OneWay}"
                                     Grid.Column="1"
                                     Click="OnModelClick"
                                     Style="{StaticResource ComposerChipButtonStyle}"
@@ -893,7 +905,7 @@
                                         VerticalAlignment="Center"
                                         FontSize="12.5"
                                         MaxLines="1"
-                                        Text="{x:Bind local:Ui.ModelLabel(ViewModel.ModelDisplayName, ViewModel.IsAgentThread), Mode=OneWay}"
+                                        Text="{x:Bind local:Ui.ModelLabel(ViewModel.ModelDisplayName), Mode=OneWay}"
                                         TextTrimming="CharacterEllipsis" />
                                 </Button>
                                 <TextBlock

@@ -13,6 +13,8 @@ public sealed partial class SidebarViewModel(BridgeClient bridge) : ObservableOb
     private readonly List<SidebarRow> _rows = [];
     private readonly List<SidebarRow> _bots = [];
     private readonly List<SidebarRow> _rooms = [];
+    private int _roomRead;
+    private string? _roomStatus = "Loading rooms...";
     private readonly List<SidebarRow> _agents = [];
     private readonly List<SidebarRow> _agentThreads = [];
     public IReadOnlyList<string> AgentProjects { get; private set; } = ["Scratch"];
@@ -423,23 +425,14 @@ public sealed partial class SidebarViewModel(BridgeClient bridge) : ObservableOb
     /// </summary>
     private async Task LoadRoomsAsync(int generation)
     {
-        if (Query.Trim().Length > 0)
-        {
-            _rooms.Clear();
-            SeatableProfiles = [];
-            return;
-        }
+        var request = ++_roomRead;
+        bool Current() => generation == _generation && request == _roomRead;
         try
         {
-            var response = await Rooms.ListAsync(limit: 100);
-            if (generation != _generation) return;
-            SeatableProfiles = response.SeatableProfiles ?? [];
-            if (response.Available == false || response.Driver == false)
-            {
-                _rooms.Clear();
-                return;
-            }
-
+            var response = await Rooms.DirectoryAsync(Current);
+            if (response is null || !Current()) return;
+            bool writable = response.Available != false && response.Driver != false;
+            SeatableProfiles = writable ? response.SeatableProfiles ?? [] : [];
             var existing = _rooms.ToDictionary(row => row.Id);
             var fresh = new List<SidebarRow>();
             foreach (var room in response.Rooms ?? [])
@@ -466,10 +459,12 @@ public sealed partial class SidebarViewModel(BridgeClient bridge) : ObservableOb
             }
             _rooms.Clear();
             _rooms.AddRange(fresh);
+            _roomStatus = !writable ? "Room driver offline" : fresh.Count > 0 ? null :
+                SeatableProfiles.Count >= 2 ? "No rooms yet" : "Two eligible profiles are needed to create a room";
         }
         catch
         {
-            // Rooms are optional like the bot roster: keep conversations useful when the gateway predates them.
+            if (Current()) _roomStatus = "Could not refresh rooms";
         }
     }
 
@@ -641,13 +636,13 @@ public sealed partial class SidebarViewModel(BridgeClient bridge) : ObservableOb
             }
             desired.Add(row);
         }
-        // Rooms are a first-class conversation collection beside Bots. The header carries creation;
-        // when the gateway predates rooms LoadRoomsAsync leaves both collections empty and the section hides.
-        if (!_selecting && (_rooms.Count > 0 || SeatableProfiles.Count > 0))
+        var search = Query.Trim();
+        var matches = _rooms.Where(row => row.Title.Contains(search, StringComparison.OrdinalIgnoreCase)).ToList();
+        if (!_selecting && (search.Length == 0 || matches.Count > 0))
         {
             desired.Add(new SidebarHeader("Rooms", "+ New room", SeatableProfiles.Count >= 2));
-            if (_rooms.Count == 0) desired.Add(new SidebarNote("No rooms yet"));
-            else desired.AddRange(_rooms);
+            if (_roomStatus != null) desired.Add(new SidebarNote(_roomStatus));
+            desired.AddRange(matches);
         }
         if (!_selecting && _bots.Count > 0)
         {

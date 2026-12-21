@@ -30,20 +30,26 @@ public sealed partial class ChatPage : Page
     {
         var vm = ViewModel;
         var thread = vm.ThreadId;
-        if (!vm.IsTerminal || sender != AgentTerminal || sender.Source != vm.TerminalUrl) return;
+        if (!vm.IsTerminal || sender != AgentTerminal || vm.TerminalUrl is not { } terminal || sender.Source != terminal) return;
         if (args.IsSuccess)
         {
-            var page = JsonSerializer.Serialize(vm.TerminalUrl!.AbsoluteUri);
-            var id = JsonSerializer.Serialize(thread);
-            var key = JsonSerializer.Serialize(vm.Bridge.Pairing.Token);
             try
             {
+                await sender.EnsureCoreWebView2Async();
+                // x:Load can detach the terminal or switch agents while the view initializes.
+                if (ViewModel != vm || thread != vm.ThreadId || !vm.IsTerminal || sender != AgentTerminal ||
+                    sender.Source != terminal || vm.TerminalUrl != terminal) return;
+                var page = JsonSerializer.Serialize(terminal.AbsoluteUri);
+                var id = JsonSerializer.Serialize(thread);
+                var key = JsonSerializer.Serialize(vm.Bridge.Pairing.Token);
                 var status = await sender.ExecuteScriptAsync($"location.href === {page} && (window.interfrangeConnect({id},{key}), true)");
                 if (status == "true") return;
             }
             catch (InvalidOperationException) { return; } // WebView detached during navigation.
+            catch (System.Runtime.InteropServices.COMException) { /* Report the current terminal failure below. */ }
         }
-        if (vm.IsTerminal && thread == vm.ThreadId) vm.Error = "Could not open the terminal. Check the Interfrange bridge on your PC.";
+        if (ViewModel == vm && vm.IsTerminal && thread == vm.ThreadId && sender == AgentTerminal)
+            vm.Error = "Could not open the terminal. Check the Interfrange bridge on your PC.";
     }
     private const double WideBreakpoint = 900;
 
@@ -715,20 +721,25 @@ public sealed partial class ChatPage : Page
     private async void OnModelClick(object sender, RoutedEventArgs e)
     {
         var vm = ViewModel;
-        if (_pickingModel || vm.IsOpening || vm.IsOfflineSnapshot || vm.IsAgentThread || vm.IsRunning) return;
+        if (_pickingModel || vm.IsOpening || vm.IsOfflineSnapshot || vm.IsTerminal || vm.IsRunning) return;
         var thread = vm.ThreadId;
-        bool Current() => IsLoaded && ReferenceEquals(vm, ViewModel) && thread == vm.ThreadId && !vm.IsOpening && !vm.IsAgentThread;
+        var agent = vm.AgentName;
+        bool Current() => IsLoaded && ReferenceEquals(vm, ViewModel) && thread == vm.ThreadId &&
+            !vm.IsOpening && !vm.IsOfflineSnapshot && !vm.IsTerminal && agent == vm.AgentName;
         _pickingModel = true;
         try
         {
-            var pick = await Views.ModelPicker.PickAsync(XamlRoot, vm.CachedModels, vm.ModelName,
-                vm.ModelOptionsAsync, vm.Bridge.FusionStatusAsync, vm.FusionActive);
+            var pick = agent is null
+                ? await Views.ModelPicker.PickAsync(XamlRoot, vm.CachedModels, vm.ModelName,
+                    vm.ModelOptionsAsync, vm.Bridge.FusionStatusAsync, vm.FusionActive)
+                : await Views.ModelPicker.PickAsync(XamlRoot, null, vm.ModelName, vm.ModelOptionsAsync,
+                    title: $"{agent} models", agent: true);
             if (!Current() || vm.IsRunning || pick is not { } choice) return;
             if (!string.IsNullOrWhiteSpace(choice.SidekickModel) && !string.IsNullOrWhiteSpace(choice.Provider) && !string.IsNullOrWhiteSpace(choice.SidekickProvider))
             {
                 await ViewModel.EnableFusionAsync(choice.Model, choice.Provider, choice.SidekickModel, choice.SidekickProvider);
             }
-            else await ViewModel.SelectModelAsync(choice.Model, choice.Provider);
+            else await vm.SelectModelAsync(choice.Model, agent is null ? choice.Provider : null);
         }
         catch (Exception ex)
         {

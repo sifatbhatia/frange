@@ -1,9 +1,13 @@
 import type { ThreadHistoryMessage } from '../ui/store.js'
 import { cleanTitle, localTitle } from '../ui/title.js'
 import type { ModelProvider } from '../model/model-choice.js'
+import { remoteDevice } from './remote.js'
 
 export interface ModelInfo { model?: string; provider?: string; reasoning_effort?: string; fusion_routing?: boolean }
-export interface Catalog extends ModelInfo { providers?: ModelProvider[] }
+export interface Catalog extends ModelInfo {
+  providers?: ModelProvider[]
+  agentModels?: { value: string; name: string }[]
+}
 export interface ModelRoute { model: string; provider: string }
 export interface FusionPair { lead: ModelRoute; sidekick: ModelRoute }
 export interface FusionChallenge { route: 'lead' | 'sidekick'; model: string; provider: string; confirm: string; confirm_message?: string }
@@ -42,6 +46,7 @@ export interface SubagentRow {
 export interface AgentRow { id: string; name: string; available: boolean; note?: string; transport: string }
 export interface AgentThread { threadId: string; agent: string; title?: string; project?: string; running?: boolean; transport?: string }
 export interface RoomSummary {
+  disbandedAt?: number | null
   roomId?: string
   id?: string
   name?: string
@@ -64,6 +69,7 @@ export type RoomControl =
   | { action: 'continue'; discussionEventId: string }
   | { action: 'approve'; memberId: string; taskId: string; requestId: string; executionGeneration: number; choice: string }
 export interface RoomSnapshot {
+  capabilities?: { driver?: boolean }
   room: RoomSummary
   rows?: RoomRow[]
   paging?: { latestSeq?: number; cursor?: number; oldestSeq?: number; hasOlder?: boolean; hasMore?: boolean }
@@ -91,7 +97,7 @@ export interface OpenedThread {
   threadId: string
   messages: ThreadHistoryMessage[]
   running?: boolean
-  agent?: { name: string; transport: string }
+  agent?: { id?: string; name: string; transport: string }
   /** Canonical pending approval/clarify prompts; absent on older gateways. */
   prompts?: PendingPrompt[]
   /** The edge served cached data because the gateway behind it is down. */
@@ -164,7 +170,7 @@ export interface BridgeClient {
   bots(signal?: AbortSignal): Promise<{ bots: BotRow[] }>
   agents(): Promise<{ agents: AgentRow[]; projects: { name: string }[] }>
   agentThreads(): Promise<{ threads: AgentThread[] }>
-  rooms(offset?: number): Promise<{ rooms?: RoomSummary[]; nextOffset?: number; available?: boolean; seatableProfiles?: string[] }>
+  rooms(offset?: number): Promise<{ rooms?: RoomSummary[]; nextOffset?: number | null; available?: boolean; driver?: boolean; seatableProfiles?: string[]; offlineFallback?: boolean }>
   createRoom(name: string, members: string[]): Promise<{ room?: RoomSummary }>
   openRoom(roomId: string, opts?: { sinceSeq?: number; beforeSeq?: number; statusOnly?: boolean }): Promise<RoomSnapshot>
   sendRoom(roomId: string, eventId: string, text: string): Promise<{ ok?: boolean; accepted?: boolean; event?: { seq?: number } }>
@@ -476,7 +482,7 @@ export function createBridgeClient(config: BridgeConfig): BridgeClient {
   const base = config.baseUrl.replace(/\/+$/, '')
   async function request<T = unknown>(path: string, method = 'GET', body?: unknown, auth = true, signal?: AbortSignal): Promise<T> {
     let response: Response
-    const timed = path === '/health' || /^\/api\/(bots\/open|threads\/(open|interrupt|steer)|rooms(?:\/(open|send|control))?)$/.test(path)
+    const timed = path === '/health' || /^\/api\/(bots\/open|threads\/(open|interrupt|steer)|rooms(?:\/(open|send|control))?)$/.test(path.split('?')[0])
     try {
       response = await fetch(`${base}${path}`, {
         method, redirect: 'error',
@@ -536,7 +542,7 @@ export function createBridgeClient(config: BridgeConfig): BridgeClient {
       const result = await request<{ ok: boolean }>('/api/sessions/delete', 'POST', { sessionId })
       if (result?.ok !== true) throw new Error('Deletion was not confirmed by the bridge.')
     },
-    health: async signal => requireGateway(await request('/health', 'GET', undefined, false, signal)),
+    health: async signal => requireGateway(await request('/health', 'GET', undefined, remoteDevice(config.token), signal)),
     async sessions(limit = 50, cursor, query) {
       const page = await request<{ sessions: SessionRow[]; next_cursor?: string; livePicker?: boolean; offlineFallback?: boolean }>(
         `/api/sessions?limit=${limit}` + (cursor ? `&cursor=${encodeURIComponent(cursor)}` : '') +

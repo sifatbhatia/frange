@@ -6,6 +6,21 @@ namespace Frange.Tests;
 
 public class LiveConversationTests
 {
+    [Fact]
+    public void AgentPickerUsesExactSessionIdsAndIgnoresUnrelatedProviders()
+    {
+        var data = JsonNode.Parse("""
+          {"model":"local/b-900k","providers":[{"models":["hermes-only"]}],
+           "agentModels":[{"name":"Review","value":"local/a"},{"name":"Review","value":"local/b-900k"}]}
+          """)!;
+        var rows = ModelOption.AgentCatalog(data);
+        Assert.Equal(2, rows.Length);
+        Assert.Equal("local/b-900k", Assert.Single(rows, row => row.Active).Model);
+        Assert.NotEqual(rows[0].ProviderName, rows[1].ProviderName);
+        data.AsObject().Remove("agentModels");
+        Assert.Empty(ModelOption.AgentCatalog(data));
+    }
+
     private static JsonNode Snapshot(string thread, string? model, string? provider = null, bool running = false, bool fallback = false)
     {
         var node = new JsonObject

@@ -97,7 +97,7 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .route("/api/media/{*media_id}", get(serve_media_handler))
         .route("/api/uploads", post(upload_handler))
         .route("/api/sessions", get(sessions_handler))
-        .route("/api/rooms", get(rooms_handler))
+        .route("/api/rooms", get(rooms_handler).post(smart_proxy_handler))
         .route("/api/threads/open", post(threads_open_with_wal_fallback))
         .route(
             "/api/browser/live/{session_id}/frame",
@@ -578,6 +578,54 @@ mod tests {
     use std::sync::atomic::AtomicUsize;
     use tempfile::tempdir;
     use tower::ServiceExt;
+
+    #[tokio::test]
+    async fn room_creation_reaches_the_gateway_and_invalidates_the_directory() {
+        let upstream = Router::new()
+            .route(
+                "/api/rooms",
+                get(|State(rooms): State<Arc<AtomicUsize>>| async move {
+                    Json(json!({"count": rooms.load(Ordering::SeqCst)}))
+                })
+                .post(|State(rooms): State<Arc<AtomicUsize>>, Json(body): Json<Value>| async move {
+                    assert_eq!(body["name"], "Studio");
+                    rooms.fetch_add(1, Ordering::SeqCst);
+                    Json(json!({"room": {"name": "Studio"}}))
+                }),
+            )
+            .with_state(Arc::new(AtomicUsize::new(0)));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let dir = tempdir().unwrap();
+        let mut cfg = test_state(dir.path()).config.clone();
+        cfg.upstream_base = format!("http://{}", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move { axum::serve(listener, upstream).await.unwrap() });
+        let state = AppState::new(cfg);
+        state.health.set_upstream_ok(true);
+        let app = build_router(state);
+        for (method, expected) in [("GET", 0), ("POST", 0), ("GET", 1)] {
+            let request = Request::builder()
+                .method(method)
+                .uri("/api/rooms")
+                .header("Authorization", "Bearer test-secret")
+                .header("Content-Type", "application/json")
+                .body(if method == "POST" {
+                    Body::from(r#"{"name":"Studio","members":["a","b"]}"#)
+                } else {
+                    Body::empty()
+                })
+                .unwrap();
+            let response = app.clone().oneshot(request).await.unwrap();
+            assert_eq!(response.status(), StatusCode::OK);
+            let bytes = to_bytes(response.into_body(), 1024).await.unwrap();
+            let data: Value = serde_json::from_slice(&bytes).unwrap();
+            if method == "GET" {
+                assert_eq!(data["count"], expected);
+            } else {
+                assert_eq!(data["room"]["name"], "Studio");
+            }
+        }
+        server.abort();
+    }
 
     fn test_state(tmp: &std::path::Path) -> Arc<AppState> {
         let companion = tmp.join("companion");

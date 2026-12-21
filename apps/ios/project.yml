@@ -37,14 +37,14 @@ targets:
       path: FrangeIOS/Info.plist
       properties:
         CFBundleDisplayName: Interfrange
-        CFBundleShortVersionString: "1.1.29"
-        CFBundleVersion: "10129"
+        CFBundleShortVersionString: "1.1.30"
+        CFBundleVersion: "10130"
         UILaunchScreen: {}
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
-        NSLocalNetworkUsageDescription: Interfrange talks to your own bridge on this network — nothing leaves it.
+        NSLocalNetworkUsageDescription: Interfrange uses your local network when you choose a private bridge on your PC.
         NSCameraUsageDescription: Scan the pairing code shown on your PC, or take a photo to attach to a conversation.
         CFBundleURLTypes:
           - CFBundleURLName: app.frange.ios.pairing

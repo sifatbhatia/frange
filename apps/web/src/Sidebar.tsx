@@ -1,9 +1,12 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
 import type { BridgeClient, SessionRow } from './api.js'
 import type { AgentRow, AgentThread, RoomSummary } from '../../lynx/src/data/index.js'
+import { emptyRoomMessage, roomDirectory } from '../../lynx/src/data/rooms.js'
 import { activityLabel, activityTime, sessionRange } from '../../lynx/src/ui/recency.js'
 import { NewRoom } from './NewRoom.js'
 import { Dialog, Dropdown, Icon } from './Controls.js'
+
+const remote = import.meta.env.MODE === 'remote'
 
 export interface SidebarProps {
   client: BridgeClient
@@ -40,6 +43,9 @@ export function Sidebar({ client, activeId, running: activeRunning, onOpen, onNe
   const [bots, setBots] = useState<{ name: string; title?: string }[]>([])
   const [agents, setAgents] = useState<AgentRow[]>([])
   const [rooms, setRooms] = useState<RoomSummary[]>([])
+  const [roomStatus, setRoomStatus] = useState('Loading rooms…')
+  const [roomRefresh, setRoomRefresh] = useState(0)
+  const directoryVersion = useRef(0)
   const [profiles, setProfiles] = useState<string[]>([])
   const [creating, setCreating] = useState(false)
   const [agentThreads, setAgentThreads] = useState<AgentThread[]>([])
@@ -59,14 +65,14 @@ export function Sidebar({ client, activeId, running: activeRunning, onOpen, onNe
   const matches = (name: string) => name.toLowerCase().includes(filter)
   const visibleBots = bots.filter(bot => matches(bot.title || bot.name))
   const visibleRooms = rooms.filter(room => matches(room.name || 'Room'))
-  const visibleAgents = agents.filter(agent => agent.available && matches(agent.name))
+  const visibleAgents = remote ? [] : agents.filter(agent => agent.available && matches(agent.name))
   const visibleThreads = agentThreads.map(row => {
     const name = agents.find(agent => agent.id === row.agent)?.name || row.agent
     const title = row.title || name
     const detail = [title !== name && name, row.project].filter(Boolean).join(' · ')
     return { ...row, title, detail }
-  }).filter(row => matches(`${row.title} ${row.detail}`))
-  const unavailable = agents.filter(agent => !agent.available && matches(agent.name))
+  }).filter(row => matches(`${row.title} ${row.detail}`) && (!remote || (row.transport !== 'terminal' && row.agent !== 'freebuff')))
+  const unavailable = remote ? [] : agents.filter(agent => !agent.available && matches(agent.name))
   const [sectionErrors, setSectionErrors] = useState<string[]>([])
   const [rosterVersion, setRosterVersion] = useState(0)
   const launchId = useRef(0)
@@ -139,25 +145,22 @@ export function Sidebar({ client, activeId, running: activeRunning, onOpen, onNe
     void client.agentThreads().then(data => {
       if (live) setAgentThreads(data.threads ?? [])
     }).catch(() => failed('agent conversations'))
-    async function loadRooms() {
-      const entries = new Map<string, RoomSummary>()
-      let offset = 0
-      while (live) {
-        const page = await client.rooms(offset)
-        if (!live) return
-        if (offset === 0) setProfiles(page.available === false ? [] : [...new Set(page.seatableProfiles ?? [])])
-        for (const room of page.rooms ?? []) {
-          const id = room.roomId || room.id
-          if (id) entries.set(id, room)
-        }
-        if (!page.nextOffset || page.nextOffset <= offset || !page.rooms?.length) break
-        offset = page.nextOffset
-      }
-      if (live) setRooms([...entries.values()])
-    }
-    void loadRooms().catch(() => failed('rooms'))
     return () => { live = false }
   }, [client, rosterVersion, version])
+
+  useEffect(() => {
+    const request = ++directoryVersion.current
+    const current = () => request === directoryVersion.current
+    void roomDirectory(client, current).then(page => {
+      if (!page || !current()) return
+      setRooms(page.rooms)
+      setProfiles(page.profiles)
+      setRoomStatus(page.rooms.length ? '' : emptyRoomMessage(page.writable, page.profiles.length))
+    }).catch(() => {
+      if (current()) setRoomStatus('Could not refresh rooms')
+    })
+    return () => { directoryVersion.current++ }
+  }, [client, rosterVersion, version, roomRefresh])
 
   const launch = async (agent: AgentRow) => {
     if (starting) return
@@ -252,11 +255,15 @@ export function Sidebar({ client, activeId, running: activeRunning, onOpen, onNe
           <div className="rail-empty">{filter ? 'No matches' : 'No conversations yet'}</div>}
         {cursor && <button className="more-row" disabled={paging || loading} onClick={() => void more()}>{paging ? 'Loading…' : 'More conversations'}</button>}
         {!selecting && <>
-          {(!!visibleRooms.length || !filter && profiles.length >= 2) && <h2>Rooms
+          {(!!visibleRooms.length || !filter) && <h2>Rooms
+            <button className="quiet" aria-label="Refresh rooms" onClick={() => setRoomRefresh(n => n + 1)}>Refresh</button>
             {profiles.length >= 2 && <button className="quiet" disabled={!connected} onClick={() => setCreating(true)}><Icon name="plus" size={13} />New room</button>}
           </h2>}
+          {!filter && roomStatus && <div className="rail-empty" role="status">{roomStatus}</div>}
           {creating && <NewRoom client={client} profiles={profiles} cancel={() => setCreating(false)} created={room => {
             const id = room.roomId || room.id
+            directoryVersion.current++
+            setRoomStatus('')
             setRooms(old => [room, ...old.filter(item => (item.roomId || item.id) !== id)])
             setCreating(false)
             setQuery('')
@@ -293,7 +300,7 @@ export function Sidebar({ client, activeId, running: activeRunning, onOpen, onNe
         {selecting ? <>
           <button className="quiet" onClick={endSelection}>Cancel</button>
           <button className="quiet" disabled={!selected.length || !connected} onClick={() => setConfirm(true)}><Icon name="bin" />Delete ({selected.length})</button>
-        </> : <button className="quiet" onClick={() => setSelecting(true)}><Icon name="select" />Select conversations</button>}
+        </> : remote ? <span>Remote access</span> : <button className="quiet" onClick={() => setSelecting(true)}><Icon name="select" />Select conversations</button>}
         {!connected && <span className="offline">Offline</span>}
       </div>
       {confirm && <Dialog title={`Delete ${selected.length} conversation${selected.length === 1 ? '' : 's'}?`}

@@ -34,6 +34,7 @@ export function useModelCatalog(client: BridgeClient | null, id: string | null) 
 }
 
 interface PickerProps {
+  agent?: boolean
   client: BridgeClient
   threadId: string
   options: ReturnType<typeof useModelCatalog>
@@ -50,7 +51,7 @@ function display(id: string) {
   return id.split('/').pop()!.replace(/^gpt-/i, 'GPT-').replace(/^glm-/i, 'GLM-').replace(/_/g, ' ')
 }
 
-export function ModelPicker({ client, threadId, options, current, onUpdate, close, back, running, routeCaption }: PickerProps) {
+export function ModelPicker({ client, threadId, options, current, onUpdate, close, back, running, routeCaption, agent }: PickerProps) {
   const { colors: c } = useTheme()
   const [query, setQuery] = useState('')
   const [panel, setPanel] = useState<'models' | 'thinking' | 'fusion' | 'lead' | 'sidekick'>('models')
@@ -69,9 +70,10 @@ export function ModelPicker({ client, threadId, options, current, onUpdate, clos
   const mounted = useRef(true)
   useEffect(() => () => { mounted.current = false }, [])
   const selectingPair = panel === 'lead' || panel === 'sidekick'
-  const active = current.model || options.catalog?.model || ''
+  const active = agent ? options.catalog?.model ?? '' : current.model || options.catalog?.model || ''
+  const agentChoices = options.catalog?.agentModels ?? []
   const providers = useMemo(() => {
-    const built = (options.catalog?.providers ?? []).map(p => {
+    const built = (agent ? [] : options.catalog?.providers ?? []).map(p => {
       const models = p.models ?? []
       return { ...p, choices: rows(models).map(row => ({
         ...row, title: p.names?.[row.baseId] || display(row.baseId),
@@ -86,13 +88,14 @@ export function ModelPicker({ client, threadId, options, current, onUpdate, clos
       ...p, choices: p.choices.map(choice => (counts.get(choice.title) ?? 0) > 1
         ? { ...choice, title: `${choice.title} · ${p.name || p.slug || 'provider'}` } : choice),
     }))
-  }, [options.catalog])
+  }, [options.catalog, agent])
   const owner = providers.find(p => p.slug && p.slug === (current.provider || options.catalog?.provider))
     ?? providers.find(p => p.is_current) ?? providers.find(p => p.choices.some(r => r.baseId === baseId(active)))
   const selected = owner?.choices.find(row => row.baseId === baseId(active))
   const caps = capabilities(owner?.capabilities, active)
   const levels = reasoningChoices(caps)
   const search = query.trim().toLowerCase()
+  const filtered = agentChoices.filter(item => `${item.name} ${item.value}`.toLowerCase().includes(search))
   const groups = providers.map(p => ({
     provider: p, choices: p.choices.filter(row => !search ||
       `${row.title} ${row.id} ${p.name || ''} ${p.slug || ''}`.toLowerCase().includes(search)),
@@ -196,7 +199,7 @@ export function ModelPicker({ client, threadId, options, current, onUpdate, clos
       <text style={{ ...title, fontWeight: '600', fontSize: '19px', lineHeight: '25px' }}>{panelTitle}</text>
       {panel === 'models' ? <text style={action} bindtap={() => { setPending(null); options.reload() }}>{options.loading ? 'Loading…' : 'Refresh'}</text> : null}
     </view>
-    {panel === 'models' || selectingPair ? <Input key={panel} placeholder="Search models or providers" onInput={setQuery}
+    {panel === 'models' || selectingPair ? <Input key={panel} placeholder={agent ? 'Search agent models' : 'Search models or providers'} onInput={setQuery}
       style={{ ...searchStyle, flexShrink: 0 }} /> : null}
     {pending ? <view style={{ flexShrink: 0, marginTop: '10px' }}>
       <text style={{ ...small, color: c.bright }}>{pending.message}</text>
@@ -212,7 +215,7 @@ export function ModelPicker({ client, threadId, options, current, onUpdate, clos
     </text> : null}
     <view style={{ display: 'flex', flexDirection: 'column', flexGrow: 1, flexShrink: 1, flexBasis: '0px', minHeight: '0px', position: 'relative' }}>
       <scroll-view key={panel} flatten={false} scroll-orientation="vertical" scroll-bar-enable={true} style={{ position: 'absolute', top: '0px', bottom: '0px', left: '0px', right: '0px' }}>
-        {panel === 'models' && !search ? <>
+        {!agent && panel === 'models' && !search ? <>
           <text style={heading}>THIS CONVERSATION</text>
           <view style={{ backgroundColor: c.raised, borderRadius: '16px', paddingLeft: '14px', paddingRight: '14px' }}>
             {option(selected?.title || display(active) || 'Current model', reasoningLabel(current.reasoning_effort), () => setPanel('thinking'))}
@@ -221,7 +224,19 @@ export function ModelPicker({ client, threadId, options, current, onUpdate, clos
             {routeCaption ? <text style={{ ...small, paddingBottom: '12px' }}>{routeCaption}</text> : null}
           </view>
         </> : null}
-        {panel === 'thinking' ? <>
+        {agent ? <>
+          {!filtered.length && !options.loading && !options.error ? <text style={small}>
+            {agentChoices.length ? 'No matching models' : 'This agent or bridge does not offer a model picker.'}
+          </text> : null}
+          {filtered.map(({ name, value }) => <view key={value} style={row}
+            bindtap={options.loading || options.error ? undefined : () => choose(value)}>
+            <view style={{ flex: 1, paddingTop: '10px', paddingBottom: '10px' }}>
+              <text style={{ fontSize: '16px', color: value === active ? c.blue : c.bright }}>{name}</text>
+              {value !== name ? <text style={small}>{value}</text> : null}
+            </view>
+            {value === active ? <text style={action}>✓</text> : null}
+          </view>)}
+        </> : panel === 'thinking' ? <>
           <text style={heading}>THINKING · {display(active)}</text>
           {levels.length ? ['', ...levels].map(level => option(reasoningLabel(level), level === (current.reasoning_effort || '') ? '✓' : '',
             () => void apply(reasoningLabel(level), () => client.setReasoning(threadId, level || undefined), { reasoning_effort: level })))

@@ -1,4 +1,4 @@
-# Interfrange roadmap
+# Hermes fork and Interfrange roadmap
 
 Where Interfrange is heading. These are priorities, not promises: there are no dates, and the order can change as people
 use it. If something here matters to you, or something is missing, [open an issue](../../issues) and say so.
@@ -7,7 +7,89 @@ The clients talk to your own Hermes host. Windows uses WinUI 3, iOS and Android
 share a ReactLynx interface, and the browser uses React. See [verification status](README.md#status)
 for what has been exercised locally and [release CI](docs/RELEASE-CI.md) for packaging.
 
+## The next four milestones
+
+The test for continuity is simple: start a task at the desk, answer a question
+from a phone, lose the network, then see the same result on both. Neither
+client should submit the job again. Targets below are release gates, not
+claims about measured performance.
+
+### 1. A phone away from home
+
+- **Fork:** report a non-sensitive build id, protocol level and supported
+  operations on authenticated health. Avoid guessing capabilities from app
+  versions. Only the PC owns gateway credentials, invitations and approval.
+- **Clients:** expose the active connection type, expiry and a route back to
+  private pairing. Keep a second paired phone working when the first leaves.
+  Show restrictions before a user starts composing, especially for terminals.
+- **Pass:** pair one iPhone and one Android over cellular with Tailscale off.
+  Exercise web and native scanning, refusal, expiry, reconnect, file upload,
+  stop and one pending approval. Revoke one phone during a reply; within two
+  seconds its two streams must close. The other phone and LAN client keep
+  working. Stop the helper and confirm the public address no longer serves
+  the workspace. Record the tested builds, not the QR, hostname or content.
+
+### 2. One turn, even on a bad train connection
+
+- **Fork:** return an admission receipt for each submission and a monotonic
+  event cursor per run. Retain a bounded replay window and fall back to
+  authoritative history on a gap. Fence every stale session-list response
+  across invalidation. A status-only poll must not rewrite the registry.
+- **Clients:** reconcile live and stored ids, show an unknown delivery state
+  rather than resending, and restore the reading anchor and unsent edits.
+  Keep room member, task, execution and request ids on each decision.
+- **Pass:** replay 100 deterministic network cuts across admission, tool
+  output, approvals and completion with zero duplicate submissions or
+  resurrected prompts. Run 1,000 unchanged polls with zero registry writes.
+  For 200 fixture conversations, publish cold/warm p50 and p95 first-paint
+  and bytes read; fail a greater than 10% warm p95 regression on the same host.
+
+### 3. Work that can wait for you
+
+- **Fork:** project a read-only inbox of work needing a decision, rather
+  than running another agent. Each entry references the original session,
+  execution and requested action. Invalidate it when any client answers.
+- **Clients:** offer "Needs you" as a filter, not another dashboard. Resume
+  directly at the question. Show what an approval allows before committing.
+  Keep ACP choices session-scoped and Freebuff in its own terminal.
+- **Pass:** open the same room and direct conversation on all four clients.
+  Answer on one device; the other three retire the decision without a
+  refresh. Switch, reopen and reject a model on each supported agent.
+  A physical keyboard and screen reader can complete every decision.
+
+### 4. An answer you can keep exploring
+
+- **Fork:** extend [streaming comparisons](docs/design/streaming-comparisons.md)
+  with versioned, declarative controls only where a real task benefits.
+  Keep a readable static fallback. Never execute unfinished generated code.
+- **Clients:** offer a side-by-side comparison pinned to its original turn.
+  Keep edits local unless the user explicitly chooses to share a snapshot.
+  Explain which values came from the model and which the user changed.
+- **Pass:** change a value before a second row arrives, interrupt, reopen,
+  then finish on each client. Keyboard focus, choice and units survive.
+  A different thread or device never inherits the edit. Invalid or oversized
+  data produces a notice, not a script, prompt or network request.
+
+## How we release
+
+Merge upstream into a disposable fork integration branch regularly, keeping
+the previous working tip. Run the isolated gateway suite and the same
+client fixtures before promoting the merge. Record the fork commit, app
+commit and tested package digests together. Build one mobile UI, compare it
+inside both packages, check the embedded iOS icon and validate the exact
+Windows helper assets. Rehearse on an idle PC with a rollback installer.
+Publish only after device checks and approval. A green build is neither an
+installed update nor proof that the running process adopted it.
+
 ## In source since v1.1.29
+
+- Opt-in [OpenTunnel phone access](apps/remote/README.md), one-time
+  invitations, PC confirmation and per-device revocation.
+- Shared Rooms directory and creation, verified agent model readback and a
+  bounded, interactive comparison while the reply is arriving.
+- The companion fork keeps the client thread id on history reopen, skips
+  unchanged registry writes and detaches stale directory reads after a mutation.
+  The longer reconnect and performance runs above remain release targets.
 
 - Windows, web and the shared phone UI show search sources, task states and skill
   excerpts before raw tool details.
@@ -104,9 +186,8 @@ Expo and SwiftUI apps. They do not certify the current phone hosts.
 ## Then: generated UI, further
 
 - **Open a card on its own:** full screen on a phone, its own window on a desktop, and pin one beside the chat.
-- **Cards that remember.** A card keeps its state when it scrolls out of view and when the thread is reopened;
-  today it starts again.
-- **Cards that fill in as they are written,** instead of a placeholder until the block ends.
+- **Cards that remember.** Extend the in-memory comparison behavior to other
+  reviewed controls. Ordinary HTML cards still wait for a complete block.
 - **More native results.** Extend the tool summaries to file diffs and structured plans.
 - **A light theme through the same variables,** so every existing card follows it without being rewritten.
 - **Save a card** as an image or a standalone page.

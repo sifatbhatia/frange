@@ -107,6 +107,7 @@ export function Chat({ client, session, destination, onMenu, onRunFinished, onNe
   const [attempt, setAttempt] = useState(0)
   const [agent, setAgent] = useState('')
   const [terminal, setTerminal] = useState(false)
+  const [freebuff, setFreebuff] = useState(false)
   const [historyId, setHistoryId] = useState('')
   const [title, setTitle] = useState(destination?.title ?? '')
   const [completions, setCompletions] = useState<Awaited<ReturnType<BridgeClient['completeSlash']>>>({ items: [] })
@@ -184,6 +185,7 @@ export function Chat({ client, session, destination, onMenu, onRunFinished, onNe
     setFusionActive(!!snapshot.info?.fusion_routing)
     setAgent(snapshot.agent?.name ?? '')
     setTerminal(snapshot.agent?.transport === 'terminal')
+    setFreebuff((snapshot.agent?.id ?? snapshot.agent?.name)?.toLowerCase() === 'freebuff')
     setHistoryId(snapshot.sessionId || snapshot.threadId)
     if (!isBot && snapshot.info?.title) setTitle(snapshot.info.title)
     threadRef.current = snapshot.threadId || threadRef.current
@@ -731,7 +733,7 @@ export function Chat({ client, session, destination, onMenu, onRunFinished, onNe
       {tools}
     </header>
     <Suspense fallback={<div className="work-status">Opening terminal…</div>}>
-      <Terminal session={session} threadId={promptThread} />
+      <Terminal session={session} threadId={promptThread} freebuff={freebuff} />
     </Suspense>
   </div>
 
@@ -831,15 +833,13 @@ export function Chat({ client, session, destination, onMenu, onRunFinished, onNe
             <button className="send-btn stop" title="Stop" aria-label="Stop" disabled={controlBusy || !mutationsLive} onClick={() => void stop()}><Icon name="stop" size={18} /></button> :
             <button className="send-btn" title="Send" aria-label="Send" disabled={!canSend || uploading || (!draft.trim() && !files.length)} onClick={() => void send()}><Icon name="send" size={19} /></button>}
           <div className="composer-tools">
-            {agent ? <span className="agent-kind">Direct ACP</span> : <>
-              <button type="button" className="icon-btn attach-btn" title="Attach files" aria-label="Attach files"
+            {!agent && <button type="button" className="icon-btn attach-btn" title="Attach files" aria-label="Attach files"
                 disabled={!canType || state.running || uploading || files.length >= MAX_FILES}
-                onClick={() => fileInputRef.current?.click()}><Icon name="clip" size={16} /></button>
-              <button className="model-btn" title={model || 'Choose a model'} aria-label={`Choose a model${model ? `: ${model}` : ''}`}
-                onClick={() => setModelMenu(true)} disabled={opening || !mutationsLive || !!fusionConfirm || fusionLock.current || state.running || uploading}>
-                <span>{modelName(model) || 'Choose model'}</span><Icon name="down" size={12} />
-              </button>
-            </>}
+                onClick={() => fileInputRef.current?.click()}><Icon name="clip" size={16} /></button>}
+            <button className="model-btn" title={model || 'Choose a model'} aria-label={`Choose a model${model ? `: ${model}` : ''}`}
+              onClick={() => setModelMenu(true)} disabled={opening || !mutationsLive || !!fusionConfirm || fusionLock.current || state.running || uploading}>
+              <span>{agent ? model && model !== agent ? model : 'Agent model' : modelName(model) || 'Choose model'}</span><Icon name="down" size={12} />
+            </button>
             {state.running && (draft.trim() || steered) ?
               <button className="steer-btn" disabled={controlBusy || !canType} onClick={submitRunning}>
                 {agent ? 'Stop & send' : steered && !draft ? 'Redirect' : 'Steer'}
@@ -849,7 +849,7 @@ export function Chat({ client, session, destination, onMenu, onRunFinished, onNe
         </div>
       </div>
       {modelMenu && promptThread ? (
-        <ModelMenu client={client} threadId={promptThread} fusionActive={fusionActive} cache={lastCatalog}
+        <ModelMenu key={promptThread} client={client} agent={agent} threadId={promptThread} fusionActive={fusionActive} cache={lastCatalog}
           onChanged={(next, fusion) => { setModel(next); setFusionActive(fusion) }} onClose={() => setModelMenu(false)} />
       ) : null}
     </div>

@@ -9,6 +9,25 @@
   src: url('../../../interfrange/fonts/cascadia-400.woff2') format('woff2');
   font-display: swap;
 }
+.comparison {
+  margin-block: 1em;
+  padding-block: .9em;
+  border-block: 1px solid var(--strong);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.comparison :is(div, label) { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .3em 1em; }
+.comparison div { color: var(--text); padding-block: .3em; font-size: .94em; }
+.comparison :is(strong, output) { font-weight: 540; color: var(--ink); }
+.comparison input { width: 100%; margin: 0; min-height: 36px; accent-color: var(--accent); }
+.comparison small { color: var(--dim); }
+.remote-number {
+  color: var(--ink);
+  font-size: 2.3rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: .12em;
+}
 :root {
   --bg: #1a1918;
   --rail: #161514;
@@ -247,6 +266,9 @@ button:disabled { cursor: default; opacity: .55; }
 .terminal-screen { min-height: 0; overflow: hidden; flex: 1; background: var(--canvas); border-radius: 9px; padding: 10px; }
 .terminal-screen .xterm { height: 100%; }
 .agent-terminal button { padding-inline: 6px; min-height: 42px; }
+.terminal-keys { display: flex; gap: 4px; overflow-x: auto; }
+.terminal-keys button { flex: none; min-width: 38px; }
+.terminal-keys button:last-child { margin-left: auto; color: var(--dim); }
 .agent-terminal form { flex-wrap: wrap; background: var(--field); border: 1px solid var(--hairline); border-radius: 12px; padding: 2px 5px; }
 .agent-terminal form input { min-width: min(130px, 100%); border: none; background: none; }
 .agent-terminal form input:focus-visible { outline: none; }
@@ -477,4 +499,5 @@ details.work .work-item + .work-item { margin-top: 16px; }
 .model-toolbar input { height: 42px; font-size: 14px; }
 .model-toolbar button, .model-footer button { color: var(--accent); }
 .model-list { height: clamp(120px, min(45dvh, 89dvh - 300px), 364px); overflow-y: auto; overscroll-behavior: contain; }
+.agent-models .model-list { height: auto; max-height: min(50dvh, 420px); }
 .model-footer { display: flex; gap: 8px; justify-content: space-between; margin-top: 10px; }

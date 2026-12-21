@@ -17,7 +17,7 @@
   <header class="mast wrap">
     <a class="brand" href="/" aria-label="Interfrange home"><img src="/assets/lockup-horizontal.svg" alt="Interfrange" width="994" height="169"></a>
     <nav aria-label="Main">
-      <a href="#how">How it works</a>
+      <a href="#about">About</a>
       <a href="#downloads">Downloads</a>
       <a href="/guide/">Brand guide</a>
     </nav>
@@ -64,6 +64,10 @@
           <img src="/brand/emblem.svg" alt="" width="20" height="20">
           <span id="agent">Hermes</span>
           <div class="pager" hidden>
+            <button type="button" class="switch-view">
+              <svg aria-hidden="true"><use href="/assets/icons.svg#phone"/></svg>
+              <span>Phone view</span>
+            </button>
             <button type="button" class="replay" aria-label="Replay sample reply"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M7 5 19 12 7 19Z"/></svg><span>Replay</span></button>
             <button type="button" data-step="-1" aria-label="Previous preview"><svg aria-hidden="true"><use href="/assets/icons.svg#chevron"/></svg></button>
             <button type="button" data-step="1" aria-label="Next preview"><svg aria-hidden="true"><use href="/assets/icons.svg#chevron"/></svg></button>
@@ -93,69 +97,60 @@
       </div>
     </section>
 
-    <section class="band wrap" id="how" aria-labelledby="how-title">
-      <div class="heading">
-        <h2 id="how-title">Your PC does<br> the work</h2>
-        <p>Start a task at your desk and follow the same conversation from your phone.</p>
+    <section class="about wrap" id="about" aria-labelledby="about-title">
+      <div id="how">
+        <h2 id="about-title">About Interfrange</h2>
+        <p>Interfrange is a private chat app for Hermes and coding agents like OpenCode, Devin and Codex.</p>
+        <p>Start a task at your desk, then review a change or answer a question from your phone. Your PC keeps running the agent while you&rsquo;re away.</p>
+        <a class="guide-link" href="/guide/#the-name">Explore the brand guide <svg class="forward" aria-hidden="true"><use href="/assets/icons.svg#forward"/></svg></a>
       </div>
-      <ol class="steps">
-        <li>
-          <h3>Run your bridge</h3>
-          <p>Interlace connects you to Hermes and the coding agents running on your PC.</p>
-        </li>
-        <li>
-          <h3>Pair a device</h3>
-          <p>In the <a href="/app/">web app</a> or a native client, paste your private pairing link or enter the bridge address and token. Use HTTPS from another device.</p>
-        </li>
-        <li>
-          <h3>Continue on any device</h3>
-          <p>Review a tool call or approve the next step from your phone. Your agents keep working even after you close the tab.</p>
-        </li>
-      </ol>
+      <img src="/assets/after-hours.webp" width="1880" height="1240" loading="lazy" alt="A cat watches the moon from a desk beside a laptop running Interfrange">
     </section>
 
-    <section class="band wrap" id="downloads" aria-labelledby="downloads-title">
-      <div class="heading">
-        <h2 id="downloads-title">Choose your<br> device</h2>
-        <p>Use the same private bridge from a native app or connect in your browser without installing anything.</p>
-        <a class="release" href="https://github.com/sifatbhatia/frange/releases/tag/v1.1.29">v1.1.29 prerelease</a>
+    <section class="downloads wrap" id="downloads" aria-labelledby="downloads-title">
+      <div class="release">
+        <h2 id="downloads-title">Downloads</h2>
+        <a href="https://github.com/sifatbhatia/frange/releases/tag/v1.1.29">v1.1.29 prerelease</a>
       </div>
       <div class="platforms">
-        <a href="/app/">
-          <svg aria-hidden="true"><use href="/assets/icons.svg#web"/></svg>
-          <span>Web<small>Pair in this tab</small></span>
-          <span>Connect <svg class="forward" aria-hidden="true"><use href="/assets/icons.svg#forward"/></svg></span>
-        </a>
         <a href="https://github.com/sifatbhatia/frange/releases/download/v1.1.29/Interfrange-v1.1.29-win-x64.msix">
           <svg aria-hidden="true"><use href="/assets/icons.svg#windows"/></svg>
-          <span>Windows<small>x64 &middot; Requires a trusted signature</small></span>
+          <span>Windows</span>
+          <small>x64 &middot; Requires a trusted signature</small>
+          <small>119.7 MB</small>
           <span>MSIX <svg aria-hidden="true"><use href="/assets/icons.svg#download"/></svg></span>
         </a>
         <a href="https://github.com/sifatbhatia/frange/releases/download/v1.1.29/Interfrange-v1.1.29-ios-unsigned.ipa">
           <svg aria-hidden="true"><use href="/assets/icons.svg#phone"/></svg>
-          <span>iOS<small>Requires signing and provisioning</small></span>
+          <span>iOS</span>
+          <small>Requires signing and provisioning</small>
+          <small>6.6 MB</small>
           <span>IPA <svg aria-hidden="true"><use href="/assets/icons.svg#download"/></svg></span>
         </a>
         <a href="https://github.com/sifatbhatia/frange/releases/download/v1.1.29/Interfrange-v1.1.29-android.apk">
           <svg aria-hidden="true"><use href="/assets/icons.svg#android"/></svg>
-          <span>Android<small>Debug build</small></span>
+          <span>Android</span>
+          <small>Debug build</small>
+          <small>127.1 MB</small>
           <span>APK <svg aria-hidden="true"><use href="/assets/icons.svg#download"/></svg></span>
         </a>
       </div>
+      <details class="pairing">
+        <summary><svg aria-hidden="true"><use href="/assets/icons.svg#chevron"/></svg>How do I pair a device?</summary>
+        <p>Start your private bridge on the PC running Hermes. In Interfrange for Windows, go to <strong>Settings &gt; Pair a phone</strong> to copy your pairing link.</p>
+        <p>Paste the link into the app on your other device, check the address and choose <strong>Connect</strong>. Use a private HTTPS address your device can reach. Keep the link private, just like a password.</p>
+      </details>
     </section>
 
-    <section class="handoff" aria-labelledby="handoff-title">
+    <section class="handoff wrap" aria-labelledby="handoff-title">
+      <h2 id="handoff-title"><a href="/app/" rel="noreferrer">Open the web app <svg class="forward" aria-hidden="true"><use href="/assets/icons.svg#forward"/></svg></a></h2>
+      <p>Pair in this tab. Reload or disconnect to forget the token.</p>
       <canvas aria-hidden="true"></canvas>
-      <div class="wrap">
-        <h2 id="handoff-title">Pick up the thread</h2>
-        <p>Your token stays in this tab<br> until you reload or disconnect</p>
-        <a class="button primary" href="/app/" rel="noreferrer">Open the web app <svg class="forward" aria-hidden="true"><use href="/assets/icons.svg#forward"/></svg></a>
-      </div>
     </section>
   </main>
   <footer class="wrap">
     <a class="brand" href="/" aria-label="Interfrange home"><img src="/assets/lockup-horizontal-bone.svg" alt="Interfrange" width="994" height="169"></a>
-    <nav aria-label="Footer"><a href="/guide/">Brand guide</a><a href="/guide/resources.html">Logo files</a><a href="https://github.com/sifatbhatia/frange">GitHub</a></nav>
+    <nav aria-label="Footer"><a href="#about">About</a><a href="/guide/">Brand guide</a><a href="/guide/resources.html">Logo files</a><a href="https://github.com/sifatbhatia/frange">GitHub</a></nav>
   </footer>
 </body>
 </html>

@@ -2,18 +2,21 @@ import { useEffect, useInitData, useRef, useState } from '@lynx-js/react'
 import { Input } from '@lynx-js/lynx-ui'
 import { NewThreadButton } from './ChatNavigation.js'
 import { AgentActivity } from './AgentActivity.js'
+import { Rooms } from './Rooms.js'
 import { dark, useTheme } from './theme.js'
 import { activityLabel, recentSessions, sessionRange } from './recency.js'
 import { canOpenTerminal, openTerminal, threadStore, type AgentRow, type AgentThread, type BotRow, type BridgeClient, type Destination, type SessionRow } from '../data/index.js'
 
-export type Section = 'Threads' | 'Bots' | 'Agents' | 'More'
+export type Section = 'Threads' | 'Bots' | 'Rooms' | 'Agents' | 'More'
 
 interface WorkspaceProps {
   client: BridgeClient
+  remote: boolean
   section: Section
   select: (item: Destination) => void
   launch: (route: string) => void
   canModel: boolean
+  agent: boolean
   recent: SessionRow[]
   deleted: string[]
   remove: (id: string) => Promise<void>
@@ -31,7 +34,7 @@ function Row({ title, detail, onTap }: { title: string; detail?: string; onTap?:
   )
 }
 
-export function Workspace({ client, section, select, launch, canModel, recent, deleted, remove, runningId, threadId }: WorkspaceProps) {
+export function Workspace({ client, remote, section, select, launch, canModel, agent: agentChat, recent, deleted, remove, runningId, threadId }: WorkspaceProps) {
   const { colors, toggle } = useTheme()
   const s = styles(colors)
   const [sessions, setSessions] = useState<SessionRow[]>([])
@@ -99,7 +102,7 @@ export function Workspace({ client, section, select, launch, canModel, recent, d
     }
   }
   useEffect(() => {
-    if (section === 'More') {
+    if (section === 'More' || section === 'Rooms') {
       setLoading(false)
       return
     }
@@ -163,6 +166,7 @@ export function Workspace({ client, section, select, launch, canModel, recent, d
     }
   }
 
+  if (section === 'Rooms') return <Rooms client={client} />
   return (
     <view style={s.body}>
       {section === 'Threads' ? <view style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', height: '52px', borderBottomWidth: '1px', borderBottomColor: colors.border }}>
@@ -190,10 +194,10 @@ export function Workspace({ client, section, select, launch, canModel, recent, d
                   {item.title && item.preview ? <text style={s.note} text-maxline="1">{item.preview.replace(/\s+/g, ' ')}</text> : null}
                 </view>
                 <text style={{ ...s.note, marginLeft: '8px', color: running ? colors.blue : colors.dim }}>{stamp}</text>
-                <view style={{ width: '44px', height: '44px', alignItems: 'center', justifyContent: 'center' }}
+                {!remote ? <view style={{ width: '44px', height: '44px', alignItems: 'center', justifyContent: 'center' }}
                   accessibility-element={true} accessibility-label={`Thread options for ${title}`} bindtap={() => ask(active ? undefined : item.id)}>
                   <text style={{ color: colors.dim, fontSize: '18px' }}>···</text>
-                </view>
+                </view> : null}
               </view>
               {active ? <view style={{ paddingBottom: '6px' }}>
                 <text style={{ color: colors.dim, fontSize: '14px', lineHeight: '20px' }}>{running ? 'Stop the current run before deleting.' : 'Delete this thread and its history? This cannot be undone.'}</text>
@@ -214,11 +218,13 @@ export function Workspace({ client, section, select, launch, canModel, recent, d
         </list> : <scroll-view scroll-orientation="vertical" scroll-bar-enable={false} style={s.list}>
           {section === 'More' ? <>
             <Row title={colors === dark ? 'Switch to light mode' : 'Switch to dark mode'} onTap={toggle} />
-            {canModel ? <Row title="Model and thinking" detail="Context window, reasoning effort and Fusion" onTap={() => launch('models')} /> : null}
-            {androidWorkspace ? <>
+            {canModel ? <Row title={agentChat ? 'Agent model' : 'Model and thinking'}
+              detail={agentChat ? 'Models offered by this agent' : 'Context window, reasoning effort and Fusion'} onTap={() => launch('models')} /> : null}
+            {remote ? <Row title="Remote access" detail="Manage devices on your PC" /> : null}
+            {androidWorkspace && !remote ? <>
               <Row title="Full chat" detail="Markdown, media, live cards and slash commands" onTap={() => launch('chat')} />
               <Row title="Manage conversations" detail="Rename, delete and manage bot profiles" onTap={() => launch('manage')} />
-              <Row title="Rooms" onTap={() => launch('rooms')} />
+              <Row title="Advanced room controls" detail="Manage members, context and attachments" onTap={() => launch('rooms')} />
               <Row title="Automation" detail="Schedules and kanban" onTap={() => launch('automation')} />
               <Row title="Providers" onTap={() => launch('providers')} />
               <Row title="Settings" detail="Bridge, notifications, sounds, skills and MCP" onTap={() => launch('settings')} />
@@ -239,18 +245,18 @@ export function Workspace({ client, section, select, launch, canModel, recent, d
             {projects.map(project => <Row key={project} title={project} onTap={() => void start(chosen, project)} />)}
             {!projects.length ? <Row title="No projects configured on this bridge" /> : null}
           </> : <>
-            {threadId ? <AgentActivity key={threadId} threadId={threadId} client={client} /> : null}
-            <text style={s.heading}>Coding agents</text>
-            {agents.map(agent => {
+            {threadId && !remote ? <AgentActivity key={threadId} threadId={threadId} client={client} /> : null}
+            <text style={s.heading}>{remote ? 'Start new agents or use a terminal on your private connection' : 'Coding agents'}</text>
+            {!remote ? agents.map(agent => {
               const terminalBlocked = (agent.transport === 'terminal' || agent.id === 'freebuff') && !terminalHost
               const usable = agent.available && !terminalBlocked
               return <Row key={agent.id} title={agent.name}
                 detail={terminalBlocked ? 'Requires terminal support on this device' : agent.available ? agent.transport === 'terminal' ? 'Terminal' : 'Direct ACP' : agent.note || 'Unavailable'}
                 onTap={usable ? () => setChosen(agent) : undefined} />
-            })}
+            }) : null}
             {!loading && !error && !agents.length ? <Row title="No agents configured" /> : null}
             {threads.length ? <text style={s.heading}>Recent</text> : null}
-            {threads.map(thread => {
+            {threads.filter(thread => !remote || !terminalOnly(thread)).map(thread => {
               const name = agents.find(agent => agent.id === thread.agent)?.name ?? thread.agent
               const terminalBlocked = terminalOnly(thread) && !terminalHost
               return <Row key={thread.threadId} title={thread.title || name}

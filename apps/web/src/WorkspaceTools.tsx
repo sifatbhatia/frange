@@ -116,9 +116,9 @@ export function WorkspaceTools({ session, connected, disconnect, size, setSize }
   const [panel, setPanel] = useState<'automation' | 'settings'>()
   const close = () => setPanel(undefined)
   return <>
-    <button className="header-btn" aria-label="Automation" title="Automation" onClick={() => setPanel('automation')}>
+    {import.meta.env.MODE !== 'remote' && <button className="header-btn" aria-label="Automation" title="Automation" onClick={() => setPanel('automation')}>
       <Icon name="clock" /><span>Automation</span>
-    </button>
+    </button>}
     <button className={`header-btn${connected ? '' : ' offline'}`} aria-label="Settings" title={connected ? 'Settings' : 'Bridge offline · Settings'} onClick={() => setPanel('settings')}>
       <Icon name="settings" /><span>Settings</span>
     </button>
@@ -128,7 +128,7 @@ export function WorkspaceTools({ session, connected, disconnect, size, setSize }
       <div className="text-sizes">{[14, 16, 18, 20].map(n =>
         <button key={n} aria-pressed={size === n} onClick={() => setSize(n)} style={{ fontSize: n }}>{n} px</button>)}</div>
       <h3>PC bridge</h3>
-      <div className={`conn${connected ? '' : ' off'}`}><span className="dot" />{connected ? 'Connected' : 'Offline'} · {new URL(session.baseUrl).host}</div>
+      <div className={`conn${connected ? '' : ' off'}`}><span className="dot" />{connected ? 'Connected' : 'Offline'} · {import.meta.env.MODE === 'remote' ? 'Remote access' : new URL(session.baseUrl).host}</div>
       <p>Your token stays in this tab. Disconnecting doesn’t stop work on your PC.</p>
       <button className="disconnect" onClick={disconnect}>Disconnect</button>
     </Dialog>}

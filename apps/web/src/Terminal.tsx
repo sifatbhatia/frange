@@ -8,12 +8,14 @@ import type { Session } from './api.js'
 interface Props {
   threadId: string
   session: Session
+  freebuff: boolean
 }
 
 // Use the bridge's authenticated stream directly. Embedding the native terminal
 // page would put the pairing token in the browser's location/history.
-export default function Terminal({ threadId, session }: Props) {
+export default function Terminal({ threadId, session, freebuff }: Props) {
   const host = useRef<HTMLDivElement>(null)
+  const input = useRef<HTMLInputElement>(null)
   const [attempt, setAttempt] = useState(0)
   const [status, setStatus] = useState('Opening terminal…')
   const [ready, setReady] = useState(false)
@@ -168,11 +170,18 @@ export default function Terminal({ threadId, session }: Props) {
       write.current(line + '\r')
       setLine('')
     }}>
-      <input value={line} aria-label="Message for terminal agent" autoComplete="off" autoCapitalize="off" spellCheck={false}
+      <input ref={input} value={line} aria-label="Message for terminal agent" autoComplete="off" autoCapitalize="off" spellCheck={false}
         placeholder="Type for the agent" onChange={e => setLine(e.target.value)} />
       <button disabled={!ready}>Enter</button>
-      <button disabled={!ready} type="button" onClick={() => write.current?.('\x1b')}>Esc</button>
-      <button disabled={!ready} type="button" onClick={() => stop.current?.()}>Stop</button>
     </form>
+    <div className="terminal-keys" role="group" aria-label="Terminal keys">
+      {freebuff && <button disabled={!ready || !!line} title="Prepare /model, then press Enter at an empty prompt"
+        onClick={() => { setLine('/model'); input.current?.focus() }}>/model</button>}
+      <button disabled={!ready} aria-label="Up" onClick={() => write.current?.('\x1b[A')}>&uarr;</button>
+      <button disabled={!ready} aria-label="Down" onClick={() => write.current?.('\x1b[B')}>&darr;</button>
+      <button disabled={!ready} onClick={() => write.current?.('\t')}>Tab</button>
+      <button disabled={!ready} onClick={() => write.current?.('\x1b')}>Esc</button>
+      <button disabled={!ready} onClick={() => stop.current?.()}>Stop</button>
+    </div>
   </section>
 }

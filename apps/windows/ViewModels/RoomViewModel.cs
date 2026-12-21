@@ -14,7 +14,7 @@ public sealed class RoomMentionSuggestion(string handle, string detail, Action<R
     private ICommand? _apply;
     public string Handle { get; } = handle;
     public string Detail { get; } = detail;
-    public string Display => "@" + handle;
+    public string Display => "@" + Handle;
     public ICommand ApplyCommand => _apply ??= new RelayCommand(() => apply(this));
 }
 

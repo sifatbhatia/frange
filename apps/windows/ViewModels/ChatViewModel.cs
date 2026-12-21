@@ -26,6 +26,7 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
     private readonly Dictionary<string, (string Name, System.Text.StringBuilder Args)> _prompts = [];
     private readonly Dictionary<string, PromptItem> _promptItems = [];
     private readonly Dictionary<string, ActivityItem> _activities = [];
+    private readonly ComparisonChoices _choices = new();
     private readonly Dictionary<string, BrowserLiveItem> _browserCards = [];
 
     public BridgeClient Bridge { get; } = bridge;
@@ -112,6 +113,7 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
             history.RemoveRange(0, skipped);
             history.Insert(0, new NoteItem { Text = $"{skipped:N0} earlier items are not shown here." });
         }
+        foreach (var item in history.OfType<ActivityItem>()) item.Comparison = _choices.Read(ThreadId, item.Content);
         Items.ReplaceHistory(history);
     }
 
@@ -1660,8 +1662,13 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
             {
                 var id = ev["messageId"]?.GetValue<string>() ?? Guid.NewGuid().ToString();
                 CloseWork();
-                var activity = new ActivityItem { MessageId = id, Content = (JsonObject)card.DeepClone() };
-                if (_activities.TryGetValue(id, out var previous) && Items.IndexOf(previous) is var at and >= 0) Items[at] = activity;
+                var activity = new ActivityItem { MessageId = id, Content = (JsonObject)card.DeepClone(), Comparison = _choices.Read(ThreadId, card) };
+                if (_activities.TryGetValue(id, out var previous) && Items.IndexOf(previous) is var at and >= 0)
+                {
+                    // Keep the slider and its pointer capture alive as rows arrive.
+                    if (previous.Comparison?.Update(activity.Comparison) == true) break;
+                    Items[at] = activity;
+                }
                 else Items.Add(activity);
                 _activities[id] = activity;
                 break;

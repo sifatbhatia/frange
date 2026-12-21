@@ -8,6 +8,17 @@ Start with the [build instructions](../README.md#run-from-source). The
 [shared UI](../apps/lynx/README.md) runs in the Android and iOS hosts.
 `apps/apple` is the separate SwiftUI app with the widget extension.
 
+- [ ] Confirm the [remote route](../apps/remote/README.md) on cellular with
+      Tailscale off. Revoke during streaming and check the second phone.
+- [ ] Change a comparison mid-reply on each client and reopen after a network
+      cut. Record the fork and client builds, never the invitation or transcript.
+
+- [ ] Stage the new Rust edge and Python gateway together during an idle window.
+      Check create, open, refresh and read-only Rooms on all four clients.
+- [ ] Check switching, rejection and reopening with the actual signed-in ACP
+      agents across devices. Keep local fixture results separate from device results.
+- [ ] Freebuff: keep the official CLI in charge of model selection and login.
+      Check mobile navigation, disconnection and resuming the same terminal.
 - [ ] Check the [packaged iOS app](../apps/ios/README.md) on macOS. After signing
       approval, verify the icon on the Home Screen and in Settings on an iPhone.
 - [ ] Run the APK on a device and check QR pairing, attachments, terminal reconnect
@@ -19,6 +30,10 @@ Start with the [build instructions](../README.md#run-from-source). The
 
 ## Done recently
 
+- [x] Forward room creation at the edge, distinguish empty and failed directories
+      and expose Rooms in the shared iOS and Android interface.
+- [x] Read and switch session-advertised ACP models, including legacy agents.
+- [x] Stage Freebuff's /model command without submitting or replacing a draft.
 - [x] Add readable search, task and skill summaries in the shared phone UI, web and Windows.
 - [x] Check long-thread reconnect and text/tool order with replay fixtures.
 - [x] Build and test the landing page, guide and browser pairing as one static site.

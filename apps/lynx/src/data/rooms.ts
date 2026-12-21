@@ -1,4 +1,55 @@
-import type { RoomRow } from '../../lynx/src/data/index.js'
+import type { BridgeClient, RoomRow, RoomSummary } from './index.js'
+
+// The drawer is unmounted on navigation. Keep unsent text with the paired
+// client, not the view, and never clear a later edit on a late send receipt.
+const drafts = new WeakMap<BridgeClient, Map<string, { text: string }>>()
+
+export function roomDraft(client: BridgeClient, id: string) {
+  let store = drafts.get(client)
+  if (!store) {
+    store = new Map()
+    drafts.set(client, store)
+  }
+  return {
+    read: () => store.get(id),
+    write(text: string) {
+      if (text) store.set(id, { text })
+      else store.delete(id)
+    },
+    accepted(sent: { text: string }) {
+      return store.get(id) === sent && store.delete(id)
+    },
+  }
+}
+
+export async function roomDirectory(client: Pick<BridgeClient, 'rooms'>, current: () => boolean) {
+  const rooms = new Map<string, RoomSummary>()
+  let offset = 0
+  let profiles: string[] = []
+  let writable = true
+  while (current()) {
+    const page = await client.rooms(offset)
+    if (!current()) return
+    if (page.offlineFallback || !Array.isArray(page.rooms)) throw new Error('Room list unavailable')
+    if (!offset) {
+      writable = page.available !== false && page.driver !== false
+      if (writable) profiles = [...new Set(page.seatableProfiles ?? [])]
+    }
+    for (const room of page.rooms) {
+      const id = room.roomId || room.id
+      if (id && room.state !== 'disbanded' && room.disbandedAt == null) rooms.set(id, room)
+    }
+    if (page.nextOffset == null) return { rooms: [...rooms.values()], profiles, writable }
+    if (!Number.isSafeInteger(page.nextOffset) || page.nextOffset <= offset || !page.rooms.length)
+      throw new Error('Incomplete room list')
+    offset = page.nextOffset
+  }
+}
+
+export function emptyRoomMessage(writable: boolean, count: number) {
+  if (!writable) return 'Rooms are unavailable on this bridge'
+  return count >= 2 ? 'No rooms yet' : 'Two eligible profiles are needed to create a room'
+}
 
 export const rowKey = (row: RoomRow) => row.id || row.eventId || `seq-${row.seq}`
 const approvalCall = (row: RoomRow) => row.toolCalls?.find(call => call.function?.name === 'hermes_prompt_approval')
