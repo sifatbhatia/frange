@@ -1,6 +1,5 @@
 import { create, OpenTunnelStorage } from '@opentunnel/client'
 import { readFile } from 'node:fs/promises'
-import { randomBytes } from 'node:crypto'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
@@ -8,8 +7,10 @@ import QRCode from 'qrcode'
 import { Access } from './access.js'
 import { gateway } from './gateway.js'
 import { pairingMatrix } from './qr.js'
+import { routeName } from './route.js'
 
 const desktop = process.argv[2] === '--desktop'
+const root = process.env.HERMES_COMPANION_DIR || join(homedir(), '.hermes-companion')
 function display(message: string, extra = {}) {
   console.log(desktop ? JSON.stringify({ message, ...extra }) : message)
 }
@@ -17,7 +18,6 @@ function display(message: string, extra = {}) {
 async function localBridge() {
   const port = 8788
   const base = `http://127.0.0.1:${port}`
-  const root = process.env.HERMES_COMPANION_DIR || join(homedir(), '.hermes-companion')
   const token = process.env.HERMES_FRANGE_TOKEN || JSON.parse(await readFile(join(root, 'bridge.json'), 'utf8')).token
   if (typeof token !== 'string' || !token.trim()) throw Error()
   const options = { redirect: 'error', signal: AbortSignal.timeout(8000) } as const
@@ -83,7 +83,7 @@ async function main() {
   const client = create({ api: 'https://opentunnel.xyz' })
   try {
     display('Connecting to OpenTunnel...')
-    const name = `if-${randomBytes(10).toString('hex')}`
+    const name = await routeName(root)
     const connection = await client.tunnel.connect({
       profile: 'interfrange', routes: { [name]: service.target }, signal: controller.signal,
       onRouteConflict: 'fail',

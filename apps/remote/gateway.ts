@@ -17,13 +17,13 @@ const post = new Set([
 ])
 const mime: Record<string, string> = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css',
-  '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json',
+  '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json',
 }
 
 async function phoneFiles() {
   const root = new URL('./phone/', import.meta.url)
   const files = new Map<string, { type: string; content: Buffer }>()
-  const paths = ['index.html', 'manifest.webmanifest', 'app-icon.svg',
+  const paths = ['index.html', 'manifest.webmanifest', 'app-icon.svg', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png',
     ...(await readdir(new URL('assets/', root))).map(name => `assets/${name}`)]
   for (const path of paths) {
     const type = mime[extname(path)]
@@ -94,13 +94,20 @@ export async function gateway(access: Access, upstream: Upstream) {
     res.setHeader('X-Robots-Tag', 'noindex, nofollow')
     res.setHeader('Content-Security-Policy', "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; manifest-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; object-src 'none'")
     if (!origin || (origin.host !== req.headers.host &&
-        !(origin.protocol === 'https:' && req.headers.host === `${origin.hostname}:443`)) ||
-        (req.headers.origin !== undefined && req.headers.origin !== origin.origin) ||
-        (req.headers['sec-fetch-site'] && !['none', 'same-origin'].includes(req.headers['sec-fetch-site'])))
+        !(origin.protocol === 'https:' && req.headers.host === `${origin.hostname}:443`)))
       return reply(res, 403)
     const raw = req.url ?? ''
+    // Android cameras launch Chrome with a cross-site navigation. Only the
+    // public, credential-free document may be entered from another app.
+    const navigation = raw === '/' && req.method === 'GET' &&
+      req.headers['sec-fetch-mode'] === 'navigate' && req.headers['sec-fetch-dest'] === 'document'
+    if (!navigation && ((req.headers.origin !== undefined && req.headers.origin !== origin.origin) ||
+        (req.headers['sec-fetch-site'] && !['none', 'same-origin'].includes(req.headers['sec-fetch-site'])))
+    ) return reply(res, 403)
     const file = files.get(raw)
-    if (file && req.method === 'GET') return res.writeHead(200, { 'Content-Type': file.type }).end(file.content)
+    if (file && (req.method === 'GET' || req.method === 'HEAD')) {
+      return res.writeHead(200, { 'Content-Type': file.type, 'Content-Length': file.content.length }).end(file.content)
+    }
     const token = /^Bearer ([\w-]{43,47})$/.exec(req.headers.authorization ?? '')?.[1]
     if (!token) return reply(res, 401)
     if (req.method === 'POST' && (raw === '/join' || raw === '/check')) {

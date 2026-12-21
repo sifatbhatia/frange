@@ -1,16 +1,30 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
-import { createServer } from 'node:http'
+import { createServer, get } from 'node:http'
+import { text } from 'node:stream/consumers'
 import { once } from 'node:events'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { chromium } from 'playwright-core'
 import jsQR from 'jsqr'
 import { pairingMatrix } from './dist/qr.js'
 import { Access } from './dist/access.js'
 import { gateway } from './dist/gateway.js'
+import { routeName } from './dist/route.js'
 
 const auth = token => ({ authorization: `Bearer ${token}` })
+
+test('a Home Screen install keeps the same public label, not access, over restarts', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'interfrange-route-'))
+  t.after(() => rm(root, { recursive: true }))
+  const name = await routeName(root)
+  assert.match(name, /^if-[a-f0-9]{20}$/)
+  assert.equal(await routeName(root), name)
+  assert.notEqual(await routeName(join(root, 'other')), name)
+})
 
 test('Windows matrix decodes at the actual 200px budget with four quiet modules', () => {
   const text = `https://if-${randomBytes(10).toString('hex')}.example.invalid/#join=${randomBytes(32).toString('base64url')}`
@@ -66,6 +80,33 @@ async function fixture(t, respond) {
   }
   return { access, requests, streams, base, read, post, enroll, master, tick: ms => { now += ms; access.sweep() } }
 }
+
+test('Android external navigation can install the public shell but never access the API', async t => {
+  const { base, enroll, requests } = await fixture(t)
+  const headers = { 'sec-fetch-site': 'cross-site', 'sec-fetch-dest': 'document', 'sec-fetch-mode': 'navigate' }
+  // fetch overwrites Sec-Fetch-Mode with cors, unlike an Android VIEW intent.
+  const navigate = async (path, extra = {}) => {
+    const [response] = await once(get(base + path, { headers: { ...headers, ...extra } }), 'response')
+    return { status: response.statusCode, body: await text(response) }
+  }
+  const page = await navigate('/')
+  assert.equal(page.status, 200)
+  assert.match(page.body, /rel="apple-touch-icon" sizes="180x180" href="\/apple-touch-icon.png"/)
+  const manifest = await (await fetch(base + '/manifest.webmanifest')).json()
+  assert.equal(manifest.start_url, './')
+  assert.equal(manifest.display, 'standalone')
+  for (const [path, size] of [['apple-touch-icon.png', 180], ['icon-192.png', 192], ['icon-512.png', 512]]) {
+    const response = await fetch(base + '/' + path)
+    assert.equal(response.headers.get('content-type'), 'image/png')
+    const data = Buffer.from(await response.arrayBuffer())
+    assert.equal(data.readUInt32BE(16), size)
+    assert.equal(data.readUInt32BE(20), size)
+    if (size !== 180) assert.ok(manifest.icons.some(i => i.src === './' + path && i.sizes === `${size}x${size}`))
+  }
+  const { token } = await enroll()
+  assert.equal((await navigate('/api/bots', auth(token))).status, 403)
+  assert.equal(requests.length, 0)
+})
 
 test('the PC must approve one timely claim and only that phone can finish', async t => {
   const { access, read, post, tick, requests, master } = await fixture(t)
@@ -164,6 +205,60 @@ test('phone browser removes the invitation, waits for PC approval, then loads th
   const { access } = service
   access.revoke(1)
   await page.getByText(/Scan a new code/).waitFor({ timeout: 13000 })
+})
+
+test('a clean Home Screen launch scans locally, rejects a different host and recovers after denial', { timeout: 30000 }, async t => {
+  const { base, access, requests } = await fixture(t)
+  const browser = await chromium.launch({ headless: true }).catch(() => chromium.launch({ channel: 'msedge', headless: true }))
+  t.after(() => browser.close())
+  const page = await browser.newPage({ viewport: { width: 320, height: 568 } })
+  page.setDefaultTimeout(7000)
+  let external = 0
+  await page.route('**/*', route => {
+    if (new URL(route.request().url()).origin === base) return route.continue()
+    external++
+    return route.abort()
+  })
+  await page.goto(base)
+  const scan = async link => {
+    await page.evaluate(matrix => {
+      const canvas = document.createElement('canvas')
+      canvas.width = canvas.height = 8 * (matrix.length + 8)
+      const ctx = canvas.getContext('2d')
+      ctx.fillStyle = 'white'
+      ctx.fillRect(0, 0, canvas.width, canvas.height)
+      ctx.fillStyle = 'black'
+      matrix.forEach((row, y) => [...row].forEach((bit, x) => {
+        if (bit === '1') ctx.fillRect((x + 4) * 8, (y + 4) * 8, 8, 8)
+      }))
+      navigator.mediaDevices.getUserMedia = async () => {
+        const stream = canvas.captureStream(10)
+        window.cameraTrack = stream.getVideoTracks()[0]
+        const timer = setInterval(() => {
+          if (window.cameraTrack.readyState === 'ended') return clearInterval(timer)
+          ctx.fillRect(0, 0, 1, 1)
+        }, 80)
+        return stream
+      }
+    }, pairingMatrix(link))
+    await page.getByRole('button', { name: 'Scan pairing code' }).click()
+    await page.waitForFunction(() => window.cameraTrack?.readyState === 'ended' && !document.querySelector('dialog[open]'))
+  }
+  await scan('https://other.invalid/#join=' + randomBytes(32).toString('base64url'))
+  await page.getByText(/Use a code from this PC/).waitFor()
+  await scan(base + '/#join=' + access.invite())
+  await page.getByRole('button', { name: 'Request access' }).click()
+  await page.locator('.remote-number').waitFor()
+  access.decide('deny')
+  await page.getByRole('button', { name: 'Scan pairing code' }).waitFor()
+  assert.equal(requests.length, 0)
+  assert.equal(external, 0)
+  await page.evaluate(value => { location.hash = 'join=' + value }, access.invite())
+  await page.getByRole('button', { name: 'Request access' }).click()
+  assert.ok(access.decide(await page.locator('.remote-number').textContent()))
+  await page.locator('.app').waitFor()
+  assert.ok(page.url() === base + '/')
+  assert.equal(external, 0)
 })
 
 test('phone keeps a room draft across an ACP switch and never needs private RPC', { timeout: 35000 }, async t => {

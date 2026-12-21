@@ -21,13 +21,6 @@
 .comparison :is(strong, output) { font-weight: 540; color: var(--ink); }
 .comparison input { width: 100%; margin: 0; min-height: 36px; accent-color: var(--accent); }
 .comparison small { color: var(--dim); }
-.remote-number {
-  color: var(--ink);
-  font-size: 2.3rem;
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: .12em;
-}
 :root {
   --bg: #1a1918;
   --rail: #161514;

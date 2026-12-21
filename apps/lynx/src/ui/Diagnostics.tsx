@@ -1,29 +1,7 @@
 import { dark, useTheme } from './theme.js'
-import { useCallback, useEffect, useState } from '@lynx-js/react'
-
-/**
- * M0 spike.
- *
- * The one question this screen exists to answer: can a Lynx app talk to the Interfrange bridge the
- * way the native clients do — authenticated REST, and the live event stream? Everything else in the
- * rewrite is ordinary UI work; this is the only part that could invalidate the plan.
- *
- * It reports what actually happened rather than a green tick, because the answer decides the
- * transport for the whole app.
- */
-
-/** Where the bridge listens. On a phone this is the PC's LAN address or its Tailscale name. */
-const BRIDGE = 'http://127.0.0.1:8787'
-
-/**
- * The pairing token from `~/.hermes-companion/bridge.json`.
- *
- * Spiked as a constant on purpose: the real home for this is the platform keychain, handed to the
- * bundle by the native shell, and that plumbing comes after the transport question is settled.
- */
-const TOKEN = ''
-
-const EVENTS_PATH = '/api/frange/events'
+import { useEffect, useState } from '@lynx-js/react'
+import { verifyPairing, type BridgeClient, type BridgeConfig } from '../data/index.js'
+import type { Connection } from './connection.js'
 
 type Phase = 'idle' | 'running' | 'ok' | 'failed' | 'skipped'
 
@@ -35,106 +13,46 @@ interface Probe {
 }
 
 const initial: Probe[] = [
-  { id: 'runtime', label: 'Runtime', phase: 'idle', detail: 'fetch and EventSource presence' },
-  { id: 'health', label: 'Health (no auth)', phase: 'idle', detail: 'GET /health' },
-  { id: 'rest', label: 'Authenticated REST', phase: 'idle', detail: 'GET /api/fusion/status with a bearer token' },
-  { id: 'stream', label: 'Streaming body', phase: 'idle', detail: 'read chunks from the event stream' },
-  { id: 'sse', label: 'EventSource', phase: 'idle', detail: 'the browser-style SSE client' },
+  { id: 'access', label: 'Gateway and pairing', phase: 'running', detail: 'Checking this device’s access' },
+  { id: 'stream', label: 'Live updates', phase: 'idle', detail: 'Waiting for the gateway' },
 ]
 
-export function Diagnostics() {
+export function Diagnostics({ config, client, connection }: { config: BridgeConfig; client: BridgeClient; connection: Connection }) {
   const { colors } = useTheme()
   const styles = makeStyles(colors)
   const [probes, setProbes] = useState<Probe[]>(initial)
   const [ranAt, setRanAt] = useState('')
 
-  const update = useCallback((id: string, phase: Phase, detail: string) => {
-    setProbes((current) => current.map((probe) => (probe.id === id ? { ...probe, phase, detail } : probe)))
-  }, [])
-
-  const run = useCallback(async () => {
+  const [revision, setRevision] = useState(0)
+  useEffect(() => {
     setProbes(initial)
     setRanAt(new Date().toLocaleTimeString())
-
-    // 1. What does this runtime actually give us?
-    const g = globalThis as any
-    const hasFetch = typeof g.fetch === 'function'
-    const eventSourceCtor = g.EventSource ?? g.lynx?.EventSource
-    update(
-      'runtime',
-      hasFetch ? 'ok' : 'failed',
-      `fetch: ${hasFetch ? 'yes' : 'no'} · EventSource: ${eventSourceCtor ? 'yes' : 'no'} · TextCodecHelper: ${g.TextCodecHelper ? 'yes' : 'no'}`,
-    )
-
-    // 2. Health needs no token, so it isolates "can I reach the bridge at all" from auth.
-    try {
-      const response = await g.fetch(`${BRIDGE}/health`)
-      const body = await response.json()
-      update('health', response.ok ? 'ok' : 'failed', `HTTP ${response.status} · gateway ${body.gateway} · ${body.hermes}`)
-    } catch (error) {
-      update('health', 'failed', describe(error))
+    let live = true
+    let close: (() => void) | undefined
+    let timer: ReturnType<typeof setTimeout>
+    const update = (id: string, phase: Phase, detail: string) => {
+      if (live) setProbes(old => old.map(p => p.id === id ? { ...p, phase, detail } : p))
     }
-
-    if (!TOKEN) {
-      update('rest', 'skipped', 'no token set in TOKEN — paste one from bridge.json')
-      update('stream', 'skipped', 'needs the token')
-      update('sse', 'skipped', 'needs the token')
-      return
+    const stop = () => { live = false; clearTimeout(timer); close?.() }
+    const finish = (ok: boolean) => {
+      update('stream', ok ? 'ok' : 'failed', ok ? 'Stream opened' : 'No live stream available')
+      stop()
     }
-
-    const auth = { Authorization: `Bearer ${TOKEN}` }
-
-    // 3. Authenticated REST. Smallest possible call that proves headers survive the bridge.
-    try {
-      const response = await g.fetch(`${BRIDGE}/api/fusion/status`, { headers: auth })
-      update('rest', response.ok ? 'ok' : 'failed', `HTTP ${response.status} · ${(await response.text()).slice(0, 80)}`)
-    } catch (error) {
-      update('rest', 'failed', describe(error))
-    }
-
-    // 4. Streaming with an Authorization header: the fallback if EventSource cannot send one.
-    //    Lynx gates response.body behind the host's `enableFetchAPIStandardStreaming` page config,
-    //    so a missing reader is a host setting, not a transport failure.
-    try {
-      const response = await g.fetch(`${BRIDGE}${EVENTS_PATH}`, { headers: auth })
-      const reader = response.body?.getReader?.()
-      if (!reader) {
-        update('stream', 'failed', `HTTP ${response.status} · no body reader (host must enable streaming)`)
-      } else {
-        const first = await reader.read()
-        if (first?.done) {
-          update('stream', 'failed', `HTTP ${response.status} · stream closed immediately`)
-        } else {
-          const bytes = first.value
-          const text = g.TextCodecHelper ? g.TextCodecHelper.decode(bytes) : `[${bytes?.byteLength ?? 0} bytes]`
-          update('stream', 'ok', `HTTP ${response.status} · first chunk ${String(text).slice(0, 120)}`)
-        }
-        reader.cancel?.()
-      }
-    } catch (error) {
-      update('stream', 'failed', describe(error))
-    }
-
-    // 5. EventSource, the cheap path — but it cannot set headers, so the token goes in the query.
-    if (typeof eventSourceCtor !== 'function') {
-      update('sse', 'skipped', 'no EventSource in this runtime')
-      return
-    }
-    update('sse', 'running', 'connecting…')
-    const source = new eventSourceCtor(`${BRIDGE}${EVENTS_PATH}?token=${encodeURIComponent(TOKEN)}`)
-    source.onopen = () => {
-      update('sse', 'ok', 'connected (query-token accepted)')
-      source.close?.()
-    }
-    source.onerror = () => {
-      update('sse', 'failed', 'refused — the bridge does not accept a query token yet')
-      source.close?.()
-    }
-  }, [update])
-
-  useEffect(() => {
-    run()
-  }, [run])
+    void verifyPairing(config).then(() => {
+      if (!live) return
+      update('access', 'ok', 'Your PC accepted this device')
+      update('stream', 'running', 'Opening the event stream')
+      timer = setTimeout(() => finish(false), 8000)
+      close = client.openEvents({
+        onState: ({ state }) => { if (state === 'open') finish(true) },
+        onError: () => finish(false),
+      })
+    }, () => {
+      update('access', 'failed', 'Check the network and pairing on your PC')
+      update('stream', 'skipped', 'Access required')
+    })
+    return stop
+  }, [client, config, revision])
 
   const worst: Phase = probes.some((p) => p.phase === 'failed')
     ? 'failed'
@@ -145,7 +63,7 @@ export function Diagnostics() {
   return (
     <view style={styles.page}>
       <view style={styles.header}>
-        <text style={styles.title}>Bridge transport</text>
+        <text style={styles.title}>{connection.address}</text>
         <text style={styles.subtitle}>{ranAt ? `ran at ${ranAt}` : 'starting…'}</text>
         <view style={styles.capsule}>
           <view style={{ ...styles.dot, backgroundColor: colour(worst, colors) }} />
@@ -153,7 +71,7 @@ export function Diagnostics() {
         </view>
       </view>
 
-      <scroll-view scroll-y style={styles.list}>
+      <scroll-view scroll-orientation="vertical" style={styles.list}>
         {probes.map((probe) => (
           <view key={probe.id} style={styles.row}>
             <view style={styles.rowHead}>
@@ -167,15 +85,11 @@ export function Diagnostics() {
       </scroll-view>
 
       <view style={styles.footer}>
-        <text style={styles.footerText}>Bridge {BRIDGE === 'http://127.0.0.1:8787' ? 'is still the default address' : BRIDGE}</text>
+        <text style={styles.footerText} bindtap={() => setRevision(n => n + 1)}>Run checks again</text>
+        <text style={styles.footerText} bindtap={connection.change}>Change bridge</text>
       </view>
     </view>
   )
-}
-
-function describe(error: unknown): string {
-  const message = error instanceof Error ? error.message : String(error)
-  return message.length > 140 ? `${message.slice(0, 140)}…` : message
 }
 
 function colour(phase: Phase, colors: typeof dark): string {
@@ -193,7 +107,6 @@ function colour(phase: Phase, colors: typeof dark): string {
   }
 }
 
-// Warm near-black with one accent, so the spike already looks like the app it will become.
 const makeStyles = (colors: typeof dark) => ({
   page: {
     display: 'flex',
@@ -274,7 +187,8 @@ const makeStyles = (colors: typeof dark) => ({
     paddingTop: '12px',
   },
   footerText: {
-    fontSize: '11px',
-    color: colors.faint,
+    fontSize: '16px',
+    lineHeight: '48px',
+    color: colors.blue,
   },
 } as const)

@@ -17,6 +17,7 @@ import { AttachmentMenu } from './ui/AttachmentMenu.js'
 import { manualPairing, parsePairingLink } from './data/pairing.js'
 import { joinRemote, leaveRemote, remoteDevice, remoteInvitation, type Invitation } from './data/remote.js'
 import { Diagnostics } from './ui/Diagnostics.js'
+import { monitorBridge, type Connection } from './ui/connection.js'
 import { chatReducer, historyToSegments, initialChatState, transcriptRows, type Segment } from './ui/store.js'
 import { LaunchLockup } from './brand/LaunchLockup.js'
 import { ConversationLoading } from './brand/ConversationLoading.js'
@@ -64,6 +65,16 @@ function Chat({ initialSection }: { initialSection: Section | null }) {
   const session = useRef('')
   const [config, setConfig] = useState<BridgeConfig | null>(() => configStore.load())
   const [replacing, setReplacing] = useState(false)
+  const [invitation, setInvitation] = useState<(Invitation & { id: number })>()
+  const [pairNotice, setPairNotice] = useState('')
+  const pairingGeneration = useRef(0)
+  const monitor = useRef<ReturnType<typeof monitorBridge> | null>(null)
+  const cancelPairing = () => {
+    pairingGeneration.current++
+    setInvitation(undefined)
+    setPairNotice('')
+    setReplacing(false)
+  }
   const [tab, setTab] = useState<'chat' | 'diagnostics'>('chat')
   const [state, dispatch] = useReducer(chatReducer, initialChatState)
   const draftRef = useRef('')
@@ -172,8 +183,15 @@ function Chat({ initialSection }: { initialSection: Section | null }) {
     setAway(!pinned)
   }
   const changeBridge = (next: BridgeConfig | null) => {
+    monitor.current?.stop()
     detach()
-    setReplacing(false)
+    cancelPairing()
+    setBridge('connecting')
+    setConnectionError(null)
+    setRecovering(false)
+    setTab('chat')
+    setShowModels(false)
+    setSteerNote(null)
     drafts.current.clear()
     setUploads({})
     draftRef.current = ''
@@ -189,6 +207,27 @@ function Chat({ initialSection }: { initialSection: Section | null }) {
     threadStore.save(fresh)
     setDestination(fresh)
     setConfig(next)
+  }
+  const acceptPairing = (next: BridgeConfig) => {
+    if (config && config.baseUrl === next.baseUrl && config.token === next.token) {
+      cancelPairing()
+      void monitor.current?.reconnect()
+      return
+    }
+    configStore.save(next)
+    changeBridge(next)
+    if (config && config.token !== next.token) leaveRemote(config)
+  }
+  const beginPairing = (invite?: Invitation) => {
+    pairingGeneration.current++
+    setSection(null)
+    setMenu(null)
+    setPicker(false)
+    setShowModels(false)
+    setTab('chat')
+    setPairNotice('')
+    setInvitation(invite && { ...invite, id: pairingGeneration.current })
+    setReplacing(true)
   }
   const choose = (item: Destination) => {
     setFusionTurn(null)
@@ -259,7 +298,7 @@ function Chat({ initialSection }: { initialSection: Section | null }) {
   const initData = useInitData() as { pairLink?: string; androidWorkspace?: boolean; attachments?: boolean; openThread?: string }
   const globalProps = useGlobalProps() as { pairLink?: string; workspaceReturn?: string; modelBack?: string; openThread?: string } | undefined
   const back = globalProps?.modelBack
-  const handlesBack = !!(menu || section || showModels || picker || actionMessage || tab === 'diagnostics')
+  const handlesBack = !!(replacing || menu || section || showModels || picker || actionMessage || tab === 'diagnostics')
   useEffect(() => {
     modelPickerVisible(handlesBack)
     return () => modelPickerVisible(false)
@@ -269,7 +308,8 @@ function Chat({ initialSection }: { initialSection: Section | null }) {
   }, [menu, section])
   useEffect(() => {
     if (!back || showModels) return
-    if (tab === 'diagnostics') setTab('chat')
+    if (replacing) cancelPairing()
+    else if (tab === 'diagnostics') setTab('chat')
     else if (menu) setMenu(null)
     else if (section) setSection(null)
     else if (actionMessage) setActionMessage(null)
@@ -349,10 +389,14 @@ function Chat({ initialSection }: { initialSection: Section | null }) {
     // neither the draft nor an active send is disturbed.
     if (!activeRun.current) setReload(count => count + 1)
   }, [opened, client])
-  const pairingGeneration = useRef(0)
   const pairLink = globalProps?.pairLink ?? initData.pairLink ?? null
   useEffect(() => {
     if (!pairLink) return
+    const invite = remoteInvitation(pairLink)
+    if (invite) {
+      beginPairing(invite)
+      return
+    }
     const parsed = parsePairingLink(pairLink)
     if (!parsed) return
     const candidate: BridgeConfig = { baseUrl: parsed.baseURL, token: parsed.token }
@@ -364,52 +408,29 @@ function Chat({ initialSection }: { initialSection: Section | null }) {
     verifyPairing(candidate)
       .then(() => {
         if (stale || generation !== pairingGeneration.current) return
-        if (config?.baseUrl === candidate.baseUrl && config.token === candidate.token) return
-        configStore.save(candidate)
-        changeBridge(candidate)
+        acceptPairing(candidate)
       })
       .catch(() => {
-        // A link that does not verify is ignored quietly; the user can still pair manually.
+        if (stale || generation !== pairingGeneration.current) return
+        beginPairing()
+        setPairNotice('Could not verify that link. Scan a fresh code from your PC.')
       })
     return () => { stale = true }
   }, [pairLink])
 
-  // Keep the last successful state during routine probes. Only a retry after
-  // an established connection was lost is a reconnection.
   useEffect(() => {
-    if (!client) return
-    let live = true
-    let established = false
-    let timer: ReturnType<typeof setTimeout>
-    const probe = async (retry: boolean) => {
-      if (retry) setBridge(established ? 'reconnecting' : 'connecting')
-      try {
-        await Promise.race([client.health(), new Promise<never>((_, reject) => {
-          timer = setTimeout(() => reject(new Error('Bridge timed out')), 6000)
-        })])
-        if (!live) return
-        clearTimeout(timer!)
-        established = true
-        setBridge('connected')
-        setConnectionError(null)
-        timer = setTimeout(() => void probe(false), 10000)
-      } catch (error) {
-        if (!live) return
-        clearTimeout(timer!)
-        setBridge('disconnected')
-        if (config && remoteDevice(config.token) && (error as {status?: number})?.status === 401) {
-          configStore.clear()
-          changeBridge(null)
-          return
-        }
-        setConnectionError(error instanceof Error ? error.message : String(error))
-        timer = setTimeout(() => void probe(true), 3000)
-      }
-    }
-    void probe(true)
+    if (!client || !config) return
+    const watch = monitorBridge(client, config, (phase, error) => {
+      setBridge(phase)
+      setConnectionError(error)
+    }, () => {
+      configStore.clear()
+      changeBridge(null)
+      setPairNotice('Remote access ended. Scan a new code from your PC.')
+    })
+    monitor.current = watch
     return () => {
-      live = false
-      clearTimeout(timer)
+      watch.stop()
       detach()
     }
   }, [client])
@@ -1045,20 +1066,25 @@ function Chat({ initialSection }: { initialSection: Section | null }) {
     })
   }
 
-  if (!config || replacing) {
-    return <OnboardingScreen pairingGeneration={pairingGeneration} cancel={config ? () => {
-      pairingGeneration.current++
-      setReplacing(false)
-    } : undefined} onConnected={next => {
-      const previous = configStore.load()
-      configStore.save(next)
-      setReplacing(false)
-      if (previous && previous.token !== next.token) leaveRemote(previous)
-      if (next.baseUrl === previous?.baseUrl && next.token === previous.token) setConfig(next)
-      else changeBridge(next)
-    }} />
+  if (!config || !client || replacing) {
+    return <OnboardingScreen key={invitation?.id ?? 'manual'}
+      pairingGeneration={pairingGeneration} invitation={invitation} notice={pairNotice}
+      cancel={config ? cancelPairing : undefined} onConnected={acceptPairing} />
   }
 
+  const connection: Connection = {
+    address: remoteDevice(config.token) ? 'OpenTunnel · Remote access' : config.baseUrl,
+    phase: bridge, error: connectionError,
+    reconnect: async () => {
+      if (!await monitor.current?.reconnect() || currentClient.current !== client ||
+          currentDestination.current !== destination || activeRun.current || runningRef.current) return
+      if (openError || cached) retryOpen()
+      else if (destination.kind !== 'new') setReload(count => count + 1)
+    },
+    change: () => beginPairing(),
+    diagnostics: () => { setMenu(null); setSection(null); setTab('diagnostics') },
+    disconnect: () => { configStore.clear(); changeBridge(null); leaveRemote(config) },
+  }
   if (tab === 'diagnostics') {
     return (
       <view style={styles.diagnostics}>
@@ -1068,7 +1094,7 @@ function Chat({ initialSection }: { initialSection: Section | null }) {
           </text>
           <text style={styles.navTitle}>Diagnostics</text>
         </view>
-        <Diagnostics />
+        <Diagnostics config={config} client={client} connection={connection} />
       </view>
     )
   }
@@ -1077,7 +1103,7 @@ function Chat({ initialSection }: { initialSection: Section | null }) {
   const title = sessionTitle || destination.title || (first?.kind === 'message' ? first.text.split('\n')[0].slice(0, 80) : '') || 'New chat'
   const retryOpen = () => choose(destination.kind === 'new' && state.segments.length
     ? { ...destination, kind: 'thread', id: session.current || destination.id } : { ...destination })
-  const dockStatus = openError && state.segments.length ? openError : cached ? 'Saved copy. Waiting for a live connection.' :
+  const dockStatus = openError && state.segments.length ? openError : connectionError ? 'Offline. Tap to reconnect.' : cached ? 'Saved copy. Waiting for a live connection.' :
     recovering ? 'Reconnecting to this reply. Your draft is safe.' : ''
   const titleInput = menu === 'title' ? state.segments.flatMap(item =>
     item.kind === 'message' && (item.role === 'user' || item.role === 'assistant') && item.text
@@ -1257,7 +1283,7 @@ function Chat({ initialSection }: { initialSection: Section | null }) {
         accessibility-element={true} accessibility-label="Jump to latest message" bindtap={() => { follow(true); scrollEnd() }}>
         <text style={styles.messageAction}>Latest ↓</text>
       </view> : null}
-      {dockStatus ? <text style={styles.dockNote} bindtap={openError ? retryOpen : undefined}>{dockStatus}</text> : null}
+      {dockStatus ? <text style={styles.dockNote} bindtap={openError ? retryOpen : connectionError || cached ? connection.reconnect : undefined}>{dockStatus}</text> : null}
       {state.error ? <text style={styles.dockError}>{state.error}</text> : null}
       {files.length ? <scroll-view scroll-orientation="horizontal" style={{ height: '44px', width: '100%', flexShrink: 0 }}>
         <view style={styles.fileRow}>{files.map((file, i) => <text key={file.id} style={styles.file}
@@ -1351,7 +1377,7 @@ function Chat({ initialSection }: { initialSection: Section | null }) {
           </view>
       </view>
       {picker && canAttach ? <AttachmentMenu select={source => void pick(source)} /> : null}
-      {menu ? <ChatDetails key={threadId || 'none'} menu={menu} title={title} bridge={bridge} address={config.baseUrl} error={connectionError}
+      {menu ? <ChatDetails key={threadId || 'none'} menu={menu} title={title} bridge={bridge} address={connection.address} error={connectionError}
         rename={client && !remoteDevice(config.token) && threadId && titleInput && !state.running && (destination.kind === 'new' || destination.kind === 'thread')
           ? { client, threadId, input: titleInput, saved: name => {
             if (currentDestination.current !== destination) return
@@ -1363,12 +1389,11 @@ function Chat({ initialSection }: { initialSection: Section | null }) {
           } } : undefined}
         agent={agent} model={threadId ? agent ? modelName : fusionTurn ? fusionCaption(fusionTurn) : model.fusion_routing ? 'Fusion' : modelName.split('/').pop() : undefined}
         models={() => launch('models')} threads={sidebar} close={() => setMenu(null)}
-        diagnostics={() => { setMenu(null); setTab('diagnostics') }}
-        change={() => { setMenu(null); setReplacing(true) }} /> : null}
+        diagnostics={connection.diagnostics} reconnect={connection.reconnect} change={connection.change} /> : null}
       <Sidebar drawer={drawer} sections={sections} selected={lastSection.current} select={setSection} close={() => setSection(null)}>
         {(section || drawer.preview) && client ? <Workspace key={lastSection.current} section={lastSection.current} recent={recent}
           deleted={deleted} remove={removeThread} runningId={state.running ? session.current : undefined}
-          client={client} remote={remoteDevice(config.token)} select={choose} launch={launch} canModel={!!threadId} agent={agent}
+          client={client} connection={connection} remote={remoteDevice(config.token)} select={choose} launch={launch} canModel={!!threadId} agent={agent}
           threadId={section === 'Agents' && destination.kind !== 'agent' ? threadId : undefined} /> : null}
       </Sidebar>
       </view>
@@ -1430,9 +1455,11 @@ const QR_GLYPH =
  * before any config is saved, so a wrong address or token says so immediately instead
  * of looking like an empty chat.
  */
-function OnboardingScreen({ onConnected, pairingGeneration, cancel }: {
+function OnboardingScreen({ onConnected, pairingGeneration, invitation, notice, cancel }: {
   onConnected: (config: BridgeConfig) => void
   pairingGeneration: { current: number }
+  invitation?: Invitation
+  notice: string
   cancel?: () => void
 }) {
   const styles = useStyles()
@@ -1443,20 +1470,36 @@ function OnboardingScreen({ onConnected, pairingGeneration, cancel }: {
   const [error, setError] = useState<string | null>(null)
   const flight = useRef(false)
   const [approvalNumber, setApprovalNumber] = useState('')
+  const [deadline, setDeadline] = useState(0)
+  const [seconds, setSeconds] = useState(0)
+  const [offer, setOffer] = useState(invitation)
   const remoteAttempt = useRef(0)
-  useEffect(() => () => { remoteAttempt.current = 0 }, [])
+  const mounted = useRef(true)
+  useEffect(() => () => { mounted.current = false; remoteAttempt.current = 0 }, [])
+  useEffect(() => {
+    if (!approvalNumber) return
+    const timer = setInterval(() => setSeconds(Math.max(0, Math.ceil((deadline - Date.now()) / 1000))), 1000)
+    return () => clearInterval(timer)
+  }, [deadline, approvalNumber])
 
   async function requestRemote(invitation: Invitation) {
     if (flight.current) return
     const generation = ++pairingGeneration.current
     remoteAttempt.current = generation
+    setOffer(undefined)
     const current = () => remoteAttempt.current === generation && pairingGeneration.current === generation
     flight.current = true
     setBusy(true)
     setError(null)
     let candidate: BridgeConfig | undefined
     try {
-      candidate = await joinRemote(invitation, setApprovalNumber, current)
+      candidate = await joinRemote(invitation, (code, ttl = 90000) => {
+        setDeadline(Date.now() + ttl)
+        setSeconds(Math.ceil(ttl / 1000))
+        setApprovalNumber(code)
+      }, current)
+      if (!current()) { leaveRemote(candidate); return }
+      setApprovalNumber('')
       await verifyPairing(candidate)
       if (current()) onConnected(candidate)
       else leaveRemote(candidate)
@@ -1465,6 +1508,7 @@ function OnboardingScreen({ onConnected, pairingGeneration, cancel }: {
       if (current()) setError('Could not connect. Check the PC and scan a fresh code.')
     } finally {
       if (remoteAttempt.current === generation) {
+        remoteAttempt.current = 0
         flight.current = false
         setBusy(false)
         setApprovalNumber('')
@@ -1481,19 +1525,20 @@ function OnboardingScreen({ onConnected, pairingGeneration, cancel }: {
     setBusy(true)
     setError(null)
     verifyPairing(candidate)
-      .then(() => { if (generation === pairingGeneration.current) onConnected(candidate) })
+      .then(() => { if (mounted.current && generation === pairingGeneration.current) onConnected(candidate) })
       // The form is uncontrolled native input: a failure changes nothing the user typed.
-      .catch((failure) => setError(failure instanceof Error ? failure.message : String(failure)))
-      .finally(() => { flight.current = false; setBusy(false) })
+      .catch(() => {
+        if (mounted.current && generation === pairingGeneration.current) setError('Could not verify this bridge. Check the address, token and network.')
+      })
+      .finally(() => { flight.current = false; if (mounted.current) setBusy(false) })
   }
 
   const scan = () => {
     if (flight.current) return
+    const generation = ++pairingGeneration.current
     const started = scanPairingCodeNative((text) => {
-      if (!text) {
-        setCameraMissing(true)
-        return
-      }
+      if (!mounted.current || generation !== pairingGeneration.current || !text) return
+      setCameraMissing(false)
       const invitation = remoteInvitation(text)
       if (invitation) { void requestRemote(invitation); return }
       const parsed = parsePairingLink(text)
@@ -1511,6 +1556,8 @@ function OnboardingScreen({ onConnected, pairingGeneration, cancel }: {
     const url = baseUrlRef.current.trim()
     const invitation = remoteInvitation(url)
     if (invitation) { void requestRemote(invitation); return }
+    const parsed = parsePairingLink(url)
+    if (parsed) { connectCandidate({ baseUrl: parsed.baseURL, token: parsed.token }); return }
     const clean = tokenRef.current.trim()
     if (!url) { setError('Enter the bridge address first.'); return }
     if (!clean) { setError('Paste the bridge token first.'); return }
@@ -1525,31 +1572,50 @@ function OnboardingScreen({ onConnected, pairingGeneration, cancel }: {
   return (
     <scroll-view scroll-orientation="vertical" style={{ width: '100%', height: '100%', backgroundColor: styles.onboard.backgroundColor }}>
       <view style={{ width: '100%', maxWidth: '460px', alignSelf: 'center', padding: '24px', display: 'flex', flexDirection: 'column' }}>
-        <view style={{ height: '180px', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+        <view style={{ height: '128px', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
           <LaunchLockup width={128} />
         </view>
 
-        <text style={{ ...styles.onboardTagline, flexShrink: 0 }}>Connect to your bridge</text>
-        {cancel ? <text bindtap={cancel} style={styles.sectionAction}>Keep current connection</text> : null}
-        {approvalNumber ? <view>
-          <text style={styles.onboardNote}>Enter this number on your PC to approve this device</text>
-          <text style={{ ...styles.onboardTagline, fontSize: '28px' }}>{approvalNumber}</text>
+        <text style={{ ...styles.onboardTagline, fontSize: '20px', color: styles.pairLabel.color, flexShrink: 0 }}>
+          {offer || busy && !!remoteAttempt.current ? 'Pair from anywhere' : cancel ? 'Change bridge' : 'Connect to your PC'}
+        </text>
+        {cancel ? <text bindtap={cancel} style={{ ...styles.sectionAction, textAlign: 'center' }}>Keep current connection</text> : null}
+        {notice && !busy && !error ? <text style={styles.onboardNote}>{notice}</text> : null}
+        {offer ? <>
+          <text style={styles.onboardNote}>{cancel ? 'Approving this temporary connection replaces your saved bridge and clears drafts on this device.' : 'Request access through OpenTunnel. Only approve the number on your own PC.'}</text>
+          <text style={styles.connectButton} bindtap={() => void requestRemote(offer)}>Request access</text>
+          <text style={styles.sectionAction} bindtap={() => setOffer(undefined)}>Use another code</text>
+        </> : busy && remoteAttempt.current ? <view>
+          <text style={styles.onboardNote}>{approvalNumber ? 'Enter this number on your PC to approve this device' : 'Waiting for your PC...'}</text>
+          {approvalNumber ? <>
+            <text style={{ ...styles.onboardTagline, color: styles.pairLabel.color, fontSize: '34px', letterSpacing: '5px' }}>{approvalNumber}</text>
+            <text style={styles.onboardNote}>Waiting for approval · {seconds}s</text>
+          </> : null}
           <text style={styles.sectionAction} bindtap={() => {
+            pairingGeneration.current++
             remoteAttempt.current = 0
             flight.current = false
             setApprovalNumber('')
+            setError('Request cancelled. Choose New one-time code on your PC.')
             setBusy(false)
           }}>Cancel</text>
-        </view> : null}
-
+        </view> : <>
+        <view bindtap={scan} style={{ ...styles.onboardRow, flexShrink: 0 }}
+          accessibility-element={true} accessibility-label="Scan pairing code">
+          <svg content={QR_GLYPH} style={styles.onboardGlyph} />
+          <text style={styles.onboardRowLabel}>Scan pairing code</text>
+        </view>
+        <text style={styles.onboardNote}>In Interfrange on Windows, open Settings and choose Pair from anywhere or private network pairing.</text>
+        {cancel ? <text style={styles.onboardNote}>Connecting to a new PC replaces this pairing and clears unsent drafts. Cancel to keep both.</text> : null}
+        {cameraMissing ? <text style={styles.onboardNote}>Camera unavailable. Paste the pairing link below.</text> : null}
         <view style={{ ...styles.field, flexShrink: 0, marginBottom: '16px' }}>
-          <text style={styles.pairLabel}>Bridge address</text>
-          <input placeholder="192.168.1.10:8787" accessibility-label="Bridge address" maxlength={2048}
+          <text style={styles.pairLabel}>Bridge address or pairing link</text>
+          <input placeholder="Address or one-time link" accessibility-label="Bridge address" maxlength={2048}
             bindinput={(event: { detail: { value: string } }) => { baseUrlRef.current = event.detail.value }}
             style={styles.pairInput} />
         </view>
         <view style={{ ...styles.field, flexShrink: 0, marginBottom: '16px' }}>
-          <text style={styles.pairLabel}>Bridge token</text>
+          <text style={styles.pairLabel}>Bridge token (address only)</text>
           <input type="password" placeholder="Paste your bridge token" accessibility-label="Bridge token" maxlength={2048}
             bindinput={(event: { detail: { value: string } }) => { tokenRef.current = event.detail.value }}
             style={styles.pairInput} />
@@ -1560,16 +1626,8 @@ function OnboardingScreen({ onConnected, pairingGeneration, cancel }: {
           <text style={{ color: 'inherit', fontSize: '16px', fontWeight: '600', textAlign: 'center', lineHeight: '48px' }}>{busy ? 'Connecting…' : 'Connect'}</text>
         </view>
 
-        <view bindtap={scan} style={{ ...styles.onboardRow, flexShrink: 0, marginTop: '14px' }}
-          accessibility-element={true} accessibility-label="Scan pairing code">
-          <svg content={QR_GLYPH} style={styles.onboardGlyph} />
-          <text style={styles.onboardRowLabel}>Scan pairing code</text>
-        </view>
-
-        {cameraMissing ? <text style={styles.onboardNote}>Camera not available — enter the address above.</text> : null}
         {error ? <text style={{ ...styles.errorText, flexShrink: 0 }}>{error}</text> : null}
-
-        <text style={{ ...styles.onboardFoot, marginTop: '24px' }}>For remote access, scan a one-time code from your PC and approve it there.</text>
+        </>}
       </view>
     </scroll-view>
   )
@@ -1644,7 +1702,7 @@ const makeStyles = (colors: typeof dark) => ({
   fieldInput: { width: '100%', height: '44px', fontSize: '15px', color: colors.text, backgroundColor: colors.raised, borderRadius: '12px', padding: '11px', borderWidth: '1px', borderColor: colors.border },
   connectButton: { height: '48px', lineHeight: '48px', textAlign: 'center', fontSize: '16px', fontWeight: '600', color: colors.bg, backgroundColor: colors.blue, borderRadius: '14px', marginTop: '6px', flexShrink: 0 },
   pairLabel: { fontSize: '14px', fontWeight: '500', color: colors.text, marginBottom: '7px' },
-  pairInput: { width: '100%', height: '50px', fontSize: '16px', color: colors.text, backgroundColor: colors.raised, borderRadius: '12px', paddingLeft: '14px', paddingRight: '14px', borderWidth: '1px', borderColor: colors.border, flexShrink: 0 },
+  pairInput: { width: '100%', height: '50px', fontSize: '16px', color: colors.text, '-x-placeholder-color': colors.dim, backgroundColor: colors.raised, borderRadius: '12px', paddingLeft: '14px', paddingRight: '14px', borderWidth: '1px', borderColor: colors.border, flexShrink: 0 },
   connectButtonBusy: { height: '48px', lineHeight: '48px', textAlign: 'center', fontSize: '16px', fontWeight: '600', color: colors.faint, backgroundColor: '#34322E', borderRadius: '14px', marginTop: '6px' },
   connectFoot: { fontSize: '9px', fontFamily: 'monospace', letterSpacing: '0.8px', color: colors.faint, textAlign: 'center', marginTop: 'auto', paddingBottom: '8px' },
   onboard: { display: 'flex', flexDirection: 'column', height: '100%', backgroundColor: colors.bg, paddingTop: '18px', paddingLeft: '24px', paddingRight: '24px', paddingBottom: '12px' },
@@ -1658,7 +1716,7 @@ const makeStyles = (colors: typeof dark) => ({
   onboardRow: { display: 'flex', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: '10px', height: '48px', borderWidth: '1px', borderColor: colors.edge, borderRadius: '12px', marginBottom: '14px' },
   onboardRowLabel: { fontSize: '14px', fontFamily: 'monospace', color: colors.blue },
   onboardGlyph: { width: '18px', height: '18px' },
-  onboardNote: { fontSize: '11px', color: colors.dim, textAlign: 'center', marginBottom: '12px' },
+  onboardNote: { fontSize: '14px', lineHeight: '21px', color: colors.dim, textAlign: 'center', marginBottom: '18px' },
   onboardManualLink: { fontSize: '12px', color: colors.dim, textAlign: 'center', padding: '10px' },
   onboardManual: { marginTop: '4px' },
   onboardFoot: { fontSize: '9px', fontFamily: 'monospace', letterSpacing: '0.8px', color: colors.faint, textAlign: 'center', marginTop: 'auto', paddingBottom: '8px' },

@@ -3,9 +3,13 @@ import { defineConfig } from 'vite'
 
 const icon = readFileSync(new URL('../../brand/app-icon.svg', import.meta.url))
 const manifest = JSON.stringify({
-  name: 'Interfrange', short_name: 'Interfrange', start_url: './', display: 'standalone',
+  name: 'Interfrange', short_name: 'Interfrange', id: './', start_url: './', scope: './', display: 'standalone',
   background_color: '#1a1918', theme_color: '#1a1918',
-  icons: [{ src: './app-icon.svg', type: 'image/svg+xml', sizes: 'any' }],
+  icons: [
+    { src: './icon-192.png', type: 'image/png', sizes: '192x192' },
+    { src: './icon-512.png', type: 'image/png', sizes: '512x512' },
+    { src: './app-icon.svg', type: 'image/svg+xml', sizes: 'any' },
+  ],
 })
 
 export default defineConfig({

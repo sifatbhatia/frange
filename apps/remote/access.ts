@@ -51,7 +51,7 @@ export class Access {
     const code = randomInt(100000, 1000000).toString()
     this.pending = { hash: digest(claim), code, approved: false, expires }
     this.changed()
-    return { claim, code }
+    return { claim, code, ttlMs: expires - this.now() }
   }
 
   decide(code: string) {

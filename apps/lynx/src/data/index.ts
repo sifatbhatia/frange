@@ -2,6 +2,7 @@ import type { ThreadHistoryMessage } from '../ui/store.js'
 import { cleanTitle, localTitle } from '../ui/title.js'
 import type { ModelProvider } from '../model/model-choice.js'
 import { remoteDevice } from './remote.js'
+import { privateWorkspace, type PrivateWorkspace } from './workspace.js'
 
 export interface ModelInfo { model?: string; provider?: string; reasoning_effort?: string; fusion_routing?: boolean }
 export interface Catalog extends ModelInfo {
@@ -161,6 +162,7 @@ export interface EventHandlers {
 }
 
 export interface BridgeClient {
+  readonly workspace?: PrivateWorkspace
   deleteSession(sessionId: string): Promise<void>
   suggestTitle(threadId: string, input: string): Promise<RenameFence>
   rename(fence: RenameFence): Promise<{ title: string }>
@@ -497,6 +499,7 @@ export function createBridgeClient(config: BridgeConfig): BridgeClient {
     try { return await response.json() as T } catch (error) { throw Object.assign(friendlyError(error), { kind: 'invalid-response' as const, message: 'The bridge returned an unreadable response.' }) }
   }
   return {
+    workspace: remote ? undefined : privateWorkspace(request),
     async suggestTitle(threadId, input) {
       // The fence GET is the authority on which session this thread currently is;
       // its failure must stay explicit rather than fall back to anything.

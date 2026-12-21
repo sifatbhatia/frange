@@ -1,0 +1,60 @@
+.remote-page {
+  min-height: 100%;
+  min-height: 100dvh;
+  background: radial-gradient(ellipse 40rem 22rem at 50% 33%, #23303d50, transparent 76%), var(--bg);
+  display: flex;
+  justify-content: center;
+  padding: max(12px, env(safe-area-inset-top)) max(22px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(22px, env(safe-area-inset-left));
+}
+.remote-shell {
+  display: flex;
+  flex-direction: column;
+  width: min(100%, 420px);
+  min-width: 0;
+}
+.remote-shell > header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  color: var(--dim);
+  font-size: .8125rem;
+}
+.remote-shell .lockup { width: 146px; height: 66px; }
+.remote-shell .lockup img { width: 100%; margin: 0; }
+.remote-stage { margin-block: auto; padding-block: 16px 34px; text-align: center; }
+.link-signal { width: 100%; max-width: 380px; height: clamp(88px, 17dvh, 144px); color: var(--accent); }
+.remote-stage h1 { margin: 16px 0 12px; font-weight: 510; font-size: clamp(1.7rem, 7.8vw, 2.2rem); letter-spacing: -.045em; text-wrap: balance; }
+.remote-stage p, .install-help p, .remote-camera p {
+  margin: 0 auto;
+  color: var(--dim);
+  line-height: 1.55;
+  font-size: .95rem;
+  max-width: 36ch;
+  text-wrap: pretty;
+}
+.remote-actions { display: grid; gap: 10px; margin-block: 30px 18px; }
+.remote-actions button { min-height: 52px; height: auto; margin: 0; font-size: 1rem; border-radius: 15px; padding: 10px 12px; }
+.remote-actions .secondary { border: 1px solid var(--strong); background: #ffffff03; }
+.remote-actions .secondary:hover { background: var(--field); }
+.remote-stage .remote-scope, .remote-actions p { font-size: .8125rem; max-width: 42ch; text-wrap: balance; }
+.remote-number { display: block; margin: 26px auto 8px; font: 500 clamp(2rem, 10vw, 2.8rem) var(--mono); letter-spacing: .16em; padding-left: .16em; }
+.remote-clock { font-size: .875rem; color: var(--accent); font-variant-numeric: tabular-nums; }
+.remote-shell footer { min-height: 48px; }
+.install-help { border-top: 1px solid var(--hairline); }
+.install-help summary { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 52px; color: var(--text); font-size: .875rem; list-style: none; cursor: pointer; }
+.install-help summary::-webkit-details-marker { display: none; }
+.install-help summary svg:last-child { margin-left: 2px; color: var(--dim); }
+.install-help[open] summary svg:last-child { transform: rotate(180deg); }
+.install-help p { margin: 0 auto 12px; font-size: .875rem; }
+.remote-camera video { width: 100%; aspect-ratio: 1; object-fit: cover; background: var(--canvas); border-radius: 14px; }
+@media (prefers-reduced-motion: no-preference) {
+  .link-signal g:first-of-type { transform-origin: center; animation: link-settle 1.2s ease-out both; }
+  @keyframes link-settle { from { transform: scaleY(.14); opacity: .3; } }
+}
+@media (max-height: 630px) {
+  .link-signal { height: 68px; }
+  .remote-stage { padding-block: 4px 14px; }
+  .remote-actions { margin-block: 18px 14px; }
+}

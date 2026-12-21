@@ -159,7 +159,7 @@ class LynxUiActivity : ComponentActivity() {
         if (intent?.action != Intent.ACTION_VIEW) return null
         val data = intent.data ?: return null
         val scheme = data.scheme?.lowercase() ?: return null
-        if (scheme != "hermescompanion" && scheme != "hc") return null
+        if (scheme !in setOf("hermescompanion", "hc", "interfrange") || data.host != "pair") return null
         return data.toString()
     }
 

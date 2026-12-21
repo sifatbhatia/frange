@@ -64,11 +64,19 @@ const jobs = []
     dir: join(root, 'apps/apple/Frange/Assets.xcassets/AppIcon.appiconset'),
     html: pageHtml(1024, 1024, '#1A1918', sized(svg, 1024, 1024)),
   })
+  for (const size of [180, 192, 512]) {
+    jobs.push({
+      name: size === 180 ? 'apple-touch-icon.png' : `icon-${size}.png`,
+      width: size, height: size, dir: join(root, 'apps/web/public'),
+      html: pageHtml(size, size, '#1A1918', sized(svg, size, size)),
+    })
+  }
 }
 
 const browser = await chromium.launch({ channel: 'msedge', headless: true })
 try {
   for (const job of jobs) {
+    if (process.argv.includes('--web-only') && job.dir !== join(root, 'apps/web/public')) continue
     if (process.argv.includes('--apple-only') && job.name !== 'AppIcon.png') continue
     const page = await browser.newPage({ viewport: { width: job.width, height: job.height }, deviceScaleFactor: 1 })
     await page.setContent(job.html, { waitUntil: 'load' })

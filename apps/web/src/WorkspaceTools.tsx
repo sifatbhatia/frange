@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { Session } from './api.js'
 import { Dialog, Icon } from './Controls.js'
+import { InstallHelp } from './Remote.js'
 
 interface AutomationItem {
   id: string
@@ -107,12 +108,14 @@ function Automation({ session, close }: { session: Session; close: () => void })
 interface ToolsProps {
   session: Session
   connected: boolean
+  checking: boolean
   disconnect: () => void
+  reconnect: () => void
   size: number
   setSize: (size: number) => void
 }
 
-export function WorkspaceTools({ session, connected, disconnect, size, setSize }: ToolsProps) {
+export function WorkspaceTools({ session, connected, checking, disconnect, reconnect, size, setSize }: ToolsProps) {
   const [panel, setPanel] = useState<'automation' | 'settings'>()
   const close = () => setPanel(undefined)
   return <>
@@ -129,7 +132,9 @@ export function WorkspaceTools({ session, connected, disconnect, size, setSize }
         <button key={n} aria-pressed={size === n} onClick={() => setSize(n)} style={{ fontSize: n }}>{n} px</button>)}</div>
       <h3>PC bridge</h3>
       <div className={`conn${connected ? '' : ' off'}`}><span className="dot" />{connected ? 'Connected' : 'Offline'} · {import.meta.env.MODE === 'remote' ? 'Remote access' : new URL(session.baseUrl).host}</div>
-      <p>Your token stays in this tab. Disconnecting doesn’t stop work on your PC.</p>
+      <p>{import.meta.env.MODE === 'remote' ? 'Access lasts up to eight hours in this tab. Reloading or disconnecting ends it.' : 'Your token stays in this tab.'} Disconnecting doesn’t stop work on your PC.</p>
+      {import.meta.env.MODE === 'remote' && <InstallHelp />}
+      <button className="quiet" disabled={checking} onClick={reconnect}><Icon name="refresh" />{checking ? 'Reconnecting…' : 'Reconnect'}</button>
       <button className="disconnect" onClick={disconnect}>Disconnect</button>
     </Dialog>}
   </>

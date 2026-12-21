@@ -38,11 +38,12 @@ class QRScanActivity : ComponentActivity() {
         }
     }
 
+    @androidx.annotation.OptIn(androidx.camera.core.ExperimentalGetImage::class)
     private fun showScanner() {
         setContent {
             Column(Modifier.fillMaxSize().background(Color(0xFF121110))) {
                 Text(
-                    "scan the pairing code shown on your pc",
+                    "Scan the private or OpenTunnel code on your PC",
                     color = Color(0xFF9A978D),
                     modifier = Modifier.padding(20.dp),
                 )

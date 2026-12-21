@@ -15,6 +15,10 @@ def verify(ipa: Path, bundle: Path, version: str = "") -> None:
         root = targets[0].removesuffix("Info.plist")
         if info.get("CFBundleIdentifier") != "app.frange.ios":
             raise ValueError("Not the Interfrange Lynx app")
+        schemes = {scheme for entry in info.get("CFBundleURLTypes", [])
+                   for scheme in entry.get("CFBundleURLSchemes", [])}
+        if not {"hc", "hermescompanion", "interfrange"} <= schemes or not info.get("NSCameraUsageDescription"):
+            raise ValueError("Pairing links or camera usage description missing from packaged iOS app")
         if version and info.get("CFBundleShortVersionString") != version:
             raise ValueError(f"Expected iOS version {version} in the packaged app")
         icon = info.get("CFBundleIcons", {}).get("CFBundlePrimaryIcon", {})

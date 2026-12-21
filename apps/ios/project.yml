@@ -51,6 +51,7 @@ targets:
             CFBundleURLSchemes:
               - hermescompanion
               - hc
+              - interfrange
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.frange.ios

@@ -15,6 +15,9 @@ export function App() {
   const [destination, setDestination] = useState<Destination | null>(null)
   const [chatKey, setChatKey] = useState(0)
   const [connected, setConnected] = useState(true)
+  const [ended, setEnded] = useState(false)
+  const [retry, setRetry] = useState(0)
+  const [checking, setChecking] = useState(false)
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [collapsed, setCollapsed] = useState(false)
   const [textSize, setTextSize] = useState(16)
@@ -55,11 +58,15 @@ export function App() {
         healthy = true
       } catch (error) {
         if (!stopped && import.meta.env.MODE === 'remote' && (error as {kind?: string})?.kind === 'unauthorized') {
+          setEnded(true)
           setSession(null)
+          newChat()
+          setCollapsed(false)
           return
         }
       }
       if (stopped) return
+      setChecking(false)
       if (healthy !== connectedRef.current) {
         connectedRef.current = healthy
         setConnected(healthy)
@@ -69,7 +76,7 @@ export function App() {
     }
     void probe()
     return () => { stopped = true; if (timer) clearTimeout(timer) }
-  }, [client])
+  }, [client, retry])
 
   const newChat = useCallback(() => {
     setDestination(null)
@@ -116,11 +123,17 @@ export function App() {
   }, [])
 
   if (!session) {
-    if (import.meta.env.MODE === 'remote') return <Remote connect={setSession} />
+    if (import.meta.env.MODE === 'remote') return <Remote ended={ended} connect={next => {
+      setEnded(false)
+      setSession(next)
+      setConnected(true)
+      connectedRef.current = true
+    }} />
     return <Pairing onConnected={next => { setSession(next); setConnected(true); connectedRef.current = true }} />
   }
 
-  const tools = <WorkspaceTools session={session} connected={connected} size={textSize} setSize={setTextSize}
+  const tools = <WorkspaceTools session={session} connected={connected} checking={checking} size={textSize} setSize={setTextSize}
+    reconnect={() => { setChecking(true); setRetry(n => n + 1); setRailVersion(n => n + 1) }}
     disconnect={() => { if (import.meta.env.MODE === 'remote') leaveRemote(session); setSession(null); newChat(); setCollapsed(false) }} />
   return (
     <div className={`app${collapsed ? ' collapsed' : ''}`} style={{ '--reading-size': `${textSize}px` } as React.CSSProperties}>

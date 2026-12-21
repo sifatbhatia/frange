@@ -563,9 +563,13 @@ class RunService : Service() {
 
     private fun safeNotify(id: Int, notification: Notification, tag: String? = null) {
         if (!canPostNotifications()) return
-        runCatching {
+        try {
             val manager = NotificationManagerCompat.from(this)
             if (tag == null) manager.notify(id, notification) else manager.notify(tag, id, notification)
+        } catch (_: SecurityException) {
+            // Permission can be withdrawn between checking and posting.
+        } catch (_: IllegalArgumentException) {
+            // A notification channel can also be removed while this service runs.
         }
     }
 

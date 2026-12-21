@@ -78,6 +78,7 @@ interface DetailsProps {
   bridge: BridgePhase
   address: string
   error: string | null
+  reconnect: () => void
   close: () => void
   models: () => void
   threads: () => void
@@ -143,8 +144,9 @@ export function ChatDetails(props: DetailsProps) {
         <PhaseEmblem phase={props.bridge} size={22} />
         <text style={{ fontSize: '13px', color: c.dim, marginTop: '8px', marginBottom: '12px' }}>{props.address}</text>
         {props.error ? <text style={{ color: c.error, fontSize: '13px', marginBottom: '12px' }}>{props.error}</text> : null}
-        {item('Diagnostics', props.diagnostics)}
+        {item('Reconnect', props.reconnect)}
         {item('Change bridge', props.change)}
+        {item('Diagnostics', props.diagnostics)}
       </> : <>
         {props.model ? item(props.agent ? 'Agent model' : 'Model & thinking', props.models, props.model) : null}
         {props.rename ? <>

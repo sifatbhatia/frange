@@ -7,7 +7,8 @@ What stays native is only what the bundle cannot do itself:
 
 - `RootShell` — safe-area backdrop following the bundle's own light/dark preference,
   `hc://pair`/`hermescompanion://pair` deep links (with a confirmation before replacing an
-  existing bridge pairing), and the camera sheet for scanning a pairing code.
+  existing bridge pairing), the `interfrange://pair` OpenTunnel handoff,
+  and the camera sheet for scanning a pairing code.
 - `FrangeHost` (ObjC `LynxModule`) — the bundle's key/value storage (`interfrange.bridge.token`
   in the Keychain, ThisDeviceOnly, no plaintext fallback; URL, last thread and appearance in
   UserDefaults), clipboard copy, the scanner bridge, and the attachment flow.
@@ -27,6 +28,19 @@ The bridge contract is unchanged. This app is a client of the same private bridg
 - Ruby 2.6.10+ for CocoaPods
 - Node 20.19+ / 22.12+ for the Lynx bundle
 - **User Script Sandboxing = NO** in Build Settings (the Lynx pod needs it off)
+
+## Pairing and settings
+
+Scan a private or OpenTunnel code on the connection screen or from **More >
+Change bridge**. The invitation from **Open in Interfrange** is not claimed
+until you request access. Approve on the PC. Only a verified connection
+replaces the saved pairing. **More** also provides reconnect, diagnostics
+against the current PC and a confirmed disconnect.
+
+Private connections offer schedules, board tasks, provider inventory and
+default selection, machines, MCP servers and skills. Provider sign-in and key
+editing stay on the PC. These administration pages are not available through
+OpenTunnel.
 
 ## Setup
 
@@ -50,7 +64,7 @@ The target compiles `AppIcon` from the shared `apps/apple/Frange/Assets.xcassets
 Regenerate its opaque 1024 px master from `brand/app-icon.svg` with
 `node scripts/render-brand.mjs --apple-only` at the repository root. From `apps/ios`,
 `python3 check_ipa.py Interfrange-lynx-unsigned.ipa ../lynx/dist/main.lynx.bundle`
-checks the top-level app's identity, primary icon name, nonempty compiled catalog and
+checks the top-level app's identity, pairing schemes, camera permission description, primary icon name, nonempty compiled catalog and
 exact tested UI **inside the packaged IPA**. It cannot prove the icon renders. After
 signing a new build, check the Home Screen and Settings on an iPhone. A previously
 installed IPA will not acquire an icon from changes in this checkout.

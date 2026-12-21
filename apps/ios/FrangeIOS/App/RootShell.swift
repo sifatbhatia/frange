@@ -79,7 +79,15 @@ struct RootShell: View {
 
     /// Only pairing links belong to this app; anything else is ignored entirely.
     private func handle(url: URL) {
-        guard url.scheme == "hc" || url.scheme == "hermescompanion", url.host == "pair" else { return }
+        guard url.host == "pair" else { return }
+        if url.scheme == "interfrange" {
+            // Lynx validates the invitation and asks before claiming it. A cancelled
+            // request never touches the saved bridge or its Keychain item.
+            guard url.query == nil, url.fragment?.hasPrefix("remote=") == true else { return }
+            pairLink = url.absoluteString
+            return
+        }
+        guard url.scheme == "hc" || url.scheme == "hermescompanion" else { return }
         let configured = UserDefaults.standard.string(forKey: "interfrange.bridge.url")?.isEmpty == false
         if configured {
             pendingPairLink = url.absoluteString

@@ -3,6 +3,10 @@ import { Input } from '@lynx-js/lynx-ui'
 import { NewThreadButton } from './ChatNavigation.js'
 import { AgentActivity } from './AgentActivity.js'
 import { Rooms } from './Rooms.js'
+import { PhaseEmblem } from '../brand/PhaseEmblem.js'
+import type { Connection } from './connection.js'
+import type { WorkspacePage } from '../data/workspace.js'
+import { PrivateSettings } from './PrivateSettings.js'
 import { dark, useTheme } from './theme.js'
 import { activityLabel, recentSessions, sessionRange } from './recency.js'
 import { canOpenTerminal, openTerminal, threadStore, type AgentRow, type AgentThread, type BotRow, type BridgeClient, type Destination, type SessionRow } from '../data/index.js'
@@ -11,6 +15,7 @@ export type Section = 'Threads' | 'Bots' | 'Rooms' | 'Agents' | 'More'
 
 interface WorkspaceProps {
   client: BridgeClient
+  connection: Connection
   remote: boolean
   section: Section
   select: (item: Destination) => void
@@ -34,7 +39,7 @@ function Row({ title, detail, onTap }: { title: string; detail?: string; onTap?:
   )
 }
 
-export function Workspace({ client, remote, section, select, launch, canModel, agent: agentChat, recent, deleted, remove, runningId, threadId }: WorkspaceProps) {
+export function Workspace({ client, connection, remote, section, select, launch, canModel, agent: agentChat, recent, deleted, remove, runningId, threadId }: WorkspaceProps) {
   const { colors, toggle } = useTheme()
   const s = styles(colors)
   const [sessions, setSessions] = useState<SessionRow[]>([])
@@ -53,6 +58,8 @@ export function Workspace({ client, remote, section, select, launch, canModel, a
   const [confirm, setConfirm] = useState<string>()
   const [deleting, setDeleting] = useState(false)
   const [deleteError, setDeleteError] = useState('')
+  const [disconnecting, setDisconnecting] = useState(false)
+  const [page, setPage] = useState<WorkspacePage>()
   const visible = recentSessions(sessions, recent, query).filter(row => !deleted.includes(row.id))
   const { androidWorkspace } = useInitData() as { androidWorkspace?: boolean }
   const terminalHost = canOpenTerminal()
@@ -167,6 +174,9 @@ export function Workspace({ client, remote, section, select, launch, canModel, a
   }
 
   if (section === 'Rooms') return <Rooms client={client} />
+  if (section === 'More' && !remote && client.workspace && page) {
+    return <PrivateSettings key={page} workspace={client.workspace} page={page} close={() => setPage(undefined)} />
+  }
   return (
     <view style={s.body}>
       {section === 'Threads' ? <view style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', height: '52px', borderBottomWidth: '1px', borderBottomColor: colors.border }}>
@@ -217,10 +227,35 @@ export function Workspace({ client, remote, section, select, launch, canModel, a
           </list-item>
         </list> : <scroll-view scroll-orientation="vertical" scroll-bar-enable={false} style={s.list}>
           {section === 'More' ? <>
-            <Row title={colors === dark ? 'Switch to light mode' : 'Switch to dark mode'} onTap={toggle} />
+            <view style={s.row}>
+              <text style={{ color: colors.blue, fontSize: '14px' }}>Connection</text>
+              <PhaseEmblem phase={connection.phase} size={22} />
+              <text style={{ color: colors.text, fontSize: '14px' }}>{connection.address}</text>
+              {connection.error ? <text style={{ color: colors.error }}>{connection.error}</text> : null}
+            </view>
+            <Row title="Reconnect" onTap={connection.reconnect} />
+            <Row title="Change bridge" detail="Scan a private or OpenTunnel code" onTap={connection.change} />
+            <Row title="Diagnostics" onTap={connection.diagnostics} />
+            {disconnecting ? <>
+              <text style={s.heading}>Forget this PC and clear unsent drafts on this device? Work on the PC continues.</text>
+              <Row title="Keep current connection" onTap={() => setDisconnecting(false)} />
+              <Row title="Forget this PC" onTap={connection.disconnect} />
+            </> : <Row title="Disconnect" onTap={() => setDisconnecting(true)} />}
+            <text style={s.heading}>Workspace</text>
             {canModel ? <Row title={agentChat ? 'Agent model' : 'Model and thinking'}
               detail={agentChat ? 'Models offered by this agent' : 'Context window, reasoning effort and Fusion'} onTap={() => launch('models')} /> : null}
-            {remote ? <Row title="Remote access" detail="Manage devices on your PC" /> : null}
+            <Row title={colors === dark ? 'Switch to light mode' : 'Switch to dark mode'} onTap={toggle} />
+            {remote ? <text style={{ ...s.note, marginTop: '16px', whiteSpace: 'normal' }}>
+              Remote access lasts up to eight hours. Manage devices and providers on your PC.
+            </text> : null}
+            {!androidWorkspace && !remote && client.workspace ? <>
+              <Row title="Automation" detail="Schedules and kanban" onTap={() => setPage('Automation')} />
+              <Row title="Providers" detail="Connected accounts and default model" onTap={() => setPage('Providers')} />
+              <text style={s.heading}>PC settings</text>
+              <Row title="Machines" onTap={() => setPage('Machines')} />
+              <Row title="MCP servers" detail="Test, enable or disable" onTap={() => setPage('MCP servers')} />
+              <Row title="Skills" onTap={() => setPage('Skills')} />
+            </> : null}
             {androidWorkspace && !remote ? <>
               <Row title="Full chat" detail="Markdown, media, live cards and slash commands" onTap={() => launch('chat')} />
               <Row title="Manage conversations" detail="Rename, delete and manage bot profiles" onTap={() => launch('manage')} />

@@ -30,9 +30,11 @@ In a remote-enabled Windows package use **Settings > Pair from anywhere >
 Enable remote access** instead. The package expects Node.js in Program Files.
 The CLI and Windows helper have separate lifetimes: use one at a time.
 
-1. Scan the one-use QR within five minutes. Use your phone camera for the
-   browser, or the scanner in a compatible Interfrange build. The browser
-   asks you to request access. Do not share the invitation or its screenshot.
+1. Scan the one-use QR within five minutes. On Android or iPhone choose
+   **Scan pairing code** (if paired, **More > Change bridge**). With the
+   phone camera, choose **Open in Interfrange** for the app or **Request
+   access** for this browser. Choose one before requesting access: the
+   first claim spends the invitation. Do not share the QR or its screenshot.
 2. Enter the six digits shown on your phone on the PC within 90 seconds,
    before the invitation expires. Check that it is your phone. A wrong
    code or `deny` discards the request. `pair` replaces any outstanding code.
@@ -40,6 +42,22 @@ The CLI and Windows helper have separate lifetimes: use one at a time.
    streams. `stop` closes all grants and the route. Windows has the same
    controls in Settings. Access ends after eight hours at most; after a
    restart scan again. Revoking access does not undo an already accepted job.
+
+## Home Screen
+
+Use the OpenTunnel page from the QR, not the public website. In Safari choose
+**Share > Add to Home Screen** and keep **Open as Web App** on. In Android
+Chrome choose **Menu > Add to Home screen**. The shortcut opens the clean
+origin, never an invitation. Tap **Scan pairing code** there and allow camera
+access. The scanner decodes locally and accepts only a code for this same
+origin. For a different PC, use the phone camera instead.
+
+Keep remote access enabled while using the shortcut. With the same SDK
+profile the helper reuses the public label saved in `opentunnel-route`
+under the companion directory. That file is not a credential. The route
+is offline when the helper stops and every grant ends. If an older shortcut
+points to a retired address or has a cached generic icon, add the new page
+again. Regenerate the PNGs with `node scripts/render-brand.mjs --web-only`.
 
 ## Scope and limitations
 
