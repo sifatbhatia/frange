@@ -102,6 +102,13 @@ button:disabled { cursor: default; opacity: .55; }
   font-weight: 550; font-size: 14px; margin-top: 6px; display: flex; align-items: center; gap: 5px; justify-content: center;
 }
 .connect-btn:hover:not(:disabled) { background: #a5c8ee; }
+.scan-btn {
+  height: 44px; border-radius: 8px; border: 1px solid var(--strong); background: #ffffff03; color: var(--text);
+  font-weight: 500; font-size: 14px; display: flex; align-items: center; gap: 6px; justify-content: center;
+}
+.scan-btn:hover:not(:disabled) { background: var(--field); color: var(--ink); }
+.remote-camera video { width: 100%; aspect-ratio: 1; object-fit: cover; background: var(--canvas); border-radius: 14px; }
+.remote-camera p { color: var(--dim); font-size: 14px; line-height: 1.5; margin: 10px 0 0; }
 .pairing-note { font-size: 12px; color: var(--dim); line-height: 1.55; }
 /* Expanding instructions should not move the fields under the reader. */
 .pairing-help { grid-row: 3; align-self: start; margin-top: 8px; font-size: 13px; line-height: 1.55; color: var(--dim); }

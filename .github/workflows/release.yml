@@ -1,6 +1,6 @@
 name: Release
 
-# Manual runs only build. Tag releases require trusted Windows signing.
+# Manual runs only build. Tag releases publish a prerelease (signed if WINDOWS_SIGNING=true, unsigned otherwise).
 # The separate SwiftUI/Mac project keeps its own checks in apple.yml.
 
 on:
@@ -36,8 +36,7 @@ jobs:
           if [[ "$GITHUB_EVENT_NAME" == push ]]; then
             test "$GITHUB_REF_NAME" = "v$version"
             if [[ "$SIGN" != true ]]; then
-              echo "::error::Windows signing is required for public releases. Run the workflow manually for unsigned verification."
-              exit 1
+              SIGN=false
             fi
           else
             SIGN=false
@@ -282,8 +281,12 @@ jobs:
 
   release:
     name: GitHub release
-    needs: [sign, verify]
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && needs.sign.result == 'success' && needs.verify.result == 'success'
+    needs: [version, sign, verify]
+    if: >-
+      !cancelled() && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') &&
+      needs.verify.result == 'success' &&
+      ((needs.version.outputs.sign == 'true' && needs.sign.result == 'success') ||
+       (needs.version.outputs.sign == 'false' && needs.sign.result == 'skipped'))
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -297,16 +300,23 @@ jobs:
       - name: Create a prerelease without replacing assets from a previous run
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SIGN: ${{ needs.version.outputs.sign }}
         run: |
           (cd assets && sha256sum --strict -c SHA256SUMS)
-          test -s "assets/Interfrange-$GITHUB_REF_NAME-win-x64.msix"
+          if [[ "$SIGN" == true ]]; then
+            test -s "assets/Interfrange-$GITHUB_REF_NAME-win-x64.msix"
+            win_note="Windows x64: signed and timestamped MSIX."
+          else
+            test -s "assets/Interfrange-$GITHUB_REF_NAME-win-x64-unsigned.msix"
+            win_note="Windows x64: unsigned MSIX (sign locally before installing)."
+          fi
           gh release create "$GITHUB_REF_NAME" assets/* --repo "$GITHUB_REPOSITORY" \
             --verify-tag --prerelease --title "Interfrange $GITHUB_REF_NAME" \
-            --notes "Rooms, session-specific agent models, streaming comparison controls and opt-in phone access through OpenTunnel. Private pairing is still available.
+            --notes "Rooms, session-specific agent models, streaming comparison controls, updated mobile OpenTunnel pairing and installable phone web app. Private pairing is still available.
 
           - Android 9+: debug APK (Interfrange Lynx, installed alongside the regular app).
-          - iOS 27+: unsigned IPA. Sign with a provisioning profile before installing.
-          - Windows x64: signed and timestamped MSIX.
+          - iOS 27+: ad-hoc signed IPA (sign with your own certificate/provisioning profile via SideStore, AltStore, KravaSigner, ESign or Xcode).
+          - $win_note
           - Web: serve the extracted ZIP over trusted HTTPS or on loopback.
 
           A compatible Hermes gateway is required. Windows includes an optional device gateway helper that requires Node.js. No pairing data or signing keys are bundled."

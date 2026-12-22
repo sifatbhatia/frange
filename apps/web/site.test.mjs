@@ -193,6 +193,31 @@ test('the hosted app fills a private HTTPS link without contacting the bridge or
   assert.equal(await token.inputValue(), '')
 })
 
+test('the hosted app accepts an OpenTunnel link without leaking the ticket and exposes the QR scanner', async t => {
+  const page = await visit(t, '/app/', 390)
+  const address = page.locator('#bridge-address')
+  const ticket = 'a'.repeat(43)
+  const invite = `https://if-0123456789abcdef0123.demo.opentunnel.xyz/#join=${ticket}`
+  const requests = []
+  page.on('request', request => {
+    if (new URL(request.url()).origin !== origin) requests.push(request.url())
+  })
+  await address.evaluate((input, text) => {
+    const clipboardData = new DataTransfer()
+    clipboardData.setData('text/plain', text)
+    input.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }))
+  }, invite)
+  assert.equal(await address.inputValue(), 'https://if-0123456789abcdef0123.demo.opentunnel.xyz')
+  assert.ok(await page.getByRole('button', { name: 'Continue to OpenTunnel' }).isVisible())
+  assert.ok(await page.getByRole('button', { name: 'Scan pairing code' }).isVisible())
+  assert.ok(await page.evaluate(t => !JSON.stringify([document.body.innerText, location.href, localStorage, sessionStorage]).includes(t), ticket))
+  assert.deepEqual(requests, [])
+  await page.getByRole('button', { name: 'Scan pairing code' }).click()
+  await page.getByRole('dialog', { name: 'Scan pairing code' }).waitFor()
+  await page.keyboard.press('Escape')
+  await page.getByRole('dialog', { name: 'Scan pairing code' }).waitFor({ state: 'detached' })
+})
+
 test('the closing action opens an empty pairing screen without forwarding the source URL', async t => {
   const page = await visit(t, '/?from=sample#downloads', 390)
   const calls = []

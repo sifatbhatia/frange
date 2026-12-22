@@ -124,9 +124,21 @@ jobs:
         run: |
           APP=$(find build/FrangeIOS.xcarchive/Products/Applications -maxdepth 1 -name '*.app' -print -quit)
           test -n "$APP"
+          rm -rf Payload Interfrange-lynx-unsigned.ipa
           mkdir -p Payload
           cp -R "$APP" Payload/
-          ditto -c -k --sequesterRsrc --keepParent Payload Interfrange-lynx-unsigned.ipa
+          APP_BUNDLE="Payload/$(basename "$APP")"
+          # Ad-hoc sign inside-out (embedded frameworks, dylibs, extensions first, then the app)
+          # so every Mach-O carries a valid LC_CODE_SIGNATURE slot and _CodeSignature/CodeResources.
+          # On-device signers (KravaSigner/zsign/ESign/Feather) reject raw CODE_SIGNING_ALLOWED=NO
+          # bundles lacking LC_CODE_SIGNATURE as "corrupted".
+          for item in "$APP_BUNDLE"/Frameworks/*.framework "$APP_BUNDLE"/Frameworks/*.dylib "$APP_BUNDLE"/PlugIns/*.appex; do
+            [ -e "$item" ] || continue
+            /usr/bin/codesign --force --sign - --timestamp=none "$item"
+          done
+          /usr/bin/codesign --force --sign - --timestamp=none "$APP_BUNDLE"
+          /usr/bin/codesign --verify --deep --strict "$APP_BUNDLE"
+          /usr/bin/zip -qry Interfrange-lynx-unsigned.ipa Payload
           python3 check_ipa.py Interfrange-lynx-unsigned.ipa ../lynx/dist/main.lynx.bundle --version "$VERSION"
           ls -lh Interfrange-lynx-unsigned.ipa
 

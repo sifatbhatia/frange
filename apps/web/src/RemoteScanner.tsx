@@ -50,7 +50,7 @@ export function RemoteScanner({ close, found }: { close: () => void; found: (val
   return <Dialog title="Scan pairing code" close={close} className="remote-camera">
     {error ? <p role="alert">{error}</p> : <>
       <video ref={video} muted playsInline autoPlay />
-      <p>Point the camera at the OpenTunnel code on your PC.</p>
+      <p>Point the camera at the pairing code on your PC.</p>
     </>}
   </Dialog>
 }
