@@ -355,6 +355,7 @@ struct ChatView: View {
                 }
                 .disabled(sendDisabled)
                 .accessibilityLabel(model.isRunning ? "Steer reply" : "Send message")
+                .keyboardShortcut(.return, modifiers: [.command])
             }
         }
         .buttonStyle(.plain)
