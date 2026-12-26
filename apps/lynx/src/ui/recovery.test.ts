@@ -42,6 +42,19 @@ describe('watchTurn', () => {
     expect(callbacks.ready).toHaveBeenCalledExactlyOnceWith(finished)
     expect(callbacks.failed).not.toHaveBeenCalled()
   })
+  it('checks the accepted turn before reading finished history', async () => {
+    const callbacks = { ...watch(), admissionId: 'a' }
+    const openThread = vi.fn()
+      .mockResolvedValueOnce({ ...finished, admissionId: 'different' })
+      .mockResolvedValueOnce({ threadId: 't', admissionId: 'a', running: true })
+      .mockResolvedValueOnce({ threadId: 't', admissionId: 'a', running: false })
+      .mockResolvedValueOnce(finished)
+    watchTurn({ openThread, openBot: vi.fn() }, callbacks)
+    await vi.runAllTimersAsync()
+    expect(openThread.mock.calls.slice(0, 3)).toEqual(Array(3).fill(['t', { statusOnly: true, admissionId: 'a' }]))
+    expect(callbacks.ready).toHaveBeenCalledExactlyOnceWith(finished)
+  })
+
   it('drops a slow bot history response when navigation detaches the watch', async () => {
     const callbacks = watch()
     let resolve!: (value: typeof finished) => void

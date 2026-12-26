@@ -88,7 +88,22 @@ export function Sidebar({ client, activeId, running: activeRunning, onOpen, onNe
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined
     const updates = new Set<string>()
-    const stop = client.openEvents({ onEvent({ data }) {
+    let connected = false
+    const refreshAll = () => {
+      setRetry(n => n + 1)
+      setRosterVersion(n => n + 1)
+    }
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') refreshAll()
+    }
+    document.addEventListener('visibilitychange', onVisibility)
+    const stop = client.openEvents({ onEvent({ type, data }) {
+      if (type === 'resync') return refreshAll()
+      if (type === 'ready') {
+        if (connected) refreshAll()
+        connected = true
+        return
+      }
       const kind = (data as { kind?: string } | null)?.kind
       if (!kind || !['sessions', 'agents', 'bots', 'rooms', 'presence'].includes(kind)) return
       updates.add(kind)
@@ -100,7 +115,11 @@ export function Sidebar({ client, activeId, running: activeRunning, onOpen, onNe
         updates.clear()
       }, 250)
     } })
-    return () => { stop(); clearTimeout(timer) }
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility)
+      stop()
+      clearTimeout(timer)
+    }
   }, [client])
 
   useEffect(() => {

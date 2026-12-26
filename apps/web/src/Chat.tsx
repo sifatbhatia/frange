@@ -132,6 +132,7 @@ export function Chat({ client, session, destination, onMenu, onRunFinished, onNe
   const generation = useRef(0)
   const mounted = useRef(true)
   const ownsStream = useRef(false)
+  const admission = useRef<string | undefined>(undefined)
   const streamFence = useRef(0)
   const composerRef = useRef<HTMLTextAreaElement>(null)
   const scroll = useTranscriptScroll(state.segments, cachedView)
@@ -216,6 +217,12 @@ export function Chat({ client, session, destination, onMenu, onRunFinished, onNe
       setOpening(false)
       return
     }
+    const preview = !isBot && !isNew ? client.previewThread?.(alias) : undefined
+    if (preview) {
+      dispatch({ type: 'load', segments: historyToSegments(preview), running: false })
+      setCachedView(true)
+      setOpening(false)
+    }
     const cancel = watchConversation(
       () => isBot ? client.openBot(alias.slice(4), { lazyTools: true }) : client.openThread(isNew ? newId : alias, { lazyTools: true }),
       snapshot => {
@@ -250,6 +257,7 @@ export function Chat({ client, session, destination, onMenu, onRunFinished, onNe
     const fence = generation.current
     const run = streamFence.current
     return watchTurn(client, {
+      admissionId: admission.current,
       threadId: threadRef.current, profile: isBot ? alias.slice(4) : undefined, recovering,
       current: () => mounted.current && generation.current === fence && streamFence.current === run,
       prompts: prompts => dispatch({ type: 'syncPrompts', prompts }),
@@ -388,6 +396,7 @@ export function Chat({ client, session, destination, onMenu, onRunFinished, onNe
     dispatch({ type: 'running', value: true })
 
     const runId = uuid()
+    admission.current = undefined
     const writer = turnStream(runId, dispatch)
     stream.current = writer
     const transport = new AbortController()
@@ -418,6 +427,7 @@ export function Chat({ client, session, destination, onMenu, onRunFinished, onNe
           const type = typeof data.type === 'string' ? data.type : rawEvent.type
           switch (type) {
             case 'RUN_STARTED':
+              admission.current = typeof data.admissionId === 'string' ? data.admissionId : undefined
               accepted = true
               if (isNew && !bound) {
                 // First acceptance binds the client id: migrate the draft scope so a

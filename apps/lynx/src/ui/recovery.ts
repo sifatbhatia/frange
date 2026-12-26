@@ -13,6 +13,7 @@ export function runStreamOutcome(accepted: boolean, error: unknown): 'recover' |
 }
 
 interface TurnWatch {
+  admissionId?: string
   threadId: string
   profile?: string
   recovering: boolean
@@ -28,7 +29,7 @@ export function watchTurn(client: Pick<BridgeClient, 'openThread' | 'openBot'>, 
   let stopped = false
   let failures = 0
   const current = () => !stopped && watch.current()
-  const read = async (opts: { statusOnly?: boolean; lazyTools?: boolean }) => {
+  const read = async (opts: { statusOnly?: boolean; lazyTools?: boolean; admissionId?: string }) => {
     const snapshot = watch.profile
       ? await client.openBot(watch.profile, opts)
       : await client.openThread(watch.threadId, opts)
@@ -40,8 +41,10 @@ export function watchTurn(client: Pick<BridgeClient, 'openThread' | 'openBot'>, 
   const poll = async () => {
     if (!current()) return
     try {
-      const status = await read({ statusOnly: true })
+      const admissionId = watch.recovering && !watch.profile ? watch.admissionId : undefined
+      const status = await read(admissionId ? { statusOnly: true, admissionId } : { statusOnly: true })
       if (!current()) return
+      if (admissionId && status.admissionId !== admissionId) throw new Error('Turn status unavailable')
       if (Array.isArray(status.prompts)) watch.prompts(status.prompts)
       if (!status.running) {
         const full = await read({ lazyTools: true })

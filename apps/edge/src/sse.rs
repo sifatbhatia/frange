@@ -68,6 +68,7 @@ pub fn spawn_upstream_sse_relay(
     tokio::spawn(async move {
         let url = format!("{}/api/frange/events", upstream_base);
         let mut backoff_ms = 500u64;
+        let mut connected_before = false;
         loop {
             let mut req = client.get(&url);
             if !token.is_empty() {
@@ -75,6 +76,11 @@ pub fn spawn_upstream_sse_relay(
             }
             match req.send().await {
                 Ok(resp) if resp.status().is_success() => {
+                    if connected_before {
+                        cache.invalidate_all();
+                        hub.publish_raw("resync", r#"{"reason":"upstream_reconnected"}"#);
+                    }
+                    connected_before = true;
                     backoff_ms = 500;
                     let mut stream = resp.bytes_stream();
                     let mut buf = String::new();
@@ -150,7 +156,9 @@ pub async fn events_handler(
             Ok(frame) => Some(Ok::<Event, Infallible>(
                 Event::default().event(frame.event_name).data(frame.data),
             )),
-            Err(_) => None,
+            Err(_) => Some(Ok(Event::default()
+                .event("resync")
+                .data(r#"{"reason":"subscriber_lagged"}"#))),
         }
     });
     let combined = ready.chain(live);

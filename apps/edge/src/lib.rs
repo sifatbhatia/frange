@@ -166,6 +166,7 @@ async fn serve_swr_or_proxy(
             if state.health.is_upstream_ok() {
                 let st = state.clone();
                 let key = pq.clone();
+                let previous = entry.stored_at;
                 tokio::spawn(async move {
                     if !st.swr.try_claim_revalidation(&key).await {
                         return;
@@ -179,7 +180,10 @@ async fn serve_swr_or_proxy(
                     )
                     .await
                     {
-                        st.swr.put(key.clone(), fresh);
+                        let changed = st.swr.replace_if_current(&key, previous, fresh);
+                        if changed && policy.tag == "sessions" {
+                            st.sse.publish_change("sessions", "refreshed", serde_json::Value::Null);
+                        }
                     }
                     st.swr.finish_revalidation(&key).await;
                 });

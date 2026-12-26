@@ -97,6 +97,22 @@ impl SwrEdgeCache {
         }
     }
 
+    // A mutation or another request may have replaced the entry during the fetch.
+    pub fn replace_if_current(&self, key: &str, previous: Instant, fresh: CachedEntry) -> bool {
+        let Ok(mut entries) = self.entries.write() else {
+            return false;
+        };
+        let Some(current) = entries.get_mut(key) else {
+            return false;
+        };
+        if current.stored_at != previous {
+            return false;
+        }
+        let changed = current.body != fresh.body;
+        *current = fresh;
+        changed
+    }
+
     pub fn invalidate_all(&self) {
         if let Ok(mut map) = self.entries.write() {
             if !map.is_empty() {
@@ -152,7 +168,7 @@ pub fn policy_for_get(path: &str, query: Option<&str>) -> Option<SwrPolicy> {
         "/api/sessions" if !q.contains("cursor=") && !q.contains("query=") => Some(SwrPolicy {
             tag: "sessions",
             fresh_for: Duration::from_secs(5),
-            stale_for: Duration::from_secs(300),
+            stale_for: Duration::from_secs(30 * 60),
         }),
         "/api/providers" => Some(SwrPolicy {
             tag: "providers",
@@ -171,6 +187,18 @@ pub fn policy_for_get(path: &str, query: Option<&str>) -> Option<SwrPolicy> {
         }),
         _ => None,
     }
+}
+
+#[test]
+fn recent_sessions_refresh_after_five_seconds_and_expire_after_thirty_minutes() {
+    let path = "/api/sessions";
+    let policy = policy_for_get(path, Some("limit=50")).unwrap();
+    assert_eq!(policy.fresh_for, Duration::from_secs(5));
+    assert_eq!(policy.stale_for, Duration::from_secs(30 * 60));
+    for query in ["cursor=next", "query=hello", "refresh=1"] {
+        assert!(policy_for_get(path, Some(query)).is_none());
+    }
+    assert!(tags_invalidated_by_mutation("/api/threads/rename").contains(&policy.tag));
 }
 
 pub fn tags_invalidated_by_mutation(path: &str) -> &'static [&'static str] {

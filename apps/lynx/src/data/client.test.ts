@@ -22,6 +22,23 @@ describe('SSE parsing', () => {
 })
 
 describe('gateway health truth', () => {
+  it('limits previews to the latest 60 messages for one pairing and expires them', async () => {
+    const messages = Array.from({ length: 100 }, (_, id) => ({ id, role: 'user', content: 'hello' }))
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => ({ messages, threadId: 't' }) }))
+    const config = { baseUrl: 'http://bridge', token: 'test' }
+    const client = createBridgeClient(config)
+    const now = Date.now()
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now)
+    try {
+      await client.openThread('t', { lazyTools: true })
+      expect(client.previewThread?.('t')).toEqual(messages.slice(40))
+      expect(createBridgeClient(config).previewThread?.('t')).toBeUndefined()
+      clock.mockReturnValue(now + 30 * 60_000)
+      expect(client.previewThread?.('t')).toBeUndefined()
+    } finally {
+      clock.mockRestore()
+    }
+  })
   it('rejects an explicit restarting gateway even on a 200, passes legacy health', async () => {
     vi.stubGlobal('fetch', vi.fn()
       .mockResolvedValueOnce({ ok: true, json: async () => ({ ok: true, gateway: false }) })
