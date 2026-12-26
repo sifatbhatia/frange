@@ -315,7 +315,7 @@ struct ChatView: View {
 
     #if os(iOS)
     private var phoneComposer: some View {
-        let stop = model.isRunning && model.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && model.lastSteer == nil
+        let showSend = !model.isRunning || !model.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || model.lastSteer != nil
         let recipient = model.agentName ?? "Hermes"
         let field = HStack(spacing: 6) {
             Menu {
@@ -334,19 +334,28 @@ struct ChatView: View {
                 .lineLimit(1...6)
                 .focused($composerFocused)
                 .accessibilityLabel("Message")
-            Button {
-                Task {
-                    if stop { await model.stop() } else { await model.send() }
+            if model.isRunning {
+                Button { Task { await model.stop() } } label: {
+                    Image(systemName: "stop.fill")
+                        .frame(width: 44, height: 44)
+                        .background(Theme.accent, in: Circle())
+                        .foregroundStyle(Theme.canvas)
                 }
-            } label: {
-                Image(systemName: stop ? "stop.fill" : sendDisabled ? "paperplane" : "arrow.up")
-                    .font(.body.bold())
-                    .frame(width: 44, height: 44)
-                    .background(Theme.accent.opacity(sendDisabled && !stop ? 0.15 : 1), in: Circle())
-                    .foregroundStyle(sendDisabled && !stop ? Theme.textDim : Theme.canvas)
+                .disabled(model.stopping)
+                .accessibilityLabel("Stop reply")
+                .keyboardShortcut(.escape, modifiers: [])
             }
-            .disabled(stop ? model.stopping : sendDisabled)
-            .accessibilityLabel(stop ? "Stop reply" : model.isRunning ? "Steer reply" : "Send message")
+            if showSend {
+                Button { Task { await model.send() } } label: {
+                    Image(systemName: sendDisabled ? "paperplane" : "arrow.up")
+                        .font(.body.bold())
+                        .frame(width: 44, height: 44)
+                        .background(Theme.accent.opacity(sendDisabled ? 0.15 : 1), in: Circle())
+                        .foregroundStyle(sendDisabled ? Theme.textDim : Theme.canvas)
+                }
+                .disabled(sendDisabled)
+                .accessibilityLabel(model.isRunning ? "Steer reply" : "Send message")
+            }
         }
         .buttonStyle(.plain)
         .padding(6)
