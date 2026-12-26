@@ -100,6 +100,50 @@ jobs:
           path: ${{ runner.temp }}/out/Interfrange-unsigned.ipa
           retention-days: 14
 
+      - name: Launch the native iPhone app in Simulator
+        if: matrix.kind == 'ios' && success()
+        shell: bash
+        run: |
+          set -euo pipefail
+          device=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          devices = json.load(sys.stdin)["devices"]
+          versions = sorted((key for key in devices if ".iOS-" in key),
+                            key=lambda key: tuple(map(int, key.split(".iOS-")[1].split("-"))), reverse=True)
+          for version in versions:
+              for phone in devices[version]:
+                  if phone["name"].startswith("iPhone"):
+                      print(phone["udid"])
+                      sys.exit(0)
+          sys.exit("No available iPhone simulator")')
+          xcrun simctl bootstatus "$device" -b
+          derived="$RUNNER_TEMP/simulator"
+          xcodebuild -project apps/apple/Frange.xcodeproj -scheme 'Frange iOS' \
+            -destination "platform=iOS Simulator,id=$device" -configuration Debug \
+            -derivedDataPath "$derived" build
+          app="$derived/Build/Products/Debug-iphonesimulator/Frange.app"
+          bundle=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")
+          xcrun simctl install "$device" "$app"
+          launch=$(xcrun simctl launch "$device" "$bundle")
+          pid=${launch##*: }
+          for mode in light dark; do
+            xcrun simctl ui "$device" appearance "$mode"
+            sleep 5
+            xcrun simctl spawn "$device" launchctl list | awk -v pid="$pid" '$1 == pid { alive=1 } END { exit !alive }'
+            xcrun simctl io "$device" screenshot "$RUNNER_TEMP/out/$mode.png"
+          done
+          ditto -c -k --keepParent "$app" "$RUNNER_TEMP/out/Frange-simulator.zip"
+
+      - name: Upload Simulator app and launch screenshots
+        if: matrix.kind == 'ios' && always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Frange-native-simulator
+          path: |
+            ${{ runner.temp }}/out/*.png
+            ${{ runner.temp }}/out/Frange-simulator.zip
+          retention-days: 7
+
       - name: Upload the build log
         if: always()
         uses: actions/upload-artifact@v4
