@@ -130,7 +130,7 @@ jobs:
             xcrun simctl ui "$device" appearance "$mode"
             sleep 5
             xcrun simctl spawn "$device" launchctl list | awk -v pid="$pid" '$1 == pid { alive=1 } END { exit !alive }'
-            xcrun simctl io "$device" screenshot "$RUNNER_TEMP/out/$mode.png"
+            xcrun simctl io "$device" screenshot "$RUNNER_TEMP/out/dark-app-system-$mode.png"
           done
           ditto -c -k --keepParent "$app" "$RUNNER_TEMP/out/Frange-simulator.zip"
 
