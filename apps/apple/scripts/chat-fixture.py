@@ -21,6 +21,12 @@ class Gateway(BaseHTTPRequestHandler):
             return self.reply({}, 401)
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         state = self.server
+        if self.path == "/api/threads/steer" and state.remote and body == {"threadId": "demo", "text": "Shorter please"}:
+            state.steered = True
+            return self.reply({"status": "queued"})
+        if self.path == "/api/threads/interrupt" and state.steered and body.get("threadId") == "demo":
+            state.remote = False
+            return self.reply({"ok": True})
         if self.path == "/api/uploads" and body.get("name") == "sample.txt" and body.get("base64") == "dGVzdA==":
             state.uploaded = True
             return self.reply({"id": "sample"})
@@ -42,6 +48,9 @@ class Gateway(BaseHTTPRequestHandler):
         if self.path == "/api/threads/open" and body.get("sessionId") == "demo":
             result = dict(threadId="demo", sessionId="demo", running=state.started and not state.answered)
             if body.get("statusOnly"):
+                if state.answered and not body.get("admissionId"):
+                    state.remote = True
+                    return self.reply(dict(result, running=True, prompts=[]))
                 if body.get("admissionId") != "turn" or not state.started:
                     return self.reply({}, 409)
                 if state.polled and not state.offline:
@@ -66,5 +75,6 @@ class Gateway(BaseHTTPRequestHandler):
 if __name__ == "__main__":
     with HTTPServer(("127.0.0.1", 18789), Gateway) as server:
         server.run_id = None
+        server.remote = server.steered = False
         server.offline = server.uploaded = server.started = server.polled = server.answered = False
         server.serve_forever()

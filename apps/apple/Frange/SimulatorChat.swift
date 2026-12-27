@@ -73,6 +73,13 @@ struct SimulatorChat: View {
                     return false
                 }
                 guard replies.count == 1, chat.transcript.items.count == 81, !chat.hasOlderHistory else { throw BridgeFailure.invalidResponse }
+                chat.draft = "Shorter please"
+                await chat.refreshRemoteActivity()
+                guard chat.isRunning, chat.draft == "Shorter please" else { throw BridgeFailure.invalidResponse }
+                await chat.send()
+                guard chat.lastSteer != nil, chat.draft.isEmpty else { throw BridgeFailure.invalidResponse }
+                await chat.stop()
+                guard !chat.isRunning, chat.error == nil else { throw BridgeFailure.invalidResponse }
                 try mark("passed")
                 return
             }
