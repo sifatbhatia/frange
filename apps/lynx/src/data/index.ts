@@ -93,6 +93,7 @@ export interface PendingPrompt {
 }
 
 export interface OpenedThread {
+  admissionId?: string
   info?: ModelInfo & { title?: string }
   sessionId?: string
   threadId: string
@@ -164,6 +165,7 @@ export interface EventHandlers {
 export interface BridgeClient {
   readonly workspace?: PrivateWorkspace
   deleteSession(sessionId: string): Promise<void>
+  previewThread?(sessionId: string): ThreadHistoryMessage[] | undefined
   suggestTitle(threadId: string, input: string): Promise<RenameFence>
   rename(fence: RenameFence): Promise<{ title: string }>
   toolResult(sessionId: string, toolCallId: string): Promise<{ content?: string }>
@@ -179,7 +181,7 @@ export interface BridgeClient {
   controlRoom(roomId: string, control: RoomControl): Promise<{ ok?: boolean; continued?: boolean }>
   startAgent(agentId: string, project: string): Promise<AgentThread>
   openBot(profile: string, opts?: { lazyTools?: boolean; statusOnly?: boolean }): Promise<OpenedThread>
-  openThread(sessionId: string, opts?: { lazyTools?: boolean; statusOnly?: boolean }): Promise<OpenedThread>
+  openThread(sessionId: string, opts?: { lazyTools?: boolean; statusOnly?: boolean; admissionId?: string }): Promise<OpenedThread>
   models(threadId: string, refresh?: boolean): Promise<Catalog>
   setModel(threadId: string, model: string, provider?: string, reasoning?: string, confirm?: string): Promise<ModelResult>
   setReasoning(threadId: string, effort?: string): Promise<ModelResult>
@@ -481,6 +483,8 @@ export const configStore = {
 }
 
 export function createBridgeClient(config: BridgeConfig): BridgeClient {
+  // Display only. A new pairing gets a new client and never inherits old history.
+  const previews = new Map<string, { expires: number; messages: ThreadHistoryMessage[] }>()
   const base = config.baseUrl.replace(/\/+$/, '')
   const remote = remoteDevice(config.token)
   async function request<T = unknown>(path: string, method = 'GET', body?: unknown, auth = true, signal?: AbortSignal): Promise<T> {
@@ -543,9 +547,16 @@ export function createBridgeClient(config: BridgeConfig): BridgeClient {
         throw error
       }
     },
+    previewThread(sessionId) {
+      const preview = previews.get(sessionId)
+      if (preview && preview.expires > Date.now()) return preview.messages
+      previews.delete(sessionId)
+      return undefined
+    },
     async deleteSession(sessionId) {
       const result = await request<{ ok: boolean }>('/api/sessions/delete', 'POST', { sessionId })
       if (result?.ok !== true) throw new Error('Deletion was not confirmed by the bridge.')
+      previews.delete(sessionId)
     },
     health: async signal => requireGateway(await request('/health', 'GET', undefined, remote, signal)),
     async sessions(limit = 50, cursor, query) {
@@ -584,6 +595,17 @@ export function createBridgeClient(config: BridgeConfig): BridgeClient {
       // A cached fallback can never answer "did the run stop" — treating it as one
       // would confirm interruptions that never happened.
       if (opts.statusOnly && open?.offlineFallback) throw friendlyError(new Error('Gateway is restarting'))
+      if (opts.lazyTools && !opts.statusOnly && !open?.offlineFallback && Array.isArray(open?.messages)) {
+        previews.delete(sessionId)
+        const messages = open.messages.slice(-60)
+        if (messages.length && JSON.stringify(messages).length <= 512_000) {
+          if (previews.size >= 8) {
+            const oldest = previews.keys().next().value
+            if (oldest !== undefined) previews.delete(oldest)
+          }
+          previews.set(sessionId, { messages, expires: Date.now() + 30 * 60_000 })
+        }
+      }
       return open
     },
     models: (threadId, refresh) => request(`/api/threads/model?threadId=${encodeURIComponent(threadId)}${refresh ? '&refresh=1' : ''}`),
@@ -779,6 +801,7 @@ export function createBridgeClient(config: BridgeConfig): BridgeClient {
     },
 
     async run(threadId, text, runId, handlers = {}, files = []) {
+      previews.delete(threadId)
       const emit = (frame: SSEFrame) => {
         let data: unknown = frame.data
         try { data = JSON.parse(frame.data) } catch { /* keep raw text */ }

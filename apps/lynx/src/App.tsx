@@ -83,6 +83,7 @@ function Chat({ initialSection }: { initialSection: Section | null }) {
   const [bridge, setBridge] = useState<BridgePhase>('connecting')
   const online = bridge === 'connected'
   const activeRun = useRef<string | null>(null)
+  const admission = useRef<string | undefined>(undefined)
   const stream = useRef<{ writer: ReturnType<typeof turnStream>; transport?: AbortController } | null>(null)
   const detach = (keepPartial = false) => {
     activeRun.current = null
@@ -489,6 +490,13 @@ function Chat({ initialSection }: { initialSection: Section | null }) {
     // keeps retrying behind the scenes and the healthy read rehydrates in place —
     // history, scroll and the draft are never cleared by a retry.
     let cacheShown = false
+    const preview = destination.kind === 'thread' ? client.previewThread?.(destination.id) : undefined
+    if (preview) {
+      cacheShown = true
+      setCached(true)
+      dispatch({ type: 'hydrate', segments: historyToSegments(preview), running: false })
+      setHydrating(false)
+    }
     return watchConversation(
       () => destination.kind === 'bot'
         ? client.openBot(destination.id, { lazyTools: true })
@@ -562,6 +570,7 @@ function Chat({ initialSection }: { initialSection: Section | null }) {
   useEffect(() => {
     if (!client || !online || !watching || !threadId) return
     return watchTurn(client, {
+      admissionId: admission.current,
       threadId, profile: destination.kind === 'bot' ? destination.id : undefined, recovering,
       current: () => currentClient.current === client && currentDestination.current === destination &&
         !activeRun.current && !steerFlight.current,
@@ -623,7 +632,8 @@ function Chat({ initialSection }: { initialSection: Section | null }) {
     setSlashDraft('')
     setSlashRemote(null)
 
-    const runId = `run-${Date.now()}`
+    admission.current = undefined
+    const runId = `run-${Date.now()}-${Math.random().toString(36).slice(2)}`
     const preview = text.slice(0, 100) || files[0]?.name
     let acceptedAt = 0
     activeRun.current = runId
@@ -667,6 +677,7 @@ function Chat({ initialSection }: { initialSection: Section | null }) {
           const kind = typeof event.type === 'string' ? event.type : type
           switch (kind) {
             case 'RUN_STARTED':
+              admission.current = typeof event.admissionId === 'string' ? event.admissionId : undefined
               acceptedAt = Number(event.timestamp) || Date.now()
               if (destination.kind === 'thread') {
                 const id = session.current
