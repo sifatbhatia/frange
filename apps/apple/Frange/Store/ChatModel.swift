@@ -65,6 +65,7 @@ final class ChatModel {
     private(set) var openingPreview: Transcript?
     @ObservationIgnored private var admissionID: String?
     @ObservationIgnored private var acknowledged = false
+    @ObservationIgnored private var unconfirmed: (text: String, files: [UUID], runID: String)?
     private(set) var stopping = false
     private(set) var steering = false
     private(set) var completing = false
@@ -173,6 +174,7 @@ final class ChatModel {
     }
 
     private func reset() {
+        unconfirmed = nil
         threadID = UUID().uuidString
         title = "Interfrange"
         selection = nil
@@ -517,7 +519,17 @@ final class ChatModel {
         if title == "Interfrange", !text.isEmpty { title = String(text.prefix(55)) }
         admissionID = nil
         acknowledged = false
-        transcript.appendUser(text, files: files.map(\.name))
+        // A dropped acknowledgement may hide an accepted turn. The gateway deduplicates
+        // a retry by thread and run ID, including when the upload URLs have expired.
+        let fileIDs = files.map(\.id)
+        let runID: String
+        if let retry = unconfirmed, retry.text == text, retry.files == fileIDs {
+            runID = retry.runID
+        } else {
+            runID = UUID().uuidString
+            transcript.appendUser(text, files: files.map(\.name))
+        }
+        unconfirmed = nil
         transcript.beginRun(at: .now)
         settings.play(.send)
         SettingsModel.haptic()
@@ -544,12 +556,15 @@ final class ChatModel {
                 let content = try await upload(files: files, text: text, client: client)
                 try Task.checkCancellation()
                 exists = true
-                try await client.run(threadId: id, content: content) { [weak self] in self?.apply($0) }
+                try await client.run(threadId: id, runID: runID, content: content) { [weak self] in self?.apply($0) }
             } catch {
                 guard !Task.isCancelled else { return }
                 if acknowledged, Reconnect.isTransportFailure(error), currentDestination() != nil || (exists && agentName == nil) {
                     await resumeRun(thread: id)
                 } else {
+                    if !acknowledged && agentName == nil {
+                        unconfirmed = (text, fileIDs, runID)
+                    }
                     if !acknowledged && draft.isEmpty && attachments.isEmpty {
                         draft = text
                         attachments = files

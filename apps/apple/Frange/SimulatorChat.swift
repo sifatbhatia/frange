@@ -43,6 +43,14 @@ struct SimulatorChat: View {
         chat.add(try Attachment.make(name: "sample.txt", mimeType: "text/plain", data: Data("test".utf8)))
         chat.draft = "Check the attachment"
         await chat.send()
+        // The first stream disappears before its acknowledgement reaches the client.
+        for _ in 0..<40 where chat.isRunning {
+            try await Task.sleep(for: .milliseconds(250))
+        }
+        guard chat.draft == "Check the attachment", chat.attachments.count == 1 else {
+            throw BridgeFailure.invalidResponse
+        }
+        await chat.send()
         for _ in 0..<120 {
             try await Task.sleep(for: .milliseconds(250))
             let prompts = chat.transcript.items.compactMap { item -> Prompt? in

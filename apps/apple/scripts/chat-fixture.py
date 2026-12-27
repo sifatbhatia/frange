@@ -27,6 +27,11 @@ class Gateway(BaseHTTPRequestHandler):
         if self.path == "/copilotkit/agent/hermes/run" and state.uploaded and not state.started:
             parts = body["messages"][0]["content"]
             if parts[-1]["source"]["value"] == "upload:sample":
+                if state.run_id is None:
+                    state.run_id = body["runId"]
+                    return self.reply("")
+                if body["runId"] != state.run_id:
+                    return self.reply({}, 409)
                 state.started = True
                 # Deliberately close before the approval is emitted.
                 return self.reply('data: {"type":"RUN_STARTED","admissionId":"turn"}\n\n')
@@ -56,5 +61,6 @@ class Gateway(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     with HTTPServer(("127.0.0.1", 18789), Gateway) as server:
+        server.run_id = None
         server.offline = server.uploaded = server.started = server.polled = server.answered = False
         server.serve_forever()

@@ -393,10 +393,10 @@ struct BridgeClient: Sendable {
         let _: JSONValue = try await post("/api/automation/cron", params)
     }
 
-    func run(threadId: String, content: JSONValue, onEvent: @MainActor @Sendable (RunEvent) -> Void) async throws {
+    func run(threadId: String, runID: String, content: JSONValue, onEvent: @MainActor @Sendable (RunEvent) -> Void) async throws {
         await recentHistory.remove(threadId)
         let input: [String: JSONValue] = [
-            "threadId": .string(threadId), "runId": .string(UUID().uuidString),
+            "threadId": .string(threadId), "runId": .string(runID),
             "state": .object([:]), "tools": .array([]), "context": .array([]), "forwardedProps": .object([:]),
             "messages": .array([.object(["id": .string("user-" + UUID().uuidString), "role": .string("user"), "content": content])])
         ]
