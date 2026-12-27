@@ -330,10 +330,12 @@ final class ChatModel {
 
     /// Pick up a run started on another device without reopening or clearing the draft.
     func refreshRemoteActivity() async {
-        guard canChangeThread, !loadingOlder, let destination = currentDestination() else { return }
+        guard canChangeThread, !loadingOlder else { return }
         let thread = threadID
         let version = finishedRuns
-        guard let status = try? await fetch(destination, client: client, statusOnly: true),
+        guard let destination = await resolveDestination(thread: thread),
+              thread == threadID, canChangeThread,
+              let status = try? await fetch(destination, client: client, statusOnly: true),
               !Task.isCancelled, thread == threadID, version == finishedRuns,
               canChangeThread, !loadingOlder, status.running == true else { return }
         transcript.reconcilePrompts(status.prompts)
@@ -368,6 +370,7 @@ final class ChatModel {
                             failures = 0
                             continue
                         }
+                        self.openSessionID = finished.sessionId ?? self.storedSessionID ?? self.openSessionID
                         self.historyCursor = finished.historyCursor
                         self.transcript = Transcript(items: HistoryBuilder.build(finished.messages ?? []))
                         self.remoteRunning = false
@@ -547,6 +550,7 @@ final class ChatModel {
             let messages = result.messages ?? []
             // A still-running thread may have nothing stored: keep the bubbles on screen.
             if Reconnect.shouldReplaceTranscript(running: result.running == true, messageCount: messages.count) {
+                openSessionID = result.sessionId ?? storedSessionID ?? openSessionID
                 historyCursor = result.historyCursor
                 transcript = Transcript(items: HistoryBuilder.build(messages))
             }
