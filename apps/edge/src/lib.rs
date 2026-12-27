@@ -720,6 +720,7 @@ mod tests {
             let bytes = axum::body::to_bytes(resp.into_body(), 4096).await.unwrap();
             let result: Value = serde_json::from_slice(&bytes).unwrap();
             assert_eq!(result["offlineFallback"], true);
+            assert!(result.get("threadId").is_none());
             assert_eq!(result["messages"].as_array().unwrap().len(), count);
             if count == 0 {
                 assert!(result.get("running").is_none());

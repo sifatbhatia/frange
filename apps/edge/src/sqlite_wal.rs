@@ -181,7 +181,6 @@ impl WalReader {
                 .map_err(|e| e.to_string())?;
             let messages: Vec<Value> = rows.flatten().collect();
             Ok(json!({
-                "threadId": session_id,
                 "sessionId": session_id,
                 "running": false,
                 "messages": messages,
