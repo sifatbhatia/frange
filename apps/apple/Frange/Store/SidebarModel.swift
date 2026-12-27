@@ -47,10 +47,14 @@ final class SidebarModel {
                 try await client.streamFrangeEvents { kind in
                     self.sseDown = false
                     switch kind {
+                    case "resync":
+                        Task { await self.refreshCatalogue() }
+                        fallthrough
                     case "sessions":
                         Task {
                             await self.searchSessions(debounce: false)
                             await chat.updateTitle(from: self.sessions)
+                            await chat.refreshRemoteActivity()
                         }
                     case "bots":
                         Task { await self.refreshCatalogue() }

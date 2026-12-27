@@ -3,6 +3,14 @@ import XCTest
 @testable import FrangeKit
 
 final class ProtocolTests: XCTestCase {
+    func testNamedResyncDoesNotLeakIntoNextFrame() {
+        var parser = SSEParser()
+        XCTAssertEqual(parser.feed(bytes: "event: resync\ndata: {}\n\n".utf8).count, 1)
+        XCTAssertEqual(parser.lastEventName, "resync")
+        XCTAssertEqual(parser.feed(bytes: "data: {}\n\n".utf8).count, 1)
+        XCTAssertNil(parser.lastEventName)
+    }
+
     func testReceiptAndPreviewLifetime() async throws {
         let decoder = JSONDecoder()
         let event = try decoder.decode(RunEvent.self, from: Data(#"{"type":"RUN_STARTED","admissionId":"a"}"#.utf8))

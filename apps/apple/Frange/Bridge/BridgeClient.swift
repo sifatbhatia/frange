@@ -443,10 +443,12 @@ struct BridgeClient: Sendable {
         let decoder = JSONDecoder()
         var parser = SSEParser()
         for try await byte in bytes {
-            if let data = parser.feed(byte: byte),
-               let ev = try? decoder.decode(PushChangeEvent.self, from: data),
-               let kind = ev.kind, !kind.isEmpty {
-                try Task.checkCancellation()
+            guard let data = parser.feed(byte: byte) else { continue }
+            try Task.checkCancellation()
+            if parser.lastEventName == "ready" || parser.lastEventName == "resync" {
+                await onKind("resync")
+            } else if let ev = try? decoder.decode(PushChangeEvent.self, from: data),
+                      let kind = ev.kind, !kind.isEmpty {
                 await onKind(kind)
             }
         }

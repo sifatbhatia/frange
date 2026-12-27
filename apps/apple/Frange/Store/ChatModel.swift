@@ -328,6 +328,20 @@ final class ChatModel {
         }
     }
 
+    /// Pick up a run started on another device without reopening or clearing the draft.
+    func refreshRemoteActivity() async {
+        guard canChangeThread, !loadingOlder, let destination = currentDestination() else { return }
+        let thread = threadID
+        let version = finishedRuns
+        guard let status = try? await fetch(destination, client: client, statusOnly: true),
+              !Task.isCancelled, thread == threadID, version == finishedRuns,
+              canChangeThread, !loadingOlder, status.running == true else { return }
+        transcript.reconcilePrompts(status.prompts)
+        transcript.beginRun(at: .now)
+        remoteRunning = true
+        watchRemote(destination, client: client, thread: thread)
+    }
+
     private func watchRemote(_ destination: Destination, client: BridgeClient, thread: String, admission: String? = nil) {
         remoteTask?.cancel()
         remoteTask = Task { [weak self] in
