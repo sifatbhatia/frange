@@ -336,7 +336,16 @@ async fn threads_open_with_wal_fallback(
             .into_response();
     }
     state.wal_fallbacks.fetch_add(1, Ordering::Relaxed);
-    match state.wal.read_session_messages(sid, 200).await {
+    // Offline storage cannot establish turn status or continue an upstream cursor.
+    if parsed.get("statusOnly") == Some(&Value::Bool(true))
+        || parsed.get("historyCursor").is_some_and(Value::is_string)
+    {
+        return wal_fallback_json(json!({
+            "sessionId": sid, "messages": [], "offlineFallback": true
+        }));
+    }
+    let limit = parsed.get("historyLimit").and_then(Value::as_u64).unwrap_or(200).clamp(1, 200);
+    match state.wal.read_session_messages(sid, limit as usize).await {
         Ok(val) => wal_fallback_json(val),
         Err(err) => (StatusCode::BAD_GATEWAY, Json(json!({"error": err}))).into_response(),
     }
@@ -691,6 +700,32 @@ mod tests {
             let req = Request::builder().method(method).uri(uri).body(Body::empty()).unwrap();
             let resp = app.clone().oneshot(req).await.unwrap();
             assert_eq!(resp.status() != StatusCode::UNAUTHORIZED, public, "{method} {uri}");
+        }
+    }
+
+    #[tokio::test]
+    async fn offline_history_limits_rows_and_never_confirms_turn_status() {
+        let dir = tempdir().unwrap();
+        let app = build_router(test_state(dir.path()));
+        for (body, count) in [
+            (json!({"sessionId": "s1", "historyLimit": 1}), 1),
+            (json!({"sessionId": "s1", "statusOnly": true}), 0),
+            (json!({"sessionId": "s1", "historyCursor": "older"}), 0),
+        ] {
+            let req = Request::post("/api/threads/open")
+                .header("Authorization", "Bearer test-secret")
+                .body(Body::from(body.to_string()))
+                .unwrap();
+            let resp = app.clone().oneshot(req).await.unwrap();
+            let bytes = axum::body::to_bytes(resp.into_body(), 4096).await.unwrap();
+            let result: Value = serde_json::from_slice(&bytes).unwrap();
+            assert_eq!(result["offlineFallback"], true);
+            assert_eq!(result["messages"].as_array().unwrap().len(), count);
+            if count == 0 {
+                assert!(result.get("running").is_none());
+            } else {
+                assert_eq!(result["messages"][0]["content"], "world");
+            }
         }
     }
 
