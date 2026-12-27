@@ -11,7 +11,7 @@ final class TranscriptTests: XCTestCase {
         XCTAssertTrue(transcript.isRunning)
         XCTAssertEqual(transcript.items.count, 2)
         for event: RunEvent in [
-            .runStarted, .textStart(id: "m0"), .textDelta(id: "m0", delta: "First"),
+            .runStarted(nil), .textStart(id: "m0"), .textDelta(id: "m0", delta: "First"),
             .textEnd(id: "m0"), .reasoningDelta("Checking"), .reasoningEnd,
             .toolStart(id: "t0-call", name: "hermes_web_search"), .toolArgs(id: "t0-call", delta: "{}"),
             .toolEnd(id: "t0-call")

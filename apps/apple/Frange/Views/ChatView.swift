@@ -120,7 +120,13 @@ struct ChatView: View {
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 20) {
-                    if model.opening {
+                    if let preview = model.openingPreview {
+                        ForEach(preview.items) { item in
+                            TranscriptRow(item: item, model: model, experimental: settings.experimentalUI, copy: copy)
+                                .disabled(true)
+                                .allowsHitTesting(false)
+                        }
+                    } else if model.opening {
                         if settings.experimentalUI {
                             DelayedExperimentalConversationLoading()
                         } else {

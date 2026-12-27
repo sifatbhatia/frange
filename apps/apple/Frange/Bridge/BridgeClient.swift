@@ -35,6 +35,7 @@ enum BridgeFailure: LocalizedError {
 
 struct BridgeClient: Sendable {
     let pairing: Pairing
+    let recentHistory = RecentHistory()
 
     func terminalURL(threadID: String) -> URL? {
         guard var url = URLComponents(url: pairing.baseURL, resolvingAgainstBaseURL: false) else { return nil }
@@ -150,8 +151,16 @@ struct BridgeClient: Sendable {
     }
 
     /// History with tool outputs left out (fetched on demand); statusOnly answers running state and info only.
-    func open(sessionId: String, statusOnly: Bool = false) async throws -> OpenThreadResponse {
-        try await post("/api/threads/open", ["sessionId": .string(sessionId), "lazyTools": .bool(true), "statusOnly": .bool(statusOnly)])
+    func open(sessionId: String, statusOnly: Bool = false, admissionID: String? = nil) async throws -> OpenThreadResponse {
+        var body: [String: JSONValue] = ["sessionId": .string(sessionId), "lazyTools": .bool(true), "statusOnly": .bool(statusOnly)]
+        if let admissionID { body["admissionId"] = .string(admissionID) }
+        let result: OpenThreadResponse = try await post("/api/threads/open", body)
+        if statusOnly && result.offlineFallback == true { throw URLError(.networkConnectionLost) }
+        if let admissionID {
+            guard result.admissionId == admissionID, result.running != nil else { throw BridgeFailure.invalidResponse }
+        }
+        if !statusOnly && !Task.isCancelled { await recentHistory.remember(result, session: sessionId) }
+        return result
     }
 
     /// One tool output a history marked contentPending; nil when the bridge no longer has it.
@@ -165,6 +174,7 @@ struct BridgeClient: Sendable {
     /// Delete a conversation for good — a hermes session or a coding-agent thread.
     func deleteSession(_ sessionId: String) async throws {
         let _: OKResponse = try await post("/api/sessions/delete", ["sessionId": .string(sessionId)])
+        await recentHistory.remove(sessionId)
     }
 
     struct RenameSnapshot: Decodable {
@@ -384,6 +394,7 @@ struct BridgeClient: Sendable {
     }
 
     func run(threadId: String, content: JSONValue, onEvent: @MainActor @Sendable (RunEvent) -> Void) async throws {
+        await recentHistory.remove(threadId)
         let input: [String: JSONValue] = [
             "threadId": .string(threadId), "runId": .string(UUID().uuidString),
             "state": .object([:]), "tools": .array([]), "context": .array([]), "forwardedProps": .object([:]),
@@ -408,8 +419,13 @@ struct BridgeClient: Sendable {
             if let data = parser.feed(byte: byte), let event = try? decoder.decode(RunEvent.self, from: data) {
                 try Task.checkCancellation()
                 await onEvent(event)
+                switch event {
+                case .runFinished, .runError: return
+                default: break
+                }
             }
         }
+        throw URLError(.networkConnectionLost)
     }
 
     private struct PushChangeEvent: Decodable {
