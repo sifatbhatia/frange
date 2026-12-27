@@ -72,7 +72,7 @@ struct SimulatorChat: View {
                     if case let .assistant(text, _) = $0.content { return text == "Request declined" }
                     return false
                 }
-                guard replies.count == 1 else { throw BridgeFailure.invalidResponse }
+                guard replies.count == 1, chat.transcript.items.count == 81, !chat.hasOlderHistory else { throw BridgeFailure.invalidResponse }
                 try mark("passed")
                 return
             }

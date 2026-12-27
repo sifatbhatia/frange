@@ -190,6 +190,7 @@ final class ChatModel {
         exists = false
         storedSessionID = nil
         historyCursor = nil
+        olderPages = 0
         remoteRunning = false
         transcript = Transcript()
         draft = ""
@@ -283,6 +284,7 @@ final class ChatModel {
     private var openSessionID: String?
 
     private var historyCursor: String?
+    private var olderPages = 0
     private(set) var loadingOlder = false
     var hasOlderHistory: Bool { historyCursor != nil && openSessionID != nil }
 
@@ -306,12 +308,39 @@ final class ChatModel {
                 let existing = Set(transcript.items.map(\.id))
                 transcript = Transcript(items: older.filter { !existing.contains($0.id) } + transcript.items)
             }
+            olderPages = page.historyReset == true ? 0 : olderPages + 1
             historyCursor = page.historyCursor
         } catch {
             if pendingOpen == ticket && session == openSessionID {
                 self.error = BridgeFailure.friendly(error, host: client.host)
             }
         }
+    }
+
+    /// A fresh first page can shift by any number of rows. Re-read the pages
+    /// the user had expanded using the new cursor chain.
+    private func restoreHistory(_ latest: OpenThreadResponse) async throws {
+        let session = latest.sessionId ?? storedSessionID ?? openSessionID
+        var pages = [latest.messages ?? []]
+        var cursor = latest.historyCursor
+        var seen = Set<String>()
+        if let session {
+            for _ in 0..<olderPages {
+                guard let token = cursor, seen.insert(token).inserted else { break }
+                let page = try await client.open(sessionId: session, historyCursor: token)
+                try Task.checkCancellation()
+                guard page.offlineFallback != true else { throw URLError(.networkConnectionLost) }
+                if page.historyReset == true { pages.removeAll() }
+                pages.append(page.messages ?? [])
+                cursor = page.historyCursor
+                if page.historyReset == true { break }
+            }
+        }
+        try Task.checkCancellation()
+        olderPages = pages.count - 1
+        openSessionID = session
+        historyCursor = cursor
+        transcript = Transcript(items: HistoryBuilder.build(Array(pages.reversed().joined())))
     }
 
     /// A tool output the history marked pending, fetched when its entry opens.
@@ -370,9 +399,7 @@ final class ChatModel {
                             failures = 0
                             continue
                         }
-                        self.openSessionID = finished.sessionId ?? self.storedSessionID ?? self.openSessionID
-                        self.historyCursor = finished.historyCursor
-                        self.transcript = Transcript(items: HistoryBuilder.build(finished.messages ?? []))
+                        try await self.restoreHistory(finished)
                         self.remoteRunning = false
                         #if os(iOS)
                         // Polling only tells us the run stopped, not whether it succeeded.
@@ -550,9 +577,11 @@ final class ChatModel {
             let messages = result.messages ?? []
             // A still-running thread may have nothing stored: keep the bubbles on screen.
             if Reconnect.shouldReplaceTranscript(running: result.running == true, messageCount: messages.count) {
-                openSessionID = result.sessionId ?? storedSessionID ?? openSessionID
-                historyCursor = result.historyCursor
-                transcript = Transcript(items: HistoryBuilder.build(messages))
+                do {
+                    try await restoreHistory(result)
+                } catch {
+                    continue
+                }
             }
             transcript.reconcilePrompts(result.prompts)
             if result.running == true {
