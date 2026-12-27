@@ -300,7 +300,7 @@ final class ChatModel {
             guard !Task.isCancelled, pendingOpen == ticket, session == openSessionID,
                   version == finishedRuns, canChangeThread, historyCursor == cursor else { return }
             guard page.offlineFallback != true else { throw URLError(.networkConnectionLost) }
-            let older = HistoryBuilder.build(page.messages ?? [])
+            let older = HistoryBuilder.build(page.messages ?? [], limit: .max)
             if page.historyReset == true {
                 transcript = Transcript(items: older)
                 transcript.reconcilePrompts(page.prompts)
@@ -340,7 +340,7 @@ final class ChatModel {
         olderPages = pages.count - 1
         openSessionID = session
         historyCursor = cursor
-        transcript = Transcript(items: HistoryBuilder.build(Array(pages.reversed().joined())))
+        transcript = Transcript(items: HistoryBuilder.build(Array(pages.reversed().joined()), limit: session == nil ? 200 : .max))
     }
 
     /// A tool output the history marked pending, fetched when its entry opens.

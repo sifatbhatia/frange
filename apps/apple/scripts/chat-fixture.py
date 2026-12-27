@@ -61,14 +61,16 @@ class Gateway(BaseHTTPRequestHandler):
                     dict(kind="approval", prompt_id="p", execution_generation=9,
                          description="Allow this example?", command="echo example", choices=["once", "deny"])
                 ]))
-            messages = [dict(role="user", content=f"Example {i}") for i in range(80)]
+            messages = [dict(role="user", content=f"Example {i}") for i in range(260)]
             if state.answered and state.offline:
                 messages.append(dict(role="assistant", content="Request declined"))
             if body.get("historyLimit") != 60:
                 return self.reply({}, 400)
-            if body.get("historyCursor") == "older":
-                return self.reply(dict(result, messages=messages[:-60], historyReset=False))
-            return self.reply(dict(result, messages=messages[-60:], historyReset=True, historyCursor="older"))
+            cursor = body.get("historyCursor")
+            end = int(cursor) if cursor else len(messages)
+            begin = max(0, end - 60)
+            return self.reply(dict(result, messages=messages[begin:end], historyReset=cursor is None,
+                                   historyCursor=str(begin) if begin else None))
         self.reply({}, 400)
 
 

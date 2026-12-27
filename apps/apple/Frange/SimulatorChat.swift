@@ -40,8 +40,8 @@ struct SimulatorChat: View {
         guard await client.recentHistory.preview("demo")?.count == 60 else {
             throw BridgeFailure.invalidResponse
         }
-        await chat.loadOlder()
-        guard chat.transcript.items.count == 80, !chat.hasOlderHistory else {
+        for _ in 0..<4 { await chat.loadOlder() }
+        guard chat.transcript.items.count == 260, !chat.hasOlderHistory else {
             throw BridgeFailure.invalidResponse
         }
         chat.add(try Attachment.make(name: "sample.txt", mimeType: "text/plain", data: Data("test".utf8)))
@@ -72,7 +72,7 @@ struct SimulatorChat: View {
                     if case let .assistant(text, _) = $0.content { return text == "Request declined" }
                     return false
                 }
-                guard replies.count == 1, chat.transcript.items.count == 81, !chat.hasOlderHistory else { throw BridgeFailure.invalidResponse }
+                guard replies.count == 1, chat.transcript.items.count == 261, !chat.hasOlderHistory else { throw BridgeFailure.invalidResponse }
                 chat.draft = "Shorter please"
                 await chat.refreshRemoteActivity()
                 guard chat.isRunning, chat.draft == "Shorter please" else { throw BridgeFailure.invalidResponse }
