@@ -17,6 +17,13 @@ final class TranscriptTests: XCTestCase {
         chat.reconcilePrompts([])
         guard case let .prompt(closed) = chat.items.first?.content else { return XCTFail("Missing approval") }
         XCTAssertFalse(closed.isOpen)
+        chat.reconcilePrompts([.object(["kind": .string("approval"), "prompt_id": .string("p"),
+                                        "execution_generation": .number(10)])])
+        chat.settlePrompt("p", generation: 9, answer: "late response")
+        guard case let .prompt(next) = chat.items.first?.content else { return XCTFail("Missing approval") }
+        XCTAssertEqual(chat.items.count, 1)
+        XCTAssertTrue(next.isOpen)
+        XCTAssertEqual(next.generation, 10)
     }
 
     func testTextAndToolsKeepTheirSegmentOrder() throws {

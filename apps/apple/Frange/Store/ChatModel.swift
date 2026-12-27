@@ -777,14 +777,14 @@ final class ChatModel {
                 let label = prompt.choices.first { $0.value == answer }?.label.lowercased() ?? answer
                 status = answer == "deny" ? "denied" : "approved — \(label)"
             } else { status = "answered — \(answer)" }
-            transcript.settlePrompt(prompt.promptId, answer: status)
+            transcript.settlePrompt(prompt.promptId, generation: prompt.generation, answer: status)
             #if os(iOS)
             updateLiveActivity(phase: .thinking)
             #endif
         } catch {
             let message = BridgeFailure.friendly(error, host: client.host)
             if message.localizedCaseInsensitiveContains("stale") || message.localizedCaseInsensitiveContains("expired") {
-                transcript.settlePrompt(prompt.promptId, answer: "This request has expired.")
+                transcript.settlePrompt(prompt.promptId, generation: prompt.generation, answer: "This request has expired.")
                 #if os(iOS)
                 updateLiveActivity(phase: .thinking)
                 #endif

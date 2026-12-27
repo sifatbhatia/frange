@@ -259,7 +259,11 @@ public struct Transcript: Equatable, Sendable {
         for index in items.indices {
             guard case var .prompt(prompt) = items[index].content else { continue }
             present.insert(prompt.promptId)
-            if prompt.isOpen && !active.contains(where: { $0.promptId == prompt.promptId }) {
+            if let current = active.first(where: { $0.promptId == prompt.promptId }) {
+                if current.generation != prompt.generation || prompt.isOpen {
+                    items[index].content = .prompt(current)
+                }
+            } else if prompt.isOpen {
                 prompt.answer = "No longer pending"
                 items[index].content = .prompt(prompt)
             }
@@ -269,9 +273,9 @@ public struct Transcript: Equatable, Sendable {
         }
     }
 
-    public mutating func settlePrompt(_ id: String, answer: String) {
+    public mutating func settlePrompt(_ id: String, generation: Int? = nil, answer: String) {
         guard let index = items.lastIndex(where: {
-            if case let .prompt(prompt) = $0.content { return prompt.promptId == id }
+            if case let .prompt(prompt) = $0.content { return prompt.promptId == id && (generation == nil || generation == prompt.generation) }
             return false
         }), case var .prompt(prompt) = items[index].content, prompt.isOpen else { return }
         prompt.answer = answer
