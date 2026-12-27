@@ -51,7 +51,7 @@ struct SimulatorChat: View {
         for _ in 0..<40 where chat.isRunning {
             try await Task.sleep(for: .milliseconds(250))
         }
-        guard chat.draft == "Check the attachment", chat.attachments.count == 1 else {
+        guard chat.draft == "Check the attachment", chat.attachments.count == 1, chat.error != nil else {
             throw BridgeFailure.invalidResponse
         }
         await chat.send()
@@ -62,7 +62,13 @@ struct SimulatorChat: View {
                 return nil
             }
             if let prompt = prompts.first {
-                guard prompts.count == 1, prompt.generation == 9 else { throw BridgeFailure.invalidResponse }
+                let hasErrorNote = chat.transcript.items.contains {
+                    if case .note(_, true) = $0.content { return true }
+                    return false
+                }
+                guard prompts.count == 1, prompt.generation == 9, chat.error == nil, !hasErrorNote else {
+                    throw BridgeFailure.invalidResponse
+                }
                 try mark("approval")
                 try await Task.sleep(for: .seconds(5))
                 await chat.respond(prompt, value: "deny")

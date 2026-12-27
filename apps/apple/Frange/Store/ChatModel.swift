@@ -651,8 +651,15 @@ final class ChatModel {
                     if !acknowledged && draft.isEmpty && attachments.isEmpty {
                         draft = text
                         attachments = files
+                        let message = BridgeFailure.friendly(error, host: client.host)
+                        self.error = message
+                        settings.play(.error)
+                        #if os(iOS)
+                        endLiveActivity(phase: .failed, detail: String(message.prefix(60)))
+                        #endif
+                    } else {
+                        apply(.runError(BridgeFailure.friendly(error, host: client.host)))
                     }
-                    apply(.runError(BridgeFailure.friendly(error, host: client.host)))
                 }
             }
         }
