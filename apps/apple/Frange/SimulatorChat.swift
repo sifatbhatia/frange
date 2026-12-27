@@ -40,6 +40,10 @@ struct SimulatorChat: View {
         guard await client.recentHistory.preview("demo")?.count == 60 else {
             throw BridgeFailure.invalidResponse
         }
+        await chat.loadOlder()
+        guard chat.transcript.items.count == 80, !chat.hasOlderHistory else {
+            throw BridgeFailure.invalidResponse
+        }
         chat.add(try Attachment.make(name: "sample.txt", mimeType: "text/plain", data: Data("test".utf8)))
         chat.draft = "Check the attachment"
         await chat.send()

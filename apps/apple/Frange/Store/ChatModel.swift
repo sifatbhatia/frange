@@ -189,6 +189,7 @@ final class ChatModel {
         isTerminal = false
         exists = false
         storedSessionID = nil
+        historyCursor = nil
         remoteRunning = false
         transcript = Transcript()
         draft = ""
@@ -249,6 +250,7 @@ final class ChatModel {
                 selection = key
                 if case .session = destination { storedSessionID = result.sessionId }
                 openSessionID = result.sessionId
+                historyCursor = result.historyCursor
                 transcript = Transcript(items: HistoryBuilder.build(result.messages ?? []))
                 transcript.reconcilePrompts(result.prompts)
                 agentName = result.agent?.name ?? result.agent?.id ?? fallbackAgent
@@ -279,6 +281,38 @@ final class ChatModel {
 
     /// The session the open thread's history came from: tool outputs left out of it are fetched against it.
     private var openSessionID: String?
+
+    private var historyCursor: String?
+    private(set) var loadingOlder = false
+    var hasOlderHistory: Bool { historyCursor != nil && openSessionID != nil }
+
+    func loadOlder() async {
+        guard let session = openSessionID, let cursor = historyCursor,
+              canChangeThread, !loadingOlder else { return }
+        let ticket = pendingOpen
+        let version = finishedRuns
+        loadingOlder = true
+        defer { loadingOlder = false }
+        do {
+            let page = try await client.open(sessionId: session, historyCursor: cursor)
+            guard !Task.isCancelled, pendingOpen == ticket, session == openSessionID,
+                  version == finishedRuns, canChangeThread, historyCursor == cursor else { return }
+            guard page.offlineFallback != true else { throw URLError(.networkConnectionLost) }
+            let older = HistoryBuilder.build(page.messages ?? [])
+            if page.historyReset == true {
+                transcript = Transcript(items: older)
+                transcript.reconcilePrompts(page.prompts)
+            } else {
+                let existing = Set(transcript.items.map(\.id))
+                transcript = Transcript(items: older.filter { !existing.contains($0.id) } + transcript.items)
+            }
+            historyCursor = page.historyCursor
+        } catch {
+            if pendingOpen == ticket && session == openSessionID {
+                self.error = BridgeFailure.friendly(error, host: client.host)
+            }
+        }
+    }
 
     /// A tool output the history marked pending, fetched when its entry opens.
     func toolOutput(_ toolCallId: String) async -> String? {
@@ -320,6 +354,7 @@ final class ChatModel {
                             failures = 0
                             continue
                         }
+                        self.historyCursor = finished.historyCursor
                         self.transcript = Transcript(items: HistoryBuilder.build(finished.messages ?? []))
                         self.remoteRunning = false
                         #if os(iOS)
@@ -498,6 +533,7 @@ final class ChatModel {
             let messages = result.messages ?? []
             // A still-running thread may have nothing stored: keep the bubbles on screen.
             if Reconnect.shouldReplaceTranscript(running: result.running == true, messageCount: messages.count) {
+                historyCursor = result.historyCursor
                 transcript = Transcript(items: HistoryBuilder.build(messages))
             }
             transcript.reconcilePrompts(result.prompts)

@@ -151,15 +151,17 @@ struct BridgeClient: Sendable {
     }
 
     /// History with tool outputs left out (fetched on demand); statusOnly answers running state and info only.
-    func open(sessionId: String, statusOnly: Bool = false, admissionID: String? = nil) async throws -> OpenThreadResponse {
+    func open(sessionId: String, statusOnly: Bool = false, admissionID: String? = nil, historyCursor: String? = nil) async throws -> OpenThreadResponse {
         var body: [String: JSONValue] = ["sessionId": .string(sessionId), "lazyTools": .bool(true), "statusOnly": .bool(statusOnly)]
+        if !statusOnly { body["historyLimit"] = .number(60) }
+        if let historyCursor { body["historyCursor"] = .string(historyCursor) }
         if let admissionID { body["admissionId"] = .string(admissionID) }
         let result: OpenThreadResponse = try await post("/api/threads/open", body)
         if statusOnly && result.offlineFallback == true { throw URLError(.networkConnectionLost) }
         if let admissionID {
             guard result.admissionId == admissionID, result.running != nil else { throw BridgeFailure.invalidResponse }
         }
-        if !statusOnly && !Task.isCancelled { await recentHistory.remember(result, session: sessionId) }
+        if !statusOnly && historyCursor == nil && !Task.isCancelled { await recentHistory.remember(result, session: sessionId) }
         return result
     }
 

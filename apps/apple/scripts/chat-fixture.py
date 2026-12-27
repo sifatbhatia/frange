@@ -55,7 +55,11 @@ class Gateway(BaseHTTPRequestHandler):
             messages = [dict(role="user", content=f"Example {i}") for i in range(80)]
             if state.answered and state.offline:
                 messages.append(dict(role="assistant", content="Request declined"))
-            return self.reply(dict(result, messages=messages))
+            if body.get("historyLimit") != 60:
+                return self.reply({}, 400)
+            if body.get("historyCursor") == "older":
+                return self.reply(dict(result, messages=messages[:-60], historyReset=False))
+            return self.reply(dict(result, messages=messages[-60:], historyReset=True, historyCursor="older"))
         self.reply({}, 400)
 
 

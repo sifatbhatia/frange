@@ -120,6 +120,13 @@ struct ChatView: View {
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 20) {
+                    if !model.opening && model.hasOlderHistory {
+                        Button(model.loadingOlder ? "Loading…" : "Load earlier messages") {
+                            Task { await model.loadOlder() }
+                        }
+                        .disabled(model.loadingOlder || !model.canChangeThread)
+                        .frame(maxWidth: .infinity)
+                    }
                     if let preview = model.openingPreview {
                         ForEach(preview.items) { item in
                             TranscriptRow(item: item, model: model, experimental: settings.experimentalUI, copy: copy)
@@ -137,13 +144,13 @@ struct ChatView: View {
                             Text(model.selection == nil ? "Start a conversation" : "No messages yet")
                                 .font(.system(.title3, design: .rounded))
                                 .foregroundStyle(Theme.textBright)
-                            Text(model.selection == nil ? "Send a message below to talk with Hermes." : "Your messages will appear here.")
+                            Text(model.selection == nil ? "Send a message below to talk with Frange." : "Your messages will appear here.")
                                 .font(.system(.footnote, design: .monospaced))
                                 .foregroundStyle(Theme.textDim)
                         }
                         .frame(maxWidth: .infinity, minHeight: 240, alignment: .center)
                     } else {
-                        ForEach(Array(model.transcript.items.suffix(200))) { item in
+                        ForEach(model.transcript.items) { item in
                             TranscriptRow(item: item, model: model, experimental: settings.experimentalUI, copy: copy)
                         }
                     }
