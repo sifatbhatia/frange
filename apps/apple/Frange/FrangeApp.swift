@@ -13,12 +13,15 @@ struct InterfrangeApp: App {
         WindowGroup {
             ZStack {
                 Theme.canvas.ignoresSafeArea()
-                if let connection = pairing.connection, let client = pairing.client {
-                    WorkspaceView(client: client, settings: settings, pendingActivityURL: $pendingActivityURL, disconnect: pairing.disconnect)
-                        .id(connection)
+                #if DEBUG && os(iOS) && targetEnvironment(simulator)
+                if ProcessInfo.processInfo.arguments.contains("--fixture-chat") {
+                    SimulatorChat(settings: settings)
                 } else {
-                    PairingView(model: pairing)
+                    workspace
                 }
+                #else
+                workspace
+                #endif
             }
             // Every surface extends its own background under the home indicator
             // (Theme.canvas / Theme.sidebar ignore the bottom safe area), so no
@@ -52,4 +55,12 @@ struct InterfrangeApp: App {
         }
     }
 
+    @ViewBuilder private var workspace: some View {
+        if let connection = pairing.connection, let client = pairing.client {
+            WorkspaceView(client: client, settings: settings, pendingActivityURL: $pendingActivityURL, disconnect: pairing.disconnect)
+                .id(connection)
+        } else {
+            PairingView(model: pairing)
+        }
+    }
 }

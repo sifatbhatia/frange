@@ -102,7 +102,9 @@
 		4C8694E2FDB5C296987F0C62 /* AppIcon60x60@3x.png in Resources */ = {isa = PBXBuildFile; fileRef = E50EF12149EF8B515E27468A /* AppIcon60x60@3x.png */; };
 		9C77DE84AF182378765CC337 /* AppIcon60x60@2x.png in Resources */ = {isa = PBXBuildFile; fileRef = 08B2055EE63C9EF8D103D924 /* AppIcon60x60@2x.png */; };
 		A1C6BE75B8A49EBB13C139DC /* FrangeApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 64215C13C5D1AE378D1D0298 /* FrangeApp.swift */; };
+		FF1000000000000000000000 /* SimulatorChat.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF1000000000000000000002 /* SimulatorChat.swift */; };
 		AF865A959754E98396E6E4E1 /* FrangeApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 64215C13C5D1AE378D1D0298 /* FrangeApp.swift */; };
+		FF1000000000000000000001 /* SimulatorChat.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF1000000000000000000002 /* SimulatorChat.swift */; };
 		DDCF76BCF73BA646EAA665D1 /* Cocoa.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = D5A06766BE8EF789C9607666 /* Cocoa.framework */; };
 		E8737ED2B73EECDF92304FDE /* AppIcon60x60@2x.png in Resources */ = {isa = PBXBuildFile; fileRef = 08B2055EE63C9EF8D103D924 /* AppIcon60x60@2x.png */; };
 		F7A000000000000000000001 /* RunActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = F7A000000000000000000005 /* RunActivityAttributes.swift */; };
@@ -181,6 +183,7 @@
 		08B2055EE63C9EF8D103D924 /* AppIcon60x60@2x.png */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = image.png; path = "AppIcon60x60@2x.png"; sourceTree = "<group>"; };
 		23455EC9C7AC9EF51B1892FC /* Frange macOS.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Frange macOS.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		64215C13C5D1AE378D1D0298 /* FrangeApp.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = FrangeApp.swift; sourceTree = "<group>"; };
+		FF1000000000000000000002 /* SimulatorChat.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SimulatorChat.swift; sourceTree = "<group>"; };
 		73F736223F188129DEBF1307 /* Frange iOS.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Frange iOS.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		867C1F13B54BC44B2A0A98F4 /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = System/Library/Frameworks/Foundation.framework; sourceTree = SDKROOT; };
 		C4D8DCDE8901EB6832F59926 /* Assets.xcassets */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
@@ -341,6 +344,7 @@
 			isa = PBXGroup;
 			children = (
 				64215C13C5D1AE378D1D0298 /* FrangeApp.swift */,
+				FF1000000000000000000002 /* SimulatorChat.swift */,
 				3C4C4881BB698B1E3F713E3C /* Bridge */,
 				330CA2D26A6808EBFFC38507 /* Design */,
 				81A653A0905B7855E7B04472 /* Store */,
@@ -520,6 +524,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				AF865A959754E98396E6E4E1 /* FrangeApp.swift in Sources */,
+				FF1000000000000000000001 /* SimulatorChat.swift in Sources */,
 				7EDDC54B3499CD259B7693C6 /* BridgeClient.swift in Sources */,
 				B339259BFD253101130D9532 /* FrangeStyle.swift in Sources */,
 				F5A000000000000000000001 /* ExperimentalMotion.swift in Sources */,
@@ -558,6 +563,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				A1C6BE75B8A49EBB13C139DC /* FrangeApp.swift in Sources */,
+				FF1000000000000000000000 /* SimulatorChat.swift in Sources */,
 				F7A000000000000000000001 /* RunActivityAttributes.swift in Sources */,
 				DF30014396B7BAB42D61A07F /* BridgeClient.swift in Sources */,
 				10720E5BDE3DF84740C79B1C /* FrangeStyle.swift in Sources */,

@@ -132,6 +132,22 @@ jobs:
             xcrun simctl spawn "$device" launchctl list | awk -v pid="$pid" '$1 == pid { alive=1 } END { exit !alive }'
             xcrun simctl io "$device" screenshot "$RUNNER_TEMP/out/dark-app-system-$mode.png"
           done
+          python3 apps/apple/scripts/chat-fixture.py &
+          fixture=$!
+          trap 'kill "$fixture"' EXIT
+          curl --retry 5 --retry-connrefused -fsS http://127.0.0.1:18789/health
+          docs="$(xcrun simctl get_app_container "$device" "$bundle" data)/Documents"
+          xcrun simctl launch --terminate-running-process "$device" "$bundle" --fixture-chat
+          for stage in approval passed; do
+            for attempt in {1..45}; do
+              test ! -f "$docs/failed"
+              if test -f "$docs/$stage"; then break; fi
+              sleep 1
+            done
+            test -f "$docs/$stage"
+            sleep 1
+            xcrun simctl io "$device" screenshot "$RUNNER_TEMP/out/chat-$stage.png"
+          done
           ditto -c -k --keepParent "$app" "$RUNNER_TEMP/out/Frange-simulator.zip"
 
       - name: Upload Simulator app and launch screenshots
