@@ -295,10 +295,12 @@ final class ChatModel {
     private func watchRemote(_ destination: Destination, client: BridgeClient, thread: String, admission: String? = nil) {
         remoteTask?.cancel()
         remoteTask = Task { [weak self] in
-            do {
-                while !Task.isCancelled {
-                    try await Task.sleep(for: .seconds(3))
-                    guard let self, self.threadID == thread else { return }
+            var failures = 0
+            while !Task.isCancelled {
+                let delay = failures == 0 ? Duration.seconds(3) : Reconnect.backoff[failures - 1]
+                try? await Task.sleep(for: delay)
+                guard !Task.isCancelled, let self, self.threadID == thread else { return }
+                do {
                     // Running state only: the whole history is read once, when the reply has finished.
                     let result = try await self.fetch(destination, client: client, statusOnly: true, admission: admission)
                     guard !Task.isCancelled else { return }
@@ -310,7 +312,12 @@ final class ChatModel {
                     if result.running != true {
                         let finished = try await self.fetch(destination, client: client)
                         guard !Task.isCancelled, self.threadID == thread else { return }
-                        if finished.offlineFallback == true || finished.running == true { continue }
+                        if finished.offlineFallback == true { throw URLError(.networkConnectionLost) }
+                        if finished.running == true {
+                            self.transcript.reconcilePrompts(finished.prompts)
+                            failures = 0
+                            continue
+                        }
                         self.transcript = Transcript(items: HistoryBuilder.build(finished.messages ?? []))
                         self.remoteRunning = false
                         #if os(iOS)
@@ -321,15 +328,22 @@ final class ChatModel {
                         self.finishedRuns += 1
                         return
                     }
-                }
-            } catch {
-                if let self, !Task.isCancelled {
+                    failures = 0
+                } catch {
+                    guard !Task.isCancelled, self.threadID == thread else { return }
+                    if failures < Reconnect.backoff.count {
+                        failures += 1
+                        continue
+                    }
+                    self.remoteRunning = false
+                    self.transcript.endRun(at: .now)
                     self.setWorkingSubagents([])
                     let message = BridgeFailure.friendly(error, host: client.host)
                     self.error = message
                     #if os(iOS)
                     self.endLiveActivity(phase: .failed, detail: String(message.prefix(60)))
                     #endif
+                    return
                 }
             }
         }

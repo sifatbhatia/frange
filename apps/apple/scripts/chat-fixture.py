@@ -39,13 +39,16 @@ class Gateway(BaseHTTPRequestHandler):
             if body.get("statusOnly"):
                 if body.get("admissionId") != "turn" or not state.started:
                     return self.reply({}, 409)
+                if state.polled and not state.offline:
+                    state.offline = True
+                    return self.reply(dict(result, offlineFallback=True))
                 state.polled = True
                 return self.reply(dict(result, admissionId="turn", prompts=[] if state.answered else [
                     dict(kind="approval", prompt_id="p", execution_generation=9,
                          description="Allow this example?", command="echo example", choices=["once", "deny"])
                 ]))
             messages = [dict(role="user", content=f"Example {i}") for i in range(80)]
-            if state.answered:
+            if state.answered and state.offline:
                 messages.append(dict(role="assistant", content="Request declined"))
             return self.reply(dict(result, messages=messages))
         self.reply({}, 400)
@@ -53,5 +56,5 @@ class Gateway(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     with HTTPServer(("127.0.0.1", 18789), Gateway) as server:
-        server.uploaded = server.started = server.polled = server.answered = False
+        server.offline = server.uploaded = server.started = server.polled = server.answered = False
         server.serve_forever()
