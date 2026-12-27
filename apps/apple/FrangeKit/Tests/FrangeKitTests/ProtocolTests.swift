@@ -3,6 +3,37 @@ import XCTest
 @testable import FrangeKit
 
 final class ProtocolTests: XCTestCase {
+    func testNamedResyncDoesNotLeakIntoNextFrame() {
+        var parser = SSEParser()
+        XCTAssertEqual(parser.feed(bytes: "event: resync\ndata: {}\n\n".utf8).count, 1)
+        XCTAssertEqual(parser.lastEventName, "resync")
+        XCTAssertEqual(parser.feed(bytes: "data: {}\n\n".utf8).count, 1)
+        XCTAssertNil(parser.lastEventName)
+    }
+
+    func testReceiptAndPreviewLifetime() async throws {
+        let decoder = JSONDecoder()
+        let event = try decoder.decode(RunEvent.self, from: Data(#"{"type":"RUN_STARTED","admissionId":"a"}"#.utf8))
+        XCTAssertEqual(event, .runStarted("a"))
+        let body: [String: Any] = ["threadId": "t", "admissionId": "a", "messages": (0...60).map { ["id": String($0)] }]
+        let response = try decoder.decode(OpenThreadResponse.self, from: JSONSerialization.data(withJSONObject: body))
+        XCTAssertEqual(response.admissionId, "a")
+        let cache = RecentHistory()
+        let now = ContinuousClock.now
+        await cache.remember(response, session: "s", now: now)
+        let preview = await cache.preview("s", now: now)
+        XCTAssertEqual(preview?.count, 60)
+        XCTAssertEqual(preview?.first?.id, "1")
+        let isolated = await RecentHistory().preview("s")
+        XCTAssertNil(isolated)
+        let expired = await cache.preview("s", now: now.advanced(by: .seconds(1800)))
+        XCTAssertNil(expired)
+        await cache.remember(response, session: "s")
+        await cache.remove("t")
+        let invalidated = await cache.preview("s")
+        XCTAssertNil(invalidated)
+    }
+
     func testPartialAndUnknownBridgeResponseFields() throws {
         let decoder = JSONDecoder()
         let page = try decoder.decode(SessionsResponse.self, from: Data(#"{"next_cursor":"more","unknown":true,"sessions":[{"id":"one","last_active_at":42.5},{}]}"#.utf8))
@@ -52,7 +83,7 @@ final class ProtocolTests: XCTestCase {
         XCTAssertTrue(parser.feed(bytes: ": keepalive\r\n\r\nid: 1\r\ndata: {\"type\":\r\ndata: \"RUN_STARTED\"}\r\n".utf8).isEmpty)
         XCTAssertTrue(parser.feed(bytes: "".utf8).isEmpty)
         let frames = parser.feed(bytes: "\r\ndata:{\"type\":\"RUN_ERROR\",\"message\":\"Échec\"}\n\n".utf8)
-        XCTAssertEqual(try frames.map { try JSONDecoder().decode(RunEvent.self, from: $0) }, [.runStarted, .runError("Échec")])
+        XCTAssertEqual(try frames.map { try JSONDecoder().decode(RunEvent.self, from: $0) }, [.runStarted(nil), .runError("Échec")])
     }
 
     func testSSELinesIgnoreEmptyAndDoNotHideMalformedJSON() throws {

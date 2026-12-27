@@ -35,6 +35,7 @@ enum BridgeFailure: LocalizedError {
 
 struct BridgeClient: Sendable {
     let pairing: Pairing
+    let recentHistory = RecentHistory()
 
     func terminalURL(threadID: String) -> URL? {
         guard var url = URLComponents(url: pairing.baseURL, resolvingAgainstBaseURL: false) else { return nil }
@@ -150,8 +151,18 @@ struct BridgeClient: Sendable {
     }
 
     /// History with tool outputs left out (fetched on demand); statusOnly answers running state and info only.
-    func open(sessionId: String, statusOnly: Bool = false) async throws -> OpenThreadResponse {
-        try await post("/api/threads/open", ["sessionId": .string(sessionId), "lazyTools": .bool(true), "statusOnly": .bool(statusOnly)])
+    func open(sessionId: String, statusOnly: Bool = false, admissionID: String? = nil, historyCursor: String? = nil) async throws -> OpenThreadResponse {
+        var body: [String: JSONValue] = ["sessionId": .string(sessionId), "lazyTools": .bool(true), "statusOnly": .bool(statusOnly)]
+        if !statusOnly { body["historyLimit"] = .number(60) }
+        if let historyCursor { body["historyCursor"] = .string(historyCursor) }
+        if let admissionID { body["admissionId"] = .string(admissionID) }
+        let result: OpenThreadResponse = try await post("/api/threads/open", body)
+        if statusOnly && result.offlineFallback == true { throw URLError(.networkConnectionLost) }
+        if let admissionID {
+            guard result.admissionId == admissionID, result.running != nil else { throw BridgeFailure.invalidResponse }
+        }
+        if !statusOnly && historyCursor == nil && !Task.isCancelled { await recentHistory.remember(result, session: sessionId) }
+        return result
     }
 
     /// One tool output a history marked contentPending; nil when the bridge no longer has it.
@@ -165,6 +176,7 @@ struct BridgeClient: Sendable {
     /// Delete a conversation for good — a hermes session or a coding-agent thread.
     func deleteSession(_ sessionId: String) async throws {
         let _: OKResponse = try await post("/api/sessions/delete", ["sessionId": .string(sessionId)])
+        await recentHistory.remove(sessionId)
     }
 
     struct RenameSnapshot: Decodable {
@@ -383,9 +395,10 @@ struct BridgeClient: Sendable {
         let _: JSONValue = try await post("/api/automation/cron", params)
     }
 
-    func run(threadId: String, content: JSONValue, onEvent: @MainActor @Sendable (RunEvent) -> Void) async throws {
+    func run(threadId: String, runID: String, content: JSONValue, onEvent: @MainActor @Sendable (RunEvent) -> Void) async throws {
+        await recentHistory.remove(threadId)
         let input: [String: JSONValue] = [
-            "threadId": .string(threadId), "runId": .string(UUID().uuidString),
+            "threadId": .string(threadId), "runId": .string(runID),
             "state": .object([:]), "tools": .array([]), "context": .array([]), "forwardedProps": .object([:]),
             "messages": .array([.object(["id": .string("user-" + UUID().uuidString), "role": .string("user"), "content": content])])
         ]
@@ -408,8 +421,13 @@ struct BridgeClient: Sendable {
             if let data = parser.feed(byte: byte), let event = try? decoder.decode(RunEvent.self, from: data) {
                 try Task.checkCancellation()
                 await onEvent(event)
+                switch event {
+                case .runFinished, .runError: return
+                default: break
+                }
             }
         }
+        throw URLError(.networkConnectionLost)
     }
 
     private struct PushChangeEvent: Decodable {
@@ -425,10 +443,12 @@ struct BridgeClient: Sendable {
         let decoder = JSONDecoder()
         var parser = SSEParser()
         for try await byte in bytes {
-            if let data = parser.feed(byte: byte),
-               let ev = try? decoder.decode(PushChangeEvent.self, from: data),
-               let kind = ev.kind, !kind.isEmpty {
-                try Task.checkCancellation()
+            guard let data = parser.feed(byte: byte) else { continue }
+            try Task.checkCancellation()
+            if parser.lastEventName == "ready" || parser.lastEventName == "resync" {
+                await onKind("resync")
+            } else if let ev = try? decoder.decode(PushChangeEvent.self, from: data),
+                      let kind = ev.kind, !kind.isEmpty {
                 await onKind(kind)
             }
         }

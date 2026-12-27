@@ -1,7 +1,7 @@
 import Foundation
 
 public enum RunEvent: Decodable, Equatable, Sendable {
-    case runStarted, runFinished, runError(String)
+    case runStarted(String?), runFinished, runError(String)
     case textStart(id: String), textDelta(id: String, delta: String), textEnd(id: String)
     case reasoningStart, reasoningDelta(String), reasoningEnd
     case toolStart(id: String, name: String), toolArgs(id: String, delta: String), toolEnd(id: String)
@@ -12,7 +12,7 @@ public enum RunEvent: Decodable, Equatable, Sendable {
     case unknown
 
     private enum CodingKeys: String, CodingKey {
-        case type, message, messageId, delta, toolCallId, toolCallName, content, activityType, name, value
+        case type, admissionId, message, messageId, delta, toolCallId, toolCallName, content, activityType, name, value
     }
 
     public init(from decoder: Decoder) throws {
@@ -23,7 +23,7 @@ public enum RunEvent: Decodable, Equatable, Sendable {
         let delta = string(.delta) ?? ""
 
         switch string(.type) {
-        case "RUN_STARTED": self = .runStarted
+        case "RUN_STARTED": self = .runStarted(string(.admissionId))
         case "RUN_FINISHED": self = .runFinished
         case "RUN_ERROR": self = .runError(string(.message) ?? "The run failed.")
         case "TEXT_MESSAGE_START":

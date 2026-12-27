@@ -3,6 +3,29 @@ import XCTest
 @testable import FrangeKit
 
 final class TranscriptTests: XCTestCase {
+    func testReplayedApprovalAppearsOnceAndSettlesRemotely() {
+        var chat = Transcript()
+        let approval = JSONValue.object(["kind": .string("approval"), "prompt_id": .string("p"),
+                                         "execution_generation": .number(9), "command": .string("example")])
+        chat.reconcilePrompts([approval])
+        chat.reconcilePrompts([approval])
+        chat.reconcilePrompts(nil)
+        XCTAssertEqual(chat.items.count, 1)
+        guard case let .prompt(open) = chat.items.first?.content else { return XCTFail("Missing approval") }
+        XCTAssertTrue(open.isOpen)
+        XCTAssertEqual(open.generation, 9)
+        chat.reconcilePrompts([])
+        guard case let .prompt(closed) = chat.items.first?.content else { return XCTFail("Missing approval") }
+        XCTAssertFalse(closed.isOpen)
+        chat.reconcilePrompts([.object(["kind": .string("approval"), "prompt_id": .string("p"),
+                                        "execution_generation": .number(10)])])
+        chat.settlePrompt("p", generation: 9, answer: "late response")
+        guard case let .prompt(next) = chat.items.first?.content else { return XCTFail("Missing approval") }
+        XCTAssertEqual(chat.items.count, 1)
+        XCTAssertTrue(next.isOpen)
+        XCTAssertEqual(next.generation, 10)
+    }
+
     func testTextAndToolsKeepTheirSegmentOrder() throws {
         let start = Date(timeIntervalSince1970: 100)
         var transcript = Transcript()
@@ -11,7 +34,7 @@ final class TranscriptTests: XCTestCase {
         XCTAssertTrue(transcript.isRunning)
         XCTAssertEqual(transcript.items.count, 2)
         for event: RunEvent in [
-            .runStarted, .textStart(id: "m0"), .textDelta(id: "m0", delta: "First"),
+            .runStarted(nil), .textStart(id: "m0"), .textDelta(id: "m0", delta: "First"),
             .textEnd(id: "m0"), .reasoningDelta("Checking"), .reasoningEnd,
             .toolStart(id: "t0-call", name: "hermes_web_search"), .toolArgs(id: "t0-call", delta: "{}"),
             .toolEnd(id: "t0-call")

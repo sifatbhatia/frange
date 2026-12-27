@@ -62,6 +62,10 @@ final class ChatModel {
     var terminalURL: URL? { isTerminal ? client.terminalURL(threadID: threadID) : nil }
     var bridgeClient: BridgeClient { client }
     private(set) var opening = false
+    private(set) var openingPreview: Transcript?
+    @ObservationIgnored private var admissionID: String?
+    @ObservationIgnored private var acknowledged = false
+    @ObservationIgnored private var unconfirmed: (text: String, files: [UUID], runID: String)?
     private(set) var stopping = false
     private(set) var steering = false
     private(set) var completing = false
@@ -170,6 +174,7 @@ final class ChatModel {
     }
 
     private func reset() {
+        unconfirmed = nil
         threadID = UUID().uuidString
         title = "Interfrange"
         selection = nil
@@ -184,6 +189,8 @@ final class ChatModel {
         isTerminal = false
         exists = false
         storedSessionID = nil
+        historyCursor = nil
+        olderPages = 0
         remoteRunning = false
         transcript = Transcript()
         draft = ""
@@ -203,7 +210,12 @@ final class ChatModel {
         error = nil
         let ticket = UUID()
         pendingOpen = ticket
-        defer { if pendingOpen == ticket { opening = false } }
+        defer {
+            if pendingOpen == ticket {
+                openingPreview = nil
+                opening = false
+            }
+        }
         do {
             let label: String
             let key: String
@@ -227,6 +239,10 @@ final class ChatModel {
                 modelName = fallbackAgent
                 agentThreadsVersion += 1
             } else {
+                if case let .session(id, _) = destination, let messages = await client.recentHistory.preview(id) {
+                    guard pendingOpen == ticket, !Task.isCancelled else { return }
+                    openingPreview = Transcript(items: HistoryBuilder.build(messages))
+                }
                 let result = try await fetch(destination, client: client)
                 guard pendingOpen == ticket, !Task.isCancelled else { return }
                 guard let threadId = result.threadId, !threadId.isEmpty else { throw BridgeFailure.missing("a thread ID") }
@@ -235,7 +251,9 @@ final class ChatModel {
                 selection = key
                 if case .session = destination { storedSessionID = result.sessionId }
                 openSessionID = result.sessionId
+                historyCursor = result.historyCursor
                 transcript = Transcript(items: HistoryBuilder.build(result.messages ?? []))
+                transcript.reconcilePrompts(result.prompts)
                 agentName = result.agent?.name ?? result.agent?.id ?? fallbackAgent
                 isTerminal = result.agent?.transport == "terminal"
                 modelName = result.info?["model"]?.string ?? agentName
@@ -265,30 +283,109 @@ final class ChatModel {
     /// The session the open thread's history came from: tool outputs left out of it are fetched against it.
     private var openSessionID: String?
 
+    private var historyCursor: String?
+    private var olderPages = 0
+    private(set) var loadingOlder = false
+    var hasOlderHistory: Bool { historyCursor != nil && openSessionID != nil }
+
+    func loadOlder() async {
+        guard let session = openSessionID, let cursor = historyCursor,
+              canChangeThread, !loadingOlder else { return }
+        let ticket = pendingOpen
+        let version = finishedRuns
+        loadingOlder = true
+        defer { loadingOlder = false }
+        do {
+            let page = try await client.open(sessionId: session, historyCursor: cursor)
+            guard !Task.isCancelled, pendingOpen == ticket, session == openSessionID,
+                  version == finishedRuns, canChangeThread, historyCursor == cursor else { return }
+            guard page.offlineFallback != true else { throw URLError(.networkConnectionLost) }
+            let older = HistoryBuilder.build(page.messages ?? [], limit: .max)
+            if page.historyReset == true {
+                transcript = Transcript(items: older)
+                transcript.reconcilePrompts(page.prompts)
+            } else {
+                let existing = Set(transcript.items.map(\.id))
+                transcript = Transcript(items: older.filter { !existing.contains($0.id) } + transcript.items)
+            }
+            olderPages = page.historyReset == true ? 0 : olderPages + 1
+            historyCursor = page.historyCursor
+        } catch {
+            if pendingOpen == ticket && session == openSessionID {
+                self.error = BridgeFailure.friendly(error, host: client.host)
+            }
+        }
+    }
+
+    /// A fresh first page can shift by any number of rows. Re-read the pages
+    /// the user had expanded using the new cursor chain.
+    private func restoreHistory(_ latest: OpenThreadResponse) async throws {
+        let session = latest.sessionId ?? storedSessionID ?? openSessionID
+        var pages = [latest.messages ?? []]
+        var cursor = latest.historyCursor
+        var seen = Set<String>()
+        if let session {
+            for _ in 0..<olderPages {
+                guard let token = cursor, seen.insert(token).inserted else { break }
+                let page = try await client.open(sessionId: session, historyCursor: token)
+                try Task.checkCancellation()
+                guard page.offlineFallback != true else { throw URLError(.networkConnectionLost) }
+                if page.historyReset == true { pages.removeAll() }
+                pages.append(page.messages ?? [])
+                cursor = page.historyCursor
+                if page.historyReset == true { break }
+            }
+        }
+        try Task.checkCancellation()
+        olderPages = pages.count - 1
+        openSessionID = session
+        historyCursor = cursor
+        transcript = Transcript(items: HistoryBuilder.build(Array(pages.reversed().joined()), limit: session == nil ? 200 : .max))
+    }
+
     /// A tool output the history marked pending, fetched when its entry opens.
     func toolOutput(_ toolCallId: String) async -> String? {
         guard let session = openSessionID else { return nil }
         return await client.toolResult(sessionId: session, toolCallId: toolCallId)
     }
 
-    private func fetch(_ destination: Destination, client: BridgeClient, statusOnly: Bool = false) async throws -> OpenThreadResponse {
+    private func fetch(_ destination: Destination, client: BridgeClient, statusOnly: Bool = false, admission: String? = nil) async throws -> OpenThreadResponse {
         switch destination {
-        case let .session(id, _), let .agentThread(id, _, _): return try await client.open(sessionId: id, statusOnly: statusOnly)
+        case let .session(id, _), let .agentThread(id, _, _): return try await client.open(sessionId: id, statusOnly: statusOnly, admissionID: admission)
         case let .bot(profile, _): return try await client.openBot(profile: profile, statusOnly: statusOnly)
         case .newAgent: throw BridgeFailure.invalidResponse
         }
     }
 
-    private func watchRemote(_ destination: Destination, client: BridgeClient, thread: String) {
+    /// Pick up a run started on another device without reopening or clearing the draft.
+    func refreshRemoteActivity() async {
+        guard canChangeThread, !loadingOlder else { return }
+        let thread = threadID
+        let version = finishedRuns
+        guard let destination = await resolveDestination(thread: thread),
+              thread == threadID, canChangeThread,
+              let status = try? await fetch(destination, client: client, statusOnly: true),
+              !Task.isCancelled, thread == threadID, version == finishedRuns,
+              canChangeThread, !loadingOlder, status.running == true else { return }
+        transcript.reconcilePrompts(status.prompts)
+        transcript.beginRun(at: .now)
+        remoteRunning = true
+        watchRemote(destination, client: client, thread: thread)
+    }
+
+    private func watchRemote(_ destination: Destination, client: BridgeClient, thread: String, admission: String? = nil) {
         remoteTask?.cancel()
         remoteTask = Task { [weak self] in
-            do {
-                while !Task.isCancelled {
-                    try await Task.sleep(for: .seconds(3))
-                    guard let self, self.threadID == thread else { return }
+            var failures = 0
+            while !Task.isCancelled {
+                let delay = failures == 0 ? Duration.seconds(3) : Reconnect.backoff[failures - 1]
+                try? await Task.sleep(for: delay)
+                guard !Task.isCancelled, let self, self.threadID == thread else { return }
+                do {
                     // Running state only: the whole history is read once, when the reply has finished.
-                    let result = try await self.fetch(destination, client: client, statusOnly: true)
+                    let result = try await self.fetch(destination, client: client, statusOnly: true, admission: admission)
                     guard !Task.isCancelled else { return }
+                    self.transcript.reconcilePrompts(result.prompts)
                     if let model = result.info?["model"]?.string { self.modelName = model }
                     self.fusionRoutingActive = self.agentName == nil && result.info?["fusion_routing"]?.bool == true
                     self.fusionActive = self.agentName == nil && result.info?["fusion_active"]?.bool == true
@@ -296,7 +393,13 @@ final class ChatModel {
                     if result.running != true {
                         let finished = try await self.fetch(destination, client: client)
                         guard !Task.isCancelled, self.threadID == thread else { return }
-                        self.transcript = Transcript(items: HistoryBuilder.build(finished.messages ?? []))
+                        if finished.offlineFallback == true { throw URLError(.networkConnectionLost) }
+                        if finished.running == true {
+                            self.transcript.reconcilePrompts(finished.prompts)
+                            failures = 0
+                            continue
+                        }
+                        try await self.restoreHistory(finished)
                         self.remoteRunning = false
                         #if os(iOS)
                         // Polling only tells us the run stopped, not whether it succeeded.
@@ -306,15 +409,22 @@ final class ChatModel {
                         self.finishedRuns += 1
                         return
                     }
-                }
-            } catch {
-                if let self, !Task.isCancelled {
+                    failures = 0
+                } catch {
+                    guard !Task.isCancelled, self.threadID == thread else { return }
+                    if failures < Reconnect.backoff.count {
+                        failures += 1
+                        continue
+                    }
+                    self.remoteRunning = false
+                    self.transcript.endRun(at: .now)
                     self.setWorkingSubagents([])
                     let message = BridgeFailure.friendly(error, host: client.host)
                     self.error = message
                     #if os(iOS)
                     self.endLiveActivity(phase: .failed, detail: String(message.prefix(60)))
                     #endif
+                    return
                 }
             }
         }
@@ -450,14 +560,30 @@ final class ChatModel {
             if Task.isCancelled { return }
             guard let destination = await resolveDestination(thread: thread) else { continue }
             if Task.isCancelled { return }
-            guard let result = try? await fetch(destination, client: client) else { continue }
+            if case let .session(sessionID, _) = destination, let admissionID {
+                guard let status = try? await client.open(sessionId: sessionID, statusOnly: true, admissionID: admissionID),
+                      !Task.isCancelled, threadID == thread else { continue }
+                if status.running == true {
+                    noteReachable(true)
+                    transcript.reconcilePrompts(status.prompts)
+                    remoteRunning = true
+                    watchRemote(destination, client: client, thread: thread, admission: admissionID)
+                    return
+                }
+            }
+            guard let result = try? await fetch(destination, client: client), result.offlineFallback != true else { continue }
             if threadID != thread { return }
             noteReachable(true)
             let messages = result.messages ?? []
             // A still-running thread may have nothing stored: keep the bubbles on screen.
             if Reconnect.shouldReplaceTranscript(running: result.running == true, messageCount: messages.count) {
-                transcript = Transcript(items: HistoryBuilder.build(messages))
+                do {
+                    try await restoreHistory(result)
+                } catch {
+                    continue
+                }
             }
+            transcript.reconcilePrompts(result.prompts)
             if result.running == true {
                 transcript.beginRun(at: .now)
                 remoteRunning = true
@@ -474,7 +600,19 @@ final class ChatModel {
         fusionRouteStatus = nil
         turnMetricsStatus = nil
         if title == "Interfrange", !text.isEmpty { title = String(text.prefix(55)) }
-        transcript.appendUser(text, files: files.map(\.name))
+        admissionID = nil
+        acknowledged = false
+        // A dropped acknowledgement may hide an accepted turn. The gateway deduplicates
+        // a retry by thread and run ID, including when the upload URLs have expired.
+        let fileIDs = files.map(\.id)
+        let runID: String
+        if let retry = unconfirmed, retry.text == text, retry.files == fileIDs {
+            runID = retry.runID
+        } else {
+            runID = UUID().uuidString
+            transcript.appendUser(text, files: files.map(\.name))
+        }
+        unconfirmed = nil
         transcript.beginRun(at: .now)
         settings.play(.send)
         SettingsModel.haptic()
@@ -501,13 +639,27 @@ final class ChatModel {
                 let content = try await upload(files: files, text: text, client: client)
                 try Task.checkCancellation()
                 exists = true
-                try await client.run(threadId: id, content: content) { [weak self] in self?.apply($0) }
+                try await client.run(threadId: id, runID: runID, content: content) { [weak self] in self?.apply($0) }
             } catch {
                 guard !Task.isCancelled else { return }
-                if Reconnect.isTransportFailure(error), currentDestination() != nil || (exists && agentName == nil) {
+                if acknowledged, Reconnect.isTransportFailure(error), currentDestination() != nil || (exists && agentName == nil) {
                     await resumeRun(thread: id)
                 } else {
-                    apply(.runError(BridgeFailure.friendly(error, host: client.host)))
+                    if !acknowledged && agentName == nil {
+                        unconfirmed = (text, fileIDs, runID)
+                    }
+                    if !acknowledged && draft.isEmpty && attachments.isEmpty {
+                        draft = text
+                        attachments = files
+                        let message = BridgeFailure.friendly(error, host: client.host)
+                        self.error = message
+                        settings.play(.error)
+                        #if os(iOS)
+                        endLiveActivity(phase: .failed, detail: String(message.prefix(60)))
+                        #endif
+                    } else {
+                        apply(.runError(BridgeFailure.friendly(error, host: client.host)))
+                    }
                 }
             }
         }
@@ -568,6 +720,10 @@ final class ChatModel {
         }
         let heard = transcript.heardReply
         let lastID = transcript.items.last?.id
+        if case let .runStarted(id) = event {
+            acknowledged = true
+            admissionID = id
+        }
         transcript.apply(event, at: .now)
         #if os(iOS)
         switch event {
@@ -684,6 +840,8 @@ final class ChatModel {
         endLiveActivity(phase: .stopped)
         #endif
         pendingOpen = nil
+        openingPreview = nil
+        opening = false
         monitorTask?.cancel()
         monitorTask = nil
         remoteTask?.cancel()
@@ -724,14 +882,14 @@ final class ChatModel {
                 let label = prompt.choices.first { $0.value == answer }?.label.lowercased() ?? answer
                 status = answer == "deny" ? "denied" : "approved — \(label)"
             } else { status = "answered — \(answer)" }
-            transcript.settlePrompt(prompt.promptId, answer: status)
+            transcript.settlePrompt(prompt.promptId, generation: prompt.generation, answer: status)
             #if os(iOS)
             updateLiveActivity(phase: .thinking)
             #endif
         } catch {
             let message = BridgeFailure.friendly(error, host: client.host)
             if message.localizedCaseInsensitiveContains("stale") || message.localizedCaseInsensitiveContains("expired") {
-                transcript.settlePrompt(prompt.promptId, answer: "This request has expired.")
+                transcript.settlePrompt(prompt.promptId, generation: prompt.generation, answer: "This request has expired.")
                 #if os(iOS)
                 updateLiveActivity(phase: .thinking)
                 #endif

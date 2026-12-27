@@ -8,6 +8,7 @@ struct ChatView: View {
     let settings: SettingsModel
     @ScaledMetric(relativeTo: .body) private var bodySize = 18
     @State private var importFiles = false
+    @State private var pickPhotos = false
     @State private var photos: [PhotosPickerItem] = []
     @State private var addingAttachment = false
     @State private var copying = false
@@ -34,11 +35,15 @@ struct ChatView: View {
             TerminalWebView(url: terminalURL).id(model.threadID)
         } else {
         transcript.safeAreaInset(edge: .bottom, spacing: 0) {
+            #if os(iOS)
+            composer
+            #else
             VStack(spacing: 0) {
                 Hairline()
                 composer
             }
             .background(Theme.sidebar.ignoresSafeArea(edges: .bottom))
+            #endif
         }
         .font(.system(size: bodySize))
         .foregroundStyle(Theme.text)
@@ -115,7 +120,20 @@ struct ChatView: View {
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 20) {
-                    if model.opening {
+                    if !model.opening && model.hasOlderHistory {
+                        Button(model.loadingOlder ? "Loading…" : "Load earlier messages") {
+                            Task { await model.loadOlder() }
+                        }
+                        .disabled(model.loadingOlder || !model.canChangeThread)
+                        .frame(maxWidth: .infinity)
+                    }
+                    if let preview = model.openingPreview {
+                        ForEach(preview.items) { item in
+                            TranscriptRow(item: item, model: model, experimental: settings.experimentalUI, copy: copy)
+                                .disabled(true)
+                                .allowsHitTesting(false)
+                        }
+                    } else if model.opening {
                         if settings.experimentalUI {
                             DelayedExperimentalConversationLoading()
                         } else {
@@ -126,13 +144,13 @@ struct ChatView: View {
                             Text(model.selection == nil ? "Start a conversation" : "No messages yet")
                                 .font(.system(.title3, design: .rounded))
                                 .foregroundStyle(Theme.textBright)
-                            Text(model.selection == nil ? "Send a message below to talk with Hermes." : "Your messages will appear here.")
+                            Text(model.selection == nil ? "Send a message below to talk with Frange." : "Your messages will appear here.")
                                 .font(.system(.footnote, design: .monospaced))
                                 .foregroundStyle(Theme.textDim)
                         }
                         .frame(maxWidth: .infinity, minHeight: 240, alignment: .center)
                     } else {
-                        ForEach(Array(model.transcript.items.suffix(200))) { item in
+                        ForEach(model.transcript.items) { item in
                             TranscriptRow(item: item, model: model, experimental: settings.experimentalUI, copy: copy)
                         }
                     }
@@ -145,7 +163,7 @@ struct ChatView: View {
             }
             .frangeHideBottomScrollEdge()
             #if os(iOS)
-            .scrollDismissesKeyboard(.immediately)
+            .scrollDismissesKeyboard(.interactively)
             #endif
             .defaultScrollAnchor(.bottom)
             .onChange(of: model.transcript.items.last) { _, _ in
@@ -229,6 +247,21 @@ struct ChatView: View {
                     .font(.footnote)
                 }
             }
+            #if os(iOS)
+            HStack {
+                Button { model.showModels = true } label: {
+                    Label(modelLabel, systemImage: "chevron.up.chevron.down").lineLimit(1)
+                }
+                .disabled(model.isRunning)
+                .accessibilityLabel("Choose model, \(modelLabel)")
+                Spacer()
+                if addingAttachment { Blocks().accessibilityLabel("Reading attachment") }
+                if copying { Text("Copied") }
+            }
+            .font(.footnote)
+            .padding(.horizontal, 12)
+            phoneComposer
+            #else
             HStack(alignment: .top, spacing: 10) {
                 Text("›").font(.system(.body, design: .monospaced)).foregroundStyle(Theme.accent).accessibilityHidden(true)
                 TextField(model.isRunning ? (model.agentName.map { "Send to stop \($0) and ask this instead…" } ?? "Add a note…") : "Message \(model.agentName ?? "Hermes")", text: $model.draft, axis: .vertical)
@@ -285,12 +318,71 @@ struct ChatView: View {
             }
             .font(.body)
             .buttonStyle(.borderless)
+            #endif
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 7)
         .frame(maxWidth: 720)
         .frame(maxWidth: .infinity)
     }
+
+    #if os(iOS)
+    private var phoneComposer: some View {
+        let showSend = !model.isRunning || !model.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || model.lastSteer != nil
+        let recipient = model.agentName ?? "Hermes"
+        let field = HStack(spacing: 6) {
+            Menu {
+                Button("Photos or videos", systemImage: "photo") { pickPhotos = true }
+                Button("Files", systemImage: "folder") { importFiles = true }
+            } label: {
+                Image(systemName: "plus").frame(width: 44, height: 44)
+            }
+            .accessibilityLabel("Attach")
+            .disabled(addingAttachment || model.isRunning || model.attachments.count >= Attachment.maxCount)
+            .photosPicker(isPresented: $pickPhotos, selection: $photos,
+                          maxSelectionCount: max(1, Attachment.maxCount - model.attachments.count),
+                          matching: .any(of: [.images, .videos]), preferredItemEncoding: .compatible)
+            TextField(model.isRunning ? "Steer \(recipient)" : "Message \(recipient)", text: $model.draft, axis: .vertical)
+                .textFieldStyle(.plain)
+                .lineLimit(1...6)
+                .focused($composerFocused)
+                .accessibilityLabel("Message")
+            if model.isRunning {
+                Button { Task { await model.stop() } } label: {
+                    Image(systemName: "stop.fill")
+                        .frame(width: 44, height: 44)
+                        .background(Theme.accent, in: Circle())
+                        .foregroundStyle(Theme.canvas)
+                }
+                .disabled(model.stopping)
+                .accessibilityLabel("Stop reply")
+                .keyboardShortcut(.escape, modifiers: [])
+            }
+            if showSend {
+                Button { Task { await model.send() } } label: {
+                    Image(systemName: sendDisabled ? "paperplane" : "arrow.up")
+                        .font(.body.bold())
+                        .frame(width: 44, height: 44)
+                        .background(Theme.accent.opacity(sendDisabled ? 0.15 : 1), in: Circle())
+                        .foregroundStyle(sendDisabled ? Theme.textDim : Theme.canvas)
+                }
+                .disabled(sendDisabled)
+                .accessibilityLabel(model.isRunning ? "Steer reply" : "Send message")
+                .keyboardShortcut(.return, modifiers: [.command])
+            }
+        }
+        .buttonStyle(.plain)
+        .padding(6)
+        let shape = RoundedRectangle(cornerRadius: 27, style: .continuous)
+        return Group {
+            if #available(iOS 26.0, *) {
+                field.glassEffect(.regular, in: shape)
+            } else {
+                field.background(.regularMaterial, in: shape)
+            }
+        }
+    }
+    #endif
 
     /// Dropped/pasted content: text goes to the draft, files and images become attachments.
     private func handleDrop(_ items: [Dropped]) {
