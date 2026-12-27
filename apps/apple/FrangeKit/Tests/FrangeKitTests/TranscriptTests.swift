@@ -3,6 +3,22 @@ import XCTest
 @testable import FrangeKit
 
 final class TranscriptTests: XCTestCase {
+    func testReplayedApprovalAppearsOnceAndSettlesRemotely() {
+        var chat = Transcript()
+        let approval = JSONValue.object(["kind": .string("approval"), "prompt_id": .string("p"),
+                                         "execution_generation": .number(9), "command": .string("example")])
+        chat.reconcilePrompts([approval])
+        chat.reconcilePrompts([approval])
+        chat.reconcilePrompts(nil)
+        XCTAssertEqual(chat.items.count, 1)
+        guard case let .prompt(open) = chat.items.first?.content else { return XCTFail("Missing approval") }
+        XCTAssertTrue(open.isOpen)
+        XCTAssertEqual(open.generation, 9)
+        chat.reconcilePrompts([])
+        guard case let .prompt(closed) = chat.items.first?.content else { return XCTFail("Missing approval") }
+        XCTAssertFalse(closed.isOpen)
+    }
+
     func testTextAndToolsKeepTheirSegmentOrder() throws {
         let start = Date(timeIntervalSince1970: 100)
         var transcript = Transcript()

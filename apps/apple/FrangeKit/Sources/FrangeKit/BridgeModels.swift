@@ -69,6 +69,7 @@ public struct SessionSummary: Codable, Equatable, Sendable {
 
 public struct OpenThreadResponse: Codable, Equatable, Sendable {
     public let admissionId: String?
+    public let prompts: [JSONValue]?
     public let offlineFallback: Bool?
     public let threadId: String?
     public let sessionId: String?

@@ -248,6 +248,7 @@ final class ChatModel {
                 if case .session = destination { storedSessionID = result.sessionId }
                 openSessionID = result.sessionId
                 transcript = Transcript(items: HistoryBuilder.build(result.messages ?? []))
+                transcript.reconcilePrompts(result.prompts)
                 agentName = result.agent?.name ?? result.agent?.id ?? fallbackAgent
                 isTerminal = result.agent?.transport == "terminal"
                 modelName = result.info?["model"]?.string ?? agentName
@@ -301,6 +302,7 @@ final class ChatModel {
                     // Running state only: the whole history is read once, when the reply has finished.
                     let result = try await self.fetch(destination, client: client, statusOnly: true, admission: admission)
                     guard !Task.isCancelled else { return }
+                    self.transcript.reconcilePrompts(result.prompts)
                     if let model = result.info?["model"]?.string { self.modelName = model }
                     self.fusionRoutingActive = self.agentName == nil && result.info?["fusion_routing"]?.bool == true
                     self.fusionActive = self.agentName == nil && result.info?["fusion_active"]?.bool == true
@@ -468,6 +470,7 @@ final class ChatModel {
                       !Task.isCancelled, threadID == thread else { continue }
                 if status.running == true {
                     noteReachable(true)
+                    transcript.reconcilePrompts(status.prompts)
                     remoteRunning = true
                     watchRemote(destination, client: client, thread: thread, admission: admissionID)
                     return
@@ -481,6 +484,7 @@ final class ChatModel {
             if Reconnect.shouldReplaceTranscript(running: result.running == true, messageCount: messages.count) {
                 transcript = Transcript(items: HistoryBuilder.build(messages))
             }
+            transcript.reconcilePrompts(result.prompts)
             if result.running == true {
                 transcript.beginRun(at: .now)
                 remoteRunning = true

@@ -175,7 +175,7 @@ public struct Prompt: Equatable, Sendable {
         generation = args.execution_generation
         switch kind {
         case .approval:
-            question = args.description.flatMap { $0.isEmpty ? nil : $0 } ?? "Hermes wants to run something"
+            question = args.description.flatMap { $0.isEmpty ? nil : $0 } ?? "Frange wants to run something"
             detail = args.command ?? args.path ?? args.host ?? args.label ?? ""
             let offered = args.choices ?? ["once", "deny"]
             let known = [
@@ -186,7 +186,7 @@ public struct Prompt: Equatable, Sendable {
             ]
             choices = known.filter { offered.contains($0.value) }
         case .clarify:
-            question = args.question ?? "Hermes has a question"
+            question = args.question ?? "Frange has a question"
             detail = ""
             choices = (args.choices ?? args.questions?.first?.choices ?? []).map { Choice(label: $0, value: $0) }
         }
@@ -245,6 +245,28 @@ public struct Transcript: Equatable, Sendable {
         pendingPrompts.removeAll()
         tools.removeAll()
         isRunning = false
+    }
+
+    /// Missing means the bridge did not report prompts. An empty list clears open controls.
+    public mutating func reconcilePrompts(_ snapshot: [JSONValue]?) {
+        guard let snapshot else { return }
+        let active = snapshot.compactMap { row -> Prompt? in
+            guard let raw = row["kind"]?.string, let kind = Prompt.Kind(rawValue: raw),
+                  let data = try? JSONEncoder().encode(row) else { return nil }
+            return Prompt(kind: kind, json: String(decoding: data, as: UTF8.self))
+        }
+        var present = Set<String>()
+        for index in items.indices {
+            guard case var .prompt(prompt) = items[index].content else { continue }
+            present.insert(prompt.promptId)
+            if prompt.isOpen && !active.contains(where: { $0.promptId == prompt.promptId }) {
+                prompt.answer = "No longer pending"
+                items[index].content = .prompt(prompt)
+            }
+        }
+        for prompt in active where present.insert(prompt.promptId).inserted {
+            items.append(ChatItem(content: .prompt(prompt)))
+        }
     }
 
     public mutating func settlePrompt(_ id: String, answer: String) {
