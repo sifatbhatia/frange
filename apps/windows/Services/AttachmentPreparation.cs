@@ -32,9 +32,10 @@ internal static class AttachmentPreparation
                 ["-v", "error", "-protocol_whitelist", "file", "-show_streams", "-of", "json", source], deadline.Token);
             if (!CanTranscode(probe, bytes.Length, out var videoFilter)) return original;
             var encoded = await RunAsync(encoder,
-                ["-nostdin", "-v", "error", "-protocol_whitelist", "file", "-i", source,
+                ["-nostdin", "-v", "error", "-filter_threads", "2", "-threads:v", "2", "-protocol_whitelist", "file", "-i", source,
                  "-map", "0:v:0", "-map", "0:a:0?", "-vf", videoFilter, "-c:v", "libx264",
-                 "-crf", "18", "-preset", "fast", "-threads", "4", "-c:a", "aac", "-b:a", "192k",
+                 "-crf", "18", "-preset", "fast", "-threads:v", "2", "-x264-params", "lookahead-threads=1:rc-lookahead=15",
+                 "-c:a", "aac", "-b:a", "192k",
                  "-movflags", "+faststart", "-fs", (bytes.Length * 4L / 5).ToString(CultureInfo.InvariantCulture), output],
                  deadline.Token);
             if (encoded is null || !File.Exists(output)) return original;
