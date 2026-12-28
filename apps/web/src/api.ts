@@ -97,7 +97,7 @@ async function prepareBrowserVideo(file: File, signal: AbortSignal): Promise<Fil
     signal.throwIfAborted()
     if (!output.size || output.size >= file.size * 0.8) return file
     const extension = output.type === 'video/mp4' ? 'mp4' : 'webm'
-    return new File([output], file.name.replace(/\\.[^.]+$/, '') + '.' + extension, { type: output.type })
+    return new File([output], file.name.replace(/\.[^.]+$/, '') + '.' + extension, { type: output.type })
   } catch {
     signal.throwIfAborted()
     return file

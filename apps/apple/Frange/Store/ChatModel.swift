@@ -522,8 +522,8 @@ final class ChatModel {
 
     private func setUpload(_ id: UUID, _ state: Attachment.Upload, forThread originatingThread: String) {
         guard threadID == originatingThread else { return }
-        uploadStates[id] = state
         guard let index = attachments.firstIndex(where: { $0.id == id }) else { return }
+        uploadStates[id] = state
         attachments[index].upload = state
     }
 
@@ -759,16 +759,27 @@ final class ChatModel {
         for file in files {
             try Task.checkCancellation()
             let id: String
-            if case let .ready(uploadId, at) = file.upload, Date().timeIntervalSince(at) < Attachment.uploadTTL {
+            let name: String
+            let mime: String
+            switch file.upload {
+            case let .ready(uploadId, at, uploadedName, uploadedMime) where Date().timeIntervalSince(at) < Attachment.uploadTTL:
                 id = uploadId
-            } else {
-                id = try await client.upload(name: file.name, mimeType: file.mimeType, data: file.data)
+                name = uploadedName
+                mime = uploadedMime
+            default:
+                let payload = try await file.prepare()
+                name = payload.name
+                mime = payload.mime
+                id = try await client.upload(name: name, mimeType: mime, data: payload.data)
             }
-            parts.append(.object([
-                "type": .string(file.mimeType.hasPrefix("image/") ? "image" : "document"),
-                "source": .object(["type": .string("url"), "value": .string("upload:" + id), "mimeType": .string(file.mimeType)]),
-                "metadata": .object(["filename": .string(file.name)])
-            ]))
+            let source: [String: JSONValue] = [
+                "type": .string("url"), "value": .string("upload:" + id), "mimeType": .string(mime)
+            ]
+            let part: [String: JSONValue] = [
+                "type": .string(mime.hasPrefix("image/") ? "image" : "document"),
+                "source": .object(source), "metadata": .object(["filename": .string(name)])
+            ]
+            parts.append(.object(part))
         }
         return .array(parts)
     }
