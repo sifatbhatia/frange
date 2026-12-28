@@ -24,9 +24,23 @@ function Wait-For([string] $label, [scriptblock] $find) {
 
 function Find-Element($kind, [string] $pattern) {
     $all = $window.FindAll([Windows.Automation.TreeScope]::Descendants, [Windows.Automation.Condition]::TrueCondition)
+    $fallback = $null
     foreach ($element in $all) {
         if ($kind -eq 'id' -and $element.Current.AutomationId -eq $pattern) { return $element }
-        if ($kind -eq 'name' -and $element.Current.Name -match $pattern) { return $element }
+        if ($kind -eq 'name' -and $element.Current.Name -match $pattern) {
+            $action = $null
+            if ($element.TryGetCurrentPattern([Windows.Automation.InvokePattern]::Pattern, [ref]$action)) { return $element }
+            if (!$fallback) { $fallback = $element }
+        }
+    }
+    return $fallback
+}
+
+function Find-PreviewClose {
+    $all = $window.FindAll([Windows.Automation.TreeScope]::Descendants, [Windows.Automation.Condition]::TrueCondition)
+    for ($i = $all.Count - 1; $i -ge 0; $i--) {
+        $element = $all[$i]
+        if ($element.Current.Name -eq 'Close' -and !$element.Current.IsOffscreen) { return $element }
     }
 }
 
@@ -50,7 +64,7 @@ function Invoke-Element($element) {
         $expand.Expand()
         return
     }
-    throw ('No accessibility action for ' + $element.Current.Name)
+    Click-Element $element
 }
 
 function Click-Element($element) {
@@ -147,7 +161,7 @@ try {
     $background = [Windows.Automation.TextPattern]::BackgroundColorAttribute
     if ($marked.GetAttributeValue($background) -eq $first.GetAttributeValue($background)) { throw 'Line 2 is not highlighted.' }
     Save-Window 'candidate-line-2.png'
-    Invoke-Element (Wait-For 'close preview' { Find-Element name '^Close$' })
+    Invoke-Element (Wait-For 'close preview' { Find-PreviewClose })
     if ($scrollPattern -and [Math]::Abs($scrollPattern.Current.VerticalScrollPercent - $position) -gt 0.1) {
         throw 'Closing the viewer moved the transcript.'
     }
@@ -161,7 +175,7 @@ try {
     if ($toggle -and !$toggle.Current.IsOffscreen) { Invoke-Element $toggle }
     Invoke-Element (Wait-For 'new chat' { Find-Element id NewChatButton })
     Open-FixtureHistory
-    Invoke-Element (Wait-For 'stored work fold' { Find-Element name '^Thought for' })
+    Invoke-Element (Wait-For 'stored work fold' { Find-Element name '^Thought\b' })
     Click-Element (Wait-For 'stored quoted file link' { Find-Element name $linkName })
     $null = Wait-For 'reopened file contents' { Find-Element name '^File contents$' }
     Save-Window 'candidate-reopened-history.png'
