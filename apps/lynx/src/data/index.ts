@@ -484,7 +484,15 @@ export const configStore = {
 
 export function createBridgeClient(config: BridgeConfig): BridgeClient {
   // Display only. A new pairing gets a new client and never inherits old history.
-  const previews = new Map<string, { expires: number; messages: ThreadHistoryMessage[] }>()
+  const previews = new Map<string, { expires: number; messages: ThreadHistoryMessage[]; aliases: string[] }>()
+  let previewGeneration = 0
+  const forgetPreview = (id: string) => {
+    previewGeneration++
+    previews.delete(id)
+    for (const [key, preview] of previews) {
+      if (preview.aliases.includes(id)) previews.delete(key)
+    }
+  }
   const base = config.baseUrl.replace(/\/+$/, '')
   const remote = remoteDevice(config.token)
   async function request<T = unknown>(path: string, method = 'GET', body?: unknown, auth = true, signal?: AbortSignal): Promise<T> {
@@ -556,7 +564,7 @@ export function createBridgeClient(config: BridgeConfig): BridgeClient {
     async deleteSession(sessionId) {
       const result = await request<{ ok: boolean }>('/api/sessions/delete', 'POST', { sessionId })
       if (result?.ok !== true) throw new Error('Deletion was not confirmed by the bridge.')
-      previews.delete(sessionId)
+      forgetPreview(sessionId)
     },
     health: async signal => requireGateway(await request('/health', 'GET', undefined, remote, signal)),
     async sessions(limit = 50, cursor, query) {
@@ -591,11 +599,12 @@ export function createBridgeClient(config: BridgeConfig): BridgeClient {
     startAgent: (agentId, project) => request('/api/agents/threads', 'POST', { agentId, project }),
     openBot: (profile, opts = {}) => request('/api/bots/open', 'POST', { profile, ...opts }),
     openThread: async (sessionId, opts = {}) => {
+      const generation = previewGeneration
       const open = await request<OpenedThread>('/api/threads/open', 'POST', { sessionId, ...opts })
       // A cached fallback can never answer "did the run stop" — treating it as one
       // would confirm interruptions that never happened.
       if (opts.statusOnly && open?.offlineFallback) throw friendlyError(new Error('Gateway is restarting'))
-      if (opts.lazyTools && !opts.statusOnly && !open?.offlineFallback && Array.isArray(open?.messages)) {
+      if (generation === previewGeneration && opts.lazyTools && !opts.statusOnly && !open?.offlineFallback && Array.isArray(open?.messages)) {
         previews.delete(sessionId)
         const messages = open.messages.slice(-60)
         if (messages.length && JSON.stringify(messages).length <= 512_000) {
@@ -603,7 +612,8 @@ export function createBridgeClient(config: BridgeConfig): BridgeClient {
             const oldest = previews.keys().next().value
             if (oldest !== undefined) previews.delete(oldest)
           }
-          previews.set(sessionId, { messages, expires: Date.now() + 30 * 60_000 })
+          const aliases = [open.threadId, open.sessionId].filter((id): id is string => typeof id === 'string' && id.length > 0)
+          previews.set(sessionId, { messages, aliases, expires: Date.now() + 30 * 60_000 })
         }
       }
       return open
@@ -801,7 +811,7 @@ export function createBridgeClient(config: BridgeConfig): BridgeClient {
     },
 
     async run(threadId, text, runId, handlers = {}, files = []) {
-      previews.delete(threadId)
+      forgetPreview(threadId)
       const emit = (frame: SSEFrame) => {
         let data: unknown = frame.data
         try { data = JSON.parse(frame.data) } catch { /* keep raw text */ }

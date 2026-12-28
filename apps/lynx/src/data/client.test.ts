@@ -39,6 +39,29 @@ describe('gateway health truth', () => {
       clock.mockRestore()
     }
   })
+  it('invalidates previews across conversation aliases and during pending reads', async () => {
+    const messages = [{ id: '1', role: 'user', content: 'hello' }]
+    const opened = { ok: true, json: async () => ({ messages, threadId: 'thread', sessionId: 'stored' }) }
+    const fetch = vi.fn().mockResolvedValue(opened)
+    vi.stubGlobal('fetch', fetch)
+    const client = createBridgeClient({ baseUrl: 'http://bridge', token: 'test' })
+
+    await client.openThread('alias', { lazyTools: true })
+    fetch.mockResolvedValueOnce({ ok: false, status: 500 })
+    await client.run('thread', 'next', 'run').catch(() => undefined)
+    expect(client.previewThread?.('alias')).toBeUndefined()
+
+    await client.openThread('alias', { lazyTools: true })
+    let finish!: (value: unknown) => void
+    fetch.mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
+    const pending = client.openThread('another-alias', { lazyTools: true })
+    fetch.mockResolvedValueOnce({ ok: true, json: async () => ({ ok: true }) })
+    await client.deleteSession('stored')
+    expect(client.previewThread?.('alias')).toBeUndefined()
+    finish(opened)
+    await pending
+    expect(client.previewThread?.('another-alias')).toBeUndefined()
+  })
   it('rejects an explicit restarting gateway even on a 200, passes legacy health', async () => {
     vi.stubGlobal('fetch', vi.fn()
       .mockResolvedValueOnce({ ok: true, json: async () => ({ ok: true, gateway: false }) })

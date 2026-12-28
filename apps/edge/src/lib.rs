@@ -196,6 +196,7 @@ async fn serve_swr_or_proxy(
         return Err(req);
     }
 
+    let cache_gen = state.swr.generation();
     state.swr.misses.fetch_add(1, Ordering::Relaxed);
     match fetch_upstream_for_cache(
         &state.client,
@@ -208,7 +209,7 @@ async fn serve_swr_or_proxy(
     {
         Ok(entry) => {
             let resp = entry.to_response("MISS");
-            state.swr.put(pq, entry);
+            state.swr.put_if_generation(pq, entry, cache_gen);
             Ok(resp)
         }
         Err(_) => Err(req),
@@ -345,7 +346,8 @@ async fn threads_open_with_wal_fallback(
         }));
     }
     let limit = parsed.get("historyLimit").and_then(Value::as_u64).unwrap_or(200).clamp(1, 200);
-    match state.wal.read_session_messages(sid, limit as usize).await {
+    let cursor = parsed.get("historyCursor").and_then(Value::as_str).map(str::to_string);
+    match state.wal.read_session_messages(sid, limit as usize, cursor).await {
         Ok(val) => wal_fallback_json(val),
         Err(err) => (StatusCode::BAD_GATEWAY, Json(json!({"error": err}))).into_response(),
     }

@@ -121,16 +121,29 @@ public sealed partial class SidebarViewModel(BridgeClient bridge) : ObservableOb
     }
 
     /// <summary>Targeted push refresh driven by `/api/frange/events` so only the moved slice reloads.</summary>
-    public Task RefreshKindAsync(string kind)
+    public async Task RefreshKindAsync(string kind)
     {
         var generation = _generation;
-        return kind switch
+        switch (kind)
         {
-            "sessions" => LoadSessionsAsync(generation),
-            "rooms" => LoadRoomsAndPaintAsync(generation),
-            "bots" or "presence" => LoadBotsAndPaintAsync(generation),
-            _ => Task.CompletedTask,
-        };
+            case "sessions":
+                await LoadSessionsAsync(generation);
+                break;
+            case "rooms":
+                await LoadRoomsAndPaintAsync(generation);
+                break;
+            case "bots":
+            case "presence":
+                await LoadBotsAndPaintAsync(generation);
+                break;
+            case "resync":
+                await Task.WhenAll(
+                    LoadSessionsAsync(generation),
+                    LoadRoomsAndPaintAsync(generation),
+                    LoadBotsAndPaintAsync(generation));
+                if (_onResync is not null) await _onResync();
+                break;
+        }
     }
 
     // ----- Single sync owner (I4) -----
@@ -144,6 +157,7 @@ public sealed partial class SidebarViewModel(BridgeClient bridge) : ObservableOb
     private Func<string?>? _chatSessionId;
     private Func<string>? _chatThreadId;
     private Action<string?, bool>? _setChatTitle;
+    private Func<Task>? _onResync;
     private int _titleRefresh;
 
     /// <summary>Layout signal from the shell: whether the sidebar pane is visible.</summary>
@@ -155,12 +169,13 @@ public sealed partial class SidebarViewModel(BridgeClient bridge) : ObservableOb
     /// sessionId (null for a fresh chat), threadId (sessionId ?? threadId), and a title setter
     /// whose bool is "only if the title is still missing".
     /// </summary>
-    public void StartSync(Func<string?> chatSessionId, Func<string> chatThreadId, Action<string?, bool> setChatTitle)
+    public void StartSync(Func<string?> chatSessionId, Func<string> chatThreadId, Action<string?, bool> setChatTitle, Func<Task>? onResync = null)
     {
         StopSync();
         _chatSessionId = chatSessionId;
         _chatThreadId = chatThreadId;
         _setChatTitle = setChatTitle;
+        _onResync = onResync;
         _syncCts = new CancellationTokenSource();
         var ct = _syncCts.Token;
         _ = RunPushSyncAsync(ct);
@@ -191,13 +206,13 @@ public sealed partial class SidebarViewModel(BridgeClient bridge) : ObservableOb
                 {
                     _pushAlive = true;
                     backoffMs = 2000;
-                    if (App.IsActive && (_paneOpen || kind == "sessions"))
+                    if (App.IsActive && (_paneOpen || kind == "sessions" || kind == "resync"))
                     {
                         // Fire-and-forget onto the UI thread: the stream must not wait on sidebar reloads.
                         _ = App.RunOnUiAsync(async () =>
                         {
                             await RefreshKindAsync(kind);
-                            if (kind == "sessions" && _chatSessionId?.Invoke() is { } id && FindRow(id) is { } row)
+                            if ((kind == "sessions" || kind == "resync") && _chatSessionId?.Invoke() is { } id && FindRow(id) is { } row)
                                 _setChatTitle?.Invoke(row.Title, false);
                         });
                     }

@@ -47,32 +47,81 @@ public static class BridgeHost
         }
     }
 
-    /// <summary>True when native Hermes (or an explicit legacy bridge) answers at <paramref name="baseUrl"/>.</summary>
-    public static async Task<bool> EnsureAsync(string baseUrl, int waitSeconds = 45)
+    public static string? EdgeExePath
     {
-        if (await HealthyAsync(baseUrl)) return true;
-        if (!IsLocal(baseUrl)) return false;
+        get
+        {
+            var localApp = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            var candidates = new[]
+            {
+                Environment.GetEnvironmentVariable("HERMES_EDGE_EXE"),
+                string.IsNullOrEmpty(localApp) ? null : Path.Combine(localApp, "hermes", "bin", "hermes-edge.exe"),
+            };
+            return candidates.FirstOrDefault(c => !string.IsNullOrEmpty(c) && File.Exists(c));
+        }
+    }
 
-        // Prefer starting native Hermes_Gateway directly; fall back to legacy frange-bridge.exe only if bundled/configured.
+    private static void TryStartTask(string taskName)
+    {
         try
         {
-            var taskStart = new ProcessStartInfo("schtasks.exe", "/Run /TN Hermes_Gateway")
+            Process.Start(new ProcessStartInfo("schtasks.exe", $"/Run /TN {taskName}")
             {
                 CreateNoWindow = true,
                 UseShellExecute = false,
-            };
-            Process.Start(taskStart);
-            for (var i = 0; i < Math.Min(waitSeconds, 20); i++)
-            {
-                await Task.Delay(1000);
-                if (await HealthyAsync(baseUrl)) return true;
-            }
+            });
         }
         catch { }
+    }
+
+    private static void TryStartEdgeProcess(int port)
+    {
+        if (EdgeExePath is not { } edgeExe) return;
+        try
+        {
+            var psi = new ProcessStartInfo(edgeExe)
+            {
+                CreateNoWindow = true,
+                UseShellExecute = false,
+                WorkingDirectory = Path.GetDirectoryName(edgeExe)!,
+            };
+            if (port > 0) psi.Environment["HERMES_EDGE_PORT"] = port.ToString();
+            Process.Start(psi);
+        }
+        catch { }
+    }
+
+    /// <summary>True when native Hermes and its local edge (or an explicit legacy bridge) answer at <paramref name="baseUrl"/>.</summary>
+    public static async Task<bool> EnsureAsync(string baseUrl, int waitSeconds = 45)
+    {
+        var loopbackUrl = Loopback(baseUrl);
+        if (await HealthyAsync(loopbackUrl)) return true;
+        if (!IsLocal(baseUrl)) return false;
+
+        var port = Uri.TryCreate(loopbackUrl, UriKind.Absolute, out var uri) ? uri.Port : 8787;
+
+        // Cold start ensures both the Python gateway (8788) and the Rust edge (8787) are available.
+        TryStartTask("Hermes_Gateway");
+        if (port != 8788)
+        {
+            TryStartTask("Hermes_Edge");
+        }
+
+        var edgeSpawned = false;
+        for (var i = 0; i < Math.Min(waitSeconds, 20); i++)
+        {
+            await Task.Delay(1000);
+            if (await HealthyAsync(loopbackUrl)) return true;
+            // If the scheduled edge task is absent or slow on cold start, start hermes-edge.exe directly once.
+            if (!edgeSpawned && port != 8788 && i == 3)
+            {
+                edgeSpawned = true;
+                TryStartEdgeProcess(port);
+            }
+        }
 
         if (ExePath is not { } exe) return false;
 
-        var port = new Uri(baseUrl).Port;
         var start = new ProcessStartInfo(exe)
         {
             CreateNoWindow = true,
@@ -92,7 +141,7 @@ public static class BridgeHost
         for (var i = 0; i < waitSeconds; i++)
         {
             await Task.Delay(1000);
-            if (await HealthyAsync(baseUrl)) return true;
+            if (await HealthyAsync(loopbackUrl)) return true;
         }
         return false;
     }

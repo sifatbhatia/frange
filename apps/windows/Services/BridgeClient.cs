@@ -393,18 +393,36 @@ public sealed class BridgeClient
 
         await using var stream = await response.Content.ReadAsStreamAsync(ct);
         using var reader = new StreamReader(stream, Encoding.UTF8);
+        var eventName = "";
         var data = new StringBuilder();
         while (await reader.ReadLineAsync(ct) is { } line)
         {
             if (line.Length == 0)
             {
-                if (data.Length > 0)
+                if (data.Length > 0 || string.Equals(eventName, "resync", StringComparison.Ordinal))
                 {
-                    var parsed = Parse(data.ToString());
+                    var ev = eventName;
+                    var raw = data.ToString();
+                    eventName = "";
                     data.Clear();
+                    if (string.Equals(ev, "resync", StringComparison.Ordinal))
+                    {
+                        yield return "resync";
+                        continue;
+                    }
+                    var parsed = Parse(raw);
                     var kind = parsed?["kind"]?.GetValue<string>();
                     if (!string.IsNullOrEmpty(kind)) yield return kind;
                 }
+                else
+                {
+                    eventName = "";
+                }
+                continue;
+            }
+            if (line.StartsWith("event:", StringComparison.Ordinal))
+            {
+                eventName = line.AsSpan(6).Trim().ToString();
                 continue;
             }
             if (!line.StartsWith("data:", StringComparison.Ordinal)) continue;

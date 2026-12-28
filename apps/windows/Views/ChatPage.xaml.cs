@@ -173,7 +173,8 @@ public sealed partial class ChatPage : Page
             {
                 if (onlyIfMissing) ViewModel.ThreadTitle ??= title;
                 else ViewModel.ThreadTitle = title ?? ViewModel.ThreadTitle;
-            });
+            },
+            () => ViewModel.RefreshActiveTurnOnResyncAsync());
 
         HookPaging();
         Input.Loaded += FocusInitialComposer;

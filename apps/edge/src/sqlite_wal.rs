@@ -143,47 +143,112 @@ impl WalReader {
         .map_err(|e| e.to_string())?
     }
 
-    pub async fn read_session_messages(&self, session_id: String, limit: usize) -> Result<Value, String> {
+    pub async fn read_session_messages(
+        &self,
+        session_id: String,
+        limit: usize,
+        history_cursor: Option<String>,
+    ) -> Result<Value, String> {
         let path = self.db_path.clone();
         let lim = limit.clamp(1, 500) as i64;
         tokio::task::spawn_blocking(move || -> Result<Value, String> {
             if !path.is_file() {
                 return Err("state.db not found".to_string());
             }
+            let before_id = match history_cursor.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+                Some(raw) => match raw.parse::<i64>() {
+                    Ok(v) => Some(v),
+                    Err(_) => {
+                        return Ok(json!({
+                            "sessionId": session_id,
+                            "running": false,
+                            "messages": [],
+                            "historyCursor": null,
+                            "olderHistoryUnavailable": true,
+                            "offlineFallback": true,
+                        }));
+                    }
+                },
+                None => None,
+            };
             let conn = Self::open_ro(&path).map_err(|e| e.to_string())?;
-            let mut stmt = conn
-                .prepare(
-                    "SELECT id, role, content, timestamp
-                     FROM (
-                       SELECT id, role, content, timestamp
-                       FROM messages
-                       WHERE session_id = ?1 AND coalesce(active, 1) = 1 AND role IN ('user', 'assistant')
-                       ORDER BY id DESC
-                       LIMIT ?2
-                     )
-                     ORDER BY id ASC",
-                )
-                .map_err(|e| e.to_string())?;
-            let rows = stmt
-                .query_map(rusqlite::params![session_id, lim], |row| {
-                    let id: i64 = row.get(0)?;
-                    let role: String = row.get(1)?;
-                    let content: String = row.get::<_, Option<String>>(2)?.unwrap_or_default();
-                    let ts: Option<f64> = row.get(3)?;
-                    Ok(json!({
+            let fetch_lim = lim + 1;
+            let mut fetched: Vec<(i64, Value)> = Vec::new();
+            let map_row = |row: &rusqlite::Row<'_>| -> rusqlite::Result<(i64, Value)> {
+                let id: i64 = row.get(0)?;
+                let role: String = row.get(1)?;
+                let content: String = row.get::<_, Option<String>>(2)?.unwrap_or_default();
+                let ts: Option<f64> = row.get(3)?;
+                Ok((
+                    id,
+                    json!({
                         "id": format!("wal-{}", id),
                         "rowId": id,
                         "role": role,
                         "content": content,
                         "timestamp": ts,
-                    }))
-                })
-                .map_err(|e| e.to_string())?;
-            let messages: Vec<Value> = rows.flatten().collect();
+                    }),
+                ))
+            };
+            if let Some(before) = before_id {
+                let mut stmt = conn
+                    .prepare(
+                        "SELECT id, role, content, timestamp
+                         FROM (
+                           SELECT id, role, content, timestamp
+                           FROM messages
+                           WHERE session_id = ?1 AND coalesce(active, 1) = 1
+                             AND role IN ('user', 'assistant') AND id < ?2
+                           ORDER BY id DESC
+                           LIMIT ?3
+                         )
+                         ORDER BY id ASC",
+                    )
+                    .map_err(|e| e.to_string())?;
+                let rows = stmt
+                    .query_map(rusqlite::params![session_id, before, fetch_lim], map_row)
+                    .map_err(|e| e.to_string())?;
+                for r in rows.flatten() {
+                    fetched.push(r);
+                }
+            } else {
+                let mut stmt = conn
+                    .prepare(
+                        "SELECT id, role, content, timestamp
+                         FROM (
+                           SELECT id, role, content, timestamp
+                           FROM messages
+                           WHERE session_id = ?1 AND coalesce(active, 1) = 1
+                             AND role IN ('user', 'assistant')
+                           ORDER BY id DESC
+                           LIMIT ?2
+                         )
+                         ORDER BY id ASC",
+                    )
+                    .map_err(|e| e.to_string())?;
+                let rows = stmt
+                    .query_map(rusqlite::params![session_id, fetch_lim], map_row)
+                    .map_err(|e| e.to_string())?;
+                for r in rows.flatten() {
+                    fetched.push(r);
+                }
+            }
+            let has_more = fetched.len() > lim as usize;
+            if has_more {
+                fetched.remove(0);
+            }
+            let next_cursor = if has_more {
+                fetched.first().map(|(id, _)| id.to_string())
+            } else {
+                None
+            };
+            let messages: Vec<Value> = fetched.into_iter().map(|(_, v)| v).collect();
             Ok(json!({
                 "sessionId": session_id,
                 "running": false,
                 "messages": messages,
+                "historyCursor": next_cursor,
+                "olderHistoryUnavailable": false,
                 "offlineFallback": true,
             }))
         })
@@ -235,4 +300,63 @@ fn shape_member(m: &Value, room_id: &str) -> Value {
         "displayName": display_name,
         "colorIndex": color_index(room_id, &member_id),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn offline_pagination_honors_numeric_cursor_and_flags_opaque_cursor() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = dir.path().join("state.db");
+        {
+            let conn = Connection::open(&db).unwrap();
+            conn.execute_batch(
+                "CREATE TABLE messages (id INTEGER PRIMARY KEY, session_id TEXT, role TEXT, content TEXT, timestamp REAL, active INTEGER);",
+            )
+            .unwrap();
+            for i in 1..=5 {
+                conn.execute(
+                    "INSERT INTO messages (id, session_id, role, content, timestamp, active) VALUES (?1, 's1', 'user', ?2, ?3, 1)",
+                    rusqlite::params![i, format!("msg-{i}"), i as f64],
+                )
+                .unwrap();
+            }
+        }
+        let wal = WalReader::new(db);
+        let page1 = wal.read_session_messages("s1".to_string(), 2, None).await.unwrap();
+        let msgs1 = page1["messages"].as_array().unwrap();
+        assert_eq!(msgs1.len(), 2);
+        assert_eq!(msgs1[0]["rowId"], 4);
+        assert_eq!(msgs1[1]["rowId"], 5);
+        assert_eq!(page1["historyCursor"], "4");
+        assert_eq!(page1["olderHistoryUnavailable"], false);
+
+        let page2 = wal
+            .read_session_messages("s1".to_string(), 2, Some("4".to_string()))
+            .await
+            .unwrap();
+        let msgs2 = page2["messages"].as_array().unwrap();
+        assert_eq!(msgs2.len(), 2);
+        assert_eq!(msgs2[0]["rowId"], 2);
+        assert_eq!(msgs2[1]["rowId"], 3);
+        assert_eq!(page2["historyCursor"], "2");
+
+        let page3 = wal
+            .read_session_messages("s1".to_string(), 2, Some("2".to_string()))
+            .await
+            .unwrap();
+        let msgs3 = page3["messages"].as_array().unwrap();
+        assert_eq!(msgs3.len(), 1);
+        assert_eq!(msgs3[0]["rowId"], 1);
+        assert!(page3["historyCursor"].is_null());
+
+        let opaque = wal
+            .read_session_messages("s1".to_string(), 2, Some("opaque-gw-token".to_string()))
+            .await
+            .unwrap();
+        assert_eq!(opaque["olderHistoryUnavailable"], true);
+        assert_eq!(opaque["messages"].as_array().unwrap().len(), 0);
+    }
 }

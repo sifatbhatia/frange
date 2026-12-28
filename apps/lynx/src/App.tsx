@@ -67,11 +67,13 @@ function Chat({ initialSection }: { initialSection: Section | null }) {
   const [replacing, setReplacing] = useState(false)
   const [invitation, setInvitation] = useState<(Invitation & { id: number })>()
   const [pairNotice, setPairNotice] = useState('')
+  const [linkedBridge, setLinkedBridge] = useState<{ config: BridgeConfig; id: number }>()
   const pairingGeneration = useRef(0)
   const monitor = useRef<ReturnType<typeof monitorBridge> | null>(null)
   const cancelPairing = () => {
     pairingGeneration.current++
     setInvitation(undefined)
+    setLinkedBridge(undefined)
     setPairNotice('')
     setReplacing(false)
   }
@@ -227,6 +229,7 @@ function Chat({ initialSection }: { initialSection: Section | null }) {
     setShowModels(false)
     setTab('chat')
     setPairNotice('')
+    setLinkedBridge(undefined)
     setInvitation(invite && { ...invite, id: pairingGeneration.current })
     setReplacing(true)
   }
@@ -401,22 +404,13 @@ function Chat({ initialSection }: { initialSection: Section | null }) {
     const parsed = parsePairingLink(pairLink)
     if (!parsed) return
     const candidate: BridgeConfig = { baseUrl: parsed.baseURL, token: parsed.token }
-    // Verified exactly like a manual pairing before anything is stored. The generation
-    // is the arbiter between concurrent pair attempts: whichever starts last wins, and
-    // an intentional replacement through the form is never second-guessed here.
-    const generation = ++pairingGeneration.current
-    let stale = false
-    verifyPairing(candidate)
-      .then(() => {
-        if (stale || generation !== pairingGeneration.current) return
-        acceptPairing(candidate)
-      })
-      .catch(() => {
-        if (stale || generation !== pairingGeneration.current) return
-        beginPairing()
-        setPairNotice('Could not verify that link. Scan a fresh code from your PC.')
-      })
-    return () => { stale = true }
+    if (config && config.baseUrl === candidate.baseUrl && config.token === candidate.token) {
+      acceptPairing(candidate)
+      return
+    }
+    // External links never change the bridge until the user confirms the destination.
+    beginPairing()
+    setLinkedBridge({ config: candidate, id: pairingGeneration.current })
   }, [pairLink])
 
   useEffect(() => {
@@ -1078,8 +1072,8 @@ function Chat({ initialSection }: { initialSection: Section | null }) {
   }
 
   if (!config || !client || replacing) {
-    return <OnboardingScreen key={invitation?.id ?? 'manual'}
-      pairingGeneration={pairingGeneration} invitation={invitation} notice={pairNotice}
+    return <OnboardingScreen key={linkedBridge ? `link-${linkedBridge.id}` : invitation?.id ?? 'manual'}
+      pairingGeneration={pairingGeneration} invitation={invitation} linkedBridge={linkedBridge} notice={pairNotice}
       cancel={config ? cancelPairing : undefined} onConnected={acceptPairing} />
   }
 
@@ -1466,10 +1460,11 @@ const QR_GLYPH =
  * before any config is saved, so a wrong address or token says so immediately instead
  * of looking like an empty chat.
  */
-function OnboardingScreen({ onConnected, pairingGeneration, invitation, notice, cancel }: {
+function OnboardingScreen({ onConnected, pairingGeneration, invitation, linkedBridge, notice, cancel }: {
   onConnected: (config: BridgeConfig) => void
   pairingGeneration: { current: number }
   invitation?: Invitation
+  linkedBridge?: { config: BridgeConfig; id: number }
   notice: string
   cancel?: () => void
 }) {
@@ -1484,6 +1479,7 @@ function OnboardingScreen({ onConnected, pairingGeneration, invitation, notice, 
   const [deadline, setDeadline] = useState(0)
   const [seconds, setSeconds] = useState(0)
   const [offer, setOffer] = useState(invitation)
+  const [pendingLink, setPendingLink] = useState(linkedBridge)
   const remoteAttempt = useRef(0)
   const mounted = useRef(true)
   useEffect(() => () => { mounted.current = false; remoteAttempt.current = 0 }, [])
@@ -1588,11 +1584,29 @@ function OnboardingScreen({ onConnected, pairingGeneration, invitation, notice, 
         </view>
 
         <text style={{ ...styles.onboardTagline, fontSize: '20px', color: styles.pairLabel.color, flexShrink: 0 }}>
-          {offer || busy && !!remoteAttempt.current ? 'Pair from anywhere' : cancel ? 'Change bridge' : 'Connect to your PC'}
+          {pendingLink ? 'Confirm connection' : offer || busy && !!remoteAttempt.current ? 'Pair from anywhere' : cancel ? 'Change bridge' : 'Connect to your PC'}
         </text>
         {cancel ? <text bindtap={cancel} style={{ ...styles.sectionAction, textAlign: 'center' }}>Keep current connection</text> : null}
         {notice && !busy && !error ? <text style={styles.onboardNote}>{notice}</text> : null}
-        {offer ? <>
+        {pendingLink ? <>
+          <text style={styles.onboardNote}>A pairing link wants to connect Interfrange to this PC:</text>
+          <text style={{ ...styles.onboardNote, color: styles.pairLabel.color }}>{pendingLink.config.baseUrl}</text>
+          <text style={styles.onboardNote}>{cancel ? 'Connecting replaces your saved bridge and clears unsent drafts. Only continue if you recognize this address.' : 'Only continue if you recognize this address. Your messages and attachments will be sent to this PC.'}</text>
+          <view bindtap={() => {
+            if (pairingGeneration.current === pendingLink.id) connectCandidate(pendingLink.config)
+          }} style={busy ? styles.connectButtonBusy : styles.connectButton}
+            accessibility-element={true} accessibility-label="Connect to this PC">
+            <text style={{ color: 'inherit', fontSize: '16px', fontWeight: '600', textAlign: 'center', lineHeight: '48px' }}>{busy ? 'Connecting…' : 'Connect to this PC'}</text>
+          </view>
+          <text bindtap={() => {
+            pairingGeneration.current++
+            flight.current = false
+            setBusy(false)
+            setError(null)
+            setPendingLink(undefined)
+          }} style={styles.sectionAction}>Use another code</text>
+          {error ? <text style={{ ...styles.errorText, flexShrink: 0 }}>{error}</text> : null}
+        </> : offer ? <>
           <text style={styles.onboardNote}>{cancel ? 'Approving this temporary connection replaces your saved bridge and clears drafts on this device.' : 'Request access through OpenTunnel. Only approve the number on your own PC.'}</text>
           <text style={styles.connectButton} bindtap={() => void requestRemote(offer)}>Request access</text>
           <text style={styles.sectionAction} bindtap={() => setOffer(undefined)}>Use another code</text>

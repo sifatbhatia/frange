@@ -661,6 +661,40 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
         }
     }
 
+    /// <summary>Refresh active turn state and pending prompts when `/api/frange/events` emits a `resync`.</summary>
+    public async Task RefreshActiveTurnOnResyncAsync()
+    {
+        var version = _openVersion;
+        var thread = ThreadId;
+        var sessionId = SessionId;
+        var botProfile = _botProfile;
+        if (botProfile is null && string.IsNullOrWhiteSpace(sessionId)) return;
+        try
+        {
+            using var budget = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            var opened = botProfile is null
+                ? await Bridge.OpenThreadAsync(sessionId!, statusOnly: true, budget.Token)
+                : await Bridge.OpenBotAsync(botProfile, statusOnly: true, budget.Token);
+            if (version != _openVersion || thread != ThreadId) return;
+            if (!LiveConversation.IsLive(opened, thread)) return;
+            ReconcilePrompts(opened["prompts"]);
+            var remoteRunning = opened["running"]?.GetValue<bool>() == true;
+            if (remoteRunning && !IsRunning)
+            {
+                IsRunning = true;
+                _remoteCts?.Cancel();
+                _remoteCts?.Dispose();
+                _remoteCts = new CancellationTokenSource();
+                _ = WatchRemoteAsync(sessionId ?? thread, botProfile, version, _remoteCts.Token);
+            }
+            else if (!remoteRunning && IsRunning && _remoteCts is not null)
+            {
+                _ = OpenAsync(sessionId ?? thread, botProfile);
+            }
+        }
+        catch { /* transient resync failure — next poll/resync will retry */ }
+    }
+
     private async Task RefreshModelAsync()
     {
         if (AgentName is not null) return;

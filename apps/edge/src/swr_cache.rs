@@ -56,6 +56,7 @@ impl CachedEntry {
 pub struct SwrEdgeCache {
     entries: RwLock<HashMap<String, CachedEntry>>,
     revalidating: Mutex<HashSet<String>>,
+    generation: AtomicU64,
     pub hits: AtomicU64,
     pub stale_hits: AtomicU64,
     pub misses: AtomicU64,
@@ -67,11 +68,16 @@ impl SwrEdgeCache {
         Self {
             entries: RwLock::new(HashMap::new()),
             revalidating: Mutex::new(HashSet::new()),
+            generation: AtomicU64::new(0),
             hits: AtomicU64::new(0),
             stale_hits: AtomicU64::new(0),
             misses: AtomicU64::new(0),
             invalidations: AtomicU64::new(0),
         }
+    }
+
+    pub fn generation(&self) -> u64 {
+        self.generation.load(Ordering::Acquire)
     }
 
     pub fn get(&self, key: &str) -> Option<CachedEntry> {
@@ -87,8 +93,24 @@ impl SwrEdgeCache {
         }
     }
 
+    /// Insert only if no invalidation occurred since `expected_generation` was captured.
+    pub fn put_if_generation(&self, key: String, entry: CachedEntry, expected_generation: u64) -> bool {
+        let Ok(mut map) = self.entries.write() else {
+            return false;
+        };
+        if self.generation.load(Ordering::Acquire) != expected_generation {
+            return false;
+        }
+        if map.len() > 256 {
+            map.retain(|_, v| v.is_usable_stale());
+        }
+        map.insert(key, entry);
+        true
+    }
+
     pub fn invalidate_tag(&self, tag: &str) {
         if let Ok(mut map) = self.entries.write() {
+            self.generation.fetch_add(1, Ordering::AcqRel);
             let before = map.len();
             map.retain(|_, v| v.tag != tag);
             if map.len() < before {
@@ -115,6 +137,7 @@ impl SwrEdgeCache {
 
     pub fn invalidate_all(&self) {
         if let Ok(mut map) = self.entries.write() {
+            self.generation.fetch_add(1, Ordering::AcqRel);
             if !map.is_empty() {
                 map.clear();
                 self.invalidations.fetch_add(1, Ordering::Relaxed);
@@ -279,8 +302,9 @@ pub fn spawn_prewarm(
             let base = upstream_base.clone();
             let tok = token.clone();
             futs.push(tokio::spawn(async move {
+                let gen = cache.generation();
                 if let Ok(entry) = fetch_upstream_for_cache(&client, &base, pq, &tok, policy).await {
-                    cache.put(pq.to_string(), entry);
+                    cache.put_if_generation(pq.to_string(), entry, gen);
                 }
             }));
         }
@@ -288,4 +312,31 @@ pub fn spawn_prewarm(
             let _ = f.await;
         }
     });
+}
+
+#[cfg(test)]
+mod generation_tests {
+    use super::*;
+
+    #[test]
+    fn late_fetch_never_repopulates_invalidated_entry() {
+        let cache = SwrEdgeCache::new();
+        let captured = cache.generation();
+        cache.invalidate_tag("sessions");
+        let stale = CachedEntry {
+            status: StatusCode::OK,
+            content_type: "application/json".to_string(),
+            body: Bytes::from_static(br#"{"sessions":[]}"#),
+            stored_at: Instant::now(),
+            fresh_for: Duration::from_secs(5),
+            stale_for: Duration::from_secs(1800),
+            tag: "sessions",
+        };
+        assert!(!cache.put_if_generation("/api/sessions".to_string(), stale.clone(), captured));
+        assert!(cache.get("/api/sessions").is_none());
+
+        let current = cache.generation();
+        assert!(cache.put_if_generation("/api/sessions".to_string(), stale, current));
+        assert!(cache.get("/api/sessions").is_some());
+    }
 }

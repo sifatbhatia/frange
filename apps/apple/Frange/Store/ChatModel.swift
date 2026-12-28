@@ -155,6 +155,7 @@ final class ChatModel {
     @ObservationIgnored private var steerExpiry: Task<Void, Never>?
     private var runTask: Task<Void, Never>?
     @ObservationIgnored private var uploadTasks: [UUID: Task<Void, Never>] = [:]
+    @ObservationIgnored private var uploadStates: [UUID: Attachment.Upload] = [:]
     #if os(iOS)
     @ObservationIgnored private var liveActivity: Activity<RunActivityAttributes>?
     @ObservationIgnored private var liveActivityUpdate: Task<Void, Never>?
@@ -196,6 +197,7 @@ final class ChatModel {
         draft = ""
         uploadTasks.values.forEach { $0.cancel() }
         uploadTasks = [:]
+        uploadStates = [:]
         attachments = []
         suggestions = []
         promptErrors = [:]
@@ -443,6 +445,7 @@ final class ChatModel {
     func remove(_ attachment: Attachment) {
         uploadTasks[attachment.id]?.cancel()
         uploadTasks[attachment.id] = nil
+        uploadStates[attachment.id] = nil
         attachments.removeAll { $0.id == attachment.id }
     }
 
@@ -451,31 +454,39 @@ final class ChatModel {
         queueUpload(attachment)
     }
 
-    private func setUpload(_ id: UUID, _ state: Attachment.Upload) {
+    private func setUpload(_ id: UUID, _ state: Attachment.Upload, forThread originatingThread: String) {
+        guard threadID == originatingThread else { return }
+        uploadStates[id] = state
         guard let index = attachments.firstIndex(where: { $0.id == id }) else { return }
         attachments[index].upload = state
     }
 
     private func queueUpload(_ attachment: Attachment) {
+        let originatingThread = threadID
         uploadTasks[attachment.id]?.cancel()
-        setUpload(attachment.id, .uploading)
+        setUpload(attachment.id, .uploading, forThread: originatingThread)
         uploadTasks[attachment.id] = Task {
             do {
                 let id = try await client.upload(name: attachment.name, mimeType: attachment.mimeType, data: attachment.data)
-                setUpload(attachment.id, .ready(id, .now))
+                setUpload(attachment.id, .ready(id, .now), forThread: originatingThread)
             } catch is CancellationError {
-                setUpload(attachment.id, .uploading)
+                setUpload(attachment.id, .uploading, forThread: originatingThread)
             } catch {
-                setUpload(attachment.id, .failed(BridgeFailure.friendly(error, host: client.host)))
+                setUpload(attachment.id, .failed(BridgeFailure.friendly(error, host: client.host)), forThread: originatingThread)
             }
             uploadTasks[attachment.id] = nil
         }
     }
 
-    /// Waits for eager uploads; throws the first failure so Send can bail without starting a run.
-    private func ensureUploaded(_ files: inout [Attachment]) async throws {
+    /// Waits for eager uploads bound to `originatingThread`; throws if any upload fails or the conversation changed.
+    private func ensureUploaded(_ files: inout [Attachment], forThread originatingThread: String) async throws {
         for index in files.indices {
-            _ = await uploadTasks[files[index].id]?.value
+            let fileId = files[index].id
+            _ = await uploadTasks[fileId]?.value
+            guard threadID == originatingThread else { throw CancellationError() }
+            if let latest = uploadStates[fileId] {
+                files[index].upload = latest
+            }
             switch files[index].upload {
             case let .failed(message):
                 throw BridgeFailure.failed(message)
@@ -483,7 +494,9 @@ final class ChatModel {
                 continue
             default:
                 let id = try await client.upload(name: files[index].name, mimeType: files[index].mimeType, data: files[index].data)
+                guard threadID == originatingThread else { throw CancellationError() }
                 files[index].upload = .ready(id, .now)
+                uploadStates[fileId] = files[index].upload
             }
         }
     }
@@ -497,8 +510,7 @@ final class ChatModel {
             guard !text.isEmpty else { return }
             if agentName == nil { await steer(text); return }
             // A coding agent has no way to read a note mid-turn: stop it, then send this as the next turn.
-            await stop()
-            if isRunning { return }
+            guard await stop(), !isRunning else { return }
         }
         guard !text.isEmpty || !attachments.isEmpty else { return }
         guard attachments.isEmpty || agentName == nil else { error = "Coding agents do not accept attachments yet."; return }
@@ -507,16 +519,21 @@ final class ChatModel {
         if attachments.isEmpty, text.hasPrefix("/") {
             await slash(text)
         } else {
+            let originatingThread = threadID
             var files = attachments
             attachments = []
             do {
-                try await ensureUploaded(&files)
+                try await ensureUploaded(&files, forThread: originatingThread)
+            } catch is CancellationError {
+                return
             } catch let failure {
+                guard threadID == originatingThread else { return }
                 attachments = files
                 if draft.isEmpty { draft = text }
                 self.error = BridgeFailure.friendly(failure, host: client.host)
                 return
             }
+            guard threadID == originatingThread else { return }
             startRun(text, files: files)
         }
     }
@@ -803,16 +820,40 @@ final class ChatModel {
 
     private func redirect() async {
         guard let note = lastSteer else { return }
-        lastSteer = nil
-        await stop()
-        transcript.removeUser(id: note.itemID)
         let replacement = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard await stop(), !isRunning else { return }
+        lastSteer = nil
+        transcript.removeUser(id: note.itemID)
         draft = ""
         startRun(replacement.isEmpty ? note.text : replacement, files: [])
     }
 
-    func stop() async {
-        guard isRunning, !stopping else { return }
+    /// Confirms the active turn is idle via a live statusOnly read before allowing a replacement send.
+    private func confirmIdle(forThread originatingThread: String) async -> Bool {
+        guard let destination = currentDestination() else { return !isRunning }
+        for attempt in 0..<8 {
+            if attempt > 0 { try? await Task.sleep(for: .milliseconds(250)) }
+            guard threadID == originatingThread else { return false }
+            let status: OpenResult?
+            switch destination {
+            case let .session(id, _):
+                status = try? await client.open(sessionId: id, statusOnly: true)
+            case let .bot(profile, _):
+                status = try? await client.openBot(profile: profile, statusOnly: true)
+            case let .agentThread(id, _, _):
+                status = try? await client.open(sessionId: id, statusOnly: true)
+            }
+            if let status, status.offlineFallback != true, status.running == false {
+                return true
+            }
+        }
+        return false
+    }
+
+    @discardableResult
+    func stop() async -> Bool {
+        guard isRunning, !stopping else { return !isRunning }
+        let originatingThread = threadID
         stopping = true
         #if os(iOS)
         endLiveActivity(phase: .stopped)
@@ -821,11 +862,14 @@ final class ChatModel {
         settings.play(.stop)
         lastSteer = nil
         steerExpiry?.cancel()
+        do { try await client.interrupt(threadId: originatingThread) }
+        catch {
+            self.error = BridgeFailure.friendly(error, host: client.host)
+            return false
+        }
         let task = runTask
         task?.cancel()
         remoteTask?.cancel()
-        do { try await client.interrupt(threadId: threadID) }
-        catch { self.error = BridgeFailure.friendly(error, host: client.host) }
         await task?.value
         if remoteRunning {
             setWorkingSubagents([])
@@ -833,6 +877,7 @@ final class ChatModel {
             transcript.endRun(at: .now)
             finishedRuns += 1
         }
+        return await confirmIdle(forThread: originatingThread)
     }
 
     func dispose() {
