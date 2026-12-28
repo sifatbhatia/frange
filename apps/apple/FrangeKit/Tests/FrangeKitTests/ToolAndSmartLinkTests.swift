@@ -11,7 +11,7 @@ final class ToolAndSmartLinkTests: XCTestCase {
 
     func testVisionCard() {
         let args = #"{"image_url":"C:/My Project/try-b.jpg","question":"Which cat?"}"#
-        let result = #"{"success":true,"analysis":"## Image overview\n\nTwo cats"}"#
+        let result = ##"{"success":true,"analysis":"## Image overview\n\nTwo cats"}"##
         let rows = ToolPresentation.lines(name: "hermes_vision_analyze", args: args, result: result)
         XCTAssertEqual(rows.first?.filePath, "C:/My Project/try-b.jpg")
         XCTAssertEqual(rows.last?.kind, "markdown")

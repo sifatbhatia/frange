@@ -132,6 +132,22 @@ function Save-Window([string] $name) {
     } finally { $graphics.Dispose(); $bitmap.Dispose() }
 }
 
+function Test-VisionCard([string] $screenshot) {
+    Invoke-Element (Wait-For 'vision tool card' { Find-Element name '^Analyze image' })
+    $null = Wait-For 'rendered vision heading' { Find-Element name '^Image overview$' }
+    $null = Wait-For 'rendered vision paragraph' { Find-Element name '^One synthetic pixel\.$' }
+    Invoke-Element (Wait-For 'full question disclosure' { Find-Element name '^Show full question$' })
+    $null = Wait-For 'expanded question ending' { Find-Element name 'End of question\.' }
+    Invoke-Element (Wait-For 'copy full question' { Find-Element name '^Copy question$' })
+    $null = Wait-For 'exact vision question in clipboard' {
+        $copied = (Get-Clipboard -Raw -TextFormatType UnicodeText) -replace [char]13, ''
+        if ($copied -ceq $fixture.question) { $true }
+    }
+    Save-Window $screenshot
+    Click-Element (Wait-For 'vision image link' { Find-Element name '^vision sample\.png$' })
+    Invoke-Element (Wait-For 'close vision image preview' { Find-PreviewClose })
+}
+
 function Test-HighlightPixels($editor) {
     $rect = $editor.Current.BoundingRectangle
     if ($rect.Width -le 0 -or $rect.Height -le 0) { return $false }
@@ -223,14 +239,18 @@ try {
     }
     Save-Window 'candidate-expanded-prompt.png'
     Write-Output 'Native Windows preview highlighted line 2 and copied the complete tool prompt.'
+    Test-VisionCard 'candidate-vision-live.png'
     $toggle = Find-Element name '^Show sidebar$'
     if ($toggle -and !$toggle.Current.IsOffscreen) { Invoke-Element $toggle }
     Invoke-Element (Wait-For 'new chat' { Find-Element id NewChatButton })
     Open-FixtureHistory
-    Invoke-Element (Wait-For 'stored work fold' { Find-Element name '^Thought\b' })
+    Invoke-Element (Wait-For 'stored work fold' { Find-Element name '^(Thought|Worked)\b' })
     Click-Element (Wait-For 'stored quoted file link' { Find-Element name $linkName })
     $null = Wait-For 'reopened highlighted contents' { Find-Element id FilePreviewHighlight }
     Save-Window 'candidate-reopened-history.png'
+    Invoke-Element (Wait-For 'close reopened file preview' { Find-PreviewClose })
+    Test-VisionCard 'candidate-vision-history.png'
+    Write-Output 'Verified the formatted Vision result, full question and image link during streaming and after reopening history.'
 } catch {
     if ($window) { try { Save-Window 'candidate-ui-failure.png' } catch { } }
     throw

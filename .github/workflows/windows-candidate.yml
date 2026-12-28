@@ -2,7 +2,7 @@ name: Windows candidate checks
 
 on:
   push:
-    branches: [work/codex-interfrange-takeover]
+    branches: [work/codex-interfrange-takeover, devin/version-baseline]
 
 permissions:
   contents: read
