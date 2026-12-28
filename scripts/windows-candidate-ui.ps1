@@ -67,8 +67,20 @@ $credential.Password = $fixture.token
 $vault.Add($credential)
 try {
     Start-Process explorer.exe "shell:AppsFolder\$($package.PackageFamilyName)!App"
-    $appProcess = Wait-For 'candidate window process' { Get-Process Hermes -ErrorAction SilentlyContinue | Where-Object MainWindowHandle | Select-Object -First 1 }
-    $window = [Windows.Automation.AutomationElement]::FromHandle($appProcess.MainWindowHandle)
+    $appProcess = Wait-For 'candidate process' { Get-Process Hermes -ErrorAction SilentlyContinue | Select-Object -First 1 }
+    $window = Wait-For 'candidate UI Automation window' {
+        $appProcess.Refresh()
+        $handle = $appProcess.MainWindowHandle
+        if ($handle -ne [IntPtr]::Zero) {
+            try { [Windows.Automation.AutomationElement]::FromHandle($handle) }
+            catch [System.ArgumentException] { }
+        } else {
+            $condition = New-Object Windows.Automation.PropertyCondition(
+                ([Windows.Automation.AutomationElement]::ProcessIdProperty), $appProcess.Id)
+            [Windows.Automation.AutomationElement]::RootElement.FindFirst(
+                [Windows.Automation.TreeScope]::Children, $condition)
+        }
+    }
     Invoke-Element (Wait-For 'history row' { Find-Element name '^Fixture history$' })
     $input = Wait-For 'composer' { Find-Element id Input }
     $input.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue('Synthetic reasoning test')
