@@ -24,19 +24,23 @@ public static class SmartLinks
         "mp4", "mov", "mkv", "webm", "avi", "m4v", "pdf", "docx", "xlsx", "pptx",
     };
 
+    private const string Suffix = @"(?:#L\d+(?:-L?\d+)?|:\d+(?::\d+)?)";
+    private const string Extension = @"\.[A-Za-z0-9]{1,8}";
+    private const string Word = @"[\p{L}\p{M}\p{N}_.\-]+";
     private static readonly Regex TokenRe = new(
-        @"(https://[^\s<>()\[\]""'`]+)" +
-        @"|(file://[^\s<>()\[\]""'`]+)" +
-        @"|""([A-Za-z]:[\\/][^""\r\n]+?\.[A-Za-z0-9]{1,8}(?:#L\d+(?:-L?\d+)?|:\d+(?::\d+)?)?)""" +
-        @"|([A-Za-z]:[\\/][^\s<>()\[\]""'`,;]+?\.[A-Za-z0-9]{1,8}(?:#L\d+(?:-L?\d+)?|:\d+(?::\d+)?)?)" +
-        @"|((?:/[A-Za-z0-9._-]+)+\.[A-Za-z0-9]{1,8}(?:#L\d+(?:-L?\d+)?|:\d+(?::\d+)?)?)" +
-        @"|((?:[A-Za-z0-9._-]+/)+[A-Za-z0-9._-]+\.[A-Za-z0-9]{1,8}(?:#L\d+(?:-L?\d+)?|:\d+(?::\d+)?)?)" +
-        @"|([A-Za-z0-9._-]+\.[A-Za-z0-9]{1,8}(?:#L\d+(?:-L?\d+)?|:\d+(?::\d+)?))",
-        RegexOptions.Compiled);
+        @"(?<url>https?://[^\s<>()\[\]""'\x60]+)" +
+        @"|(?<uri>file://[^\s<>()\[\]""'\x60]+)" +
+        @"|""(?<quoted>[^""\r\n<>|?*]+?" + Extension + Suffix + @"?)""(?<tail>" + Suffix + @")?" +
+        @"|(?<path>[A-Za-z]:[\\/][^\r\n<>""'|\[\]()\x60,;!?*:#]+?" + Extension + Suffix + @"?)(?![\p{L}\p{M}\p{N}_\\/])" +
+        @"|(?<path>/?(?:" + Word + @"[\\/])+" + Word + Extension + Suffix + @"?)(?![\p{L}\p{M}\p{N}_\\/])" +
+        @"|(?<path>" + Word + Extension + Suffix + @"?)(?![\p{L}\p{M}\p{N}_]|\.[\p{L}\p{M}\p{N}_])",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
     private static readonly Regex HashLineRe = new(@"^(.*?)#L(\d+)(?:-L?(\d+))?$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
     private static readonly Regex ColonLineRe = new(@"^(.*?):(\d+)(?::(\d+))?$", RegexOptions.Compiled);
 
+    private static int? Position(Group group)
+        => group.Success && int.TryParse(group.Value, out var value) && value > 0 ? value : null;
     private static (string Core, string Trail) StripTrailing(string raw)
     {
         var core = raw;
@@ -57,8 +61,8 @@ public static class SmartLinks
         {
             return (
                 hm.Groups[1].Value,
-                int.Parse(hm.Groups[2].Value),
-                hm.Groups[3].Success ? int.Parse(hm.Groups[3].Value) : null,
+                Position(hm.Groups[2]),
+                Position(hm.Groups[3]),
                 null);
         }
         var cm = ColonLineRe.Match(raw);
@@ -66,9 +70,9 @@ public static class SmartLinks
         {
             return (
                 cm.Groups[1].Value,
-                int.Parse(cm.Groups[2].Value),
+                Position(cm.Groups[2]),
                 null,
-                cm.Groups[3].Success ? int.Parse(cm.Groups[3].Value) : null);
+                Position(cm.Groups[3]));
         }
         return (raw, null, null, null);
     }
@@ -79,7 +83,7 @@ public static class SmartLinks
         return ext.Length > 0 && KnownExts.Contains(ext);
     }
 
-    public static IReadOnlyList<SmartSegment> Parse(string? input)
+    public static IReadOnlyList<SmartSegment> Parse(string? input, bool allowBareFile = false)
     {
         if (string.IsNullOrEmpty(input)) return [];
         var result = new List<SmartSegment>();
@@ -96,38 +100,34 @@ public static class SmartLinks
 
         foreach (Match m in TokenRe.Matches(input))
         {
-            if (m.Index > 0 && !m.Value.StartsWith('"') && (char.IsLetterOrDigit(input[m.Index - 1]) || input[m.Index - 1] is '_' or '@' or '/' or '-'))
+            if (m.Index > 0 && !m.Value.StartsWith('"') && (char.IsLetterOrDigit(input[m.Index - 1]) || input[m.Index - 1] is '_' or '@' or '/' or '\\' or '-'))
                 continue;
             if (m.Index > last) PushText(input[last..m.Index]);
 
-            if (m.Groups[1].Success)
+            if (m.Groups["url"].Success)
             {
-                var (core, trail) = StripTrailing(m.Groups[1].Value);
+                var (core, trail) = StripTrailing(m.Value);
                 result.Add(new SmartSegment("url", core, Url: core));
-                PushText(trail);
-            }
-            else if (m.Groups[2].Success)
-            {
-                var (core, trail) = StripTrailing(m.Groups[2].Value);
-                var (p, line, endLine, col) = ParseLineSpec(core);
-                result.Add(new SmartSegment("file", core, Path: p, Line: line, EndLine: endLine, Column: col));
                 PushText(trail);
             }
             else
             {
-                var quoted = m.Groups[3].Success;
-                var inner = quoted ? m.Groups[3].Value
-                    : m.Groups[4].Success ? m.Groups[4].Value
-                    : m.Groups[5].Success ? m.Groups[5].Value
-                    : m.Groups[6].Success ? m.Groups[6].Value
-                    : m.Groups[7].Value;
+                var uri = m.Groups["uri"].Success;
+                var quoted = m.Groups["quoted"].Success;
+                var inner = uri ? m.Value : quoted ? m.Groups["quoted"].Value : m.Groups["path"].Value;
                 var (core, trail) = quoted ? (inner, "") : StripTrailing(inner);
-                var (p, line, endLine, col) = ParseLineSpec(core);
-                if (!p.StartsWith(@"\\", StringComparison.Ordinal) && !p.StartsWith("//", StringComparison.Ordinal) && HasKnownExt(p))
+                var (path, line, endLine, column) = ParseLineSpec(core);
+                if (m.Groups["tail"].Success)
+                    (_, line, endLine, column) = ParseLineSpec(path + m.Groups["tail"].Value);
+
+                if (!path.StartsWith('\\') && !path.StartsWith("//", StringComparison.Ordinal) &&
+                    (uri || (HasKnownExt(path) && path.IndexOf(':', Math.Min(2, path.Length)) < 0 &&
+                    (quoted || allowBareFile || line is not null || path.Contains('/') || path.Contains('\\')))))
                 {
-                    if (quoted) PushText("\"");
-                    result.Add(new SmartSegment("file", core, Path: p, Line: line, EndLine: endLine, Column: col));
-                    if (quoted) PushText("\"");
+                    var label = quoted && m.Groups["tail"].Success ? m.Value : core;
+                    if (quoted && !m.Groups["tail"].Success) PushText("\"");
+                    result.Add(new SmartSegment("file", label, Path: path, Line: line, EndLine: endLine, Column: column));
+                    if (quoted && !m.Groups["tail"].Success) PushText("\"");
                     PushText(trail);
                 }
                 else

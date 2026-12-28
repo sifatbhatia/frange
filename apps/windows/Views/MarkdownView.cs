@@ -1,3 +1,4 @@
+using Hermes.Models;
 using Markdig;
 using Markdig.Extensions.Tables;
 using Markdig.Syntax;
@@ -28,6 +29,17 @@ public sealed class MarkdownView : UserControl
 
     public static readonly DependencyProperty StreamingProperty = DependencyProperty.Register(
         nameof(Streaming), typeof(bool), typeof(MarkdownView), new PropertyMetadata(false, (d, _) => ((MarkdownView)d).Schedule()));
+
+    public static readonly DependencyProperty PlainTextProperty = DependencyProperty.Register(
+        nameof(PlainText), typeof(string), typeof(MarkdownView), new PropertyMetadata(null, (d, _) => ((MarkdownView)d).Schedule()));
+
+    public string? PlainText
+    {
+        get => (string?)GetValue(PlainTextProperty);
+        set => SetValue(PlainTextProperty, value);
+    }
+
+    public event Action<MarkdownView, SmartSegment>? FileRequested;
 
     public bool Streaming
     {
@@ -75,6 +87,22 @@ public sealed class MarkdownView : UserControl
 
     private void Render()
     {
+        if (PlainText is { } plain)
+        {
+            _root.Children.Clear();
+            _sources.Clear();
+            var block = new TextBlock
+            {
+                FontFamily = FontFamily,
+                FontSize = FontSize,
+                Foreground = Foreground,
+                TextWrapping = TextWrapping.Wrap,
+                IsTextSelectionEnabled = true,
+            };
+            AddText(block.Inlines, plain, value => new Run { Text = value });
+            _root.Children.Add(block);
+            return;
+        }
         var text = Markdown ?? "";
         var index = 0;
         foreach (var block in Markdig.Markdown.Parse(text, Pipeline))
@@ -91,7 +119,7 @@ public sealed class MarkdownView : UserControl
                 // Keep the live paragraph mounted. Only touch its final run when the
                 // parser still sees the same literal; a closing emphasis/link can reclassify it.
                 var old = _sources[index];
-                if (paragraph.Inline?.LastChild is LiteralInline literal &&
+                if (FileRequested is null && paragraph.Inline?.LastChild is LiteralInline literal &&
                     existing.Inlines.LastOrDefault() is Run last && old.EndsWith(last.Text, StringComparison.Ordinal) &&
                     source.StartsWith(old, StringComparison.Ordinal) &&
                     source.AsSpan(old.Length - last.Text.Length).SequenceEqual(literal.Content.ToString()))
@@ -212,23 +240,31 @@ public sealed class MarkdownView : UserControl
         return text;
     }
 
-    private void AddInlines(InlineCollection target, ContainerInline container, bool bold, bool italic, bool strike)
+    private void AddInlines(InlineCollection target, ContainerInline container, bool bold, bool italic, bool strike, bool links = true)
     {
-        foreach (var inline in container)
+        for (var inline = container.FirstChild; inline is not null; inline = inline.NextSibling)
         {
             switch (inline)
             {
                 case LiteralInline lit:
-                    target.Add(Styled(new Run { Text = lit.Content.ToString() }, bold, italic, strike));
-                    break;
-                case CodeInline code:
-                    target.Add(new Run
+                {
+                    var literal = new System.Text.StringBuilder(lit.Content.ToString());
+                    while (inline.NextSibling is LiteralInline next)
                     {
-                        Text = code.Content,
+                        literal.Append(next.Content.ToString());
+                        inline = next;
+                    }
+                    AddText(target, literal.ToString(), value => Styled(new Run { Text = value }, bold, italic, strike), links);
+                    break;
+                }
+                case CodeInline code:
+                    AddText(target, code.Content, value => new Run
+                    {
+                        Text = value,
                         FontFamily = new FontFamily("Cascadia Mono, Consolas"),
                         FontSize = 15,
                         Foreground = Res("HermesTextBright"),
-                    });
+                    }, links);
                     break;
                 case LineBreakInline:
                     target.Add(new LineBreak());
@@ -237,11 +273,16 @@ public sealed class MarkdownView : UserControl
                 {
                     var strong = emphasis.DelimiterCount >= 2 && emphasis.DelimiterChar != '~';
                     var struck = emphasis.DelimiterChar == '~';
-                    AddInlines(target, emphasis, bold || strong, italic || (!strong && !struck), strike || struck);
+                    AddInlines(target, emphasis, bold || strong, italic || (!strong && !struck), strike || struck, links);
                     break;
                 }
                 case LinkInline link:
                 {
+                    if (!links)
+                    {
+                        AddInlines(target, link, bold, italic, strike, links: false);
+                        break;
+                    }
                     if (link.Url?.StartsWith("frange-media:") == true)
                     {
                         var mediaLink = new Hyperlink { Foreground = Res("HermesLink") };
@@ -250,8 +291,16 @@ public sealed class MarkdownView : UserControl
                             if (Services.MediaRef.Parse(link.Url) is { } m)
                                 await Services.MediaService.OpenAsync(m);
                         };
-                        AddInlines(mediaLink.Inlines, link, bold, italic, strike);
+                        AddInlines(mediaLink.Inlines, link, bold, italic, strike, links: false);
                         target.Add(mediaLink);
+                        break;
+                    }
+                    if (!link.IsImage && FileRequested is not null &&
+                        SmartLinks.Parse(link.Url, allowBareFile: true) is [ { Kind: "file" } file ])
+                    {
+                        var fileLink = FileLink(file);
+                        AddInlines(fileLink.Inlines, link, bold, italic, strike, links: false);
+                        target.Add(fileLink);
                         break;
                     }
                     if (link.IsImage || !Uri.TryCreate(link.Url, UriKind.Absolute, out var uri) || (uri.Scheme != "http" && uri.Scheme != "https" && uri.Scheme != "mailto"))
@@ -260,24 +309,55 @@ public sealed class MarkdownView : UserControl
                         break;
                     }
                     var hyperlink = new Hyperlink { NavigateUri = uri, Foreground = Res("HermesLink") };
-                    AddInlines(hyperlink.Inlines, link, bold, italic, strike);
+                    AddInlines(hyperlink.Inlines, link, bold, italic, strike, links: false);
                     target.Add(hyperlink);
                     break;
                 }
-                case AutolinkInline auto when Uri.TryCreate(auto.Url, UriKind.Absolute, out var autoUri):
+                case AutolinkInline auto when links && Uri.TryCreate(auto.Url, UriKind.Absolute, out var autoUri)
+                    && autoUri.Scheme is "http" or "https" or "mailto":
                 {
                     var hyperlink = new Hyperlink { NavigateUri = autoUri, Foreground = Res("HermesLink") };
                     hyperlink.Inlines.Add(new Run { Text = auto.Url });
                     target.Add(hyperlink);
                     break;
                 }
+                case AutolinkInline auto:
+                    AddText(target, auto.Url, value => new Run { Text = value }, links);
+                    break;
                 case HtmlInline html:
                     target.Add(new Run { Text = html.Tag });
                     break;
                 case ContainerInline nested:
-                    AddInlines(target, nested, bold, italic, strike);
+                    AddInlines(target, nested, bold, italic, strike, links);
                     break;
             }
+        }
+    }
+
+    private Hyperlink FileLink(SmartSegment file)
+    {
+        var link = new Hyperlink { Foreground = Res("HermesLink") };
+        link.Click += (_, _) => FileRequested?.Invoke(this, file);
+        return link;
+    }
+
+    private void AddText(InlineCollection target, string text, Func<string, Run> run, bool links = true)
+    {
+        if (!links || FileRequested is null)
+        {
+            target.Add(run(text));
+            return;
+        }
+        foreach (var segment in SmartLinks.Parse(text))
+        {
+            if (segment.Kind == "file")
+            {
+                var link = FileLink(segment);
+                link.Inlines.Add(run(segment.Text));
+                target.Add(link);
+            }
+            else
+                target.Add(run(segment.Text));
         }
     }
 
@@ -403,11 +483,13 @@ public sealed class MarkdownView : UserControl
                 live.SetText(code);
                 return current;
             }
-            return html ? StreamingRow(language, code) : CodeContainer(language, code, streaming: true);
+            return html ? StreamingRow(language, code) : CodeContainer(language, code, streaming: true, fileLink: TranscriptFileLink);
         }
         if (html && closed) return HtmlPreviewView(code);
-        return CodeContainer(language, code);
+        return CodeContainer(language, code, fileLink: TranscriptFileLink);
     }
+
+    private Func<SmartSegment, Hyperlink>? TranscriptFileLink => FileRequested is null ? null : FileLink;
 
     /// Quiet loading row while an HTML/SVG fence is still open during streaming.
     private static UIElement StreamingRow(string language, string code)
@@ -481,7 +563,8 @@ public sealed class MarkdownView : UserControl
     }
 
     /// Framed code container: header (language + copy), hairline, highlighted mono body, 30-line fold.
-    internal static UIElement CodeContainer(string language, string code, bool streaming = false)
+    internal static UIElement CodeContainer(
+        string language, string code, bool streaming = false, Func<SmartSegment, Hyperlink>? fileLink = null)
     {
         var stack = new StackPanel();
 
@@ -533,7 +616,25 @@ public sealed class MarkdownView : UserControl
             }
             if (fold is not null) fold.Content = expanded ? "Show less" : $"Show all {lines} lines";
             var visible = lines > 30 && !expanded ? string.Join('\n', value.Split('\n', 31).Take(30)) : value;
-            if (streaming) body.Text = visible;
+            if (fileLink is not null && SmartLinks.Parse(visible) is { } segments && segments.Any(segment => segment.Kind == "file"))
+            {
+                body.Inlines.Clear();
+                foreach (var segment in segments)
+                {
+                    if (segment.Kind == "file")
+                    {
+                        var link = fileLink(segment);
+                        link.Inlines.Add(new Run { Text = segment.Text });
+                        body.Inlines.Add(link);
+                    }
+                    else body.Inlines.Add(new Run { Text = segment.Text });
+                }
+            }
+            else if (streaming)
+            {
+                body.Inlines.Clear();
+                body.Text = visible;
+            }
             else SetCode(body, visible, language);
         }
         Update(code);

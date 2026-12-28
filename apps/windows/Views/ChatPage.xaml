@@ -31,14 +31,13 @@
                         FontSize="16"
                         Foreground="{StaticResource HermesLink}"
                         Text="›" />
-                    <TextBlock
+                    <views:MarkdownView
                         Grid.Column="1"
                         FontFamily="{StaticResource FontSans}"
                         FontSize="16"
                         Foreground="{StaticResource HermesTextBright}"
-                        IsTextSelectionEnabled="True"
-                        Text="{x:Bind Text}"
-                        TextWrapping="Wrap" />
+                        FileRequested="OnTranscriptFileRequested"
+                        PlainText="{x:Bind Text}" />
                 </Grid>
                 <TextBlock
                     Margin="24,0,0,0"
@@ -114,7 +113,7 @@
         <!-- Hermes: plain text on the page. -->
         <DataTemplate x:Key="AssistantTemplate" x:DataType="models:AssistantItem">
             <StackPanel Spacing="2">
-                <views:MarkdownView Markdown="{x:Bind Text, Mode=OneWay}" Streaming="{x:Bind Streaming, Mode=OneWay}" />
+                <views:MarkdownView FileRequested="OnTranscriptFileRequested" Markdown="{x:Bind Text, Mode=OneWay}" Streaming="{x:Bind Streaming, Mode=OneWay}" />
                 <Button Height="28" Margin="0,2,0,0" Padding="0,4,8,4"
                         Command="{x:Bind CopyCommand, Mode=OneWay}" AutomationProperties.Name="Copy reply"
                         Foreground="{StaticResource HermesTextDim}" Style="{StaticResource QuietButtonStyle}"
@@ -129,7 +128,7 @@
 
         <!-- Output of a slash command: a quiet mono note. -->
         <DataTemplate x:Key="NoteTemplate" x:DataType="models:NoteItem">
-            <views:MarkdownView Markdown="{x:Bind Text}" />
+            <views:MarkdownView FileRequested="OnTranscriptFileRequested" Markdown="{x:Bind Text}" />
         </DataTemplate>
 
         <!-- The work Hermes did, folded into one line. -->
@@ -150,12 +149,16 @@
                     <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="models:WorkEntry">
                             <Grid Margin="0,0,0,10">
-                                <views:MarkdownView Markdown="{x:Bind Text, Mode=OneWay}"
+                                <views:MarkdownView FileRequested="OnTranscriptFileRequested" Markdown="{x:Bind Text, Mode=OneWay}"
                                     Visibility="{x:Bind local:Ui.Show(IsThought)}" />
                                 <StackPanel Spacing="2" Visibility="{x:Bind local:Ui.Show(IsTool)}">
                                     <Button Padding="0,5,8,5" Command="{x:Bind ToggleDetailsCommand, Mode=OneWay}" Style="{StaticResource QuietButtonStyle}">
-                                        <TextBlock FontFamily="{StaticResource FontSans}" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource HermesTextBright}"
-                                                   Text="{x:Bind DetailsTitle, Mode=OneWay}" TextWrapping="Wrap" />
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <TextBlock FontFamily="{StaticResource FontSans}" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource HermesTextBright}"
+                                                       Text="{x:Bind DetailsTitle, Mode=OneWay}" TextWrapping="Wrap" />
+                                            <TextBlock FontSize="12" Foreground="{StaticResource HermesTextDim}"
+                                                       VerticalAlignment="Center" Text="{x:Bind ToolStatus, Mode=OneWay}" />
+                                        </StackPanel>
                                     </Button>
                                     <StackPanel x:Name="ToolBody" x:Load="{x:Bind DetailsExpanded, Mode=OneWay}" Margin="16,3,0,4">
                                         <ItemsControl ItemsSource="{x:Bind Lines, Mode=OneWay}">
@@ -164,10 +167,19 @@
                                                     <StackPanel Margin="0,0,0,9" Spacing="2">
                                                         <TextBlock FontFamily="{StaticResource FontSans}" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource HermesTextDim}"
                                                                    Visibility="{x:Bind local:Ui.Show(HasLabel)}" Text="{x:Bind Label}" />
-                                                        <TextBlock FontFamily="{StaticResource FontSans}" FontSize="13" FontWeight="Medium" LineHeight="19" Foreground="{StaticResource HermesText}"
-                                                                   IsTextSelectionEnabled="True" Text="{x:Bind Text}" TextWrapping="Wrap" />
-                                                        <TextBlock FontFamily="{StaticResource FontSans}" FontSize="12" FontWeight="Normal" LineHeight="18" Foreground="{StaticResource HermesTextDim}"
-                                                                   Visibility="{x:Bind local:Ui.Show(HasDetail)}" IsTextSelectionEnabled="True" Text="{x:Bind Detail}" TextWrapping="Wrap" />
+                                                        <views:MarkdownView FontFamily="{StaticResource FontSans}" FontSize="13" Foreground="{StaticResource HermesText}"
+                                                                   Visibility="{x:Bind local:Ui.Show(IsText)}" FileRequested="OnTranscriptFileRequested" PlainText="{x:Bind Text}" />
+                                                        <HyperlinkButton Content="{x:Bind Text}" Tag="{x:Bind}"
+                                                                         Visibility="{x:Bind local:Ui.Show(IsFile)}" Click="OnStructuredFileClick" />
+                                                        <Button Content="Copy prompt" Tag="{x:Bind FullText}" Click="OnCopyToolText"
+                                                                Visibility="{x:Bind local:Ui.Show(IsPrompt)}" Style="{StaticResource QuietButtonStyle}" />
+                                                        <Expander Header="{x:Bind FullTextLabel}" Visibility="{x:Bind local:Ui.Show(HasFullText)}"
+                                                                  HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                                                            <views:MarkdownView FontSize="13" FontFamily="{StaticResource FontSans}"
+                                                                                FileRequested="OnTranscriptFileRequested" PlainText="{x:Bind FullText}" />
+                                                        </Expander>
+                                                        <views:MarkdownView FontFamily="{StaticResource FontSans}" FontSize="12" Foreground="{StaticResource HermesTextDim}"
+                                                                   Visibility="{x:Bind local:Ui.Show(HasDetail)}" FileRequested="OnTranscriptFileRequested" PlainText="{x:Bind Detail}" />
                                                     </StackPanel>
                                                 </DataTemplate>
                                             </ItemsControl.ItemTemplate>
@@ -178,9 +190,9 @@
                                         <StackPanel x:Name="RawToolData" x:Load="{x:Bind ShowAllDetails, Mode=OneWay}" Spacing="6" Margin="0,6,0,0">
                                             <TextBlock FontSize="12" Foreground="{StaticResource HermesTextDim}" Text="{x:Bind Name}" IsTextSelectionEnabled="True" TextWrapping="Wrap" />
                                             <TextBlock FontFamily="Cascadia Mono, Consolas" FontSize="12" Foreground="{StaticResource HermesTextDim}"
-                                                       IsTextSelectionEnabled="True" Text="{x:Bind Text, Mode=OneWay}" TextWrapping="Wrap" />
+                                                       IsTextSelectionEnabled="True" Text="{x:Bind RawArguments, Mode=OneWay}" TextWrapping="Wrap" />
                                             <TextBlock FontFamily="Cascadia Mono, Consolas" FontSize="12" Foreground="{StaticResource HermesTextDim}"
-                                                       IsTextSelectionEnabled="True" Text="{x:Bind Result, Mode=OneWay}" TextWrapping="Wrap" />
+                                                       IsTextSelectionEnabled="True" Text="{x:Bind RawResult, Mode=OneWay}" TextWrapping="Wrap" />
                                         </StackPanel>
                                     </StackPanel>
                                 </StackPanel>
@@ -281,14 +293,13 @@
                             TextWrapping="Wrap" />
                     </StackPanel>
                 </Button>
-                <TextBlock
+                <views:MarkdownView
                     Margin="18,0,0,0"
                     FontFamily="{StaticResource FontSans}"
                     FontSize="12"
                     Foreground="{StaticResource HermesTextDim}"
-                    IsTextSelectionEnabled="True"
-                    Text="{x:Bind Detail}"
-                    TextWrapping="Wrap"
+                    FileRequested="OnTranscriptFileRequested"
+                    PlainText="{x:Bind Detail}"
                     Visibility="{x:Bind local:Ui.Show(IsExpanded), Mode=OneWay}" />
             </StackPanel>
         </DataTemplate>

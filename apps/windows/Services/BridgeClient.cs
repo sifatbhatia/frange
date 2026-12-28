@@ -136,6 +136,16 @@ public sealed class BridgeClient
     public Task<JsonNode> OpenThreadAsync(string sessionId, bool statusOnly = false, CancellationToken ct = default) =>
         SendAsync(HttpMethod.Post, "/api/threads/open", new JsonObject { ["sessionId"] = sessionId, ["lazyTools"] = true, ["statusOnly"] = statusOnly }, ct);
 
+    public Task<JsonNode> ReadFileAsync(Models.SmartSegment file, string threadId, CancellationToken ct) =>
+        SendAsync(HttpMethod.Post, "/api/files/read", new JsonObject
+        {
+            ["path"] = file.Path,
+            ["threadId"] = threadId,
+            ["line"] = file.Line,
+            ["endLine"] = file.EndLine,
+            ["column"] = file.Column,
+        }, ct);
+
     /// <summary>One tool output a history marked contentPending; null when the bridge no longer has it.</summary>
     public async Task<string?> ToolResultAsync(string sessionId, string toolCallId, CancellationToken ct = default)
     {

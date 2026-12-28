@@ -51,6 +51,39 @@ public sealed partial class ChatPage : Page
         if (ViewModel == vm && vm.IsTerminal && thread == vm.ThreadId && sender == AgentTerminal)
             vm.Error = "Could not open the terminal. Check the Interfrange bridge on your PC.";
     }
+    private Views.FileViewer? _fileViewer;
+
+    private void OnTranscriptFileRequested(Views.MarkdownView sender, SmartSegment file) => OpenTranscriptFile(file);
+
+    private void OnStructuredFileClick(object sender, RoutedEventArgs args)
+    {
+        if (sender is HyperlinkButton { Tag: ToolLine { IsFile: true } row })
+            OpenTranscriptFile(new SmartSegment("file", row.Text, Path: row.FilePath, Line: row.Line, EndLine: row.EndLine));
+    }
+
+    private void OnCopyToolText(object sender, RoutedEventArgs args)
+    {
+        if (sender is not Button { Tag: string text }) return;
+        var data = new DataPackage();
+        data.SetText(text);
+        Clipboard.SetContent(data);
+    }
+
+    private async void OpenTranscriptFile(SmartSegment file)
+    {
+        if (_fileViewer is not null || ViewModel is not { IsOpening: false } vm) return;
+        var viewer = new Views.FileViewer(XamlRoot, file);
+        _fileViewer = viewer;
+        try
+        {
+            await viewer.ShowAsync(vm.Bridge, vm.ThreadId);
+        }
+        finally
+        {
+            _fileViewer = null;
+        }
+    }
+
     private const double WideBreakpoint = 900;
 
     public ChatViewModel ViewModel { get; private set; } = null!;
@@ -150,6 +183,7 @@ public sealed partial class ChatPage : Page
         };
         ViewModel.SessionChanged += id =>
         {
+            _fileViewer?.Hide();
             App.ActiveThreadId = id;
             // A Hermes/agent conversation and a room are mutually exclusive occupants of the main pane.
             CloseRoomSurface();
@@ -308,6 +342,12 @@ public sealed partial class ChatPage : Page
     /// <summary>Esc stops a running reply. When nothing is running it is left alone so dialogs and menus keep their Esc.</summary>
     private void OnStopAccelerator(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
     {
+        if (_fileViewer is not null)
+        {
+            args.Handled = true;
+            _fileViewer.Hide();
+            return;
+        }
         // Escape leaves search first; it must not stop a reply the user was still reading.
         if (SearchBox.FocusState != FocusState.Unfocused)
         {

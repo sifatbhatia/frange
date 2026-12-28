@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -17,6 +18,9 @@ public sealed record ToolLine(
     public bool HasLabel => Label.Length != 0;
     public bool HasFullText => FullText.Length > Text.Length;
     public bool IsFile => FilePath.Length != 0;
+    public bool IsText => !IsFile;
+    public bool IsPrompt => Kind == "prompt";
+    public string FullTextLabel => IsPrompt ? "Show full prompt" : "Show full " + Label.ToLowerInvariant();
 }
 
 /// <summary>Read-only formatted tool presentation. Keeps wire text on WorkEntry for raw inspection and copying.</summary>
@@ -103,6 +107,42 @@ internal static class ToolPresentation
     private static string Excerpt(string text) =>
         Clip(Regex.Replace(Regex.Replace(Clip(text, 800), @"(?m)^\s*#{1,6} +", ""), @"\s+", " ").Trim());
 
+    public static string RedactedDetails(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return "";
+        try
+        {
+            var value = JsonNode.Parse(text);
+            Redact(value);
+            return value?.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) ?? "null";
+        }
+        catch (JsonException)
+        {
+            return "Structured details are unavailable.";
+        }
+    }
+
+    private static void Redact(JsonNode? node)
+    {
+        if (node is JsonObject obj)
+        {
+            foreach (var (key, value) in obj.ToArray())
+            {
+                if (SecretKeyRe.IsMatch(key)) obj[key] = "[REDACTED]";
+                else Redact(value);
+            }
+        }
+        else if (node is JsonArray array)
+            foreach (var item in array) Redact(item);
+    }
+
+    public static bool Failed(string? result)
+    {
+        var (output, _, fallback) = Parse(result);
+        return Field(output, "success").ValueKind == JsonValueKind.False ||
+            Read(output, fallback, "error").Length > 0;
+    }
+
     public static IReadOnlyList<ToolLine> Lines(string name, string args, string? result)
     {
         var key = name.StartsWith("hermes_", StringComparison.Ordinal) ? name[7..] : name;
@@ -111,7 +151,7 @@ internal static class ToolPresentation
         var rows = new List<ToolLine>();
         var error = Read(output, outputFallback, "error");
         if (Field(output, "success").ValueKind == JsonValueKind.False || error.Length > 0)
-            return [new(error.Length > 0 ? Clip(error) : "Tool reported a failure", Clip(args), Label: "Error", Kind: "error")];
+            return [new(error.Length > 0 ? Clip(error) : "Tool reported a failure", Label: "Error", Kind: "error")];
 
         if (key is "image_generate" or "generate_image" or "create_image")
         {
@@ -129,7 +169,7 @@ internal static class ToolPresentation
             var rawPrompt = ReadRaw(input, inputFallback, "prompt");
             if (rawPrompt.Trim().Length > 0)
             {
-                var decoded = DecodeEscapedOnce(rawPrompt).Trim();
+                var decoded = DecodeEscapedOnce(rawPrompt);
                 rows.Add(new(Clip(decoded, 220), Label: "Prompt", FullText: decoded, Kind: "prompt"));
             }
             var refsEl = Field(input, "references");
@@ -137,8 +177,17 @@ internal static class ToolPresentation
             if (refsEl.ValueKind != JsonValueKind.Array) refsEl = Field(input, "images");
             if (refsEl.ValueKind == JsonValueKind.Array && refsEl.GetArrayLength() > 0)
             {
-                var count = refsEl.GetArrayLength();
-                rows.Add(new($"{count} image{(count == 1 ? "" : "s")}", Label: "References", Kind: "references"));
+                foreach (var reference in refsEl.EnumerateArray())
+                {
+                    var path = reference.ValueKind == JsonValueKind.String ? reference.GetString() : Read(reference, inputFallback, "path");
+                    if (string.IsNullOrWhiteSpace(path))
+                        rows.Add(new("Image reference", Label: "References"));
+                    else
+                    {
+                        var file = SmartLinks.Parse(path, allowBareFile: true) is [{ Kind: "file" }] ? path : "";
+                        rows.Add(new(path, Label: "References", FilePath: file));
+                    }
+                }
             }
             var outPath = Read(output, outputFallback, "image_path");
             if (outPath.Length == 0) outPath = Read(output, outputFallback, "path");
@@ -171,6 +220,26 @@ internal static class ToolPresentation
             if (cwd.Length > 0) rows.Add(new(cwd, Label: "Directory", Kind: "field"));
             if (ReadInt(output, "exit_code") is int exitCode) rows.Add(new(exitCode.ToString(), Label: "Exit status", Kind: "field"));
             if (rows.Count > 0) return rows;
+        }
+        else if (key is "search_files" or "grep")
+        {
+            var query = Read(input, inputFallback, "pattern");
+            if (query.Length == 0) query = Read(input, inputFallback, "query");
+            if (query.Length > 0) rows.Add(new(Clip(query), Label: "Query"));
+            var matches = Field(output, "matches");
+            if (matches.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var match in matches.EnumerateArray().Take(20))
+                {
+                    var path = Read(match, outputFallback, "path");
+                    if (path.Length == 0) path = Read(match, outputFallback, "file");
+                    if (path.Length == 0) continue;
+                    var number = ReadInt(match, "line") ?? ReadInt(match, "line_number");
+                    var label = number is int line ? $"{path}:{line}" : path;
+                    rows.Add(new(label, Clip(Read(match, outputFallback, "content")), FilePath: path, Line: number));
+                }
+                if (rows.Count > 0) return rows;
+            }
         }
         else if (key == "web_search")
         {
@@ -229,7 +298,7 @@ internal static class ToolPresentation
             {
                 var val = SecretKeyRe.IsMatch(prop.Name) ? "[REDACTED]"
                     : prop.Value.ValueKind == JsonValueKind.String ? Clip(DecodeEscapedOnce(prop.Value.GetString() ?? ""), 200)
-                    : prop.Value.GetRawText();
+                    : Clip(RedactedDetails(prop.Value.GetRawText()));
                 if (val.Length > 0) rows.Add(new(val, Label: prop.Name.Replace('_', ' ')));
             }
         }

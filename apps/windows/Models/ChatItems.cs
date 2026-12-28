@@ -138,10 +138,25 @@ public sealed partial class WorkEntry : ObservableObject
 
     public string DetailsTitle => $"{(DetailsExpanded ? "▾" : "▸")} {ToolPresentation.Title(ToolKey)}";
     private string ToolKey => Name.StartsWith("hermes_", StringComparison.Ordinal) ? Name[7..] : Name;
+    public string ToolStatus => !Done ? "Running" : ToolPresentation.Failed(Result) ? "Failed" : "Done";
+    public string RawArguments => ToolPresentation.RedactedDetails(Text);
+    public string RawResult => ToolPresentation.RedactedDetails(Result);
     public string MoreDetailsLabel => ShowAllDetails ? "Hide raw details" : "Show raw details";
     public IReadOnlyList<ToolLine> Lines => DetailsExpanded && IsTool ? ToolPresentation.Lines(ToolKey, Text, Result) : [];
-    partial void OnTextChanged(string value) { if (DetailsExpanded) OnPropertyChanged(nameof(Lines)); }
-    partial void OnResultChanged(string? value) { if (DetailsExpanded) OnPropertyChanged(nameof(Lines)); }
+    partial void OnTextChanged(string value)
+    {
+        if (DetailsExpanded) OnPropertyChanged(nameof(Lines));
+        if (ShowAllDetails) OnPropertyChanged(nameof(RawArguments));
+    }
+
+    partial void OnResultChanged(string? value)
+    {
+        if (DetailsExpanded) OnPropertyChanged(nameof(Lines));
+        if (ShowAllDetails) OnPropertyChanged(nameof(RawResult));
+        OnPropertyChanged(nameof(ToolStatus));
+    }
+
+    partial void OnDoneChanged(bool value) => OnPropertyChanged(nameof(ToolStatus));
     partial void OnDetailsExpandedChanged(bool value)
     {
         OnPropertyChanged(nameof(DetailsTitle));

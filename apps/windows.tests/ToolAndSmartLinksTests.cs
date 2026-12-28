@@ -9,7 +9,7 @@ public sealed class ToolAndSmartLinksTests
     public void ImageGenerate_FormatsAspectRatioPromptAndReferences()
     {
         var args = """{"aspect_ratio":"landscape","prompt":"WIDE HORIZONTAL LANDSCAPE comic panel, 3:2 aspect ratio\\nLine two","references":["a.png"]}""";
-        var result = """{"image_path":"C:\\Users\\sifat\\out.png"}""";
+        var result = """{"image_path":"C:\\Sample Project\\out.png"}""";
         Assert.Equal("Generate image", ToolPresentation.Title("image_generate"));
         var lines = ToolPresentation.Lines("hermes_image_generate", args, result);
         Assert.Equal("Aspect ratio", lines[0].Label);
@@ -17,9 +17,9 @@ public sealed class ToolAndSmartLinksTests
         Assert.Equal("Prompt", lines[1].Label);
         Assert.Contains("Line two", lines[1].FullText);
         Assert.Equal("References", lines[2].Label);
-        Assert.Equal("1 image", lines[2].Text);
+        Assert.Equal("a.png", lines[2].FilePath);
         Assert.Equal("Result", lines[3].Label);
-        Assert.Equal(@"C:\Users\sifat\out.png", lines[3].FilePath);
+        Assert.Equal(@"C:\Sample Project\out.png", lines[3].FilePath);
     }
 
     [Fact]
@@ -40,5 +40,45 @@ public sealed class ToolAndSmartLinksTests
         Assert.Single(urls);
         Assert.Equal("https://example.com/a", urls[0].Url);
         Assert.Equal(text, string.Concat(segs.Select(s => s.Text)));
+    }
+    [Theory]
+    [InlineData("See \"C:\\\\My Project Notes\\\\scene script.ts\":2.", @"C:\\My Project Notes\\scene script.ts", 2, null, null)]
+    [InlineData("See C:\\\\My Project Notes\\\\scene script.ts:2:4.", @"C:\\My Project Notes\\scene script.ts", 2, null, 4)]
+    [InlineData("See \"資料/ラフ 原稿.ts\"#L821-L874,", "資料/ラフ 原稿.ts", 821, 874, null)]
+    [InlineData("See src/資料.ts:5:3)", "src/資料.ts", 5, null, 3)]
+    [InlineData("See file:///C:/My%20Project/scene.ts#L2-L4.", "file:///C:/My%20Project/scene.ts", 2, 4, null)]
+    public void SmartLinks_PreservesPathLabelAndPosition(string text, string path, int line, int? endLine, int? column)
+    {
+        var segments = SmartLinks.Parse(text);
+        var file = Assert.Single(segments, segment => segment.Kind == "file");
+        Assert.Equal(path, file.Path);
+        Assert.Equal((line, endLine, column), (file.Line, file.EndLine, file.Column));
+        Assert.Equal(text, string.Concat(segments.Select(segment => segment.Text)));
+    }
+
+    [Fact]
+    public void SmartLinks_HandlesOverflowAndAvoidsUnrelatedText()
+    {
+        Assert.DoesNotContain(SmartLinks.Parse("""{"ratio":"3:2","time":"17:12:13","version":"v2.0","name":"example.com"}"""),
+            segment => segment.Kind == "file");
+        var segments = SmartLinks.Parse("src/scène.ts:999999999999999999999");
+        Assert.Null(Assert.Single(segments).Line);
+    }
+
+    [Fact]
+    public void ImageToolRowsKeepFullPromptAndProtectRawDetails()
+    {
+        var prompt = "WIDE HORIZONTAL LANDSCAPE comic panel, 3:2 aspect ratio\n\n" + new string('界', 350);
+        var entry = new WorkEntry { IsTool = true, CallId = "image-1", Name = "image_generate", DetailsExpanded = true };
+        entry.Text = """{"aspect_ratio":"landscape","prompt":""";
+        Assert.Equal("Landscape", Assert.Single(entry.Lines).Text);
+        Assert.Equal("Running", entry.ToolStatus);
+        entry.Text = System.Text.Json.JsonSerializer.Serialize(new { aspect_ratio = "landscape", prompt,
+            data = new { api_key = "synthetic-redaction-fixture" } });
+        Assert.Equal(prompt, entry.Lines.Single(line => line.IsPrompt).FullText);
+        Assert.DoesNotContain("synthetic-redaction-fixture", entry.RawArguments);
+        entry.Result = """{"success":false}""";
+        entry.Done = true;
+        Assert.Equal("Failed", entry.ToolStatus);
     }
 }
