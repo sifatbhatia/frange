@@ -3,6 +3,14 @@ param([Parameter(Mandatory)] [string] $FixturePath)
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true' -or !$env:RUNNER_TEMP) { throw 'A disposable GitHub Actions runner is required.' }
 Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes,System.Windows.Forms,System.Drawing
+Add-Type @"
+using System;
+using System.Runtime.InteropServices;
+public static class CandidatePointer {
+    [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+    [DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint dx, uint dy, uint data, UIntPtr extra);
+}
+"@
 
 function Wait-For([string] $label, [scriptblock] $find) {
     $deadline = [DateTime]::UtcNow.AddSeconds(30)
@@ -45,6 +53,28 @@ function Invoke-Element($element) {
     throw ('No accessibility action for ' + $element.Current.Name)
 }
 
+function Click-Element($element) {
+    $scroll = $null
+    if ($element.TryGetCurrentPattern([Windows.Automation.ScrollItemPattern]::Pattern, [ref]$scroll)) {
+        $scroll.ScrollIntoView()
+    }
+    $point = $element.GetClickablePoint()
+    if (![CandidatePointer]::SetCursorPos([int]$point.X, [int]$point.Y)) { throw 'Could not position the test-runner pointer.' }
+    [CandidatePointer]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)
+    [CandidatePointer]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+}
+
+function Open-FixtureHistory {
+    $toggle = Find-Element name '^Show sidebar$'
+    if ($toggle -and !$toggle.Current.IsOffscreen) { Invoke-Element $toggle }
+    $row = Wait-For 'visible history row' {
+        $item = Find-Element name '^Fixture history$'
+        if ($item -and !$item.Current.IsOffscreen) { $item }
+    }
+    Click-Element $row
+    $null = Wait-For 'fixture transcript' { Find-Element name '^Earlier fixture message 34' }
+}
+
 function Save-Window([string] $name) {
     $rect = $window.Current.BoundingRectangle
     if ($rect.Width -le 0 -or $rect.Height -le 0) { throw 'No drawable candidate window.' }
@@ -81,7 +111,7 @@ try {
                 [Windows.Automation.TreeScope]::Children, $condition)
         }
     }
-    Invoke-Element (Wait-For 'history row' { Find-Element name '^Fixture history$' })
+    Open-FixtureHistory
     $input = Wait-For 'composer' { Find-Element id Input }
     $input.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue('Synthetic reasoning test')
     Invoke-Element (Wait-For 'send button' { Find-Element id SendMessageButton })
@@ -95,7 +125,7 @@ try {
     $scrollPattern = $null
     if ($scroller) { $null = $scroller.TryGetCurrentPattern([Windows.Automation.ScrollPattern]::Pattern, [ref]$scrollPattern) }
     $position = if ($scrollPattern) { $scrollPattern.Current.VerticalScrollPercent }
-    Invoke-Element $link
+    Click-Element $link
     $file = Wait-For 'file contents' { Find-Element name '^File contents$' }
     $range = $file.GetCurrentPattern([Windows.Automation.TextPattern]::Pattern).DocumentRange
     $marked = $range.FindText('fixture target line', $false, $false)
@@ -112,12 +142,14 @@ try {
     Invoke-Element (Wait-For 'image card' { Find-Element name 'Generate image' })
     Invoke-Element (Wait-For 'full prompt disclosure' { Find-Element name '^Show full prompt$' })
     Invoke-Element (Wait-For 'copy full prompt' { Find-Element name '^Copy prompt$' })
-    $null = Wait-For 'exact clipboard contents' { if ((Get-Clipboard -Raw) -eq $fixture.prompt) { $true } }
+    $null = Wait-For 'exact clipboard contents' { if (((Get-Clipboard -Raw) -replace [char]13, '') -eq $fixture.prompt) { $true } }
     Write-Output 'Native Windows preview highlighted line 2 and copied the complete tool prompt.'
+    $toggle = Find-Element name '^Show sidebar$'
+    if ($toggle -and !$toggle.Current.IsOffscreen) { Invoke-Element $toggle }
     Invoke-Element (Wait-For 'new chat' { Find-Element id NewChatButton })
-    Invoke-Element (Wait-For 'reopen fixture history' { Find-Element name '^Fixture history$' })
-    Invoke-Element (Wait-For 'stored work fold' { Find-Element name '^Worked' })
-    Invoke-Element (Wait-For 'stored quoted file link' { Find-Element name $linkName })
+    Open-FixtureHistory
+    Invoke-Element (Wait-For 'stored work fold' { Find-Element name '^Thought for' })
+    Click-Element (Wait-For 'stored quoted file link' { Find-Element name $linkName })
     $null = Wait-For 'reopened file contents' { Find-Element name '^File contents$' }
     Save-Window 'candidate-reopened-history.png'
 } catch {
