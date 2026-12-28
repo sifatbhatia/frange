@@ -834,16 +834,9 @@ final class ChatModel {
         for attempt in 0..<8 {
             if attempt > 0 { try? await Task.sleep(for: .milliseconds(250)) }
             guard threadID == originatingThread else { return false }
-            let status: OpenResult?
-            switch destination {
-            case let .session(id, _):
-                status = try? await client.open(sessionId: id, statusOnly: true)
-            case let .bot(profile, _):
-                status = try? await client.openBot(profile: profile, statusOnly: true)
-            case let .agentThread(id, _, _):
-                status = try? await client.open(sessionId: id, statusOnly: true)
-            }
-            if let status, status.offlineFallback != true, status.running == false {
+            if let status = try? await fetch(destination, client: client, statusOnly: true),
+               status.offlineFallback != true,
+               status.running == false {
                 return true
             }
         }
