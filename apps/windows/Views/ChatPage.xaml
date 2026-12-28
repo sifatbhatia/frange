@@ -134,7 +134,8 @@
         <!-- The work Hermes did, folded into one line. -->
         <DataTemplate x:Key="WorkTemplate" x:DataType="models:WorkItem">
             <StackPanel Spacing="12">
-                <Button MinHeight="30" Padding="0,4,8,4" Command="{x:Bind ToggleCommand, Mode=OneWay}" Style="{StaticResource QuietButtonStyle}">
+                <Button MinHeight="30" Padding="0,4,8,4" Command="{x:Bind ToggleCommand, Mode=OneWay}" Style="{StaticResource QuietButtonStyle}"
+                        AutomationProperties.Name="{x:Bind Label, Mode=OneWay}">
                     <StackPanel Orientation="Horizontal" Spacing="10">
                         <TextBlock VerticalAlignment="Center" FontSize="14" MaxLines="1"
                                    Foreground="{StaticResource HermesTextDim}" Text="{x:Bind Label, Mode=OneWay}" />
@@ -152,7 +153,8 @@
                                 <views:MarkdownView FileRequested="OnTranscriptFileRequested" Markdown="{x:Bind Text, Mode=OneWay}"
                                     Visibility="{x:Bind local:Ui.Show(IsThought)}" />
                                 <StackPanel Spacing="2" Visibility="{x:Bind local:Ui.Show(IsTool)}">
-                                    <Button Padding="0,5,8,5" Command="{x:Bind ToggleDetailsCommand, Mode=OneWay}" Style="{StaticResource QuietButtonStyle}">
+                                    <Button Padding="0,5,8,5" Command="{x:Bind ToggleDetailsCommand, Mode=OneWay}" Style="{StaticResource QuietButtonStyle}"
+                                            AutomationProperties.Name="{x:Bind DetailsTitle, Mode=OneWay}">
                                         <StackPanel Orientation="Horizontal" Spacing="8">
                                             <TextBlock FontFamily="{StaticResource FontSans}" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource HermesTextBright}"
                                                        Text="{x:Bind DetailsTitle, Mode=OneWay}" TextWrapping="Wrap" />
@@ -174,6 +176,7 @@
                                                         <Button Content="Copy prompt" Tag="{x:Bind FullText}" Click="OnCopyToolText"
                                                                 Visibility="{x:Bind local:Ui.Show(IsPrompt)}" Style="{StaticResource QuietButtonStyle}" />
                                                         <Expander Header="{x:Bind FullTextLabel}" Visibility="{x:Bind local:Ui.Show(HasFullText)}"
+                                                                  AutomationProperties.Name="{x:Bind FullTextLabel}"
                                                                   HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
                                                             <views:MarkdownView FontSize="13" FontFamily="{StaticResource FontSans}"
                                                                                 FileRequested="OnTranscriptFileRequested" PlainText="{x:Bind FullText}" />

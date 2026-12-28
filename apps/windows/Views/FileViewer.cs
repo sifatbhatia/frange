@@ -159,7 +159,7 @@ internal sealed class FileViewer
             Height = Math.Max(70, _content.MaxHeight - 165),
         };
         AutomationProperties.SetName(editor, "File contents");
-        editor.Document.SetText(TextSetOptions.None, numbered.ToString());
+        AutomationProperties.SetAutomationId(editor, "FilePreviewEditor");
         var search = new TextBox { PlaceholderText = "Find in file", MinWidth = 110, MaxWidth = 220 };
         var next = new Button { Content = "Find next", IsEnabled = false };
         var copy = new Button { Content = truncated ? "Copy preview" : "Copy file" };
@@ -202,22 +202,36 @@ internal sealed class FileViewer
         _content.Children.Add(search);
         _content.Children.Add(tools);
         _content.Children.Add(feedback);
+        editor.Loaded += InitializeEditor;
         _content.Children.Add(editor);
 
-        if (_file.Line is not { } first) return;
-        if (first > lines.Length)
+        void InitializeEditor(object sender, RoutedEventArgs args)
         {
-            feedback.Text = $"Line {first} is outside the available preview.";
-            return;
+            editor.Loaded -= InitializeEditor;
+            try
+            {
+                var document = editor.Document;
+                document.SetText(TextSetOptions.None, numbered.ToString());
+                if (_file.Line is not { } first) return;
+                if (first < 1 || first > lines.Length)
+                {
+                    feedback.Text = $"Line {first} is outside the available preview.";
+                    return;
+                }
+                var last = Math.Clamp(_file.EndLine ?? first, first, lines.Length);
+                var lineStart = offsets[first - 1] - width - 2;
+                var lineEnd = offsets[last - 1] + lines[last - 1].Length;
+                var range = document.GetRange(lineStart, lineEnd);
+                range.CharacterFormat.BackgroundColor = Windows.UI.Color.FromArgb(255, 105, 76, 25);
+                range.CharacterFormat.ForegroundColor = Windows.UI.Color.FromArgb(255, 255, 244, 215);
+                var columnOffset = Math.Clamp((_file.Column ?? 1) - 1, 0, lines[first - 1].Length);
+                var anchor = offsets[first - 1] + columnOffset;
+                document.GetRange(anchor, anchor).ScrollIntoView(PointOptions.Start);
+            }
+            catch (Exception error) when (error is InvalidOperationException or System.Runtime.InteropServices.COMException)
+            {
+                feedback.Text = "The file could not be displayed in the preview.";
+            }
         }
-        var last = Math.Clamp(_file.EndLine ?? first, first, lines.Length);
-        var lineStart = offsets[first - 1] - width - 2;
-        var lineEnd = offsets[last - 1] + lines[last - 1].Length;
-        var range = editor.Document.GetRange(lineStart, lineEnd);
-        range.CharacterFormat.BackgroundColor = Windows.UI.Color.FromArgb(255, 105, 76, 25);
-        range.CharacterFormat.ForegroundColor = Windows.UI.Color.FromArgb(255, 255, 244, 215);
-        var columnOffset = Math.Clamp((_file.Column ?? 1) - 1, 0, lines[first - 1].Length);
-        var anchor = offsets[first - 1] + columnOffset;
-        editor.Loaded += (_, _) => editor.Document.GetRange(anchor, anchor).ScrollIntoView(PointOptions.Start);
     }
 }

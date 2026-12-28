@@ -113,6 +113,23 @@ function Save-Window([string] $name) {
     } finally { $graphics.Dispose(); $bitmap.Dispose() }
 }
 
+function Test-HighlightPixels($editor) {
+    $rect = $editor.Current.BoundingRectangle
+    if ($rect.Width -le 0 -or $rect.Height -le 0) { return $false }
+    $bitmap = New-Object Drawing.Bitmap([int]$rect.Width, [int]$rect.Height)
+    $graphics = [Drawing.Graphics]::FromImage($bitmap)
+    try {
+        $graphics.CopyFromScreen([int]$rect.X, [int]$rect.Y, 0, 0, $bitmap.Size)
+        for ($y = 0; $y -lt $bitmap.Height; $y += 2) {
+            for ($x = 0; $x -lt $bitmap.Width; $x += 2) {
+                $pixel = $bitmap.GetPixel($x, $y)
+                if ($pixel.R -eq 105 -and $pixel.G -eq 76 -and $pixel.B -eq 25) { return $true }
+            }
+        }
+        return $false
+    } finally { $graphics.Dispose(); $bitmap.Dispose() }
+}
+
 $fixture = Wait-For 'local fixture' { if (Test-Path $FixturePath) { Get-Content $FixturePath -Raw | ConvertFrom-Json } }
 $package = Get-AppxPackage -Name Frange.App
 if (!$package) { throw 'Candidate is absent.' }
@@ -152,22 +169,38 @@ try {
     $scrollPattern = $null
     if ($scroller) { $null = $scroller.TryGetCurrentPattern([Windows.Automation.ScrollPattern]::Pattern, [ref]$scrollPattern) }
     $position = if ($scrollPattern) { $scrollPattern.Current.VerticalScrollPercent }
+    $beforeLinkTop = $link.Current.BoundingRectangle.Top
     Click-Element $link
-    $file = Wait-For 'file contents' { Find-Element name '^File contents$' }
-    $range = $file.GetCurrentPattern([Windows.Automation.TextPattern]::Pattern).DocumentRange
+    $file = Wait-For 'file contents' { Find-Element id FilePreviewEditor }
+    $range = Wait-For 'rendered fixture lines' {
+        $text = $null
+        if ($file.TryGetCurrentPattern([Windows.Automation.TextPattern]::Pattern, [ref]$text)) {
+            $document = $text.DocumentRange
+            if ($document.FindText('fixture target line', $false, $false)) { $document }
+        }
+    }
     $marked = $range.FindText('fixture target line', $false, $false)
     $first = $range.FindText('alpha', $false, $false)
     if (!$marked -or !$first) { throw 'Opened preview did not contain the fixture lines.' }
     $background = [Windows.Automation.TextPattern]::BackgroundColorAttribute
-    if ($marked.GetAttributeValue($background) -eq $first.GetAttributeValue($background)) { throw 'Line 2 is not highlighted.' }
+    if ($marked.GetAttributeValue($background) -eq $first.GetAttributeValue($background)) {
+        $null = Wait-For 'visible line highlight' { if (Test-HighlightPixels $file) { $true } }
+    }
     Save-Window 'candidate-line-2.png'
     Invoke-Element (Wait-For 'close preview' { Find-PreviewClose })
     if ($scrollPattern -and [Math]::Abs($scrollPattern.Current.VerticalScrollPercent - $position) -gt 0.1) {
         throw 'Closing the viewer moved the transcript.'
     }
-    if ($scrollPattern) { Write-Output 'Closing the preview preserved the transcript scroll position.' }
+    if (!$scrollPattern) {
+        $restored = Wait-For 'visible transcript link after closing' { Find-Element name $linkName }
+        if ([Math]::Abs($restored.Current.BoundingRectangle.Top - $beforeLinkTop) -gt 2) {
+            throw 'Closing the viewer moved the transcript link.'
+        }
+    }
+    Write-Output 'Closing the preview preserved the transcript scroll position.'
     Invoke-Element (Wait-For 'image card' { Find-Element name 'Generate image' })
     Invoke-Element (Wait-For 'full prompt disclosure' { Find-Element name '^Show full prompt$' })
+    $null = Wait-For 'expanded prompt ending' { Find-Element name 'End of prompt\.' }
     Invoke-Element (Wait-For 'copy full prompt' { Find-Element name '^Copy prompt$' })
     $null = Wait-For 'exact clipboard contents' { if (((Get-Clipboard -Raw) -replace [char]13, '') -eq $fixture.prompt) { $true } }
     Write-Output 'Native Windows preview highlighted line 2 and copied the complete tool prompt.'
@@ -177,7 +210,7 @@ try {
     Open-FixtureHistory
     Invoke-Element (Wait-For 'stored work fold' { Find-Element name '^Thought\b' })
     Click-Element (Wait-For 'stored quoted file link' { Find-Element name $linkName })
-    $null = Wait-For 'reopened file contents' { Find-Element name '^File contents$' }
+    $null = Wait-For 'reopened file contents' { Find-Element id FilePreviewEditor }
     Save-Window 'candidate-reopened-history.png'
 } catch {
     if ($window) { try { Save-Window 'candidate-ui-failure.png' } catch { } }
