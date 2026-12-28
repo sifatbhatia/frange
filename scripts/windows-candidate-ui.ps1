@@ -58,8 +58,21 @@ function Click-Element($element) {
     if ($element.TryGetCurrentPattern([Windows.Automation.ScrollItemPattern]::Pattern, [ref]$scroll)) {
         $scroll.ScrollIntoView()
     }
-    $point = $element.GetClickablePoint()
-    if (![CandidatePointer]::SetCursorPos([int]$point.X, [int]$point.Y)) { throw 'Could not position the test-runner pointer.' }
+    # TextBlock descendants of a clickable WinUI ListViewItem can have a
+    # bounding rectangle without being given a clickable point by UIA.
+    try {
+        $point = $element.GetClickablePoint()
+        $x = $point.X
+        $y = $point.Y
+    } catch {
+        if ($_.Exception.InnerException -isnot [System.Windows.Automation.NoClickablePointException] -and
+            $_.Exception -isnot [System.Windows.Automation.NoClickablePointException]) { throw }
+        $rect = $element.Current.BoundingRectangle
+        if ($rect.IsEmpty -or $rect.Width -le 0 -or $rect.Height -le 0) { throw }
+        $x = $rect.Left + $rect.Width / 2
+        $y = $rect.Top + $rect.Height / 2
+    }
+    if (![CandidatePointer]::SetCursorPos([int]$x, [int]$y)) { throw 'Could not position the test-runner pointer.' }
     [CandidatePointer]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)
     [CandidatePointer]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
 }
