@@ -19,8 +19,11 @@ function Wait-For([string] $label, [scriptblock] $find) {
             $value = & $find
             if ($value) { return $value }
         } catch {
-            if ($_.Exception -isnot [Windows.Automation.ElementNotAvailableException] -and
-                $_.Exception.InnerException -isnot [Windows.Automation.ElementNotAvailableException]) { throw }
+            $errorType = $_.Exception
+            while ($errorType.InnerException) { $errorType = $errorType.InnerException }
+            if ($errorType -isnot [Windows.Automation.ElementNotAvailableException] -and
+                !($errorType -is [System.Runtime.InteropServices.COMException] -and
+                  $errorType.HResult -eq -2147418113)) { throw }
         }
         Start-Sleep -Milliseconds 250
     } while ([DateTime]::UtcNow -lt $deadline)
@@ -34,10 +37,15 @@ function Get-WindowElements {
 }
 
 function Find-Element($kind, [string] $pattern) {
+    if ($kind -eq 'id') {
+        $root = [Windows.Automation.AutomationElement]::FromHandle($windowHandle)
+        $condition = New-Object Windows.Automation.PropertyCondition(
+            ([Windows.Automation.AutomationElement]::AutomationIdProperty), $pattern)
+        return $root.FindFirst([Windows.Automation.TreeScope]::Descendants, $condition)
+    }
     $all = @(Get-WindowElements)
     $fallback = $null
     foreach ($element in $all) {
-        if ($kind -eq 'id' -and $element.Current.AutomationId -eq $pattern) { return $element }
         if ($kind -eq 'name' -and $element.Current.Name -match $pattern) {
             $action = $null
             if ($element.TryGetCurrentPattern([Windows.Automation.InvokePattern]::Pattern, [ref]$action)) { return $element }
@@ -185,21 +193,11 @@ try {
     $beforeLinkTop = $link.Current.BoundingRectangle.Top
     Click-Element $link
     Write-Output 'Clicked the streamed quoted path.'
-    $file = Wait-For 'file contents' { Find-Element id FilePreviewEditor }
-    $range = Wait-For 'rendered fixture lines' {
-        $text = $null
-        if ($file.TryGetCurrentPattern([Windows.Automation.TextPattern]::Pattern, [ref]$text)) {
-            $document = $text.DocumentRange
-            if ($document.FindText('fixture target line', $false, $false)) { $document }
-        }
+    $mark = Wait-For 'highlighted fixture line' { Find-Element id FilePreviewHighlight }
+    if ($mark.Current.Name -notmatch '^\s*2\s+fixture target line$') {
+        throw "The highlighted line was '$($mark.Current.Name)'."
     }
-    $marked = $range.FindText('fixture target line', $false, $false)
-    $first = $range.FindText('alpha', $false, $false)
-    if (!$marked -or !$first) { throw 'Opened preview did not contain the fixture lines.' }
-    $background = [Windows.Automation.TextPattern]::BackgroundColorAttribute
-    if ($marked.GetAttributeValue($background) -eq $first.GetAttributeValue($background)) {
-        $null = Wait-For 'visible line highlight' { if (Test-HighlightPixels $file) { $true } }
-    }
+    $null = Wait-For 'visible line highlight' { if (Test-HighlightPixels $mark) { $true } }
     Save-Window 'candidate-line-2.png'
     Write-Output 'Verified the native preview and line 2 highlight.'
     Invoke-Element (Wait-For 'close preview' { Find-PreviewClose })
@@ -225,7 +223,7 @@ try {
     Open-FixtureHistory
     Invoke-Element (Wait-For 'stored work fold' { Find-Element name '^Thought\b' })
     Click-Element (Wait-For 'stored quoted file link' { Find-Element name $linkName })
-    $null = Wait-For 'reopened file contents' { Find-Element id FilePreviewEditor }
+    $null = Wait-For 'reopened highlighted contents' { Find-Element id FilePreviewHighlight }
     Save-Window 'candidate-reopened-history.png'
 } catch {
     if ($window) { try { Save-Window 'candidate-ui-failure.png' } catch { } }

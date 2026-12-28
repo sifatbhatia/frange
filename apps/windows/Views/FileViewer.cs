@@ -4,11 +4,9 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
-using System.Text;
 using System.Text.Json.Nodes;
 using Windows.ApplicationModel.DataTransfer;
 using Windows.Media.Core;
-using Microsoft.UI.Text;
 
 namespace Hermes.Views;
 
@@ -140,26 +138,19 @@ internal sealed class FileViewer
         var normalized = content.Replace("\r\n", "\n").Replace('\r', '\n');
         var lines = normalized.Split('\n');
         if (lines.Length > 1 && lines[^1].Length == 0) lines = lines[..^1];
-        var offsets = new int[lines.Length];
-        var numbered = new StringBuilder();
         var width = lines.Length.ToString().Length;
-        for (var i = 0; i < lines.Length; i++)
+        var numbered = lines.Select((line, index) => $"{(index + 1).ToString().PadLeft(width)}  {line}").ToArray();
+        var blocks = new StackPanel();
+        var viewer = new ScrollViewer
         {
-            if (i > 0) numbered.Append('\r');
-            numbered.Append((i + 1).ToString().PadLeft(width)).Append("  ");
-            offsets[i] = numbered.Length;
-            numbered.Append(lines[i]);
-        }
-        var editor = new RichEditBox
-        {
-            IsReadOnly = true,
-            IsSpellCheckEnabled = false,
-            FontFamily = new FontFamily("Cascadia Mono, Consolas"),
-            TextWrapping = TextWrapping.NoWrap,
-            Height = Math.Max(70, _content.MaxHeight - 165),
+            Content = blocks,
+            MaxHeight = Math.Max(70, _content.MaxHeight - 165),
+            HorizontalScrollMode = ScrollMode.Enabled,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
         };
-        AutomationProperties.SetName(editor, "File contents");
-        AutomationProperties.SetAutomationId(editor, "FilePreviewEditor");
+        AutomationProperties.SetName(viewer, "File contents");
+        AutomationProperties.SetAutomationId(viewer, "FilePreviewEditor");
         var search = new TextBox { PlaceholderText = "Find in file", MinWidth = 110, MaxWidth = 220 };
         var next = new Button { Content = "Find next", IsEnabled = false };
         var copy = new Button { Content = truncated ? "Copy preview" : "Copy file" };
@@ -167,6 +158,11 @@ internal sealed class FileViewer
         var feedback = new TextBlock { Text = truncated ? "The host returned a truncated preview." : "", TextWrapping = TextWrapping.Wrap };
 
         var startAt = 0;
+        var target = _file.Line is >= 1 && _file.Line <= lines.Length ? _file.Line : null;
+        var lastTarget = target is { } first ? Math.Clamp(_file.EndLine ?? first, first, lines.Length) : 0;
+        Render(target, lastTarget);
+        if (_file.Line.HasValue && !target.HasValue)
+            feedback.Text = $"Line {_file.Line.Value} is outside the available preview.";
         search.TextChanged += (_, _) => { startAt = 0; next.IsEnabled = search.Text.Length > 0; };
         void FindNext()
         {
@@ -174,13 +170,9 @@ internal sealed class FileViewer
             for (var i = 0; i <= lines.Length; i++)
             {
                 var row = (startAt + i) % lines.Length;
-                var at = lines[row].IndexOf(search.Text, StringComparison.OrdinalIgnoreCase);
-                if (at < 0) continue;
+                if (!lines[row].Contains(search.Text, StringComparison.OrdinalIgnoreCase)) continue;
                 startAt = (row + 1) % lines.Length;
-                var position = offsets[row] + at;
-                var match = editor.Document.GetRange(position, position + search.Text.Length);
-                match.ScrollIntoView(PointOptions.Start);
-                editor.Document.Selection.SetRange(match.StartPosition, match.EndPosition);
+                Render(row + 1, row + 1);
                 feedback.Text = $"Match on line {row + 1}.";
                 return;
             }
@@ -202,36 +194,40 @@ internal sealed class FileViewer
         _content.Children.Add(search);
         _content.Children.Add(tools);
         _content.Children.Add(feedback);
-        editor.Loaded += InitializeEditor;
-        _content.Children.Add(editor);
+        _content.Children.Add(viewer);
 
-        void InitializeEditor(object sender, RoutedEventArgs args)
+        TextBlock MakeText(IEnumerable<string> section) => new()
         {
-            editor.Loaded -= InitializeEditor;
-            try
+            Text = string.Join('\n', section),
+            FontFamily = new FontFamily("Cascadia Mono"),
+            IsTextSelectionEnabled = true,
+            TextWrapping = TextWrapping.NoWrap,
+        };
+
+        void Render(int? start, int end)
+        {
+            blocks.Children.Clear();
+            if (start is not { } line)
             {
-                var document = editor.Document;
-                document.SetText(TextSetOptions.None, numbered.ToString());
-                if (_file.Line is not { } first) return;
-                if (first < 1 || first > lines.Length)
-                {
-                    feedback.Text = $"Line {first} is outside the available preview.";
-                    return;
-                }
-                var last = Math.Clamp(_file.EndLine ?? first, first, lines.Length);
-                var lineStart = offsets[first - 1] - width - 2;
-                var lineEnd = offsets[last - 1] + lines[last - 1].Length;
-                var range = document.GetRange(lineStart, lineEnd);
-                range.CharacterFormat.BackgroundColor = Windows.UI.Color.FromArgb(255, 105, 76, 25);
-                range.CharacterFormat.ForegroundColor = Windows.UI.Color.FromArgb(255, 255, 244, 215);
-                var columnOffset = Math.Clamp((_file.Column ?? 1) - 1, 0, lines[first - 1].Length);
-                var anchor = offsets[first - 1] + columnOffset;
-                document.GetRange(anchor, anchor).ScrollIntoView(PointOptions.Start);
+                blocks.Children.Add(MakeText(numbered));
+                return;
             }
-            catch (Exception error) when (error is InvalidOperationException or System.Runtime.InteropServices.COMException)
+            if (line > 1) blocks.Children.Add(MakeText(numbered[..(line - 1)]));
+            var selected = MakeText(numbered[(line - 1)..end]);
+            selected.Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 255, 244, 215));
+            AutomationProperties.SetAutomationId(selected, "FilePreviewHighlight");
+            var highlight = new Border
             {
-                feedback.Text = "The file could not be displayed in the preview.";
-            }
+                Background = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 105, 76, 25)),
+                Child = selected,
+            };
+            highlight.Loaded += (_, _) => highlight.StartBringIntoView(new BringIntoViewOptions
+            {
+                AnimationDesired = false,
+                VerticalAlignmentRatio = 0,
+            });
+            blocks.Children.Add(highlight);
+            if (end < numbered.Length) blocks.Children.Add(MakeText(numbered[end..]));
         }
     }
 }
