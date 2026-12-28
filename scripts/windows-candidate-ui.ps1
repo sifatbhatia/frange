@@ -15,15 +15,26 @@ public static class CandidatePointer {
 function Wait-For([string] $label, [scriptblock] $find) {
     $deadline = [DateTime]::UtcNow.AddSeconds(30)
     do {
-        $value = & $find
-        if ($value) { return $value }
+        try {
+            $value = & $find
+            if ($value) { return $value }
+        } catch {
+            if ($_.Exception -isnot [Windows.Automation.ElementNotAvailableException] -and
+                $_.Exception.InnerException -isnot [Windows.Automation.ElementNotAvailableException]) { throw }
+        }
         Start-Sleep -Milliseconds 250
     } while ([DateTime]::UtcNow -lt $deadline)
     throw "Timed out waiting for $label"
 }
 
+function Get-WindowElements {
+    if ($appProcess.HasExited) { throw 'The installed app exited during the UI check.' }
+    $root = [Windows.Automation.AutomationElement]::FromHandle($windowHandle)
+    $root.FindAll([Windows.Automation.TreeScope]::Descendants, [Windows.Automation.Condition]::TrueCondition)
+}
+
 function Find-Element($kind, [string] $pattern) {
-    $all = $window.FindAll([Windows.Automation.TreeScope]::Descendants, [Windows.Automation.Condition]::TrueCondition)
+    $all = @(Get-WindowElements)
     $fallback = $null
     foreach ($element in $all) {
         if ($kind -eq 'id' -and $element.Current.AutomationId -eq $pattern) { return $element }
@@ -37,7 +48,7 @@ function Find-Element($kind, [string] $pattern) {
 }
 
 function Find-PreviewClose {
-    $all = $window.FindAll([Windows.Automation.TreeScope]::Descendants, [Windows.Automation.Condition]::TrueCondition)
+    $all = @(Get-WindowElements)
     for ($i = $all.Count - 1; $i -ge 0; $i--) {
         $element = $all[$i]
         if ($element.Current.Name -eq 'Close' -and !$element.Current.IsOffscreen) { return $element }
@@ -155,7 +166,9 @@ try {
                 [Windows.Automation.TreeScope]::Children, $condition)
         }
     }
+    $windowHandle = [IntPtr]$window.Current.NativeWindowHandle
     Open-FixtureHistory
+    Write-Output 'Opened the synthetic conversation in the installed app.'
     $input = Wait-For 'composer' { Find-Element id Input }
     $input.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue('Synthetic reasoning test')
     Invoke-Element (Wait-For 'send button' { Find-Element id SendMessageButton })
@@ -171,6 +184,7 @@ try {
     $position = if ($scrollPattern) { $scrollPattern.Current.VerticalScrollPercent }
     $beforeLinkTop = $link.Current.BoundingRectangle.Top
     Click-Element $link
+    Write-Output 'Clicked the streamed quoted path.'
     $file = Wait-For 'file contents' { Find-Element id FilePreviewEditor }
     $range = Wait-For 'rendered fixture lines' {
         $text = $null
@@ -187,6 +201,7 @@ try {
         $null = Wait-For 'visible line highlight' { if (Test-HighlightPixels $file) { $true } }
     }
     Save-Window 'candidate-line-2.png'
+    Write-Output 'Verified the native preview and line 2 highlight.'
     Invoke-Element (Wait-For 'close preview' { Find-PreviewClose })
     if ($scrollPattern -and [Math]::Abs($scrollPattern.Current.VerticalScrollPercent - $position) -gt 0.1) {
         throw 'Closing the viewer moved the transcript.'
