@@ -140,7 +140,10 @@ jobs:
           xcrun simctl launch --terminate-running-process "$device" "$bundle" --fixture-chat
           for stage in approval passed; do
             for attempt in {1..45}; do
-              test ! -f "$docs/failed"
+              if test -f "$docs/failed"; then
+                cat "$docs/failed"
+                exit 1
+              fi
               if test -f "$docs/$stage"; then break; fi
               sleep 1
             done

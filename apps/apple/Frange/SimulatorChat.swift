@@ -20,7 +20,7 @@ struct SimulatorChat: View {
             do {
                 try await exerciseChat()
             } catch {
-                try? mark("failed")
+                try? Data(error.localizedDescription.utf8).write(to: URL.documentsDirectory.appending(path: "failed"))
             }
         }
     }
@@ -52,7 +52,7 @@ struct SimulatorChat: View {
             try await Task.sleep(for: .milliseconds(250))
         }
         guard chat.draft == "Check the attachment", chat.attachments.count == 1, chat.error != nil else {
-            throw BridgeFailure.invalidResponse
+            throw BridgeFailure.failed("The unacknowledged send did not restore its draft and attachment.")
         }
         await chat.send()
         for _ in 0..<120 {

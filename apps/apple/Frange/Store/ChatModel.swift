@@ -482,6 +482,7 @@ final class ChatModel {
     }
 
     func remove(_ attachment: Attachment) {
+        guard !completing else { return }
         uploadTasks[attachment.id]?.cancel()
         uploadTasks[attachment.id] = nil
         uploadStates[attachment.id] = nil
@@ -490,6 +491,7 @@ final class ChatModel {
 
     /// Retries a failed upload (chip tap).
     func retryUpload(_ attachment: Attachment) {
+        guard !completing else { return }
         queueUpload(attachment)
     }
 
@@ -519,7 +521,7 @@ final class ChatModel {
         }
     }
 
-    /// Waits for eager uploads bound to `originatingThread`; throws if any upload fails or the conversation changed.
+    /// Prepares the selected modes and waits for their receipts in the originating conversation.
     private func ensureUploaded(_ files: inout [Attachment], forThread originatingThread: String) async throws {
         for index in files.indices {
             let fileId = files[index].id
@@ -564,19 +566,22 @@ final class ChatModel {
         } else {
             let originatingThread = threadID
             var files = attachments
-            attachments = []
+            completing = true
+            defer { completing = false }
             do {
                 try await ensureUploaded(&files, forThread: originatingThread)
             } catch is CancellationError {
+                if threadID == originatingThread, draft.isEmpty { draft = text }
                 return
             } catch let failure {
                 guard threadID == originatingThread else { return }
-                attachments = files
                 if draft.isEmpty { draft = text }
                 self.error = BridgeFailure.friendly(failure, host: client.host)
                 return
             }
             guard threadID == originatingThread else { return }
+            let sending = Set(files.map(\.id))
+            attachments.removeAll { sending.contains($0.id) }
             startRun(text, files: files)
         }
     }
