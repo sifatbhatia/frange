@@ -434,6 +434,9 @@
                         Text="{x:Bind Name}"
                         TextTrimming="CharacterEllipsis" />
                     <TextBlock VerticalAlignment="Center" FontSize="12" Foreground="{StaticResource HermesTextDim}" Text="{x:Bind SizeText}" />
+                    <ToggleButton Content="Send original"
+                                  IsChecked="{x:Bind SendOriginal, Mode=TwoWay}"
+                                  ToolTipService.ToolTip="Auto prepares supported video locally. Turn this on to send the exact original bytes." />
                     <Button Click="OnRemoveAttachment" Padding="4" Style="{StaticResource QuietButtonStyle}">
                         <FontIcon FontSize="10" Foreground="{StaticResource HermesTextDim}" Glyph="&#xE711;" />
                     </Button>

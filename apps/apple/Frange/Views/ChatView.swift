@@ -111,14 +111,7 @@ struct ChatView: View {
                     let pickedFile = try await PickedMedia.load(from: item, index: idx)
                     try Task.checkCancellation()
                     guard model.threadID == thread else { return }
-                    if pickedFile.mimeType.hasPrefix("image/") {
-                        let prepared = await Task.detached {
-                            ImagePrep.prepare(name: pickedFile.name, mime: pickedFile.mimeType, data: pickedFile.data)
-                        }.value
-                        model.add(try Attachment.make(name: prepared.name, mimeType: prepared.mime, data: prepared.data))
-                    } else {
-                        model.add(try Attachment.make(name: pickedFile.name, mimeType: pickedFile.mimeType, data: pickedFile.data))
-                    }
+                    model.add(try Attachment.make(name: pickedFile.name, mimeType: pickedFile.mimeType, data: pickedFile.data))
                 } catch {
                     if !Task.isCancelled { model.error = BridgeFailure.friendly(error, host: model.bridgeHost) }
                 }
@@ -250,10 +243,17 @@ struct ChatView: View {
                                         .buttonStyle(InterfrangeAction())
                                         .accessibilityLabel("Remove \(file.name)")
                                 }
-                            case .ready:
-                                Button { model.remove(file) } label: { Label(file.name, systemImage: "xmark.circle") }
-                                    .buttonStyle(InterfrangeAction())
-                                    .accessibilityLabel("Remove \(file.name)")
+                            case .ready, .staged:
+                                HStack(spacing: 6) {
+                                    Button { model.remove(file) } label: { Label(file.name, systemImage: "xmark.circle") }
+                                        .buttonStyle(InterfrangeAction())
+                                        .accessibilityLabel("Remove \(file.name)")
+                                    Button(file.sendOriginal ? "Original" : "Auto") { model.toggleOriginal(file) }
+                                        .buttonStyle(InterfrangeAction())
+                                        .accessibilityLabel("Send original: \(file.name)")
+                                        .accessibilityAddTraits(file.sendOriginal ? .isSelected : [])
+                                        .disabled(model.completing || model.isRunning)
+                                }
                             }
                         }
                     }

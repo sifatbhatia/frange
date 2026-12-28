@@ -831,6 +831,7 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
     {
         var text = Draft.Trim();
         var files = Attachments.ToList();
+        var originalModes = files.Select(file => file.SendOriginal).ToArray();
         if (text.Length == 0 && files.Count == 0) return;
         // A redirect in flight owns the composer: a second Enter must not race its replacement turn.
         if (_redirecting || _stopping || _uploadCts is not null) return;
@@ -867,6 +868,7 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
 
         var generation = _openVersion;
         JsonNode content;
+        var uploadedFiles = new List<AttachmentPreparation.Prepared>();
         try
         {
             if (files.Count == 0)
@@ -879,15 +881,18 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
                 _uploadCts = upload;
                 var parts = new JsonArray();
                 if (text.Length > 0) parts.Add((JsonNode)new JsonObject { ["type"] = "text", ["text"] = text });
-                foreach (var file in files)
+                for (var i = 0; i < files.Count; i++)
                 {
-                    var id = await Bridge.UploadAsync(file.Name, file.MimeType, file.Bytes, upload.Token);
+                    var file = files[i];
+                    var prepared = await AttachmentPreparation.PrepareAsync(file.Name, file.MimeType, file.Bytes, originalModes[i], upload.Token);
+                    var id = await Bridge.UploadAsync(prepared.Name, prepared.Mime, prepared.Bytes, upload.Token);
+                    uploadedFiles.Add(prepared);
                     upload.Token.ThrowIfCancellationRequested();
                     parts.Add((JsonNode)new JsonObject
                     {
                         ["type"] = file.IsImage ? "image" : "document",
-                        ["source"] = new JsonObject { ["type"] = "url", ["value"] = "upload:" + id, ["mimeType"] = file.MimeType },
-                        ["metadata"] = new JsonObject { ["filename"] = file.Name },
+                        ["source"] = new JsonObject { ["type"] = "url", ["value"] = "upload:" + id, ["mimeType"] = prepared.Mime },
+                        ["metadata"] = new JsonObject { ["filename"] = prepared.Name },
                     });
                 }
                 content = parts;
@@ -910,7 +915,7 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
 
         if (Draft.Trim() == text) Draft = "";
         foreach (var file in files) Attachments.Remove(file);
-        var media = files.Select(f => MediaService.StageLocal(f.Name, f.MimeType, f.Bytes)).ToList();
+        var media = uploadedFiles.Select(f => MediaService.StageLocal(f.Name, f.Mime, f.Bytes)).ToList();
         Items.Add(new UserItem { Text = text, Media = media });
         Sounds.Play("send");
         if (!Exists)

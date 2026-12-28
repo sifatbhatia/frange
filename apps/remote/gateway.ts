@@ -13,7 +13,7 @@ const post = new Set([
   '/api/bots/open', '/api/rooms', '/api/rooms/open', '/api/rooms/send', '/api/rooms/control',
   '/api/threads/open', '/api/threads/model', '/api/threads/reasoning', '/api/threads/fusion',
   '/api/threads/steer', '/api/threads/interrupt', '/api/prompts/respond', '/api/uploads',
-  '/copilotkit/agent/hermes/run',
+  '/copilotkit/agent/hermes/run', '/api/files/read',
 ])
 const mime: Record<string, string> = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css',
@@ -49,8 +49,10 @@ function forward(req: IncomingMessage, res: ServerResponse, upstream: Upstream, 
   if (size > max) return reply(res, 413)
   if (req.method === 'POST' && (!size || req.headers['content-type']?.split(';')[0] !== 'application/json'))
     return reply(res, 415)
+  // Earlier hosts exposed /api/files/read before it required a known conversation.
+  const upstreamPath = req.url === '/api/files/read' ? '/api/files/read-scoped' : req.url
   const remote = request({
-    hostname: '127.0.0.1', port: upstream.port, method: req.method, path: req.url,
+    hostname: '127.0.0.1', port: upstream.port, method: req.method, path: upstreamPath,
     signal, agent: false, headers: {
       authorization: `Bearer ${upstream.token}`, accept: 'application/json, text/event-stream',
       ...(size ? { 'content-type': 'application/json', 'content-length': size } : {}),

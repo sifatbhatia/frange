@@ -501,3 +501,5 @@ details.work .work-item + .work-item { margin-top: 16px; }
 .model-list { height: clamp(120px, min(45dvh, 89dvh - 300px), 364px); overflow-y: auto; overscroll-behavior: contain; }
 .agent-models .model-list { height: auto; max-height: min(50dvh, 420px); }
 .model-footer { display: flex; gap: 8px; justify-content: space-between; margin-top: 10px; }
+
+.smart-file-link { background: none; border: 0; padding: 0; font: inherit; color: var(--accent, #6ea8fe); text-decoration: underline; cursor: pointer; }

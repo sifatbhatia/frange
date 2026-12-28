@@ -605,7 +605,8 @@ export function createBridgeClient(config: BridgeConfig): BridgeClient {
       }
       return page
     },
-    readFile: (threadId, file, signal) => request('/api/files/read', 'POST', { ...file, threadId }, true, signal),
+    readFile: (threadId, { path, line, endLine, column }, signal) =>
+      request('/api/files/read', 'POST', { path, line, endLine, column, threadId }, true, signal),
     toolResult: (sessionId, toolCallId) => request(`/api/threads/tool-result?sessionId=${encodeURIComponent(sessionId)}&toolCallId=${encodeURIComponent(toolCallId)}`),
     bots: signal => request('/api/bots', 'GET', undefined, true, signal),
     agents: () => request('/api/agents'),

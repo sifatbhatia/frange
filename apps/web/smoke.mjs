@@ -734,6 +734,9 @@ await page.fill('.composer textarea', '')
 await page.locator('input[type=file]').setInputFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('hello file') })
 await page.waitForSelector('.file-chip', { timeout: 5000 })
 check('file chip renders after picking', (await page.locator('.file-chip-name').textContent()) === 'notes.txt')
+const originalMode = page.getByRole('button', { name: 'Send original: notes.txt' })
+await originalMode.click()
+check('send original is selectable for one attachment', await originalMode.getAttribute('aria-pressed') === 'true')
 await page.fill('.composer textarea', 'with attachment')
 const runsBeforeUpload = state.runs.length
 await page.locator('.send-btn').click()
@@ -758,7 +761,7 @@ check('no run posted after upload failure', state.runs.length === runsBeforeFail
 check('draft retained after upload failure', (await page.locator('.composer textarea').inputValue()) === 'should not send')
 check('chip retained after upload failure', (await page.locator('.file-chip').count()) === 1)
 state.uploadFails = false
-await page.locator('.file-chip button').click()
+await page.getByRole('button', { name: /^Remove / }).click()
 await page.fill('.composer textarea', '')
 
 // --- 7d. model menu refresh + fusion activation -------------------------------
@@ -1021,7 +1024,7 @@ await page.locator('input[type="file"]').setInputFiles({ name: 'review.txt', mim
 await send('reject message')
 await page.getByText('Rejected by fixture.').waitFor()
 check('pre-acceptance rejection restores both draft and attachment', await composer.inputValue() === 'reject message' && await page.locator('.file-chip').count() === 1)
-await page.locator('.file-chip button').click()
+await page.getByRole('button', { name: /^Remove / }).click()
 await page.locator('.project select').selectOption('Studio')
 await page.getByRole('button', { name: 'Start Code review' }).click()
 await page.getByRole('heading', { name: 'Code review' }).waitFor()

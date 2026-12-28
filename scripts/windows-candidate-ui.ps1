@@ -1,0 +1,114 @@
+# This script drives only the disposable GitHub Actions runner.
+param([Parameter(Mandatory)] [string] $FixturePath)
+$ErrorActionPreference = 'Stop'
+if ($env:GITHUB_ACTIONS -ne 'true' -or !$env:RUNNER_TEMP) { throw 'A disposable GitHub Actions runner is required.' }
+Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes,System.Windows.Forms,System.Drawing
+
+function Wait-For([string] $label, [scriptblock] $find) {
+    $deadline = [DateTime]::UtcNow.AddSeconds(30)
+    do {
+        $value = & $find
+        if ($value) { return $value }
+        Start-Sleep -Milliseconds 250
+    } while ([DateTime]::UtcNow -lt $deadline)
+    throw "Timed out waiting for $label"
+}
+
+function Find-Element($kind, [string] $pattern) {
+    $all = $window.FindAll([Windows.Automation.TreeScope]::Descendants, [Windows.Automation.Condition]::TrueCondition)
+    foreach ($element in $all) {
+        if ($kind -eq 'id' -and $element.Current.AutomationId -eq $pattern) { return $element }
+        if ($kind -eq 'name' -and $element.Current.Name -match $pattern) { return $element }
+    }
+}
+
+function Invoke-Element($element) {
+    $scroll = $null
+    if ($element.TryGetCurrentPattern([Windows.Automation.ScrollItemPattern]::Pattern, [ref]$scroll)) {
+        $scroll.ScrollIntoView()
+    }
+    $action = $null
+    if ($element.TryGetCurrentPattern([Windows.Automation.InvokePattern]::Pattern, [ref]$action)) {
+        $action.Invoke()
+        return
+    }
+    $selection = $null
+    if ($element.TryGetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern, [ref]$selection)) {
+        $selection.Select()
+        return
+    }
+    $expand = $null
+    if ($element.TryGetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern, [ref]$expand)) {
+        $expand.Expand()
+        return
+    }
+    throw ('No accessibility action for ' + $element.Current.Name)
+}
+
+function Save-Window([string] $name) {
+    $rect = $window.Current.BoundingRectangle
+    if ($rect.Width -le 0 -or $rect.Height -le 0) { throw 'No drawable candidate window.' }
+    $bitmap = New-Object Drawing.Bitmap([int]$rect.Width, [int]$rect.Height)
+    $graphics = [Drawing.Graphics]::FromImage($bitmap)
+    try {
+        $graphics.CopyFromScreen([int]$rect.X, [int]$rect.Y, 0, 0, $bitmap.Size)
+        $bitmap.Save((Join-Path $env:RUNNER_TEMP $name), [Drawing.Imaging.ImageFormat]::Png)
+    } finally { $graphics.Dispose(); $bitmap.Dispose() }
+}
+
+$fixture = Wait-For 'local fixture' { if (Test-Path $FixturePath) { Get-Content $FixturePath -Raw | ConvertFrom-Json } }
+$package = Get-AppxPackage -Name Frange.App
+if (!$package) { throw 'Candidate is absent.' }
+$vault = New-Object 'Windows.Security.Credentials.PasswordVault,Windows.Security.Credentials,ContentType=WindowsRuntime'
+$credential = New-Object 'Windows.Security.Credentials.PasswordCredential,Windows.Security.Credentials,ContentType=WindowsRuntime'
+$credential.Resource = 'HermesCompanion'
+$credential.UserName = "http://127.0.0.1:$($fixture.port)"
+$credential.Password = $fixture.token
+$vault.Add($credential)
+try {
+    Start-Process explorer.exe "shell:AppsFolder\$($package.PackageFamilyName)!App"
+    $appProcess = Wait-For 'candidate window process' { Get-Process Hermes -ErrorAction SilentlyContinue | Where-Object MainWindowHandle | Select-Object -First 1 }
+    $window = [Windows.Automation.AutomationElement]::FromHandle($appProcess.MainWindowHandle)
+    Invoke-Element (Wait-For 'history row' { Find-Element name '^Fixture history$' })
+    $input = Wait-For 'composer' { Find-Element id Input }
+    $input.GetCurrentPattern([Windows.Automation.ValuePattern]::Pattern).SetValue('Synthetic reasoning test')
+    Invoke-Element (Wait-For 'send button' { Find-Element id SendMessageButton })
+    $work = Wait-For 'live work fold' { Find-Element name '^Worked|^Using tools' }
+    Invoke-Element $work
+    $linkName = 'scene script\.ts.*:2'
+    $link = Wait-For 'streamed quoted file link' { Find-Element name $linkName }
+    $linkScroll = $null
+    if ($link.TryGetCurrentPattern([Windows.Automation.ScrollItemPattern]::Pattern, [ref]$linkScroll)) { $linkScroll.ScrollIntoView() }
+    $scroller = Find-Element id Scroller
+    $scrollPattern = $null
+    if ($scroller) { $null = $scroller.TryGetCurrentPattern([Windows.Automation.ScrollPattern]::Pattern, [ref]$scrollPattern) }
+    $position = if ($scrollPattern) { $scrollPattern.Current.VerticalScrollPercent }
+    Invoke-Element $link
+    $file = Wait-For 'file contents' { Find-Element name '^File contents$' }
+    $range = $file.GetCurrentPattern([Windows.Automation.TextPattern]::Pattern).DocumentRange
+    $marked = $range.FindText('fixture target line', $false, $false)
+    $first = $range.FindText('alpha', $false, $false)
+    if (!$marked -or !$first) { throw 'Opened preview did not contain the fixture lines.' }
+    $background = [Windows.Automation.TextPattern]::BackgroundColorAttribute
+    if ($marked.GetAttributeValue($background) -eq $first.GetAttributeValue($background)) { throw 'Line 2 is not highlighted.' }
+    Save-Window 'candidate-line-2.png'
+    Invoke-Element (Wait-For 'close preview' { Find-Element name '^Close$' })
+    if ($scrollPattern -and [Math]::Abs($scrollPattern.Current.VerticalScrollPercent - $position) -gt 0.1) {
+        throw 'Closing the viewer moved the transcript.'
+    }
+    if ($scrollPattern) { Write-Output 'Closing the preview preserved the transcript scroll position.' }
+    Invoke-Element (Wait-For 'image card' { Find-Element name 'Generate image' })
+    Invoke-Element (Wait-For 'full prompt disclosure' { Find-Element name '^Show full prompt$' })
+    Invoke-Element (Wait-For 'copy full prompt' { Find-Element name '^Copy prompt$' })
+    $null = Wait-For 'exact clipboard contents' { if ((Get-Clipboard -Raw) -eq $fixture.prompt) { $true } }
+    Write-Output 'Native Windows preview highlighted line 2 and copied the complete tool prompt.'
+    Invoke-Element (Wait-For 'new chat' { Find-Element id NewChatButton })
+    Invoke-Element (Wait-For 'reopen fixture history' { Find-Element name '^Fixture history$' })
+    Invoke-Element (Wait-For 'stored work fold' { Find-Element name '^Worked' })
+    Invoke-Element (Wait-For 'stored quoted file link' { Find-Element name $linkName })
+    $null = Wait-For 'reopened file contents' { Find-Element name '^File contents$' }
+    Save-Window 'candidate-reopened-history.png'
+} finally {
+    if ($appProcess) { Stop-Process -Id $appProcess.Id -ErrorAction SilentlyContinue }
+    $vault.Remove($credential)
+}

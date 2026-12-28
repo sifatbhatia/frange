@@ -159,6 +159,7 @@ public sealed class AttachmentItem(string name, string mimeType, byte[] bytes)
     public string Name { get; } = name;
     public string MimeType { get; } = mimeType;
     public byte[] Bytes { get; } = bytes;
+    public bool SendOriginal { get; set; }
     public bool IsImage => MimeType is "image/png" or "image/jpeg" or "image/jpg" or "image/gif" or "image/webp" or "image/bmp";
 
     public string SizeText => Bytes.Length switch

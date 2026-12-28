@@ -92,6 +92,8 @@ dependencies {
   implementation(libs.okhttp)
   implementation(libs.kotlinx.serialization.json)
   implementation(libs.kotlinx.coroutines.android)
+  implementation("androidx.media3:media3-transformer:1.11.1")
+  implementation("androidx.media3:media3-effect:1.11.1")
 
   // Lynx 4.2 Android host. PrimJS has its own independently versioned release.
   implementation("org.lynxsdk.lynx:lynx:4.2.0")

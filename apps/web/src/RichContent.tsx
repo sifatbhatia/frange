@@ -1,4 +1,4 @@
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Children, type ReactNode, memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import Markdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { buildDocument } from '../../mobile/src/lib/card-document.js'
@@ -6,6 +6,8 @@ import type { Session } from './api.js'
 import { BrowserFrame, type BrowserPayload } from './BrowserFrame.js'
 import { activityContent } from '../../lynx/src/ui/store.js'
 import { comparison, type Comparison } from '../../lynx/src/ui/scale.js'
+import { parseSmartLinks } from '../../lynx/src/ui/smartLinks.js'
+import type { FilePosition } from '../../lynx/src/data/index.js'
 import { Icon } from './Controls.js'
 
 export function Copy({ text }: { text: string }) {
@@ -77,20 +79,56 @@ function media(session: Session, source: string, label: string) {
   return match ? <Asset key={source} session={session} id={match[1]} label={label} params={new URLSearchParams(match[2])} /> : label
 }
 
-function Code({ language, value }: { language: string; value: string }) {
+export type OpenFile = (file: FilePosition) => void
+
+export function smartFileText(children: ReactNode, openFile?: OpenFile): ReactNode {
+  if (!openFile) return children
+  return Children.map(children, child => typeof child === 'string'
+    ? parseSmartLinks(child).map((part, i) => part.kind === 'file'
+      ? <button key={i} type="button" className="smart-file-link" onClick={() => openFile(part)}>{part.text}</button>
+      : part.text)
+    : child)
+}
+
+function Code({ language, value, openFile }: { language: string; value: string; openFile?: OpenFile }) {
   const [expanded, setExpanded] = useState(false)
   const long = value.split('\n').length > 30
   return <div className="code-block">
     <div><span>{language || 'Code'}</span><Copy text={value} /></div>
-    <pre><code>{long && !expanded ? value.split('\n', 30).join('\n') : value}</code></pre>
+    <pre><code>{smartFileText(long && !expanded ? value.split('\n', 30).join('\n') : value, openFile)}</code></pre>
     {long && <button onClick={() => setExpanded(!expanded)}>{expanded ? 'Collapse' : 'Show all lines'}</button>}
   </div>
 }
 
-export const Prose = memo(function Prose({ text, session }: { text: string; session: Session }) {
+function markdownFile(href: string): FilePosition | undefined {
+  let decoded: string
+  try { decoded = decodeURIComponent(href) } catch { return }
+  const input = decoded.includes(' ') && !decoded.startsWith('file://') ? '"' + decoded + '"' : decoded
+  const parts = parseSmartLinks(input)
+  const file = parts.find(part => part.kind === 'file')
+  if (file?.kind === 'file' && parts.every(part => part === file || part.text === '"')) {
+    return file
+  }
+}
+
+export const Prose = memo(function Prose({ text, session, openFile }: { text: string; session: Session; openFile?: OpenFile }) {
   const components = useMemo<Components>(() => ({
-    a: ({ href, children }) => href?.startsWith('frange-media:') ? media(session, href, String(children)) :
-      href ? <a href={href} target="_blank" rel="noopener noreferrer">{children}</a> : <>{children}</>,
+    a: ({ href, children }) => {
+      if (href?.startsWith('frange-media:')) return media(session, href, String(children))
+      if (href && /^(?:https?:|mailto:)/i.test(href)) {
+        return <a href={href} target="_blank" rel="noopener noreferrer">{children}</a>
+      }
+      if (href && openFile) {
+        const file = markdownFile(href)
+        if (file) return <button type="button" className="smart-file-link" onClick={() => openFile(file)}>{children}</button>
+      }
+      return <>{children}</>
+    },
+    p: ({ children }) => <p>{smartFileText(children, openFile)}</p>,
+    li: ({ children }) => <li>{smartFileText(children, openFile)}</li>,
+    em: ({ children }) => <em>{smartFileText(children, openFile)}</em>,
+    strong: ({ children }) => <strong>{smartFileText(children, openFile)}</strong>,
+    code: ({ children }) => <code>{smartFileText(children, openFile)}</code>,
     img: ({ src, alt }) => typeof src === 'string' ? media(session, src, alt || 'Image') : alt,
     table: ({ children }) => <div className="table-scroll"><table>{children}</table></div>,
     pre: ({ node, children }) => {
@@ -98,11 +136,12 @@ export const Prose = memo(function Prose({ text, session }: { text: string; sess
       if (code?.type !== 'element' || code.tagName !== 'code') return <pre>{children}</pre>
       const language = String(code.properties.className || '').replace(/^language-/, '')
       const value = code.children.map(part => part.type === 'text' ? part.value : '').join('').replace(/\n$/, '')
-      return <Code language={language} value={value} />
+      return <Code language={language} value={value} openFile={openFile} />
     },
-  }), [session])
+  }), [session, openFile])
   return <div className="prose"><Markdown components={components} remarkPlugins={[remarkGfm]}
-    urlTransform={url => /^(?:https?:\/\/|mailto:|frange-media:)/i.test(url) ? url : ''}>{text}</Markdown></div>
+    urlTransform={(url, attribute) => /^(?:https?:\/\/|mailto:|frange-media:)/i.test(url) ||
+      (attribute === 'href' && openFile && markdownFile(url)) ? url : ''}>{text}</Markdown></div>
 })
 
 interface Payload extends BrowserPayload {

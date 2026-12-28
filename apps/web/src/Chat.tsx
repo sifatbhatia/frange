@@ -1,3 +1,4 @@
+import { prepareBrowserAttachment } from "./api.js"
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react'
 import {
   historyToSegments, watchConversation, queueSteer, interruptAndWait, newId as uuid,
@@ -71,6 +72,7 @@ interface PickedFile {
   size: number
   file?: File
   uploaded?: UploadRef
+  sendOriginal?: boolean
 }
 
 interface Replacement {
@@ -365,7 +367,8 @@ export function Chat({ client, session, destination, onMenu, onRunFinished, onNe
             throw new Error('The upload was interrupted. Nothing was sent.')
           }
           if (!entry.uploaded && !entry.file) throw new Error('A file needs to be attached again.')
-          const ref = entry.uploaded ?? await uploadFile(session, entry.file as File, abort.signal)
+          const ref = entry.uploaded ?? await uploadFile(session,
+            await prepareBrowserAttachment(entry.file as File, entry.sendOriginal === true, abort.signal), abort.signal)
           refsByKey.set(entry.key, ref)
         }
       } catch (failure) {
@@ -812,6 +815,12 @@ export function Chat({ client, session, destination, onMenu, onRunFinished, onNe
             {files.map(entry => (
               <li key={entry.key} className="file-chip">
                 <span className="file-chip-name">{entry.name}</span>
+                {entry.file && !entry.uploaded && <button type="button" aria-pressed={entry.sendOriginal === true}
+                  disabled={uploading} aria-label={'Send original: ' + entry.name}
+                  onClick={() => setFiles(prev => prev.map(item => item.key === entry.key
+                    ? { ...item, sendOriginal: !item.sendOriginal } : item))}>
+                  {entry.sendOriginal ? 'Original' : 'Auto'}
+                </button>}
                 <button type="button" aria-label={`Remove ${entry.name}`} disabled={uploading}
                   onClick={() => setFiles(prev => prev.filter(item => item.key !== entry.key))}>×</button>
               </li>

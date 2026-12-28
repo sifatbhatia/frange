@@ -155,6 +155,17 @@ test('only selected routes pass; reconnect reads, upload and interrupt reach the
   assert.equal(requests.length, 5)
 })
 
+test('an approved device can request a file only through the scoped host endpoint', async t => {
+  const { requests, post, read, enroll } = await fixture(t)
+  const { token } = await enroll()
+  const body = JSON.stringify({ path: 'src/Sample File.ts', threadId: 'example-chat', line: 2 })
+  assert.equal((await post('/api/files/read', 'invalid', body)).status, 401)
+  assert.equal((await read('/api/files/read', token)).status, 403)
+  assert.equal((await post('/api/files/read-scoped', token, body)).status, 403)
+  assert.ok((await post('/api/files/read', token, body)).ok)
+  assert.deepEqual(requests, [{ path: '/api/files/read-scoped', cookie: false, body }])
+})
+
 test('revocation and expiry cut off already-streaming replies and do not disconnect a second phone', { timeout: 8000 }, async t => {
   const { streams, access, read, post, enroll, tick } = await fixture(t)
   const a = await enroll(), b = await enroll()
@@ -205,6 +216,31 @@ test('phone browser removes the invitation, waits for PC approval, then loads th
   const { access } = service
   access.revoke(1)
   await page.getByText(/Scan a new code/).waitFor({ timeout: 13000 })
+})
+
+test('phone rich Markdown opens a line through the scoped gateway', { timeout: 30000 }, async t => {
+  const service = await fixture(t, req => {
+    if (req.url === '/api/threads/open') return {
+      threadId: 'fixture-thread', sessionId: 'replay', running: false,
+      messages: [{ id: 'answer', role: 'assistant', content: 'Look at **[the sample](<src/Sample File.ts:2>)**.' }],
+    }
+    if (req.url === '/api/files/read-scoped') return {
+      kind: 'code', name: 'Sample File.ts', displayPath: 'src/Sample File.ts', content: 'first\nsecond\nthird',
+    }
+  })
+  const page = await approvedPhone(t, service)
+  await page.getByRole('button', { name: 'Open sidebar' }).click()
+  await page.getByRole('navigation', { name: 'Conversations' }).getByText('Test conversation', { exact: true }).click()
+  await page.getByRole('button', { name: 'the sample' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Sample File.ts' })
+  await dialog.getByText('second', { exact: true }).waitFor()
+  const fileRequests = service.requests.filter(r => r.path === '/api/files/read-scoped')
+  assert.deepEqual(fileRequests.map(r => JSON.parse(r.body)), [
+    { path: 'src/Sample File.ts', line: 2, threadId: 'fixture-thread' },
+  ])
+  await dialog.getByRole('button', { name: 'Close' }).click()
+  assert.equal(await dialog.count(), 0)
+  await page.getByRole('button', { name: 'the sample' }).waitFor()
 })
 
 test('a clean Home Screen launch scans locally, rejects a different host and recovers after denial', { timeout: 30000 }, async t => {

@@ -1,3 +1,4 @@
+import AVFoundation
 import Foundation
 #if os(iOS)
 import ActivityKit
@@ -15,11 +16,13 @@ struct Attachment: Identifiable, Sendable {
     let mimeType: String
     let data: Data
     /// Out-of-band `/api/uploads` progress; chips read this, Send waits on it.
-    var upload: Upload = .uploading
+    var sendOriginal = false
+    var upload: Upload = .staged
 
     enum Upload: Sendable, Equatable {
+        case staged
         case uploading
-        case ready(String, Date)
+        case ready(String, Date, name: String, mime: String)
         case failed(String)
     }
 
@@ -29,12 +32,51 @@ struct Attachment: Identifiable, Sendable {
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
             let data = try Data(contentsOf: url, options: .mappedIfSafe)
             let mime = UTType(filenameExtension: url.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
-            if mime.hasPrefix("image/") {
-                let prepared = ImagePrep.prepare(name: url.lastPathComponent, mime: mime, data: data)
-                return try Attachment.make(name: prepared.name, mimeType: prepared.mime, data: prepared.data)
-            }
             return try Attachment.make(name: url.lastPathComponent, mimeType: mime, data: data)
         }.value
+    }
+
+    func prepare() async throws -> (name: String, mime: String, data: Data) {
+        if sendOriginal { return (name, mimeType, data) }
+        if mimeType.hasPrefix("image/") {
+            let prepared = await Task.detached(priority: .userInitiated) {
+                ImagePrep.prepare(name: name, mime: mimeType, data: data)
+            }.value
+            try Task.checkCancellation()
+            if prepared.data.count < data.count * 4 / 5 || prepared.mime == "application/octet-stream" { return prepared }
+        }
+        if ["mp4", "mov"].contains((name as NSString).pathExtension.lowercased()), data.count > 2 * 1024 * 1024 {
+            do {
+                let parent = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+                try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: false)
+                defer { try? FileManager.default.removeItem(at: parent) }
+                let source = parent.appendingPathComponent("source." + (name as NSString).pathExtension)
+                try data.write(to: source)
+                let asset = AVURLAsset(url: source)
+                let tracks = try await asset.loadTracks(withMediaType: .video)
+                let audios = try await asset.loadTracks(withMediaType: .audio)
+                if tracks.count == 1, audios.count <= 1, let track = tracks.first {
+                    let fps = try await track.load(.nominalFrameRate)
+                    let size = try await track.load(.naturalSize)
+                    let duration = try await asset.load(.duration).seconds
+                    let formats = try await track.load(.formatDescriptions)
+                    if fps > 0, fps <= 60, max(size.width, size.height) > 1920, duration.isFinite, duration > 0,
+                       Double(data.count) * 8 / duration >= 5_000_000,
+                       !formats.isEmpty, formats.allSatisfy({ CMFormatDescriptionGetMediaSubType($0) == kCMVideoCodecType_H264 }),
+                       let session = AVAssetExportSession(asset: asset, presetName: AVAssetExportPreset1920x1080) {
+                        let output = parent.appendingPathComponent("prepared.mp4")
+                        try await session.export(to: output, as: .mp4)
+                        let converted = try Data(contentsOf: output)
+                        let convertedDuration = try await AVURLAsset(url: output).load(.duration).seconds
+                        if converted.count > 0, converted.count < data.count * 4 / 5, abs(duration - convertedDuration) <= 0.12 {
+                            return ((name as NSString).deletingPathExtension + ".mp4", "video/mp4", converted)
+                        }
+                    }
+                }
+            } catch { try Task.checkCancellation() }
+        }
+        try Task.checkCancellation()
+        return (name, mimeType, data)
     }
 
     static func make(name: String, mimeType: String, data: Data) throws -> Attachment {
@@ -454,7 +496,16 @@ final class ChatModel {
         }
         attachments.append(attachment)
         error = nil
-        queueUpload(attachment)
+    }
+
+    func toggleOriginal(_ attachment: Attachment) {
+        guard !completing, !isRunning, let index = attachments.firstIndex(where: { $0.id == attachment.id }) else { return }
+        uploadTasks[attachment.id]?.cancel()
+        uploadTasks[attachment.id] = nil
+        uploadStates[attachment.id] = nil
+        var replacement = Attachment(name: attachment.name, mimeType: attachment.mimeType, data: attachment.data)
+        replacement.sendOriginal = !attachment.sendOriginal
+        attachments[index] = replacement
     }
 
     func remove(_ attachment: Attachment) {
@@ -482,8 +533,10 @@ final class ChatModel {
         setUpload(attachment.id, .uploading, forThread: originatingThread)
         uploadTasks[attachment.id] = Task {
             do {
-                let id = try await client.upload(name: attachment.name, mimeType: attachment.mimeType, data: attachment.data)
-                setUpload(attachment.id, .ready(id, .now), forThread: originatingThread)
+                let payload = try await attachment.prepare()
+                let id = try await client.upload(name: payload.name, mimeType: payload.mime, data: payload.data)
+                try Task.checkCancellation()
+                setUpload(attachment.id, .ready(id, .now, name: payload.name, mime: payload.mime), forThread: originatingThread)
             } catch is CancellationError {
                 setUpload(attachment.id, .uploading, forThread: originatingThread)
             } catch {
@@ -505,13 +558,15 @@ final class ChatModel {
             switch files[index].upload {
             case let .failed(message):
                 throw BridgeFailure.failed(message)
-            case let .ready(_, at) where Date().timeIntervalSince(at) < Attachment.uploadTTL:
+            case let .ready(_, at, _, _) where Date().timeIntervalSince(at) < Attachment.uploadTTL:
                 continue
             default:
-                let id = try await client.upload(name: files[index].name, mimeType: files[index].mimeType, data: files[index].data)
+                queueUpload(files[index])
+                _ = await uploadTasks[fileId]?.value
                 guard threadID == originatingThread else { throw CancellationError() }
-                files[index].upload = .ready(id, .now)
-                uploadStates[fileId] = files[index].upload
+                if case let .failed(message) = uploadStates[fileId] { throw BridgeFailure.failed(message) }
+                guard let ready = uploadStates[fileId], case .ready = ready else { throw CancellationError() }
+                files[index].upload = ready
             }
         }
     }

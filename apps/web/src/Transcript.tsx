@@ -1,10 +1,10 @@
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { transcriptRows } from './api.js'
 import type { Segment } from '../../lynx/src/ui/store.js'
 import { PromptCard } from './PromptCard.js'
 import type { BridgeClient, Session } from './api.js'
 import { Icon, Lockup } from './Controls.js'
-import { Activity, Copy, Prose } from './RichContent.js'
+import { Activity, Copy, Prose, smartFileText, type OpenFile } from './RichContent.js'
 import { waves } from '../../lynx/src/brand/companion.js'
 import { redactRawJson, toolLines, toolTitle } from '../../lynx/src/ui/toolPresentation.js'
 import { parseSmartLinks } from '../../lynx/src/ui/smartLinks.js'
@@ -25,6 +25,8 @@ interface FilePreviewState {
 
 function InAppFileDrawer({ preview, onClose }: { preview: FilePreviewState; onClose: () => void }) {
   const lines = useMemo(() => (preview.content ? preview.content.split('\n') : []), [preview.content])
+  const highlight = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => { highlight.current?.scrollIntoView({ block: 'center' }) }, [preview])
   return <aside className="file-drawer" role="dialog" aria-label={preview.name ?? 'File preview'}
     style={{ position: 'fixed', top: 0, right: 0, bottom: 0, width: 'min(620px, 92vw)', background: 'var(--bg, #111)',
       borderLeft: '1px solid var(--border, #333)', zIndex: 90, display: 'flex', flexDirection: 'column', padding: 16 }}>
@@ -46,7 +48,7 @@ function InAppFileDrawer({ preview, onClose }: { preview: FilePreviewState; onCl
       {!preview.loading && !preview.error && preview.kind === 'code' && lines.map((text, idx) => {
         const ln = idx + 1
         const hi = Boolean(preview.line && ln >= preview.line && ln <= (preview.endLine ?? preview.line))
-        return <div key={ln} style={{ display: 'flex', gap: 10, padding: '0 6px', background: hi ? 'rgba(255, 204, 0, 0.16)' : undefined }}>
+        return <div key={ln} ref={ln === preview.line ? highlight : undefined} style={{ display: 'flex', gap: 10, padding: '0 6px', background: hi ? 'rgba(255, 204, 0, 0.16)' : undefined }}>
           <span style={{ opacity: 0.45, userSelect: 'none', minWidth: 36, textAlign: 'right' }}>{ln}</span>
           <span style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{text || ' '}</span>
         </div>
@@ -147,13 +149,13 @@ function Work({ entries, client, sessionId, onOpenFile }: {
   </details>
 }
 
-export const Message = memo(function Message({ row, speaker, session, room }: {
-  row: Extract<Segment, { kind: 'message' }>; speaker: string; session: Session; room?: boolean
+export const Message = memo(function Message({ row, speaker, session, room, openFile }: {
+  row: Extract<Segment, { kind: 'message' }>; speaker: string; session: Session; room?: boolean; openFile?: OpenFile
 }) {
   const user = row.role === 'user'
   return <div className={`msg ${user ? 'user' : 'assistant'}`} role="group" aria-label={user ? 'You' : speaker}>
     {room && !user && <div className="msg-label"><span>{speaker}</span></div>}
-    {user ? <><Icon name="next" size={14} className="user-mark" /><span>{row.text}</span></> : <Prose text={row.text} session={session} />}
+    {user ? <><Icon name="next" size={14} className="user-mark" /><span>{smartFileText(row.text, openFile)}</span></> : <Prose text={row.text} session={session} openFile={openFile} />}
     {row.media && <Prose text={row.media} session={session} />}
     {row.reactions?.length ? <div>{row.reactions.join(' ')}</div> : null}
     {row.streaming && <span className="typing" aria-label="streaming" />}
@@ -200,32 +202,34 @@ function Conversation({ segments, client, session, sessionId, speaker, live, thr
   const list = useRef<HTMLDivElement>(null)
   const anchor = useRef<{ row: Element; y: number } | null>(null)
   const [filePreview, setFilePreview] = useState<FilePreviewState | null>(null)
-  function openFile(path: string, line?: number, endLine?: number) {
-    setFilePreview({ loading: true, name: path.split(/[\\/]/).pop() ?? path, displayPath: path, line, endLine })
-    const base = (session.baseUrl || '').replace(/\/$/, '')
-    const headers: Record<string, string> = { 'Content-Type': 'application/json' }
-    if (session.token) headers.Authorization = `Bearer ${session.token}`
-    void fetch(`${base}/api/files/read`, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({ path, threadId, line, endLine }),
-    })
-      .then(async res => {
-        const data = await res.json().catch(() => ({}))
-        if (!res.ok) throw new Error(typeof data.error === 'string' ? data.error : `HTTP ${res.status}`)
-        setFilePreview({
-          loading: false,
-          name: data.name,
-          displayPath: data.displayPath,
-          kind: data.kind,
-          content: data.content,
-          mediaUrl: data.mediaUrl ? `${base}${data.mediaUrl}` : undefined,
-          line: data.line ?? line,
-          endLine: data.endLine ?? endLine,
-        })
+  const previewRequest = useRef<AbortController>(null)
+  const closeFile = useCallback(() => {
+    previewRequest.current?.abort()
+    setFilePreview(null)
+  }, [])
+  useEffect(() => {
+    closeFile()
+    return () => previewRequest.current?.abort()
+  }, [client, threadId, closeFile])
+  const openPosition = useCallback<OpenFile>(file => {
+    previewRequest.current?.abort()
+    const request = new AbortController()
+    previewRequest.current = request
+    const { path, line, endLine } = file
+    setFilePreview({ loading: true, name: path.split(/[\\\\/]/).pop() ?? path, displayPath: path, line, endLine })
+    void client.readFile(threadId, file, request.signal).then(data => {
+      if (!request.signal.aborted) setFilePreview({
+        loading: false, name: data.name, displayPath: data.displayPath, content: data.content,
+        kind: data.content !== undefined ? 'code' : 'binary', line, endLine,
       })
-      .catch(err => setFilePreview({ loading: false, name: path, displayPath: path, error: err instanceof Error ? err.message : 'Unable to open file' }))
-  }
+    }).catch(error => {
+      if (!request.signal.aborted) setFilePreview({ loading: false, name: path,
+        error: error?.status === 403 ? 'This conversation does not have access to the file.' : 'The host could not open this file.' })
+    })
+  }, [client, threadId])
+  const openFile = useCallback((path: string, line?: number, endLine?: number) => {
+    openPosition({ path, line, endLine })
+  }, [openPosition])
   function earlier() {
     const row = list.current?.children[1]
     if (row) anchor.current = { row, y: row.getBoundingClientRect().top }
@@ -239,7 +243,7 @@ function Conversation({ segments, client, session, sessionId, speaker, live, thr
   }, [first])
   return (
     <div className="transcript" ref={list}>
-      {filePreview && <InAppFileDrawer preview={filePreview} onClose={() => setFilePreview(null)} />}
+      {filePreview && <InAppFileDrawer preview={filePreview} onClose={closeFile} />}
       {start > 0 && <button className="earlier" onClick={earlier}>Load earlier messages ({start})</button>}
       {rows.slice(start).map(row => {
         if (row.kind === 'work') {
@@ -270,7 +274,7 @@ function Conversation({ segments, client, session, sessionId, speaker, live, thr
         if (row.role === 'reasoning') {
           return <p className="msg reasoning" key={row.id}><ReasoningWithLinks text={row.text} onOpenFile={openFile} /></p>
         }
-        return <Message key={row.id} row={row} session={session} speaker={speaker} />
+        return <Message key={row.id} row={row} session={session} speaker={speaker} openFile={openPosition} />
       })}
     </div>
   )

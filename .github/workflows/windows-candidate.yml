@@ -1,0 +1,157 @@
+name: Windows candidate checks
+
+on:
+  push:
+    branches: [work/codex-interfrange-takeover]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-candidate
+  cancel-in-progress: true
+
+jobs:
+  edge:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test and build the edge with the lockfile
+        working-directory: apps/edge
+        run: |
+          cargo test --locked
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cargo build --release --locked
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Get-FileHash target/release/hermes-edge.exe
+
+  msix:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Test and package the candidate
+        run: |
+          npm ci --prefix apps/web
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npm ci --prefix apps/remote
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npm run build --prefix apps/remote
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          dotnet test apps/windows.tests/Frange.Tests.csproj -c Release
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          dotnet build apps/windows/Hermes.csproj -c Release -p:Platform=x64 -r win-x64 -p:WindowsPackageType=MSIX -p:GenerateAppxPackageOnBuild=true -p:AppxPackageSigningEnabled=false -p:PublishTrimmed=false -p:SelfContained=true -p:WindowsAppSDKSelfContained=true
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $package = Get-ChildItem apps/windows/AppPackages -Recurse -Filter *.msix | Select-Object -First 1
+          if (!$package) { throw 'The candidate MSIX was not produced.' }
+          Copy-Item $package.FullName candidate.msix
+          python apps/remote/check_msix.py candidate.msix
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Get-FileHash candidate.msix
+
+      - name: Verify payload and install with an ephemeral test signature
+        run: |
+          $unsigned = (Resolve-Path candidate.msix).Path
+          $signed = Join-Path $env:RUNNER_TEMP 'candidate-smoke.msix'
+          Copy-Item $unsigned $signed
+          $sdk = Join-Path ([Environment]::GetEnvironmentVariable('ProgramFiles(x86)')) 'Windows Kits\10\bin'
+          $tool = Get-ChildItem "$sdk\*\x64\signtool.exe" |
+            Sort-Object { [version]$_.Directory.Parent.Name } -Descending | Select-Object -First 1
+          if (!$tool) { throw 'SignTool is missing.' }
+
+          function Read-PayloadHashes($path) {
+            $zip = [System.IO.Compression.ZipFile]::OpenRead($path)
+            try {
+              $entries = @{}
+              foreach ($entry in $zip.Entries) {
+                if ($entry.FullName -in @('AppxSignature.p7x','[Content_Types].xml','AppxBlockMap.xml')) { continue }
+                $stream = $entry.Open()
+                try { $entries[$entry.FullName] = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($stream)) }
+                finally { $stream.Dispose() }
+              }
+              return $entries
+            }
+            finally { $zip.Dispose() }
+          }
+
+          if (Get-AppxPackage -Name Frange.App) { throw 'The test runner already has Interfrange installed.' }
+          $cert = New-SelfSignedCertificate -Type CodeSigningCert -Subject 'CN=Frange' -CertStoreLocation Cert:\CurrentUser\My -NotAfter (Get-Date).AddDays(1)
+          $certificatePath = Join-Path $env:RUNNER_TEMP 'candidate-smoke.cer'
+          try {
+            Export-Certificate -Cert $cert -FilePath $certificatePath | Out-Null
+            Import-Certificate -FilePath $certificatePath -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
+            & $tool.FullName sign /fd SHA256 /sha1 $cert.Thumbprint $signed
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            & $tool.FullName verify /pa $signed
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            $before = Read-PayloadHashes $unsigned
+            $after = Read-PayloadHashes $signed
+            if ($before.Count -ne $after.Count -or !$before.ContainsKey('Hermes.dll')) { throw 'Unexpected package payload.' }
+            foreach ($entry in $before.Keys) {
+              if ($before[$entry] -ne $after[$entry]) { throw "Signing changed $entry" }
+            }
+            Write-Output "Verified $($before.Count) identical payload files, including Hermes.dll $($before['Hermes.dll'])"
+            Add-AppxPackage -Path $signed -ErrorAction Stop
+            $app = Get-AppxPackage -Name Frange.App
+            if (!$app -or $app.Publisher -ne 'CN=Frange') { throw 'The candidate package was not registered.' }
+            Write-Output "Installed isolated test package $($app.Version)"
+            $fixturePath = Join-Path $env:RUNNER_TEMP 'winui-fixture.json'
+            $fixture = Start-Process node -ArgumentList 'scripts/windows-candidate-fixture.mjs', ('"' + $fixturePath + '"') -WindowStyle Hidden -PassThru
+            try {
+              powershell.exe -NoProfile -STA -File scripts/windows-candidate-ui.ps1 -FixturePath $fixturePath
+              if ($LASTEXITCODE) { throw 'Native candidate UI verification failed.' }
+            }
+            finally { Stop-Process -Id $fixture.Id -ErrorAction SilentlyContinue }
+          }
+          finally {
+            $app = Get-AppxPackage -Name Frange.App
+            if ($app) { Remove-AppxPackage -Package $app.PackageFullName }
+            Remove-Item -LiteralPath "Cert:\CurrentUser\My\$($cert.Thumbprint)" -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath "Cert:\LocalMachine\TrustedPeople\$($cert.Thumbprint)" -ErrorAction SilentlyContinue
+          }
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: candidate-native-evidence
+          path: "${{ runner.temp }}/candidate-*.png"
+          if-no-files-found: ignore
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: unsigned-windows-candidate
+          path: candidate.msix
+          retention-days: 7
+
+
+  scheduled-task-reference:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: sifatbhatia/hermes-agent
+          ref: 305c1445ca5f4803a48e91b485758606bd946dea
+          persist-credentials: false
+      - name: Execute the disposable ONLOGON test on the public reference
+        run: |
+          $env:HERMES_HOME = Join-Path $env:RUNNER_TEMP 'hermes-task-test'
+          $env:HERMES_RUNTIME_DIR = Join-Path $env:RUNNER_TEMP 'hermes-task-runtime'
+          $env:HERMES_COMPANION_DIR = Join-Path $env:RUNNER_TEMP 'hermes-task-companion'
+          $env:FRANGE_BRIDGE_DATA_DIR = $env:HERMES_COMPANION_DIR
+          $env:FRANGE_RECOVERY = '0'
+          $env:FRANGE_READ_STORE = '0'
+          if ((git rev-parse HEAD:tests/hermes_cli/test_gateway_windows.py) -ne 'c8aa4ff91e469798b0b53365a8d0f3f026d9f61b') {
+            throw 'Expected the same test source as the local engine candidate.'
+          }
+          . .\activate.ps1
+          & 'C:\Program Files\Git\bin\bash.exe' scripts/run_tests.sh -j 1 tests/hermes_cli/test_gateway_windows.py -k exec_schtasks_round_trips_non_ascii_task_argument_live
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
