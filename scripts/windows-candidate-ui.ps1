@@ -149,7 +149,9 @@ function Test-HighlightPixels($editor) {
     } finally { $graphics.Dispose(); $bitmap.Dispose() }
 }
 
-$fixture = Wait-For 'local fixture' { if (Test-Path $FixturePath) { Get-Content $FixturePath -Raw | ConvertFrom-Json } }
+$fixture = Wait-For 'local fixture' {
+    if (Test-Path $FixturePath) { Get-Content $FixturePath -Raw -Encoding UTF8 | ConvertFrom-Json }
+}
 $package = Get-AppxPackage -Name Frange.App
 if (!$package) { throw 'Candidate is absent.' }
 $vault = New-Object 'Windows.Security.Credentials.PasswordVault,Windows.Security.Credentials,ContentType=WindowsRuntime'
@@ -215,7 +217,11 @@ try {
     Invoke-Element (Wait-For 'full prompt disclosure' { Find-Element name '^Show full prompt$' })
     $null = Wait-For 'expanded prompt ending' { Find-Element name 'End of prompt\.' }
     Invoke-Element (Wait-For 'copy full prompt' { Find-Element name '^Copy prompt$' })
-    $null = Wait-For 'exact clipboard contents' { if (((Get-Clipboard -Raw) -replace [char]13, '') -eq $fixture.prompt) { $true } }
+    $null = Wait-For 'exact clipboard contents' {
+        $copied = (Get-Clipboard -Raw -TextFormatType UnicodeText) -replace [char]13, ''
+        if ($copied -ceq $fixture.prompt) { $true }
+    }
+    Save-Window 'candidate-expanded-prompt.png'
     Write-Output 'Native Windows preview highlighted line 2 and copied the complete tool prompt.'
     $toggle = Find-Element name '^Show sidebar$'
     if ($toggle -and !$toggle.Current.IsOffscreen) { Invoke-Element $toggle }
