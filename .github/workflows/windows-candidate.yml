@@ -71,7 +71,7 @@ jobs:
             try {
               $entries = @{}
               foreach ($entry in $zip.Entries) {
-                if ($entry.FullName -in @('AppxSignature.p7x','[Content_Types].xml','AppxBlockMap.xml')) { continue }
+                if ($entry.FullName -in @('AppxSignature.p7x','AppxMetadata/CodeIntegrity.cat','[Content_Types].xml','AppxBlockMap.xml')) { continue }
                 $stream = $entry.Open()
                 try { $entries[$entry.FullName] = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($stream)) }
                 finally { $stream.Dispose() }
@@ -93,7 +93,10 @@ jobs:
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
             $before = Read-PayloadHashes $unsigned
             $after = Read-PayloadHashes $signed
-            if ($before.Count -ne $after.Count -or !$before.ContainsKey('Hermes.dll')) { throw 'Unexpected package payload.' }
+            if ($before.Count -ne $after.Count -or !$before.ContainsKey('Hermes.dll')) {
+              $delta = Compare-Object ($before.Keys | Sort-Object) ($after.Keys | Sort-Object) | Out-String
+              throw "Unexpected package payload difference: $delta"
+            }
             foreach ($entry in $before.Keys) {
               if ($before[$entry] -ne $after[$entry]) { throw "Signing changed $entry" }
             }

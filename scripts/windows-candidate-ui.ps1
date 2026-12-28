@@ -108,6 +108,9 @@ try {
     Invoke-Element (Wait-For 'stored quoted file link' { Find-Element name $linkName })
     $null = Wait-For 'reopened file contents' { Find-Element name '^File contents$' }
     Save-Window 'candidate-reopened-history.png'
+} catch {
+    if ($window) { try { Save-Window 'candidate-ui-failure.png' } catch { } }
+    throw
 } finally {
     if ($appProcess) { Stop-Process -Id $appProcess.Id -ErrorAction SilentlyContinue }
     $vault.Remove($credential)
