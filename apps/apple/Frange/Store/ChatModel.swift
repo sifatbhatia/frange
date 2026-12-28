@@ -95,6 +95,15 @@ final class ChatModel {
     private(set) var lastSteer: SteerNote?
     var draft = ""
     var error: String?
+    struct ModelChallenge {
+        let thread: String
+        let model: String
+        let provider: String?
+        let effort: String?
+        let token: String
+        let message: String
+    }
+    var modelChallenge: ModelChallenge?
     var showModels = false
 
     var isRunning: Bool { runTask != nil || remoteRunning }
@@ -205,6 +214,7 @@ final class ChatModel {
     }
 
     private func reset() {
+        modelChallenge = nil
         unconfirmed = nil
         threadID = UUID().uuidString
         title = "Interfrange"
@@ -1058,21 +1068,43 @@ final class ChatModel {
         }
     }
 
-    func selectModel(_ model: String, provider: String?) async {
+    func selectModel(_ model: String, provider: String?, effort: String? = nil, confirm: String? = nil) async {
+        let thread = threadID
         guard !isRunning, !completing else { return }
         completing = true
         error = nil
         defer { completing = false }
         do {
-            let result = try await client.setModel(threadId: threadID, model: model, provider: provider)
-            modelName = result.info?["model"]?.string ?? model
+            let result = try await client.setModel(threadId: thread, model: model, provider: provider, reasoning: effort, confirm: confirm)
+            guard thread == threadID else { return }
+            if let error = result.error { throw BridgeFailure.failed(error) }
+            if result.ok == false { throw BridgeFailure.failed("The gateway declined the change.") }
+            if result.status == "confirmation_required" || result.confirmRequired == true {
+                guard confirm == nil, let token = result.confirm, !token.isEmpty else {
+                    throw BridgeFailure.failed("Invalid or repeated model confirmation.")
+                }
+                modelChallenge = ModelChallenge(thread: thread, model: model, provider: provider, effort: effort,
+                    token: token, message: result.confirmMessage ?? "Switch to this model?")
+                return
+            }
+            let snapshot = try await client.open(sessionId: thread, statusOnly: true)
+            guard thread == threadID else { return }
+            guard snapshot.offlineFallback != true, snapshot.threadId == thread,
+                  snapshot.info?["model"]?.string == model,
+                  provider == nil || snapshot.info?["provider"]?.string == provider,
+                  effort == nil || snapshot.info?["reasoning_effort"]?.string == effort else {
+                throw BridgeFailure.failed("Could not confirm the model and reasoning level. Refresh the chat.")
+            }
+            modelName = model
             fusionRoutingActive = false
             fusionActive = false
             fusionRouteStatus = nil
             exists = true
             showModels = false
             settings.play(.model)
-        } catch { self.error = BridgeFailure.friendly(error, host: client.host) }
+        } catch {
+            if thread == threadID { self.error = BridgeFailure.friendly(error, host: client.host) }
+        }
     }
 
     func enableFusion(lead: FusionModel, sidekick: FusionModel) async {

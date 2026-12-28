@@ -69,3 +69,14 @@ it('keeps a line suffix outside a quoted Windows path', () => {
   })
   expect(segments.map(segment => segment.text).join('')).toBe(text)
 })
+
+it('presents a streamed vision request and decoded Markdown without clipping the source', () => {
+  const image_url = 'C:/My Project/try-b.jpg'
+  const question = 'Compare the cats. '.repeat(40)
+  const analysis = '## Image overview\n\nCafé ' + 'description '.repeat(40)
+  const lines = toolLines('hermes_vision_analyze', JSON.stringify({ image_url, question }), JSON.stringify({ success: true, analysis }))
+  expect(lines[0]).toMatchObject({ text: 'try-b.jpg', fileRef: { path: image_url } })
+  expect(lines[1]).toMatchObject({ fullText: question, copyable: true })
+  expect(lines[2]).toMatchObject({ text: analysis, kind: 'markdown' })
+  expect(JSON.stringify(toolLines('other', '{}', '{"nested":{"token":"hide-me"}}'))).not.toContain('hide-me')
+})

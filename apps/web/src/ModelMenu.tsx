@@ -3,7 +3,7 @@ import type { BridgeClient, Catalog, FusionPair } from './api.js'
 import { capabilities, reasoningChoices, reasoningLabel } from '../../lynx/src/model/model-choice.js'
 import { Dialog, Dropdown, Icon } from './Controls.js'
 
-interface ModelChoice { model: string; provider: string }
+interface ModelChoice { model: string; provider: string; effort?: string }
 
 const casing: Record<string, string> = { gpt: 'GPT', openai: 'OpenAI', deepseek: 'DeepSeek', glm: 'GLM', nvidia: 'NVIDIA' }
 export function modelName(id: string) {
@@ -44,6 +44,7 @@ export function ModelMenu({ client, threadId, agent, fusionActive, cache, onChan
   const [refreshing, setRefreshing] = useState(false)
   const [loaded, setLoaded] = useState(false)
   const request = useRef(0)
+  const [candidate, setCandidate] = useState<(ModelChoice & { levels: string[] }) | null>(null)
   const [challenge, setChallenge] = useState<Challenge | null>(null)
   const flying = useRef(false)
   const mounted = useRef(true)
@@ -91,7 +92,7 @@ export function ModelMenu({ client, threadId, agent, fusionActive, cache, onChan
   }
 
   const applyModel = (choice: ModelChoice, confirm?: string) => guard(async () => {
-    const result = await client.setModel(threadId, choice.model, agent ? undefined : choice.provider, undefined, confirm)
+    const result = await client.setModel(threadId, choice.model, agent ? undefined : choice.provider, choice.effort, confirm)
     if (!mounted.current) return
     if (result?.status === 'confirmation_required' || result?.confirm_required) {
       // The retry resubmits the exact original choice with the token — never anything else.
@@ -164,7 +165,10 @@ export function ModelMenu({ client, threadId, agent, fusionActive, cache, onChan
       setPane({ kind: 'models' })
       void applyFusion(pair)
     } else {
-      void applyModel({ model, provider })
+      const target = catalog.providers?.find(p => (p.slug ?? p.name ?? 'other') === provider)
+      const choices = agent ? [] : reasoningChoices(capabilities(target?.capabilities, model))
+      if (choices.length) setCandidate({ model, provider, levels: choices })
+      else void applyModel({ model, provider })
     }
   }
 
@@ -178,6 +182,16 @@ export function ModelMenu({ client, threadId, agent, fusionActive, cache, onChan
       <button autoFocus onClick={() => setChallenge(null)}>Cancel</button>
       <button className="primary" disabled={busy}
         onClick={() => { setChallenge(null); void challenge.retry() }}>Confirm switch</button>
+    </div>
+  </Dialog>
+
+  if (candidate) return <Dialog key="effort" className="model-dialog" title="Reasoning effort" busy={busy} close={() => setCandidate(null)}>
+    <p>{modelName(candidate.model)}</p>
+    {error && <p role="alert">{error}</p>}
+    <div className="model-list">
+      <button className="model-row" disabled={busy} onClick={() => void applyModel(candidate)}>Keep current setting</button>
+      {candidate.levels.map(effort => <button key={effort} className="model-row" disabled={busy}
+        onClick={() => void applyModel({ ...candidate, effort })}>{reasoningLabel(effort)}</button>)}
     </div>
   </Dialog>
 

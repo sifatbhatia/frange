@@ -6,6 +6,38 @@ namespace Frange.Tests;
 public class ToolPresentationTests
 {
     [Fact]
+    public void VisionUpdatesFromPartialInputToCompleteMarkdownWithoutClippingTheSource()
+    {
+        const string path = "C:/My Project/.qa/try-b.jpg";
+        var question = "Compare the cats\n" + new string('x', 350);
+        var analysis = "## Image overview\n\nCafé " + new string('y', 600);
+        var entry = new WorkEntry { IsTool = true, Name = "hermes_vision_analyze", DetailsExpanded = true };
+        entry.Text = "{\"image_url\":\"" + path + "\",\"question\":\"Com";
+        Assert.Equal(path, Assert.Single(entry.Lines).FilePath);
+        entry.Text = System.Text.Json.JsonSerializer.Serialize(new { image_url = path, question });
+        entry.Result = System.Text.Json.JsonSerializer.Serialize(new { success = true, analysis });
+        entry.Done = true;
+        Assert.Equal("Done", entry.ToolStatus);
+        Assert.Equal("try-b.jpg", entry.Lines[0].Text);
+        Assert.Equal(question, entry.Lines[1].FullText);
+        Assert.Equal("markdown", entry.Lines[2].Kind);
+        Assert.Equal(analysis, entry.Lines[2].FullText);
+        entry.DetailsExpanded = false;
+        entry.DetailsExpanded = true;
+        Assert.Equal(analysis, entry.Lines[2].FullText);
+    }
+
+    [Fact]
+    public void GenericStructuredResultsKeepLongContentAndRedactNestedSecrets()
+    {
+        var note = new string('a', 500);
+        var result = System.Text.Json.JsonSerializer.Serialize(new { note, nested = new { token = "secret-value" } });
+        var lines = ToolPresentation.Lines("other", "{}", result);
+        Assert.Contains(lines, row => row.FullText == note);
+        Assert.DoesNotContain(lines, row => (row.Text + row.FullText).Contains("secret-value"));
+    }
+
+    [Fact]
     public void StreamedArgumentsGiveWayToReturnedTasksWithoutChangingTheWireText()
     {
         var entry = new WorkEntry { IsTool = true, Name = "hermes_todo_list", Text = """{"todos":[{"content":"Check rail","status":"pending"}]}""" };

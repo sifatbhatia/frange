@@ -282,9 +282,11 @@ struct BridgeClient: Sendable {
         return try await get("/api/threads/model", query: query, timeout: refresh ? 190 : 65)
     }
 
-    func setModel(threadId: String, model: String, provider: String?) async throws -> ModelChangeResponse {
+    func setModel(threadId: String, model: String, provider: String?, reasoning: String?, confirm: String?) async throws -> ModelChangeResponse {
         var body: [String: JSONValue] = ["threadId": .string(threadId), "model": .string(model)]
         if let provider { body["provider"] = .string(provider) }
+        if let reasoning { body["reasoning"] = .string(reasoning) }
+        if let confirm { body["confirm"] = .string(confirm) }
         return try await post("/api/threads/model", body)
     }
 

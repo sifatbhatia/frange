@@ -1,7 +1,7 @@
 name: Release
 
 # Manual runs only build. Tag releases publish a prerelease (signed if WINDOWS_SIGNING=true, unsigned otherwise).
-# The separate SwiftUI/Mac project keeps its own checks in apple.yml.
+# Native iOS and macOS share the Apple build and simulator checks.
 
 on:
   workflow_dispatch:
@@ -48,6 +48,10 @@ jobs:
           test "$(node -p 'require("./apps/web/package-lock.json").packages[""].version')" = "$version"
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "sign=$SIGN" >> "$GITHUB_OUTPUT"
+
+  apple:
+    needs: version
+    uses: ./.github/workflows/apple.yml
 
   mobile:
     needs: version
@@ -184,7 +188,7 @@ jobs:
 
   sign:
     name: Sign the tested Windows package
-    needs: [version, windows, android, ios, web]
+    needs: [version, windows, android, ios, apple, web]
     if: github.event_name == 'push' && needs.version.outputs.sign == 'true'
     runs-on: windows-latest
     environment: windows-signing
@@ -225,12 +229,12 @@ jobs:
           retention-days: 14
 
   verify:
-    name: Verify the four client packages
-    needs: [version, android, windows, ios, web, sign]
+    name: Verify the six client packages
+    needs: [version, android, windows, ios, apple, web, sign]
     if: >-
       !cancelled() && needs.version.result == 'success' &&
       needs.android.result == 'success' && needs.windows.result == 'success' &&
-      needs.ios.result == 'success' && needs.web.result == 'success' &&
+      needs.ios.result == 'success' && needs.apple.result == 'success' && needs.web.result == 'success' &&
       ((needs.version.outputs.sign == 'true' && needs.sign.result == 'success') ||
        (needs.version.outputs.sign == 'false' && needs.sign.result == 'skipped'))
     runs-on: ubuntu-latest
@@ -244,7 +248,7 @@ jobs:
           pattern: Interfrange-*
           path: builds
 
-      - name: Stage only the four expected files
+      - name: Stage and validate the six client packages
         env:
           SIGN: ${{ needs.version.outputs.sign }}
           VERSION: ${{ needs.version.outputs.version }}
@@ -253,6 +257,21 @@ jobs:
           prefix="assets/Interfrange-v$VERSION"
           cp builds/Interfrange-debug-apk/app-debug.apk "$prefix-android.apk"
           cp builds/Interfrange-lynx-unsigned-ipa/Interfrange-lynx-unsigned.ipa "$prefix-ios-unsigned.ipa"
+          cp builds/Interfrange-unsigned-ipa/Interfrange-unsigned.ipa "$prefix-ios-native-unsigned.ipa"
+          cp builds/Interfrange-macOS/Frange-macOS.zip "$prefix-macos-unsigned.zip"
+          python3 - "$prefix" "$VERSION" <<'PYTHON'
+          import plistlib, sys, zipfile
+          prefix, version = sys.argv[1:]
+          for suffix, plist in [
+              ('ios-native-unsigned.ipa', 'Payload/Frange.app/Info.plist'),
+              ('ios-native-unsigned.ipa', 'Payload/Frange.app/PlugIns/FrangeWidgets.appex/Info.plist'),
+              ('macos-unsigned.zip', 'Frange.app/Contents/Info.plist'),
+          ]:
+              with zipfile.ZipFile(f'{prefix}-{suffix}') as archive:
+                  info = plistlib.loads(archive.read(plist))
+                  if info.get('CFBundleShortVersionString') != version:
+                      sys.exit(f'Unexpected version in {plist}')
+          PYTHON
           unzip -p "$prefix-android.apk" assets/main.lynx > android.bundle
           unzip -p "$prefix-ios-unsigned.ipa" 'Payload/*.app/main.lynx.bundle' > ios.bundle
           test -s android.bundle
@@ -310,12 +329,15 @@ jobs:
             test -s "assets/Interfrange-$GITHUB_REF_NAME-win-x64-unsigned.msix"
             win_note="Windows x64: unsigned MSIX (sign locally before installing)."
           fi
+          title="Interfrange $GITHUB_REF_NAME"
+          if [[ "$GITHUB_REF_NAME" == v1.1.31 ]]; then title="Version Baseline"; fi
           gh release create "$GITHUB_REF_NAME" assets/* --repo "$GITHUB_REPOSITORY" \
-            --verify-tag --prerelease --title "Interfrange $GITHUB_REF_NAME" \
-            --notes "Rooms, session-specific agent models, streaming comparison controls, updated mobile OpenTunnel pairing and installable phone web app. Private pairing is still available.
+            --verify-tag --prerelease --title "$title" \
+            --notes "Interfrange $GITHUB_REF_NAME includes per-chat reasoning controls, formatted image analysis, in-app file previews and Auto or Original attachment handling.
 
           - Android 9+: debug APK (Interfrange Lynx, installed alongside the regular app).
-          - iOS 27+: ad-hoc signed IPA (sign with your own certificate/provisioning profile via SideStore, AltStore, KravaSigner, ESign or Xcode).
+          - macOS: unsigned SwiftUI app archive.
+          - iOS: native SwiftUI (ios-native) and Lynx (ios) ad-hoc signed IPAs (sign with your own certificate/provisioning profile via SideStore, AltStore, KravaSigner, ESign or Xcode).
           - $win_note
           - Web: serve the extracted ZIP over trusted HTTPS or on loopback.
 

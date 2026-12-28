@@ -36,7 +36,7 @@ public static class LiveConversation
         Func<string?, Task<JsonNode>> mutate,
         Func<Task<JsonNode>> read,
         Func<string, Task<bool>> confirm,
-        Func<bool> current)
+        Func<bool> current, string? reasoning = null)
     {
         string? token = null;
         for (var attempt = 0; ; attempt++)
@@ -69,6 +69,8 @@ public static class LiveConversation
                 throw new InvalidOperationException("Could not verify the active model. Refresh and try again.");
             if (actual != model || (provider is not null && snapshot["info"]?["provider"]?.GetValue<string>() != provider))
                 throw new InvalidOperationException($"Hermes is still using {actual}. Model not changed.");
+            if (reasoning is not null && snapshot["info"]?["reasoning_effort"]?.GetValue<string>() != reasoning)
+                throw new InvalidOperationException("The model is active, but the gateway could not confirm the reasoning level. Refresh the chat.");
             return snapshot;
         }
     }

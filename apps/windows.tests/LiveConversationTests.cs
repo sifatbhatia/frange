@@ -7,6 +7,30 @@ namespace Frange.Tests;
 public class LiveConversationTests
 {
     [Fact]
+    public void EffortsRespectProviderRestrictionsAndExtendedContext()
+    {
+        var catalog = JsonNode.Parse("""
+            {"providers":[{"slug":"p","models":["a-900k","b"],"capabilities":{
+              "a":{"reasoning_efforts":["none","HIGH","high","other"],"can_disable_reasoning":false},
+              "b":{"reasoning":false}}}]}
+            """)!;
+        var rows = ModelOption.Catalog(catalog, "a-900k");
+        Assert.Equal("high", Assert.Single(rows[0].Efforts));
+        Assert.Empty(rows[1].Efforts);
+    }
+
+    [Fact]
+    public async Task ReasoningRequiresLiveReadbackEvenWhenModelIsAlreadyActive()
+    {
+        var snapshot = JsonNode.Parse("""{"threadId":"t","info":{"model":"m","reasoning_effort":"high"}}""")!;
+        Task<JsonNode?> Select(string level) => LiveConversation.ChangeModelAsync("t", "m", null,
+            _ => Task.FromResult<JsonNode>(new JsonObject()), () => Task.FromResult(snapshot),
+            _ => Task.FromResult(false), () => true, level);
+        Assert.Same(snapshot, await Select("high"));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Select("none"));
+    }
+
+    [Fact]
     public void AgentPickerUsesExactSessionIdsAndIgnoresUnrelatedProviders()
     {
         var data = JsonNode.Parse("""

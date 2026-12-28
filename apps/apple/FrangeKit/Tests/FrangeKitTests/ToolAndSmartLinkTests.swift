@@ -2,6 +2,22 @@ import XCTest
 @testable import FrangeKit
 
 final class ToolAndSmartLinkTests: XCTestCase {
+    func testReasoningChoicesRespectProviderLimits() throws {
+        let data = Data(#"{"capabilities":{"a":{"reasoning_efforts":["none","HIGH","high","unknown"],"can_disable_reasoning":false},"b":{"reasoning":false}}}"#.utf8)
+        let provider = try JSONDecoder().decode(ModelProvider.self, from: data)
+        XCTAssertEqual(provider.reasoningChoices(for: "a-900k"), ["high"])
+        XCTAssertEqual(provider.reasoningChoices(for: "b"), [])
+    }
+
+    func testVisionCard() {
+        let args = #"{"image_url":"C:/My Project/try-b.jpg","question":"Which cat?"}"#
+        let result = #"{"success":true,"analysis":"## Image overview\n\nTwo cats"}"#
+        let rows = ToolPresentation.lines(name: "hermes_vision_analyze", args: args, result: result)
+        XCTAssertEqual(rows.first?.filePath, "C:/My Project/try-b.jpg")
+        XCTAssertEqual(rows.last?.kind, "markdown")
+        XCTAssertEqual(rows.last?.text, "## Image overview\n\nTwo cats")
+    }
+
     func testImageGenerateFormattingAndPartialJson() {
         let args = #"{"aspect_ratio":"landscape","prompt":"WIDE HORIZONTAL LANDSCAPE comic panel, 3:2 aspect ratio\nParagraph two","references":["a.png","b.png"]}"#
         let res = #"{"image_path":"C:\\Users\\sifat\\out.png"}"#

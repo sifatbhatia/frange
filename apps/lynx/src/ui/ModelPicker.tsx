@@ -54,11 +54,12 @@ function display(id: string) {
 export function ModelPicker({ client, threadId, options, current, onUpdate, close, back, running, routeCaption, agent }: PickerProps) {
   const { colors: c } = useTheme()
   const [query, setQuery] = useState('')
-  const [panel, setPanel] = useState<'models' | 'thinking' | 'fusion' | 'lead' | 'sidekick'>('models')
+  const [panel, setPanel] = useState<'models' | 'effort' | 'thinking' | 'fusion' | 'lead' | 'sidekick'>('models')
   const [lead, setLead] = useState<ModelRoute>()
   const [fusion, setFusion] = useState<FusionStatus>()
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
+  const [candidate, setCandidate] = useState<{ id: string; provider?: string; levels: string[] }>()
   const [folds, setFolds] = useState<Record<string, boolean>>({})
   const [pending, setPending] = useState<{
     message: string; confirm: string; label: string
@@ -135,6 +136,7 @@ export function ModelPicker({ client, threadId, options, current, onUpdate, clos
       if (result?.status === 'confirmation_required' || result?.confirm_required) {
         // Fail closed when the bridge asks for confirmation without a token to echo back,
         // and never treat an unanswered challenge as a success.
+        if (resubmit) throw new Error('The gateway repeated the confirmation request.')
         if (!result.confirm || !meta) {
           setError('The bridge asked for confirmation without a token. Nothing changed.')
           setBusy('')
@@ -179,7 +181,19 @@ export function ModelPicker({ client, threadId, options, current, onUpdate, clos
       else if (lead) void pair({ lead, sidekick: { model, provider } })
       return
     }
-    if (model === active && provider === owner?.slug && !current.fusion_routing) { exit(); return }
+    if (!agent && panel === 'models') {
+      if (model === active && provider === owner?.slug && !current.fusion_routing) {
+        setPanel('thinking')
+        return
+      }
+      const target = providers.find(p => p.slug === provider)
+      const choices = reasoningChoices(capabilities(target?.capabilities, model))
+      if (choices.length) {
+        setCandidate({ id: model, provider, levels: choices })
+        setPanel('effort')
+        return
+      }
+    }
     void apply(display(model), () => client.setModel(threadId, model, provider, effort),
       { model, provider, reasoning_effort: effort, fusion_routing: false }, { model, provider, effort })
   }
@@ -189,7 +203,7 @@ export function ModelPicker({ client, threadId, options, current, onUpdate, clos
   const action = { color: c.blue, fontSize: '14px', lineHeight: '44px' }
   const searchStyle = { color: c.bright, '-x-placeholder-color': c.dim, backgroundColor: c.raised, borderWidth: '1px', borderColor: c.border, borderRadius: '14px', paddingLeft: '14px', height: '46px', fontSize: '15px' }
   const heading = { color: c.dim, fontSize: '12px', fontWeight: '600', marginTop: '20px', marginBottom: '6px' } as const
-  const panelTitle = { models: 'Choose model', thinking: 'Thinking & context', fusion: 'Fusion routing', lead: 'Choose lead', sidekick: 'Choose sidekick' }[panel]
+  const panelTitle = { models: 'Choose model', effort: 'Reasoning effort', thinking: 'Thinking & context', fusion: 'Fusion routing', lead: 'Choose lead', sidekick: 'Choose sidekick' }[panel]
   const option = (label: string, value: string, tap: () => void) => <view key={label} style={{ ...row, flexShrink: 0, width: '100%' }} bindtap={tap}>
     <text style={title}>{label}</text><text style={small}>{value}</text><text style={action}>›</text>
   </view>
@@ -236,6 +250,10 @@ export function ModelPicker({ client, threadId, options, current, onUpdate, clos
             </view>
             {value === active ? <text style={action}>✓</text> : null}
           </view>)}
+        </> : panel === 'effort' && candidate ? <>
+          <text style={heading}>{display(candidate.id)}</text>
+          {option('Keep current setting', '', () => choose(candidate.id, candidate.provider))}
+          {candidate.levels.map(level => option(reasoningLabel(level), '', () => choose(candidate.id, candidate.provider, level)))}
         </> : panel === 'thinking' ? <>
           <text style={heading}>THINKING · {display(active)}</text>
           {levels.length ? ['', ...levels].map(level => option(reasoningLabel(level), level === (current.reasoning_effort || '') ? '✓' : '',

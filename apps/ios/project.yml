@@ -39,8 +39,8 @@ targets:
       path: FrangeIOS/Info.plist
       properties:
         CFBundleDisplayName: Interfrange
-        CFBundleShortVersionString: "1.1.30"
-        CFBundleVersion: "10130"
+        CFBundleShortVersionString: "1.1.31"
+        CFBundleVersion: "10131"
         UILaunchScreen: {}
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait

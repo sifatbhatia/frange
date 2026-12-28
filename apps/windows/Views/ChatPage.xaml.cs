@@ -772,7 +772,8 @@ public sealed partial class ChatPage : Page
         {
             var pick = agent is null
                 ? await Views.ModelPicker.PickAsync(XamlRoot, vm.CachedModels, vm.ModelName,
-                    vm.ModelOptionsAsync, vm.Bridge.FusionStatusAsync, vm.FusionActive)
+                    vm.ModelOptionsAsync, vm.Bridge.FusionStatusAsync, vm.FusionActive,
+                    offerReasoning: true, currentEffort: vm.ReasoningEffort)
                 : await Views.ModelPicker.PickAsync(XamlRoot, null, vm.ModelName, vm.ModelOptionsAsync,
                     title: $"{agent} models", agent: true);
             if (!Current() || vm.IsRunning || pick is not { } choice) return;
@@ -780,7 +781,7 @@ public sealed partial class ChatPage : Page
             {
                 await ViewModel.EnableFusionAsync(choice.Model, choice.Provider, choice.SidekickModel, choice.SidekickProvider);
             }
-            else await vm.SelectModelAsync(choice.Model, agent is null ? choice.Provider : null);
+            else await vm.SelectModelAsync(choice.Model, agent is null ? choice.Provider : null, choice.Reasoning);
         }
         catch (Exception ex)
         {

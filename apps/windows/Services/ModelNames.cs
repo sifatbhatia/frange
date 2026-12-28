@@ -75,10 +75,29 @@ public sealed record ModelOption(string Model, string Provider, string Label, st
             foreach (var (model, label) in labels)
             {
                 var match = (model == selected || label == selected) && (string.IsNullOrEmpty(owner) || owner == slug);
-                rows.Add(new(model, slug, label, name, match));
+                var caps = group["capabilities"] as JsonObject;
+                var baseId = model.EndsWith("-900k", StringComparison.Ordinal) ? model[..^5] : model;
+                rows.Add(new(model, slug, label, name, match)
+                {
+                    Efforts = ReasoningChoices((caps?[model] ?? caps?[baseId]) as JsonObject),
+                });
             }
         }
         return rows.OrderByDescending(r => r.Active).ToArray();
+    }
+
+    public string[] Efforts { get; init; } = [];
+
+    private static string[] ReasoningChoices(JsonObject? capabilities)
+    {
+        if (capabilities?["reasoning"]?.GetValue<bool>() == false) return [];
+        string[] ladder = ["none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"];
+        var declared = (capabilities?["reasoning_efforts"] as JsonArray ?? [])
+            .OfType<JsonValue>().Select(value => value.ToString().ToLowerInvariant())
+            .Where(ladder.Contains).Distinct().ToArray();
+        var choices = declared.Length > 0 ? declared : ladder;
+        return capabilities?["can_disable_reasoning"]?.GetValue<bool>() == false
+            ? choices.Where(level => level != "none").ToArray() : choices;
     }
 
     public bool Matches(string query) =>

@@ -5,7 +5,7 @@ export interface ToolLine {
   detail?: string
   fullText?: string
   copyable?: boolean
-  kind?: 'field' | 'prompt' | 'code' | 'diff' | 'file' | 'link' | 'references' | 'media' | 'error'
+  kind?: 'field' | 'markdown' | 'question' | 'prompt' | 'code' | 'diff' | 'file' | 'link' | 'references' | 'media' | 'error'
   fileRef?: { path: string; line?: number; endLine?: number }
   url?: string
   items?: string[]
@@ -56,6 +56,7 @@ const titles = new Map([
   ['web_extract', 'Read web page'],
   ['todo_list', 'Tasks'],
   ['skill_view', 'Read skill'],
+  ['vision_analyze', 'Analyze image'],
   ['image_generate', 'Generate image'],
   ['generate_image', 'Generate image'],
   ['create_image', 'Generate image'],
@@ -98,8 +99,9 @@ export function toolStateLabel(state: ToolCardState): string {
 }
 
 export function redactRawJson(raw: string): string {
-  const { obj, partial } = parse(raw)
-  if (partial || !Object.keys(obj).length) return raw
+  if (!/^\s*[\[{]/.test(raw)) return raw
+  let obj: unknown
+  try { obj = JSON.parse(raw) } catch { return 'Structured details are unavailable.' }
   const scrub = (v: unknown): unknown => {
     if (Array.isArray(v)) return v.map(scrub)
     if (v && typeof v === 'object') {
@@ -114,6 +116,14 @@ export function redactRawJson(raw: string): string {
   return JSON.stringify(scrub(obj), null, 2)
 }
 
+function addFields(rows: ToolLine[], fields: Record<string, unknown>, prefix: string) {
+  for (const [key, value] of Object.entries(fields).slice(0, 24)) {
+    const fullText = SECRET_KEY_RE.test(key) ? '[REDACTED]'
+      : typeof value === 'string' ? value : redactRawJson(JSON.stringify(value))
+    if (fullText) rows.push({ label: prefix + key.replace(/_/g, ' '), text: clip(fullText), fullText })
+  }
+}
+
 export function toolLines(name: string, args = '', result = ''): ToolLine[] {
   const key = name.replace(/^hermes_/, '')
   const parsedArgs = parse(args)
@@ -121,8 +131,22 @@ export function toolLines(name: string, args = '', result = ''): ToolLine[] {
   const output = parse(result).obj
   const rows: ToolLine[] = []
   const error = read(output.error)
+  if (key === 'vision_analyze') {
+    const path = read(input.image_url)
+    if (/^data:/i.test(path)) rows.push({ label: 'Image', text: 'Embedded image' })
+    else if (/^[a-z]+:\/\//i.test(path)) rows.push({ label: 'Image', text: path })
+    else if (path) rows.push({ label: 'Image', text: path.split(/[\/]/).pop() || path, fileRef: { path } })
+    if (typeof input.question === 'string' && input.question) {
+      rows.push({ label: 'Question', kind: 'question', text: clip(input.question), fullText: input.question, copyable: true })
+    }
+  }
   if (output.success === false || error) {
-    return [{ label: 'Error', text: clip(error || 'Tool reported a failure'), detail: clip(args), kind: 'error' }]
+    rows.push({ label: 'Error', text: clip(error || 'Tool reported a failure'), fullText: error, kind: 'error' })
+    return rows
+  }
+  if (key === 'vision_analyze' && typeof output.analysis === 'string' && output.analysis) {
+    rows.push({ label: 'Analysis', kind: 'markdown', text: output.analysis, copyable: true })
+    return rows
   }
 
   // 1. Image generation: keep aspect_ratio distinct from prompt text, never invent dimensions/references.
@@ -227,19 +251,16 @@ export function toolLines(name: string, args = '', result = ''): ToolLine[] {
     if (read(output.content)) return [...rows, { text: excerpt(read(output.content)) }]
   }
 
-  // 5. Unknown tools: clean nested key/value view instead of raw JSON
-  if (!rows.length && Object.keys(input).length > 0) {
-    for (const [k, v] of Object.entries(input).slice(0, 6)) {
-      const displayVal = SECRET_KEY_RE.test(k) ? '[REDACTED]'
-        : typeof v === 'string' ? clip(decodeEscapedOnce(v), 200)
-        : JSON.stringify(v)
-      if (displayVal) rows.push({ label: k.replace(/_/g, ' '), text: displayVal, kind: 'field' })
-    }
-  } else if (!rows.length && args.trim() && args.trim() !== '{}') {
-    rows.push({ text: clip(args) })
+  if (!rows.length && parsedArgs.partial && result.trim() && key === 'terminal') {
+    return [{ text: clip(args) }, { text: clip(result) }]
+  }
+  if (!rows.length && !parsedArgs.partial) {
+    if (Object.keys(input).length) addFields(rows, input, '')
+    else if (args.trim() && args.trim() !== '{}') rows.push({ label: 'Input', text: clip(args), fullText: args })
   }
   if (result.trim() && !rows.some(r => r.label === 'Output' || r.label === 'Result')) {
-    rows.push({ text: clip(result) })
+    if (Object.keys(output).length) addFields(rows, output, 'Result · ')
+    else rows.push({ label: 'Result', text: clip(result), fullText: result })
   }
   return rows
 }

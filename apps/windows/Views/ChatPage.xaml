@@ -171,10 +171,12 @@
                                                                    Visibility="{x:Bind local:Ui.Show(HasLabel)}" Text="{x:Bind Label}" />
                                                         <views:MarkdownView FontFamily="{StaticResource FontSans}" FontSize="13" Foreground="{StaticResource HermesText}"
                                                                    Visibility="{x:Bind local:Ui.Show(IsText)}" FileRequested="OnTranscriptFileRequested" PlainText="{x:Bind Text}" />
+                                                        <views:MarkdownView Markdown="{x:Bind Markdown}" Visibility="{x:Bind local:Ui.Show(IsMarkdown)}"
+                                                                            FileRequested="OnTranscriptFileRequested" />
                                                         <HyperlinkButton Content="{x:Bind Text}" Tag="{x:Bind}"
                                                                          Visibility="{x:Bind local:Ui.Show(IsFile)}" Click="OnStructuredFileClick" />
-                                                        <Button Content="Copy prompt" Tag="{x:Bind FullText}" Click="OnCopyToolText"
-                                                                Visibility="{x:Bind local:Ui.Show(IsPrompt)}" Style="{StaticResource QuietButtonStyle}" />
+                                                        <Button Content="{x:Bind CopyLabel}" Tag="{x:Bind FullText}" Click="OnCopyToolText"
+                                                                Visibility="{x:Bind local:Ui.Show(CanCopy)}" Style="{StaticResource QuietButtonStyle}" />
                                                         <Expander Header="{x:Bind FullTextLabel}" Visibility="{x:Bind local:Ui.Show(HasFullText)}"
                                                                   AutomationProperties.Name="{x:Bind FullTextLabel}"
                                                                   HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">

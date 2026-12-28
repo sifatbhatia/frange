@@ -15,7 +15,8 @@ public static class ModelPicker
         string Model,
         string? Provider,
         string? SidekickModel = null,
-        string? SidekickProvider = null);
+        string? SidekickProvider = null,
+        string? Reasoning = null);
 
     private static Brush Res(string key) => (Brush)Application.Current.Resources[key];
 
@@ -43,7 +44,7 @@ public static class ModelPicker
     public static async Task<PickResult?> PickAsync(XamlRoot root, JsonNode? options, string currentModel,
         Func<bool, CancellationToken, Task<JsonNode>>? load = null,
         Func<CancellationToken, Task<JsonNode>>? fusion = null, bool fusionActive = false, string title = "Choose a model",
-        bool agent = false)
+        bool agent = false, bool offerReasoning = false, string? currentEffort = null)
     {
         using var lifetime = new CancellationTokenSource();
         var token = lifetime.Token;
@@ -78,10 +79,14 @@ public static class ModelPicker
         var custom = Action("Choose a different pair", "\uE8FD");
         var setup = new StackPanel { Spacing = 12, Visibility = Visibility.Collapsed, Children = { note, usePair, custom } };
         var models = new StackPanel { Spacing = 4, Children = { search, toolbar, list, route } };
+        var effort = new ComboBox { Header = "Reasoning effort", HorizontalAlignment = HorizontalAlignment.Stretch };
+        var apply = Action("Apply model", "");
+        var thinking = new StackPanel { Spacing = 12, Visibility = Visibility.Collapsed, Children = { effort, apply } };
+        ModelOption? pending = null;
         var dialog = new ContentDialog
         {
             XamlRoot = root, Title = title, Background = Res("HermesBg"), CloseButtonText = "Cancel",
-            Content = new StackPanel { Width = Math.Clamp(root.Size.Width - 102, 208, 452), Spacing = 10, Children = { models, setup, back } },
+            Content = new StackPanel { Width = Math.Clamp(root.Size.Width - 102, 208, 452), Spacing = 10, Children = { models, setup, thinking, back } },
         };
         var busy = false;
         var failed = false;
@@ -137,8 +142,26 @@ public static class ModelPicker
             dialog.Hide();
         }
 
+        apply.Click += (_, _) =>
+        {
+            if (pending is null) return;
+            var chosen = effort.SelectedIndex > 0 ? pending.Efforts[effort.SelectedIndex - 1] : null;
+            Finish(new(pending.Model, pending.Provider, Reasoning: chosen));
+        };
+
         void Choose(ModelOption option)
         {
+            if (!pairing && offerReasoning && !agent && option.Efforts.Length > 0)
+            {
+                pending = option;
+                dialog.Title = option.Label;
+                effort.ItemsSource = new[] { "Keep current setting" }.Concat(option.Efforts).ToArray();
+                effort.SelectedIndex = option.Active ? Array.IndexOf(option.Efforts, currentEffort) + 1 : 0;
+                models.Visibility = Visibility.Collapsed;
+                thinking.Visibility = back.Visibility = Visibility.Visible;
+                effort.Focus(FocusState.Programmatic);
+                return;
+            }
             if (!pairing) Finish(new(option.Model, option.Provider));
             else if (lead is not null) Finish(new(lead.Model, lead.Provider, option.Model, option.Provider));
             else
@@ -209,10 +232,11 @@ public static class ModelPicker
             pairing = pair;
             lead = null;
             dialog.Title = pairing ? "Choose a lead" : title;
-            setup.Visibility = Visibility.Collapsed;
+            setup.Visibility = thinking.Visibility = Visibility.Collapsed;
+            pending = null;
             models.Visibility = Visibility.Visible;
             back.Visibility = Ui.Show(pairing);
-            route.Visibility = Ui.Show(!pairing);
+            route.Visibility = Ui.Show(!pairing && fusion is not null);
             search.Text = "";
             Filter();
             search.Focus(FocusState.Programmatic);

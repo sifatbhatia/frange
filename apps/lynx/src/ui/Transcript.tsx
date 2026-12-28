@@ -90,7 +90,8 @@ export function ToolRow({ tool, client, session, running, openFile }: ToolProps)
     } catch { setError(true) } finally { setLoading(false) }
   }
   const result = output ?? tool.result
-  const status = tool.status === 'complete' ? 'Finished' : running && tool.status === 'running' ? 'Running' : 'Interrupted'
+  const lines = open ? toolLines(tool.name, tool.args, result) : []
+  const status = lines.some(row => row.kind === 'error') ? 'Failed' : tool.status === 'complete' ? 'Finished' : running && tool.status === 'running' ? 'Running' : 'Interrupted'
   const caption = { color: colors.dim, fontSize: '13px', lineHeight: '20px' }
   return <view style={{ width: '100%' }}>
     <view bindtap={() => void toggle()} style={{ width: '100%', display: 'flex', flexDirection: 'row', gap: '10px', alignItems: 'center', minHeight: '44px' }}>
@@ -99,23 +100,23 @@ export function ToolRow({ tool, client, session, running, openFile }: ToolProps)
       <text style={caption}>{status}</text>
     </view>
     {open ? <view style={{ paddingLeft: '20px' }}>
-      {toolLines(tool.name, tool.args, result).map((row, i) => {
+      {lines.map((row, i) => {
         const isExpanded = Boolean(expandedRows[i])
         const canExpand = Boolean(row.fullText && row.fullText.length > row.text.length)
         const shownText = isExpanded && row.fullText ? row.fullText : row.text
         return <view key={i} style={{ marginBottom: '9px' }}>
           {row.label ? <text style={{ color: colors.dim, fontSize: '12px', fontWeight: '600', lineHeight: '18px' }}>{row.label}</text> : null}
-          {row.fileRef && openFile
+          {row.kind === 'markdown' ? <FormattedText value={shownText} openFile={openFile} /> : row.fileRef && openFile
             ? <text style={{ ...caption, color: colors.blue, textDecoration: 'underline' }} bindtap={() => openFile(row.fileRef!)}>{shownText}</text>
             : <text style={{ color: colors.text, fontSize: '14px', fontWeight: '500', lineHeight: '21px' }}>
               <PathText value={shownText} openFile={openFile} />
             </text>}
           {row.detail ? <text style={caption}><PathText value={row.detail} openFile={openFile} /></text> : null}
-          {row.kind === 'prompt' && canCopyText()
-            ? <text style={{ ...caption, color: colors.blue }} bindtap={() => copyText(row.fullText ?? row.text)}>Copy prompt</text>
+          {row.copyable && canCopyText()
+            ? <text style={{ ...caption, color: colors.blue }} bindtap={() => copyText(row.fullText ?? row.text)}>Copy {row.label?.toLowerCase() ?? 'text'}</text>
             : null}
           {canExpand ? <text style={{ color: colors.blue, fontSize: '13px', lineHeight: '34px' }}
-            bindtap={() => setExpandedRows(prev => ({ ...prev, [i]: !prev[i] }))}>{isExpanded ? 'Show less' : 'Show full prompt'}</text> : null}
+            bindtap={() => setExpandedRows(prev => ({ ...prev, [i]: !prev[i] }))}>{isExpanded ? 'Show less' : `Show full ${row.label?.toLowerCase() ?? 'text'}`}</text> : null}
         </view>
       })}
       {!result ? <text style={caption}>{loading ? 'Loading output…' : error ? 'Output unavailable. Reopen to retry.' : status === 'Running' ? 'Waiting for output…' : 'No output'}</text> : null}

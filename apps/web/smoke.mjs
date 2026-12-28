@@ -319,7 +319,7 @@ await page.route(`${BRIDGE}/**`, async route => {
       const fusionModel = state.fusionRouteModel || (state.fusion ? state.fusion.lead.model : '')
       const model = fusionModel || (state.confirmAnswered ? 'claude-sonnet-4.6' : 'claude-opus-4.6')
       const provider = state.fusionRouteProvider || 'anthropic'
-      return json({ threadId: body.sessionId, running: remoteRunning, messages: [], info: { model, provider, fusion_routing: !!(state.fusion || state.fusionRouteModel) } })
+      return json({ threadId: body.sessionId, running: remoteRunning, messages: [], info: { model, provider, reasoning_effort: state.effort, fusion_routing: !!(state.fusion || state.fusionRouteModel) } })
     }
     state.openFulls++
     state.fullIds.push(body.sessionId)
@@ -386,6 +386,7 @@ await page.route(`${BRIDGE}/**`, async route => {
       return json({ status: 'confirmation_required', confirm: 'tok-1', confirm_message: 'Switch this conversation to the smaller model?' })
     }
     state.confirmAnswered = true
+    state.effort = body.reasoning
     return json({ ok: true, info: { model: body.model, provider: body.provider } })
   }
   if (url.pathname === '/copilotkit/agent/hermes/run' && route.request().method() === 'POST') {
@@ -682,14 +683,17 @@ await page.waitForSelector('.msg.user', { timeout: 5000 })
 await page.locator('.composer .model-btn').click()
 await page.waitForSelector('.model-dialog', { timeout: 5000 })
 await page.getByTitle('claude-sonnet-4.6', { exact: true }).click()
+await page.getByRole('button', { name: 'Low', exact: true }).click()
 await page.waitForSelector('.confirm-dialog', { timeout: 5000 })
 await page.click('.confirm-actions button >> nth=0') // Cancel
 await page.waitForTimeout(300)
 check('cancel does not resubmit', state.modelPosts.length === 1, `posts=${state.modelPosts.length}`)
 check('model unchanged after cancel', await page.locator('.model-btn').getAttribute('title') === 'claude-opus-4.6')
-await page.getByTitle('claude-sonnet-4.6', { exact: true }).click()
+await page.getByRole('button', { name: 'Low', exact: true }).click()
 await page.waitForSelector('.confirm-dialog', { timeout: 5000 })
 await page.click('.confirm-actions .primary')
+await page.waitForFunction(() => !document.querySelector('.model-dialog'))
+check('confirmation preserves reasoning effort', state.modelPosts.length === 3 && state.modelPosts.every(post => post.reasoning === 'low'))
 await page.waitForSelector('.confirm-dialog', { state: 'detached', timeout: 5000 })
 check('confirm resubmits with token', state.modelPosts.length === 3 && state.modelPosts[2].confirm === 'tok-1' && !state.modelPosts[0].confirm && !state.modelPosts[1].confirm, JSON.stringify(state.modelPosts))
 await page.waitForTimeout(300)

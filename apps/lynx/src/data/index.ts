@@ -704,6 +704,9 @@ export function createBridgeClient(config: BridgeConfig): BridgeClient {
       if (actual !== model || (provider && info.provider !== provider)) {
         throw new Error(`Hermes is still using ${actual}. Model not changed.`)
       }
+      if (reasoning && info.reasoning_effort !== reasoning) {
+        throw new Error('The gateway did not confirm the selected reasoning effort. Refresh the chat.')
+      }
       return { ...result, info }
     },
     async confirmFusionRoute(threadId, challenge) {

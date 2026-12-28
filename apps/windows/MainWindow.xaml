@@ -33,7 +33,7 @@
                 AutomationProperties.Name="Interfrange"
                 Stretch="Uniform">
                 <Image.Source>
-                    <SvgImageSource RasterizePixelWidth="104" RasterizePixelHeight="18" UriSource="ms-appx:///Assets/Brand/lockup-horizontal.svg" />
+                    <SvgImageSource x:Name="TitleArtwork" UriSource="ms-appx:///Assets/Brand/lockup-horizontal.svg" />
                 </Image.Source>
             </Image>
         </Grid>

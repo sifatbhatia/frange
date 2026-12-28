@@ -283,6 +283,21 @@ public struct FusionStatus: Codable, Equatable, Sendable {
     public let defaults: FusionDefaults?
 }
 
+public struct ReasoningCapabilities: Codable, Equatable, Sendable {
+    public let reasoning: Bool?
+    public let reasoning_efforts: [String]?
+    public let can_disable_reasoning: Bool?
+
+    public static func choices(_ caps: Self?) -> [String] {
+        if caps?.reasoning == false { return [] }
+        let ladder = ["none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"]
+        var seen = Set<String>()
+        let declared = (caps?.reasoning_efforts ?? []).map { $0.lowercased() }
+            .filter { ladder.contains($0) && seen.insert($0).inserted }
+        return (declared.isEmpty ? ladder : declared).filter { $0 != "none" || caps?.can_disable_reasoning != false }
+    }
+}
+
 public struct ModelProvider: Codable, Equatable, Sendable {
     public let slug: String?
     public let name: String?
@@ -292,10 +307,23 @@ public struct ModelProvider: Codable, Equatable, Sendable {
     public let isCurrent: Bool?
     public let warning: String?
 
-    enum CodingKeys: String, CodingKey { case slug, name, models, names, warning; case isCurrent = "is_current" }
+    public let capabilities: [String: ReasoningCapabilities]?
+
+    public func reasoningChoices(for model: String) -> [String] {
+        let base = model.hasSuffix("-900k") ? String(model.dropLast(5)) : model
+        return ReasoningCapabilities.choices(capabilities?[model] ?? capabilities?[base])
+    }
+
+    enum CodingKeys: String, CodingKey { case slug, name, models, names, warning, capabilities; case isCurrent = "is_current" }
 }
 
 public struct ModelChangeResponse: Codable, Equatable, Sendable {
+    public let status: String?
+    public let ok: Bool?
+    public let error: String?
+    public let confirm: String?
+    public let confirmRequired: Bool?
+    public let confirmMessage: String?
     public let sessionId: String?
     public let operation: String?
     public let revision: Int?
@@ -305,7 +333,9 @@ public struct ModelChangeResponse: Codable, Equatable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case sessionId = "session_id"
-        case operation, revision, model, provider, info
+        case operation, revision, model, provider, info, status, ok, error, confirm
+        case confirmRequired = "confirm_required"
+        case confirmMessage = "confirm_message"
     }
 }
 

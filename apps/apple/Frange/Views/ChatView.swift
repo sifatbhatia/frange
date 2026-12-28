@@ -729,7 +729,9 @@ private struct ToolWorkEntry: View {
                         }
                         let isFull = expandedPrompts.contains(idx)
                         let shown = (isFull ? row.fullText : nil) ?? row.text
-                        if let path = row.filePath, let openHostFile {
+                        if row.kind == "markdown" {
+                            MarkdownView(text: shown, copy: Clipboard.copy)
+                        } else if let path = row.filePath, let openHostFile {
                             Button(shown) {
                                 openHostFile(.init(path: path, line: row.line, endLine: row.endLine))
                             }
@@ -740,8 +742,8 @@ private struct ToolWorkEntry: View {
                                 .foregroundStyle(Theme.text)
                                 .textSelection(.enabled)
                         }
-                        if row.kind == "prompt", let prompt = row.fullText {
-                            Button("Copy prompt") { Clipboard.copy(prompt) }
+                        if ["prompt", "question", "markdown"].contains(row.kind), let prompt = row.fullText {
+                            Button("Copy " + (row.label?.lowercased() ?? "text")) { Clipboard.copy(prompt) }
                                 .font(.caption)
                                 .buttonStyle(InterfrangeAction(tint: Theme.accent))
                         }
@@ -752,7 +754,7 @@ private struct ToolWorkEntry: View {
                                 .textSelection(.enabled)
                         }
                         if let full = row.fullText, full.count > row.text.count {
-                            Button(isFull ? "Show less" : "Show full prompt") {
+                            Button(isFull ? "Show less" : "Show full " + (row.label?.lowercased() ?? "text")) {
                                 if isFull { expandedPrompts.remove(idx) } else { expandedPrompts.insert(idx) }
                             }
                             .font(.caption)
@@ -779,10 +781,10 @@ private struct ToolWorkEntry: View {
                     .buttonStyle(InterfrangeAction(tint: Theme.accent))
                 if showRaw {
                     if !entry.text.isEmpty {
-                        Text(entry.text).font(.system(.footnote, design: .monospaced)).textSelection(.enabled)
+                        Text(ToolPresentation.rawDetails(entry.text)).font(.system(.footnote, design: .monospaced)).textSelection(.enabled)
                     }
                     if let result = output, !result.isEmpty {
-                        Text(result).font(.system(.footnote, design: .monospaced)).textSelection(.enabled)
+                        Text(ToolPresentation.rawDetails(result)).font(.system(.footnote, design: .monospaced)).textSelection(.enabled)
                     }
                 }
             }
@@ -860,6 +862,8 @@ private struct ModelPicker: View {
     @State private var refreshVersion = 0
     @State private var fusionStep = 0
     @State private var fusionLead: Choice?
+    @State private var effortChoice: Choice?
+    @State private var efforts: [String] = []
 
     private func display(_ value: String, in provider: ModelProvider) -> String {
         ModelNames.labels(provider.models ?? [], names: provider.names ?? [:])[value] ?? ModelNames.pretty(value)
@@ -935,7 +939,13 @@ private struct ModelPicker: View {
                             Section(provider.name ?? provider.slug ?? "Provider") {
                                 ForEach(models, id: \.self) { choice in
                                     Button {
-                                        selection.wrappedValue = choice
+                                        let levels = provider.reasoningChoices(for: choice.model)
+                                        if model.agentName == nil && fusionStep == 0 && !levels.isEmpty {
+                                            efforts = levels
+                                            effortChoice = choice
+                                        } else {
+                                            selection.wrappedValue = choice
+                                        }
                                     } label: {
                                         HStack {
                                             Text(display(choice.model, in: provider))
@@ -975,6 +985,28 @@ private struct ModelPicker: View {
             #endif
         }
         .background { Theme.canvas.ignoresSafeArea() }
+        .confirmationDialog("Reasoning effort", isPresented: Binding(
+            get: { effortChoice != nil }, set: { if !$0 { effortChoice = nil } }
+        ), titleVisibility: .visible, presenting: effortChoice) { choice in
+            Button("Keep current setting") { selection.wrappedValue = choice }
+            ForEach(efforts, id: \.self) { effort in
+                Button(effort == "none" ? "Off" : effort == "xhigh" ? "Extra High" : effort.capitalized) {
+                    Task { await model.selectModel(choice.model, provider: choice.provider, effort: effort) }
+                }
+            }
+        }
+        .alert("Confirm model change", isPresented: Binding(
+            get: { model.modelChallenge != nil }, set: { if !$0 { model.modelChallenge = nil } }
+        ), presenting: model.modelChallenge) { change in
+            Button("Cancel", role: .cancel) {}
+            Button("Confirm") {
+                Task {
+                    guard model.threadID == change.thread else { return }
+                    await model.selectModel(change.model, provider: change.provider, effort: change.effort, confirm: change.token)
+                }
+            }
+        } message: { change in Text(change.message) }
+        .onDisappear { model.modelChallenge = nil }
         .task(id: refreshVersion) { await model.loadModels(refresh: refreshVersion > 0) }
         #if os(iOS)
         .presentationBackground(Theme.canvas)

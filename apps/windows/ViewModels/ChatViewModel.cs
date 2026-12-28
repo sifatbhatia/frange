@@ -365,6 +365,7 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
 
     private void ResetTranscript()
     {
+        ReasoningEffort = null;
         CachedModels = null;
         // Whatever was typed belongs to the conversation being left: submit it before the reset,
         // and mute the reset's own empty write so it can never delete that stored draft.
@@ -502,6 +503,7 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
             WorkEntry.LoadOutput = callId => Bridge.ToolResultAsync(historySession, callId);
             Exists = true;
             ReplaceHistory(opened["messages"]?.AsArray() ?? []);
+            ReasoningEffort = opened["info"]?["reasoning_effort"]?.GetValue<string>();
             ModelName = ModelNames.Pretty(opened["info"]?["model"]?.GetValue<string>());
             FusionRoutingActive = opened["info"]?["fusion_routing"]?.GetValue<bool>() == true && opened["agent"] is null;
             FusionActive = opened["info"]?["fusion_active"]?.GetValue<bool>() == true && opened["agent"] is null;
@@ -729,9 +731,10 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
     /// <summary>The view answers confirmation challenges here; unset means nobody can approve, so they fail closed.</summary>
     public event Func<string, Task<bool>>? ConfirmModelChange;
 
+    public string? ReasoningEffort { get; private set; }
     private int _modelSelection;
 
-    public async Task SelectModelAsync(string model, string? provider)
+    public async Task SelectModelAsync(string model, string? provider, string? reasoning = null)
     {
         if (IsOfflineSnapshot) throw new InvalidOperationException("This is a cached copy while the gateway restarts — the model cannot be changed yet.");
         // Nothing optimistic: the name, fusion flags and existence change only after a live readback
@@ -745,7 +748,7 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
             {
                 // The bridge creates the gateway session on demand, so this also works before the first message.
                 using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(25));
-                return await Bridge.SetModelAsync(thread, model, provider, timeout.Token, token);
+                return await Bridge.SetModelAsync(thread, model, provider, timeout.Token, token, reasoning);
             },
             async () =>
             {
@@ -753,8 +756,9 @@ public sealed partial class ChatViewModel(BridgeClient bridge) : ObservableObjec
                 return await Bridge.OpenThreadAsync(thread, statusOnly: true, timeout.Token);
             },
             message => ConfirmModelChange is null ? Task.FromResult(false) : ConfirmModelChange.Invoke(message),
-            Current);
+            Current, reasoning);
         if (snapshot is null || !Current()) return;
+        ReasoningEffort = snapshot["info"]?["reasoning_effort"]?.GetValue<string>();
         CachedModels = null;
         var display = snapshot["info"]?["model"]?.GetValue<string>();
         ModelName = AgentName is not null && display is not null && display != AgentName

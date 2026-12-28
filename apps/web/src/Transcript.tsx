@@ -59,8 +59,8 @@ function InAppFileDrawer({ preview, onClose }: { preview: FilePreviewState; onCl
   </aside>
 }
 
-function ToolDetails({ entry, client, sessionId, onOpenFile }: {
-  entry: Tool; client: BridgeClient; sessionId: string; onOpenFile?: (path: string, line?: number, endLine?: number) => void
+function ToolDetails({ entry, client, session, sessionId, onOpenFile }: {
+  entry: Tool; client: BridgeClient; session: Session; sessionId: string; onOpenFile?: (path: string, line?: number, endLine?: number) => void
 }) {
   const [result, setResult] = useState<string>()
   const [failed, setFailed] = useState(false)
@@ -78,7 +78,7 @@ function ToolDetails({ entry, client, sessionId, onOpenFile }: {
   }, [client, entry.id, entry.pending, sessionId, retry])
   const output = entry.pending ? result : entry.result
   const lines = useMemo(() => toolLines(entry.name, entry.args, output), [entry.name, entry.args, output])
-  const stateLabel = entry.status === 'running' ? 'Running' : failed ? 'Failed' : 'Done'
+  const stateLabel = entry.status === 'running' ? 'Running' : failed || lines.some(line => line.kind === 'error') ? 'Failed' : 'Done'
   return <div className="work-item">
     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
       <span className="tool-name">{toolTitle(entry.name)}</span>
@@ -90,7 +90,8 @@ function ToolDetails({ entry, client, sessionId, onOpenFile }: {
       const canExpand = Boolean(line.fullText && line.fullText.length > line.text.length)
       return <div key={i} className="tool-line">
         {line.label && <span className="tool-label" style={{ fontWeight: 600, marginRight: 6 }}>{line.label}</span>}
-        {line.fileRef && onOpenFile ? (
+        {line.kind === 'markdown' ? <Prose text={shownText} session={session}
+          openFile={file => onOpenFile?.(file.path, file.line, file.endLine)} /> : line.fileRef && onOpenFile ? (
           <button type="button" className="smart-file-link" onClick={() => onOpenFile(line.fileRef!.path, line.fileRef!.line, line.fileRef!.endLine)}
             style={{ background: 'none', border: 'none', padding: 0, color: 'var(--accent, #6ea8fe)', textDecoration: 'underline', cursor: 'pointer', textAlign: 'left' }}>
             {shownText}
@@ -99,7 +100,7 @@ function ToolDetails({ entry, client, sessionId, onOpenFile }: {
         {line.detail && <div className="tool-detail">{line.detail}</div>}
         {(canExpand || line.copyable) && <div style={{ display: 'flex', gap: 8, marginTop: 4, fontSize: 12 }}>
           {canExpand && <button type="button" onClick={() => setExpandedLines(prev => ({ ...prev, [i]: !prev[i] }))}>
-            {expanded ? 'Show less' : 'Show full prompt'}
+            {expanded ? 'Show less' : `Show full ${line.label?.toLowerCase() ?? 'text'}`}
           </button>}
           {line.copyable && <Copy text={line.fullText ?? line.text} />}
         </div>}
@@ -137,14 +138,14 @@ function toolSummary(entries: Segment[]): string {
   return `${running ? 'Working' : 'Worked'} — ${names.slice(0, 3).join(', ')}${names.length > 3 ? ` +${names.length - 3}` : ''}`
 }
 
-function Work({ entries, client, sessionId, onOpenFile }: {
-  entries: Segment[]; client: BridgeClient; sessionId: string; onOpenFile?: (path: string, line?: number, endLine?: number) => void
+function Work({ entries, client, session, sessionId, onOpenFile }: {
+  entries: Segment[]; client: BridgeClient; session: Session; sessionId: string; onOpenFile?: (path: string, line?: number, endLine?: number) => void
 }) {
   const [opened, setOpened] = useState(false)
   return <details className="work" onToggle={event => { if (event.currentTarget.open) setOpened(true) }}>
     <summary>{toolSummary(entries)}<Icon name="next" size={13} /></summary>
     {opened && entries.map(entry => entry.kind === 'tool'
-      ? <ToolDetails entry={entry} client={client} sessionId={sessionId} onOpenFile={onOpenFile} key={entry.id} />
+      ? <ToolDetails entry={entry} client={client} session={session} sessionId={sessionId} onOpenFile={onOpenFile} key={entry.id} />
       : <div className="work-item reasoning" key={entry.id}><ReasoningWithLinks text={entry.text} onOpenFile={onOpenFile} /></div>)}
   </details>
 }
@@ -247,7 +248,7 @@ function Conversation({ segments, client, session, sessionId, speaker, live, thr
       {start > 0 && <button className="earlier" onClick={earlier}>Load earlier messages ({start})</button>}
       {rows.slice(start).map(row => {
         if (row.kind === 'work') {
-          return <Work entries={row.entries} client={client} sessionId={sessionId} onOpenFile={openFile} key={row.id} />
+          return <Work entries={row.entries} client={client} session={session} sessionId={sessionId} onOpenFile={openFile} key={row.id} />
         }
         if (row.kind === 'tool') {
           if (row.prompt) {
@@ -261,7 +262,7 @@ function Conversation({ segments, client, session, sessionId, speaker, live, thr
           return (
             <details className="work" key={row.id}>
               <summary>{toolTitle(row.name)}{row.status === 'running' ? ' — running…' : ''}</summary>
-              <ToolDetails entry={row} client={client} sessionId={sessionId} onOpenFile={openFile} />
+              <ToolDetails entry={row} client={client} session={session} sessionId={sessionId} onOpenFile={openFile} />
             </details>
           )
         }

@@ -38,6 +38,7 @@ public enum ToolPresentation {
         "web_extract": "Read web page",
         "todo_list": "Tasks",
         "skill_view": "Read skill",
+        "vision_analyze": "Analyze image",
         "image_generate": "Generate image",
         "generate_image": "Generate image",
         "create_image": "Generate image",
@@ -122,15 +123,67 @@ public enum ToolPresentation {
         (obj[key] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
     }
 
+    private static func redacted(_ value: Any) -> Any {
+        if let object = value as? [String: Any] {
+            var safe: [String: Any] = [:]
+            for (key, field) in object {
+                let sensitive = key.range(of: "token|secret|passw(ord|d)|api[_-]?key|authorization|cookie|private[_-]?key",
+                                          options: [.regularExpression, .caseInsensitive]) != nil
+                safe[key] = sensitive ? "[REDACTED]" : redacted(field)
+            }
+            return safe
+        }
+        if let array = value as? [Any] { return array.map(redacted) }
+        return value
+    }
+
+    private static func display(_ value: Any) -> String {
+        if let text = value as? String { return text }
+        guard let data = try? JSONSerialization.data(withJSONObject: value, options: [.prettyPrinted, .sortedKeys, .fragmentsAllowed]) else { return "" }
+        return String(decoding: data, as: UTF8.self)
+    }
+
+    public static func rawDetails(_ text: String) -> String {
+        guard let first = text.first(where: { !$0.isWhitespace }), first == "{" || first == "[" else { return text }
+        guard let obj = try? JSONSerialization.jsonObject(with: Data(text.utf8)) else { return "Structured details are unavailable." }
+        return display(redacted(obj))
+    }
+
+    private static func fields(_ values: [String: Any], prefix: String) -> [ToolPresentationLine] {
+        guard let safe = redacted(values) as? [String: Any] else { return [] }
+        return safe.keys.sorted().prefix(24).map { key in
+            let value = display(safe[key] ?? "")
+            return ToolPresentationLine(label: prefix + key.replacingOccurrences(of: "_", with: " "), text: clip(value), fullText: value)
+        }
+    }
+
     public static func lines(name: String, args: String = "", result: String = "") -> [ToolPresentationLine] {
         let key = name.hasPrefix("hermes_") ? String(name.dropFirst(7)) : name
         let (input, isPartial) = parseObject(args)
         let (output, _) = parseObject(result)
         var rows: [ToolPresentationLine] = []
 
+        if key == "vision_analyze" {
+            let path = readString(input, "image_url")
+            if path.lowercased().hasPrefix("data:") {
+                rows.append(.init(label: "Image", text: "Embedded image"))
+            } else if !path.isEmpty {
+                let local = !path.contains("://")
+                let file = path.replacingOccurrences(of: "\\", with: "/") as NSString
+                rows.append(.init(label: "Image", text: local ? file.lastPathComponent : path, filePath: local ? path : nil))
+            }
+            if let question = input["question"] as? String, !question.isEmpty {
+                rows.append(.init(label: "Question", text: clip(question), fullText: question, kind: "question"))
+            }
+        }
         let err = readString(output, "error")
         if (output["success"] as? Bool) == false || !err.isEmpty {
-            return [ToolPresentationLine(label: "Error", text: clip(err.isEmpty ? "Tool reported a failure" : err), detail: clip(args), kind: "error")]
+            rows.append(.init(label: "Error", text: clip(err.isEmpty ? "Tool reported a failure" : err), fullText: err, kind: "error"))
+            return rows
+        }
+        if key == "vision_analyze", let analysis = output["analysis"] as? String, !analysis.isEmpty {
+            rows.append(.init(label: "Analysis", text: analysis, fullText: analysis, kind: "markdown"))
+            return rows
         }
 
         if key == "image_generate" || key == "generate_image" || key == "create_image" {
@@ -176,24 +229,12 @@ public enum ToolPresentation {
             if !rows.isEmpty { return rows }
         }
 
-        if rows.isEmpty, !input.isEmpty {
-            for k in input.keys.sorted().prefix(6) {
-                let lower = k.lowercased()
-                let isSecret = lower.contains("token") || lower.contains("secret") || lower.contains("password") || lower.contains("api_key") || lower.contains("authorization")
-                let val: String
-                if isSecret { val = "[REDACTED]" }
-                else if let s = input[k] as? String { val = clip(decodeEscapedOnce(s), limit: 200) }
-                else { val = String(describing: input[k] ?? "") }
-                if !val.isEmpty {
-                    rows.append(ToolPresentationLine(label: k.replacingOccurrences(of: "_", with: " "), text: val, kind: "field"))
-                }
-            }
-        } else if rows.isEmpty, !isPartial, !args.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, args.trimmingCharacters(in: .whitespacesAndNewlines) != "{}" {
-            rows.append(ToolPresentationLine(text: clip(args)))
+        if rows.isEmpty, !isPartial {
+            if !input.isEmpty { rows = fields(input, prefix: "") }
+            else if !args.isEmpty, args != "{}" { rows.append(.init(label: "Input", text: clip(args), fullText: args)) }
         }
-        if !result.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            rows.append(ToolPresentationLine(label: "Result", text: clip(result)))
-        }
+        if !output.isEmpty { rows += fields(output, prefix: "Result · ") }
+        else if !result.isEmpty { rows.append(.init(label: "Result", text: clip(result), fullText: result)) }
         return rows
     }
 }

@@ -88,6 +88,18 @@ public sealed partial class MainWindow : Window
 
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(AppTitleBar);
+        AppTitleText.Loaded += (_, _) =>
+        {
+            var root = AppTitleText.XamlRoot;
+            void UpdateArtwork()
+            {
+                // Width is in DIPs. The SVG raster is in physical pixels, including after monitor changes.
+                var pixels = Math.Round(AppTitleText.Width * root.RasterizationScale);
+                if (TitleArtwork.RasterizePixelWidth != pixels) TitleArtwork.RasterizePixelWidth = pixels;
+            }
+            UpdateArtwork();
+            root.Changed += (_, _) => UpdateArtwork();
+        };
 
         AppWindow.SetIcon("Assets/AppIcon.ico");
         StyleCaptionButtons();

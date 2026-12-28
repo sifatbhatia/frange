@@ -18,7 +18,11 @@ public sealed record ToolLine(
     public bool HasLabel => Label.Length != 0;
     public bool HasFullText => FullText.Length > Text.Length;
     public bool IsFile => FilePath.Length != 0;
-    public bool IsText => !IsFile;
+    public bool IsText => !IsFile && Kind != "markdown";
+    public string Markdown => Kind == "markdown" ? Text : "";
+    public bool IsMarkdown => Kind == "markdown";
+    public bool CanCopy => IsPrompt || Kind is "question" or "markdown";
+    public string CopyLabel => "Copy " + Label.ToLowerInvariant();
     public bool IsPrompt => Kind == "prompt";
     public string FullTextLabel => IsPrompt ? "Show full prompt" : "Show full " + Label.ToLowerInvariant();
 }
@@ -32,6 +36,7 @@ internal static class ToolPresentation
 
     public static string Title(string name) => name switch
     {
+        "vision_analyze" => "Analyze image",
         "web_search" => "Web search",
         "web_extract" => "Read web page",
         "todo_list" => "Tasks",
@@ -143,15 +148,57 @@ internal static class ToolPresentation
             Read(output, fallback, "error").Length > 0;
     }
 
+    private static void AddFields(List<ToolLine> rows, JsonElement fields, string prefix)
+    {
+        foreach (var field in fields.EnumerateObject().Take(24))
+        {
+            var value = SecretKeyRe.IsMatch(field.Name) ? "[REDACTED]"
+                : field.Value.ValueKind == JsonValueKind.String ? field.Value.GetString() ?? ""
+                : RedactedDetails(field.Value.GetRawText());
+            if (value.Length == 0) continue;
+            var label = prefix + field.Name.Replace('_', ' ');
+            rows.Add(new(Clip(value), Label: label, FullText: value));
+        }
+    }
+
+    private static void AddVisionInput(List<ToolLine> rows, JsonElement input, Dictionary<string, string> fallback)
+    {
+        var path = Read(input, fallback, "image_url");
+        if (path.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
+            rows.Add(new("Embedded image", Label: "Image"));
+        else if (path.Length > 0)
+        {
+            var local = !Uri.TryCreate(path, UriKind.Absolute, out var uri) || uri.IsFile;
+            var name = local ? Path.GetFileName(path) : path;
+            rows.Add(new(name, Label: "Image", FilePath: local ? path : ""));
+        }
+        var question = ReadRaw(input, fallback, "question");
+        if (question.Length > 0)
+            rows.Add(new(Clip(question), Label: "Question", FullText: question, Kind: "question"));
+    }
+
     public static IReadOnlyList<ToolLine> Lines(string name, string args, string? result)
     {
         var key = name.StartsWith("hermes_", StringComparison.Ordinal) ? name[7..] : name;
         var (input, partial, inputFallback) = Parse(args);
         var (output, _, outputFallback) = Parse(result);
         var rows = new List<ToolLine>();
+        if (key == "vision_analyze") AddVisionInput(rows, input, inputFallback);
         var error = Read(output, outputFallback, "error");
         if (Field(output, "success").ValueKind == JsonValueKind.False || error.Length > 0)
-            return [new(error.Length > 0 ? Clip(error) : "Tool reported a failure", Label: "Error", Kind: "error")];
+        {
+            rows.Add(new(error.Length > 0 ? Clip(error) : "Tool reported a failure", Label: "Error", Kind: "error", FullText: error));
+            return rows;
+        }
+        if (key == "vision_analyze")
+        {
+            var analysis = ReadRaw(output, outputFallback, "analysis");
+            if (analysis.Length > 0)
+            {
+                rows.Add(new(analysis, Label: "Analysis", FullText: analysis, Kind: "markdown"));
+                return rows;
+            }
+        }
 
         if (key is "image_generate" or "generate_image" or "create_image")
         {
@@ -293,20 +340,13 @@ internal static class ToolPresentation
         }
 
         if (rows.Count == 0 && input.ValueKind == JsonValueKind.Object)
-        {
-            foreach (var prop in input.EnumerateObject().Take(6))
-            {
-                var val = SecretKeyRe.IsMatch(prop.Name) ? "[REDACTED]"
-                    : prop.Value.ValueKind == JsonValueKind.String ? Clip(DecodeEscapedOnce(prop.Value.GetString() ?? ""), 200)
-                    : Clip(RedactedDetails(prop.Value.GetRawText()));
-                if (val.Length > 0) rows.Add(new(val, Label: prop.Name.Replace('_', ' ')));
-            }
-        }
+            AddFields(rows, input, "");
         else if (rows.Count == 0 && !partial && args.Trim() is not ("" or "{}"))
-        {
-            rows.Add(new(Clip(args)));
-        }
-        if (!string.IsNullOrWhiteSpace(result)) rows.Add(new(Clip(result), Label: "Result"));
+            rows.Add(new(Clip(args), Label: "Input", FullText: args));
+        if (output.ValueKind == JsonValueKind.Object)
+            AddFields(rows, output, "Result · ");
+        else if (!string.IsNullOrWhiteSpace(result))
+            rows.Add(new(Clip(result), Label: "Result", FullText: result));
         return rows;
     }
 }

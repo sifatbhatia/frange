@@ -1,14 +1,13 @@
 # Interfrange prereleases
 
-The current release line builds Windows, Android, iOS and web from the **same tag**.
-The older SwiftUI Mac and iPhone applications still have their own `apple.yml` checks.
+The current release line builds Windows, Android, Lynx iOS, native SwiftUI iOS and macOS, and web from the **same tag**. `v1.1.31` is published as **Version Baseline**.
 The web archive is the chat client, not the public product site or a server deployment.
 
 ## Cutting a release
 
 For a build-only rehearsal, run **Release** manually on the reviewed ref.
-It checks all four versions and the web lockfile, tests and builds all clients,
-and uploads `verified-packages-<attempt>` containing the four archives and
+It checks client versions and the web lockfile, tests and builds all clients,
+and uploads `verified-packages-<attempt>` containing six archives and
 `SHA256SUMS`. Compare the hashes against the run summary. A manual run never signs or creates a release,
 including when the selected ref is a tag. GitHub needs the workflow with
 `workflow_dispatch` on the default branch before it can offer this control.
@@ -16,8 +15,7 @@ Do not push a tag just to test a build.
 
 Before tagging, match `X.Y.Z` across `apps/web/package.json` and its lockfile,
 `apps/android/app/build.gradle.kts`, `apps/ios/project.yml` and the Windows
-`Package.appxmanifest` (fourth field `.0`). Increment the Android `versionCode` and
-iOS `CFBundleVersion`. Check the source tree includes the new client files; ignored
+`Package.appxmanifest` (fourth field `.0`). Set `MARKETING_VERSION` for the SwiftUI app, macOS app and widget. Increment Android `versionCode`, Lynx iOS `CFBundleVersion` and native Apple `CURRENT_PROJECT_VERSION`. Check the source tree includes the new client files; ignored
 build outputs and local credentials must not be added.
 
 Confirm Windows distribution signing is configured before pushing a reviewed
@@ -45,8 +43,9 @@ If the source needs correcting, use a new version instead of moving a published 
 | `android` | `ubuntu-latest` | Lynx + Gradle unit tests, assemble, lint and asset comparison | `Interfrange-<tag>-android.apk` |
 | `windows` | `windows-latest` | .NET 10 Release tests, loopback device pairing, untrimmed MSIX and embedded helper comparison | `Interfrange-<tag>-win-x64.msix` after signing |
 | `ios` | `xcode-27` | Lynx tests, XcodeGen, pods, device archive, IPA icon and UI checks | `Interfrange-<tag>-ios-unsigned.ipa` |
+| `apple` | `macos-26` | FrangeKit tests, SwiftUI iPhone and Mac builds, native iPhone simulator fixture | `Interfrange-<tag>-ios-native-unsigned.ipa` and `Interfrange-<tag>-macos-unsigned.zip` |
 | `web` | `ubuntu-latest` | TypeScript, Vite and headless Chromium with a mock bridge | `Interfrange-<tag>-web.zip` |
-| `verify` | `ubuntu-latest` | Compare phone bundles, check all four archives and web entry point, hash final packages | `SHA256SUMS` |
+| `verify` | `ubuntu-latest` | Compare phone bundles, check all six archives and web entry point, hash final packages | `SHA256SUMS` |
 | `release` | `ubuntu-latest` | Download the verified artifact by ID and check its hashes (tag push only) | GitHub prerelease |
 
 Release runs install, typecheck, test and compile `apps/lynx` once in `mobile`.
@@ -78,7 +77,7 @@ The first tag run (v1.1.24) failed 4 of 5 jobs; all fixed in v1.1.25:
 ## Signing status (read before installing anything)
 
 All builds produce unsigned or debug artifacts first. Windows distribution
-signing is a separate, required job after the four client builds succeed on a tag.
+signing is a separate, required job after all client builds succeed on a tag.
 
 - **Android** — the debug APK installs as `app.frange.mobile.lynx`, alongside the regular app.
   Runner debug keys can differ; this is not a signed upgrade channel.

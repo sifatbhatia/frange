@@ -184,11 +184,13 @@ public sealed class BridgeClient
             ? RpcAsync("model.options", refresh ? new JsonObject { ["refresh"] = true } : new JsonObject(), null, refresh ? 180_000 : null, ct)
             : SendAsync(HttpMethod.Get, $"/api/threads/model?threadId={Uri.EscapeDataString(threadId)}{(refresh ? "&refresh=1" : "")}", null, ct);
 
-    public Task<JsonNode> SetModelAsync(string threadId, string model, string? provider, CancellationToken ct = default, string? confirm = null)
+    public Task<JsonNode> SetModelAsync(string threadId, string model, string? provider, CancellationToken ct = default,
+        string? confirm = null, string? reasoning = null)
     {
         var body = new JsonObject { ["threadId"] = threadId, ["model"] = model, ["provider"] = provider };
         // A confirmation token goes only on the explicit retry the user approved — never invented.
         if (!string.IsNullOrEmpty(confirm)) body["confirm"] = confirm;
+        if (!string.IsNullOrEmpty(reasoning)) body["reasoning"] = reasoning;
         return SendAsync(HttpMethod.Post, "/api/threads/model", body, ct);
     }
 

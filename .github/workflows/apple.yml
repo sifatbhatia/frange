@@ -5,6 +5,7 @@ name: Apple app
 # widget extension. The iPhone build is also packaged as Interfrange-unsigned.ipa (a build artifact;
 # sign it yourself before installing). Compiler errors are listed on the run's summary page.
 on:
+  workflow_call:
   push:
     paths:
       - 'apps/apple/**'
@@ -20,7 +21,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: apple-${{ github.ref }}
+  group: apple-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -61,7 +62,7 @@ jobs:
               (cd apps/apple/FrangeKit && swift build && swift test) > "$log" 2>&1 ;;
             mac)
               xcodebuild -project apps/apple/Frange.xcodeproj -scheme 'Frange macOS' -destination 'generic/platform=macOS' -derivedDataPath "$RUNNER_TEMP/derived" \
-                -configuration Debug CODE_SIGNING_ALLOWED=NO build > "$log" 2>&1 ;;
+                -configuration Release CODE_SIGNING_ALLOWED=NO build > "$log" 2>&1 ;;
             ios)
               apps/apple/scripts/build-unsigned-ipa.sh "$RUNNER_TEMP/out/Interfrange-unsigned.ipa" > "$log" 2>&1 ;;
           esac
@@ -91,6 +92,20 @@ jobs:
             tail -80 "$log"
           fi
           exit $status
+
+      - name: Package the macOS app
+        if: matrix.kind == 'mac' && success()
+        run: |
+          app="$RUNNER_TEMP/derived/Build/Products/Release/Frange.app"
+          test -x "$app/Contents/MacOS/Frange"
+          ditto -c -k --keepParent "$app" "$RUNNER_TEMP/out/Frange-macOS.zip"
+      - uses: actions/upload-artifact@v4
+        if: matrix.kind == 'mac' && success()
+        with:
+          name: Interfrange-macOS
+          path: ${{ runner.temp }}/out/Frange-macOS.zip
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Upload the unsigned IPA
         if: matrix.kind == 'ios' && success()
