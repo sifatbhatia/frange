@@ -45,35 +45,8 @@ struct Attachment: Identifiable, Sendable {
             try Task.checkCancellation()
             if prepared.data.count < data.count * 4 / 5 || prepared.mime == "application/octet-stream" { return prepared }
         }
-        if ["mp4", "mov"].contains((name as NSString).pathExtension.lowercased()), data.count > 2 * 1024 * 1024 {
-            do {
-                let parent = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
-                try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: false)
-                defer { try? FileManager.default.removeItem(at: parent) }
-                let source = parent.appendingPathComponent("source." + (name as NSString).pathExtension)
-                try data.write(to: source)
-                let asset = AVURLAsset(url: source)
-                let tracks = try await asset.loadTracks(withMediaType: .video)
-                let audios = try await asset.loadTracks(withMediaType: .audio)
-                if tracks.count == 1, audios.count <= 1, let track = tracks.first {
-                    let fps = try await track.load(.nominalFrameRate)
-                    let size = try await track.load(.naturalSize)
-                    let duration = try await asset.load(.duration).seconds
-                    let formats = try await track.load(.formatDescriptions)
-                    if fps > 0, fps <= 60, max(size.width, size.height) > 1920, duration.isFinite, duration > 0,
-                       Double(data.count) * 8 / duration >= 5_000_000,
-                       !formats.isEmpty, formats.allSatisfy({ CMFormatDescriptionGetMediaSubType($0) == kCMVideoCodecType_H264 }),
-                       let session = AVAssetExportSession(asset: asset, presetName: AVAssetExportPreset1920x1080) {
-                        let output = parent.appendingPathComponent("prepared.mp4")
-                        try await session.export(to: output, as: .mp4)
-                        let converted = try Data(contentsOf: output)
-                        let convertedDuration = try await AVURLAsset(url: output).load(.duration).seconds
-                        if converted.count > 0, converted.count < data.count * 4 / 5, abs(duration - convertedDuration) <= 0.12 {
-                            return ((name as NSString).deletingPathExtension + ".mp4", "video/mp4", converted)
-                        }
-                    }
-                }
-            } catch { try Task.checkCancellation() }
+        if let converted = try? await AttachmentVideoPrep.compact(name: name, data: data) {
+            return ((name as NSString).deletingPathExtension + ".mp4", "video/mp4", converted)
         }
         try Task.checkCancellation()
         return (name, mimeType, data)

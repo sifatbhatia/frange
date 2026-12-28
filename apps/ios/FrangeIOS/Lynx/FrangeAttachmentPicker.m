@@ -6,6 +6,7 @@
 //
 
 #import "FrangeAttachmentPicker.h"
+#import "FrangeIOS-Swift.h"
 
 #import <AVFoundation/AVFoundation.h>
 #import <PhotosUI/PhotosUI.h>
@@ -25,9 +26,55 @@ typedef void (^FrangeReadDone)(NSData * _Nullable data, NSString *name, NSString
 @property (nonatomic, strong, nullable) NSURL *url;         // files: security-scoped copy
 @property (nonatomic, copy, nullable) NSString *name;
 @property (nonatomic, copy, nullable) NSString *mime;
+@property (nonatomic) BOOL sendOriginal;
 @end
 
 @implementation FrangeAttachmentItem
+@end
+
+@interface FrangeAttachmentReview : UITableViewController
+@property (nonatomic, copy) NSArray<FrangeAttachmentItem *> *items;
+@property (nonatomic, copy) dispatch_block_t onAttach;
+@property (nonatomic, copy) dispatch_block_t onCancel;
+@end
+
+@implementation FrangeAttachmentReview
+
+- (void)viewDidLoad {
+  [super viewDidLoad];
+  self.title = @"Review attachments";
+  self.navigationItem.leftBarButtonItem = [[UIBarButtonItem alloc]
+      initWithBarButtonSystemItem:UIBarButtonSystemItemCancel target:self action:@selector(cancel)];
+  self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc]
+      initWithTitle:@"Attach" style:UIBarButtonItemStyleDone target:self action:@selector(attach)];
+}
+
+- (void)attach { self.onAttach(); }
+- (void)cancel { self.onCancel(); }
+
+- (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
+  return self.items.count;
+}
+
+- (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
+  UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
+  FrangeAttachmentItem *item = self.items[indexPath.row];
+  cell.selectionStyle = UITableViewCellSelectionStyleNone;
+  cell.textLabel.text = item.name;
+  cell.textLabel.numberOfLines = 2;
+  UISegmentedControl *mode = [[UISegmentedControl alloc] initWithItems:@[@"Auto", @"Send original"]];
+  mode.selectedSegmentIndex = item.sendOriginal ? 1 : 0;
+  mode.accessibilityLabel = item.name;
+  mode.tag = indexPath.row;
+  [mode addTarget:self action:@selector(modeChanged:) forControlEvents:UIControlEventValueChanged];
+  cell.accessoryView = mode;
+  return cell;
+}
+
+- (void)modeChanged:(UISegmentedControl *)mode {
+  self.items[mode.tag].sendOriginal = mode.selectedSegmentIndex == 1;
+}
+
 @end
 
 @interface FrangeAttachmentPicker () <UIImagePickerControllerDelegate,
@@ -46,6 +93,7 @@ typedef void (^FrangeReadDone)(NSData * _Nullable data, NSString *name, NSString
 @property (nonatomic, strong, nullable) NSURLSession *session;
 @property (nonatomic, strong, nullable) NSMutableArray<NSDictionary *> *uploaded;
 @property (nonatomic) BOOL finished;
+@property (nonatomic, strong, nullable) NSUUID *operation;
 @end
 
 @implementation FrangeAttachmentPicker
@@ -96,6 +144,7 @@ typedef void (^FrangeReadDone)(NSData * _Nullable data, NSString *name, NSString
     self.remaining = MIN(remaining, kMaxAttachmentCount);
     self.uploaded = [NSMutableArray array];
     self.finished = NO;
+    self.operation = [NSUUID UUID];
 
     UIViewController *presenter = [self visibleController];
     if (!presenter) {
@@ -162,8 +211,47 @@ typedef void (^FrangeReadDone)(NSData * _Nullable data, NSString *name, NSString
 - (void)presentationControllerDidDismiss:(UIPresentationController *)presentationController {
   // An interactive swipe-down is a plain cancellation — and the finish guard keeps it once-only
   // even when the picker's own delegate cancellation also fires.
+  if (presentationController.presentedViewController != self.presented) return;
   self.presented = nil;
   [self finishWithFiles:@[] error:nil];
+}
+
+- (void)reviewItems:(NSArray<FrangeAttachmentItem *> *)items {
+  NSUUID *operation = self.operation;
+  UIViewController *picker = self.presented;
+  self.presented = nil;
+  dispatch_block_t showReview = ^{
+    if (self.operation != operation) return;
+    if (![self pairingUnchanged]) {
+      [self finishWithError:@"The pairing changed while attaching; nothing more was sent."];
+      return;
+    }
+    UIViewController *presenter = [self visibleController];
+    if (!presenter) {
+      [self finishWithError:@"Return to the chat to attach files."];
+      return;
+    }
+    FrangeAttachmentReview *review = [[FrangeAttachmentReview alloc] initWithStyle:UITableViewStyleInsetGrouped];
+    review.items = items;
+    __weak FrangeAttachmentPicker *weakSelf = self;
+    review.onAttach = ^{
+      FrangeAttachmentPicker *picker = weakSelf;
+      if (picker.operation != operation) return;
+      [picker dismissPresented];
+      [picker processItems:items index:0];
+    };
+    review.onCancel = ^{
+      FrangeAttachmentPicker *picker = weakSelf;
+      if (picker.operation == operation) [picker finishWithFiles:@[] error:nil];
+    };
+    UINavigationController *sheet = [[UINavigationController alloc] initWithRootViewController:review];
+    [self present:sheet from:presenter];
+  };
+  if (picker.presentingViewController) {
+    [picker dismissViewControllerAnimated:YES completion:showReview];
+  } else {
+    showReview();
+  }
 }
 
 #pragma mark - Camera
@@ -179,9 +267,10 @@ typedef void (^FrangeReadDone)(NSData * _Nullable data, NSString *name, NSString
     return;
   }
   if (status == AVAuthorizationStatusNotDetermined) {
+    NSUUID *operation = self.operation;
     [AVCaptureDevice requestAccessForMediaType:AVMediaTypeVideo completionHandler:^(BOOL granted) {
       dispatch_async(dispatch_get_main_queue(), ^{
-        if (!self.completion) return;
+        if (self.operation != operation) return;
         if (!granted) {
           [self finishWithError:@"Camera access is required to take a photo."];
           return;
@@ -199,8 +288,7 @@ typedef void (^FrangeReadDone)(NSData * _Nullable data, NSString *name, NSString
 }
 
 - (void)imagePickerController:(UIImagePickerController *)picker didFinishPickingMediaWithInfo:(NSDictionary<UIImagePickerControllerInfoKey, id> *)info {
-  [self dismissPresented];
-  if (!self.completion) return;
+  if (picker != self.presented || !self.completion) return;
   if (![self pairingUnchanged]) {
     [self finishWithError:@"The pairing changed while attaching; nothing more was sent."];
     return;
@@ -214,10 +302,11 @@ typedef void (^FrangeReadDone)(NSData * _Nullable data, NSString *name, NSString
   item.image = image;
   item.name = @"photo.jpg";
   item.mime = @"image/jpeg";
-  [self processItems:@[item] index:0];
+  [self reviewItems:@[item]];
 }
 
 - (void)imagePickerControllerDidCancel:(UIImagePickerController *)picker {
+  if (picker != self.presented) return;
   [self dismissPresented];
   [self finishWithFiles:@[] error:nil];
 }
@@ -235,8 +324,7 @@ typedef void (^FrangeReadDone)(NSData * _Nullable data, NSString *name, NSString
 }
 
 - (void)picker:(PHPickerViewController *)picker didFinishPicking:(NSArray<PHPickerResult *> *)results {
-  [self dismissPresented];
-  if (!self.completion) return;
+  if (picker != self.presented || !self.completion) return;
   if (results.count == 0) {
     [self finishWithFiles:@[] error:nil];
     return;
@@ -250,9 +338,16 @@ typedef void (^FrangeReadDone)(NSData * _Nullable data, NSString *name, NSString
   for (PHPickerResult *result in results) {
     FrangeAttachmentItem *item = [[FrangeAttachmentItem alloc] init];
     item.provider = result.itemProvider;
+    NSString *type = [self typeIdentifierFor:item.provider];
+    NSString *ext = [[UTType typeWithIdentifier:type ?: UTTypeData.identifier] preferredFilenameExtension] ?: @"bin";
+    NSString *name = item.provider.suggestedName;
+    if (!name.length) {
+      name = [item.provider hasItemConformingToTypeIdentifier:UTTypeMovie.identifier] ? @"video" : @"image";
+    }
+    item.name = name.pathExtension.length ? name : [name stringByAppendingPathExtension:ext];
     [items addObject:item];
   }
-  [self processItems:items index:0];
+  [self reviewItems:items];
 }
 
 #pragma mark - Files
@@ -265,8 +360,7 @@ typedef void (^FrangeReadDone)(NSData * _Nullable data, NSString *name, NSString
 }
 
 - (void)documentPicker:(UIDocumentPickerViewController *)controller didPickDocumentsAtURLs:(NSArray<NSURL *> *)urls {
-  [self dismissPresented];
-  if (!self.completion) return;
+  if (controller != self.presented || !self.completion) return;
   if (urls.count == 0) {
     [self finishWithFiles:@[] error:nil];
     return;
@@ -279,12 +373,14 @@ typedef void (^FrangeReadDone)(NSData * _Nullable data, NSString *name, NSString
   for (NSURL *url in urls) {
     FrangeAttachmentItem *item = [[FrangeAttachmentItem alloc] init];
     item.url = url;
+    item.name = url.lastPathComponent ?: @"file";
     [items addObject:item];
   }
-  [self processItems:items index:0];
+  [self reviewItems:items];
 }
 
 - (void)documentPickerWasCancelled:(UIDocumentPickerViewController *)controller {
+  if (controller != self.presented) return;
   [self dismissPresented];
   [self finishWithFiles:@[] error:nil];
 }
@@ -327,9 +423,10 @@ typedef void (^FrangeReadDone)(NSData * _Nullable data, NSString *name, NSString
     return;
   }
   FrangeAttachmentItem *item = items[index];
+  NSUUID *operation = self.operation;
   [self read:item completion:^(NSData *data, NSString *name, NSString *mime, NSString *error) {
     dispatch_async(dispatch_get_main_queue(), ^{
-      if (!self.completion) return;
+      if (self.operation != operation) return;
       if (error || !data) {
         [self finishWithPartialError:error ?: @"Could not read a file."];
         return;
@@ -342,22 +439,36 @@ typedef void (^FrangeReadDone)(NSData * _Nullable data, NSString *name, NSString
         [self finishWithError:@"The pairing changed while attaching; nothing more was sent."];
         return;
       }
-      [self upload:data name:name mime:mime completion:^(NSString *uploadId, NSString *uploadError) {
+      void (^send)(NSData *, NSString *, NSString *) = ^(NSData *bytes, NSString *filename, NSString *mimeType) {
         dispatch_async(dispatch_get_main_queue(), ^{
-          if (!self.completion) return;
-          if (uploadError || !uploadId) {
-            [self finishWithPartialError:@"Could not attach a file. Check its size and the bridge connection."];
+          if (self.operation != operation) return;
+          if (![self pairingUnchanged]) {
+            [self finishWithError:@"The pairing changed while attaching; nothing more was sent."];
             return;
           }
-          [self.uploaded addObject:@{
-            @"id" : uploadId,
-            @"name" : name,
-            @"mime" : mime,
-            @"size" : @(data.length),
+          [self upload:bytes name:filename mime:mimeType completion:^(NSString *uploadId, NSString *uploadError) {
+            dispatch_async(dispatch_get_main_queue(), ^{
+              if (self.operation != operation) return;
+              if (uploadError || !uploadId) {
+                [self finishWithPartialError:@"Could not attach a file. Check its size and the bridge connection."];
+                return;
+              }
+              [self.uploaded addObject:@{
+                @"id" : uploadId,
+                @"name" : filename,
+                @"mime" : mimeType,
+                @"size" : @(bytes.length),
+              }];
+              [self processItems:items index:index + 1];
+            });
           }];
-          [self processItems:items index:index + 1];
         });
-      }];
+      };
+      if (item.sendOriginal) {
+        send(data, name, mime);
+      } else {
+        [FrangeMediaPreparation prepareData:data name:name mime:mime completion:send];
+      }
     });
   }];
 }
@@ -397,11 +508,7 @@ typedef void (^FrangeReadDone)(NSData * _Nullable data, NSString *name, NSString
       done(nil, @"", @"", @"Could not read a file.");
       return;
     }
-    NSString *name = provider.suggestedName;
-    if (!name.length) {
-      NSString *ext = [[UTType typeWithIdentifier:type] preferredFilenameExtension] ?: @"bin";
-      name = [provider hasItemConformingToTypeIdentifier:UTTypeMovie.identifier] ? [@"video" stringByAppendingPathExtension:ext] : [@"image" stringByAppendingPathExtension:ext];
-    }
+    NSString *name = item.name ?: @"file";
     [provider loadFileRepresentationForTypeIdentifier:type completionHandler:^(NSURL *url, NSError *error) {
       // The temporary file is only valid inside this callback: the bytes are read here, never
       // after it returns, and the read itself stays off the UI thread.
@@ -449,6 +556,7 @@ typedef void (^FrangeReadDone)(NSData * _Nullable data, NSString *name, NSString
   // so reading them later on a background queue would race the finish.
   NSString *baseURL = self.baseURL;
   NSString *token = self.token;
+  NSUUID *operation = self.operation;
   NSURL *url = [NSURL URLWithString:[[baseURL stringByTrimmingCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@"/"]] stringByAppendingString:@"/api/uploads"]];
   if (!url || !token.length) {
     done(nil, @"bad url");
@@ -470,7 +578,7 @@ typedef void (^FrangeReadDone)(NSData * _Nullable data, NSString *name, NSString
     // Back on the main queue before touching the bridge: a finished or re-paired pick
     // never dispatches its payload, even if the encoding outlived the picker.
     dispatch_async(dispatch_get_main_queue(), ^{
-      if (!self.completion) return;
+      if (self.operation != operation) return;
       if (![self pairingUnchanged]) {
         [self finishWithError:@"Pairing changed."];
         return;
@@ -536,6 +644,7 @@ typedef void (^FrangeReadDone)(NSData * _Nullable data, NSString *name, NSString
   FrangeAttachmentCompletion completion = self.completion;
   // Every reference is dropped before the callback: the picker is reusable and nothing cycles.
   self.completion = nil;
+  self.operation = nil;
   self.probe = nil;
   self.fingerprint = nil;
   self.baseURL = nil;

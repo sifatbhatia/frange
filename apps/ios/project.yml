@@ -26,6 +26,8 @@ targets:
       # The scanner is shared with the macOS/iOS Apple app verbatim — a file reference, not a
       # copy, so fixes there apply here without edits drifting apart.
       - path: ../apple/Frange/Views/QRScanner.swift
+      - path: ../apple/FrangeKit/Sources/FrangeKit/AttachmentVideoPrep.swift
+      - path: ../apple/FrangeKit/Sources/FrangeKit/ImagePrep.swift
       - path: ../apple/Frange/Assets.xcassets
         buildPhase: resources
       - path: Resources/main.lynx.bundle
