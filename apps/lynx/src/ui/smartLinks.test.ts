@@ -60,3 +60,12 @@ describe('smartLinks (Phase 1)', () => {
     expect(segs.map(s => s.text).join('')).toBe(text)
   })
 })
+
+it('keeps a line suffix outside a quoted Windows path', () => {
+  const text = String.raw`See "C:\My Project Notes\scene script.ts":2:7.`
+  const segments = parseSmartLinks(text)
+  expect(segments).toContainEqual({
+    kind: 'file', text: String.raw`"C:\My Project Notes\scene script.ts":2:7`, path: String.raw`C:\My Project Notes\scene script.ts`, line: 2, endLine: undefined, column: 7,
+  })
+  expect(segments.map(segment => segment.text).join('')).toBe(text)
+})

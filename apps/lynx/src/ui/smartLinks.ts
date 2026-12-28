@@ -25,14 +25,16 @@ const KNOWN_EXTS = new Set([
   'mp4', 'mov', 'mkv', 'webm', 'avi', 'm4v', 'pdf', 'docx', 'xlsx', 'pptx',
 ])
 
+const LINE_SPEC = '(?:#[Ll]\\d+(?:-[Ll]?\\d+)?|:\\d+(?::\\d+)?)'
+
 const TOKEN_RE = new RegExp(
   [
     // 1. HTTPS URL
     '(https:\\/\\/[^\\s<>()\\[\\]"\'`]+)',
     // 2. file:// URI
     '(file:\\/\\/[^\\s<>()\\[\\]"\'`]+)',
-    // 3. Quoted Windows path with spaces (optionally followed by :line or #L10-L20)
-    '"([A-Za-z]:[\\\\/][^"\\r\\n]+?\\.[A-Za-z0-9]{1,8}(?:#L\\d+(?:-L?\\d+)?|:\\d+(?::\\d+)?)?)"',
+    // Quotes delimit paths with spaces. A line anchor may sit after the closing quote.
+    '"([^"\\r\\n<>|?*]+?\\.[A-Za-z0-9]{1,8}' + LINE_SPEC + '?)"(' + LINE_SPEC + ')?',
     // 4. Unquoted Windows drive path
     '([A-Za-z]:[\\\\/][^\\s<>()\\[\\]"\'`,;]+?\\.[A-Za-z0-9]{1,8}(?:#L\\d+(?:-L?\\d+)?|:\\d+(?::\\d+)?)?)',
     // 5. Project-relative or Unix path containing at least one slash and a known extension
@@ -120,13 +122,15 @@ export function parseSmartLinks(input: string): SmartSegment[] {
       pushText(trail)
     } else {
       const isQuoted = Boolean(match[3])
-      const inner = match[3] ?? match[4] ?? match[5] ?? match[6] ?? match[7] ?? ''
+      const inner = match[3] ?? match[5] ?? match[6] ?? match[7] ?? match[8] ?? ''
       const { core, trail } = isQuoted ? { core: inner, trail: '' } : stripTrailingPunctuation(inner)
-      const spec = parseLineSpec(core)
+      const innerSpec = parseLineSpec(core)
+      const outside = isQuoted ? match[4] : undefined
+      const spec = outside ? parseLineSpec(innerSpec.path + outside) : innerSpec
       if (!spec.path.startsWith('\\\\') && !spec.path.startsWith('//') && hasKnownExtension(spec.path)) {
-        if (isQuoted) pushText('"')
-        out.push({ kind: 'file', text: core, ...spec })
-        if (isQuoted) pushText('"')
+        if (isQuoted && !outside) pushText('"')
+        out.push({ kind: 'file', text: outside ? rawMatched : core, ...spec })
+        if (isQuoted && !outside) pushText('"')
         pushText(trail)
       } else {
         pushText(rawMatched)

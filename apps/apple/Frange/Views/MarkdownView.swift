@@ -18,11 +18,45 @@ enum Clipboard {
     }
 }
 
+private struct OpenHostFileKey: EnvironmentKey {
+    static let defaultValue: (@MainActor @Sendable (HostFilePosition) -> Void)? = nil
+}
+
+extension EnvironmentValues {
+    var openHostFile: (@MainActor @Sendable (HostFilePosition) -> Void)? {
+        get { self[OpenHostFileKey.self] }
+        set { self[OpenHostFileKey.self] = newValue }
+    }
+}
+
+func hostFileLinks(_ value: AttributedString) -> AttributedString {
+    let displayed = String(value.characters)
+    let segments = SmartLinks.parse(displayed)
+    var output = value
+    var offset = 0
+    for segment in segments {
+        switch segment {
+        case let .text(text), let .url(text, _):
+            offset += text.count
+        case let .file(text, path, line, endLine, column):
+            let start = output.characters.index(output.startIndex, offsetBy: offset)
+            offset += text.count
+            let end = output.characters.index(output.startIndex, offsetBy: offset)
+            let range = start..<end
+            if !output[range].runs.contains(where: { $0.link != nil }) {
+                output[range].link = HostFilePosition(path: path, line: line, endLine: endLine, column: column).url
+            }
+        }
+    }
+    return output
+}
+
 struct MarkdownView: View {
     let text: String
     let copy: (String) -> Void
     /// While a reply streams, reparses are coalesced (~16 Hz) instead of per delta.
     var live: Bool = false
+    @Environment(\.openHostFile) private var openHostFile
     @State private var blocks: [MarkdownBlock]?
     @State private var parsedText: String?
 
@@ -86,6 +120,10 @@ struct MarkdownView: View {
         }
         #endif
         .environment(\.openURL, OpenURLAction { url in
+            if let reference = HostFilePosition.from(url), let openHostFile {
+                Task { @MainActor in openHostFile(reference) }
+                return .handled
+            }
             if url.scheme?.lowercased() == "frange-media" {
                 Task { @MainActor in
                     guard let file = await MediaOpener.open(url) else { return }
@@ -106,7 +144,8 @@ struct MarkdownView: View {
 
     private func inline(_ text: String) -> Text {
         let parsed = try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))
-        return Text(parsed ?? AttributedString(text))
+        let content = parsed ?? AttributedString(text)
+        return Text(openHostFile == nil ? content : hostFileLinks(content))
     }
 
     private func cells(_ items: [String], width: Int) -> some View {

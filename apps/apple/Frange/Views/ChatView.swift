@@ -13,6 +13,7 @@ struct ChatView: View {
     @State private var addingAttachment = false
     @State private var copying = false
     @State private var dropTargeted = false
+    @State private var hostFile: HostFilePosition?
     @FocusState private var composerFocused: Bool
 
     private var sendDisabled: Bool {
@@ -69,6 +70,18 @@ struct ChatView: View {
         #if os(macOS)
         .pasteDestination(for: Dropped.self) { items in handleDrop(items) }
         #endif
+        .environment(\.openHostFile, { file in hostFile = file })
+        .environment(\.openURL, OpenURLAction { url in
+            if let reference = HostFilePosition.from(url) {
+                Task { @MainActor in hostFile = reference }
+                return .handled
+            }
+            return .systemAction
+        })
+        .onChange(of: model.threadID) { _, _ in hostFile = nil }
+        .sheet(item: $hostFile) { file in
+            HostFileSheet(file: file, client: model.bridgeClient, threadID: model.threadID)
+        }
         .sheet(isPresented: $model.showModels) { ModelPicker(model: model) }
         .fileImporter(isPresented: $importFiles, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
             Task { @MainActor in
@@ -411,6 +424,108 @@ struct ChatView: View {
     }
 }
 
+private struct HostFileSheet: View {
+    let file: HostFilePosition
+    let client: BridgeClient
+    let threadID: String
+    @Environment(\.dismiss) private var dismiss
+    @State private var preview: HostFilePreview?
+    @State private var error: String?
+    @State private var query = ""
+    @State private var match: Int?
+    @State private var noMatch = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text(preview?.name ?? "File preview").font(.headline)
+                Spacer()
+                Button("Close") { dismiss() }.buttonStyle(InterfrangeAction(tint: Theme.accent))
+            }
+            Text(preview?.displayPath ?? file.path)
+                .font(.caption).foregroundStyle(Theme.textDim).textSelection(.enabled)
+            if let error {
+                Text(error).foregroundStyle(Theme.error)
+            } else if let preview {
+                if let content = preview.content {
+                    textPreview(content, truncated: preview.truncated == true)
+                } else if let id = preview.fileRef, !id.isEmpty {
+                    let ref = MediaRef(id: id, name: preview.name, mime: preview.mimeType ?? "application/octet-stream", size: preview.size ?? -1)
+                    ScrollView { MediaBlockView(name: preview.name, ref: ref) }
+                } else {
+                    Text("This file type has no preview.")
+                }
+            } else {
+                ProgressView("Opening file…")
+            }
+            Spacer(minLength: 0)
+        }
+        .padding()
+        .background(Theme.canvas)
+        .task(id: file.id) {
+            do {
+                preview = try await client.readFile(file, threadID: threadID)
+            } catch {
+                if !Task.isCancelled { self.error = BridgeFailure.friendly(error) }
+            }
+        }
+    }
+
+    private func textPreview(_ content: String, truncated: Bool) -> some View {
+        let lines = content.replacingOccurrences(of: "\\r\\n", with: "\\n")
+            .replacingOccurrences(of: "\\r", with: "\\n").components(separatedBy: "\\n")
+        return ScrollViewReader { scroll in
+            HStack {
+                TextField("Find in file", text: $query)
+                    .textFieldStyle(.roundedBorder)
+                    .onSubmit { findNext(lines, scroll: scroll) }
+                Button("Next") { findNext(lines, scroll: scroll) }.disabled(query.isEmpty)
+                Button(truncated ? "Copy preview" : "Copy file") { Clipboard.copy(content) }
+            }
+            if noMatch { Text("No matches in the preview.").font(.caption) }
+            if truncated { Text("The host returned a truncated preview.").font(.caption) }
+            ScrollView([.vertical, .horizontal]) {
+                LazyVStack(alignment: .leading, spacing: 2) {
+                    ForEach(lines.indices, id: \.self) { index in
+                        let number = index + 1
+                        let selected = match == index || (file.line.map { number >= $0 && number <= (file.endLine ?? $0) } ?? false)
+                        HStack(alignment: .firstTextBaseline) {
+                            Text(String(number)).foregroundStyle(Theme.textDim)
+                            Text(lines[index]).textSelection(.enabled)
+                        }
+                        .font(.system(.footnote, design: .monospaced))
+                        .fixedSize(horizontal: true, vertical: false)
+                        .padding(.horizontal, 6)
+                        .background(selected ? Theme.accent.opacity(0.24) : Color.clear)
+                        .id(index)
+                    }
+                }
+            }
+            .task(id: file.id) {
+                if let line = file.line, line > 0, line <= lines.count {
+                    await Task.yield()
+                    scroll.scrollTo(line - 1, anchor: .center)
+                }
+            }
+        }
+    }
+
+    private func findNext(_ lines: [String], scroll: ScrollViewProxy) {
+        guard !query.isEmpty, !lines.isEmpty else { return }
+        let start = match.map { $0 + 1 } ?? 0
+        for offset in lines.indices {
+            let index = (start + offset) % lines.count
+            if lines[index].localizedCaseInsensitiveContains(query) {
+                noMatch = false
+                match = index
+                scroll.scrollTo(index, anchor: .center)
+                return
+            }
+        }
+        noMatch = true
+    }
+}
+
 private struct TranscriptRow: View {
     let item: ChatItem
     let model: ChatModel
@@ -423,7 +538,7 @@ private struct TranscriptRow: View {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Text("›").font(.system(.body, design: .monospaced)).foregroundStyle(Theme.accent).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 6) {
-                    if !text.isEmpty { Text(text).textSelection(.enabled).accessibilityLabel("You: \(text)") }
+                    if !text.isEmpty { Text(hostFileLinks(AttributedString(text))).textSelection(.enabled).accessibilityLabel("You: \(text)") }
                     if !files.isEmpty {
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 8) {
@@ -454,7 +569,7 @@ private struct TranscriptRow: View {
         case let .work(work):
             WorkFold(work: work, copy: copy, model: model, experimental: experimental)
         case let .note(text, isError):
-            Text(text)
+            Text(hostFileLinks(AttributedString(text)))
                 .font(.callout)
                 .foregroundStyle(isError ? Theme.error : Theme.textDim)
                 .textSelection(.enabled)
@@ -583,6 +698,7 @@ private struct ToolWorkEntry: View {
     let entry: Work.Entry
     let name: String
     let model: ChatModel
+    @Environment(\.openHostFile) private var openHostFile
     @State private var expanded = false
     @State private var showRaw = false
     @State private var expandedPrompts: Set<Int> = []
@@ -613,10 +729,22 @@ private struct ToolWorkEntry: View {
                         }
                         let isFull = expandedPrompts.contains(idx)
                         let shown = (isFull ? row.fullText : nil) ?? row.text
-                        Text(shown)
-                            .font(.subheadline)
-                            .foregroundStyle(Theme.text)
-                            .textSelection(.enabled)
+                        if let path = row.filePath, let openHostFile {
+                            Button(shown) {
+                                openHostFile(.init(path: path, line: row.line, endLine: row.endLine))
+                            }
+                            .buttonStyle(InterfrangeAction(tint: Theme.accent))
+                        } else {
+                            Text(hostFileLinks(AttributedString(shown)))
+                                .font(.subheadline)
+                                .foregroundStyle(Theme.text)
+                                .textSelection(.enabled)
+                        }
+                        if row.kind == "prompt", let prompt = row.fullText {
+                            Button("Copy prompt") { Clipboard.copy(prompt) }
+                                .font(.caption)
+                                .buttonStyle(InterfrangeAction(tint: Theme.accent))
+                        }
                         if let detail = row.detail, !detail.isEmpty {
                             Text(detail)
                                 .font(.caption)

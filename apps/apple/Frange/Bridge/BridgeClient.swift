@@ -33,6 +33,45 @@ enum BridgeFailure: LocalizedError {
     }
 }
 
+struct HostFilePosition: Identifiable, Sendable {
+    var id: UUID = UUID()
+    let path: String
+    var line: Int? = nil
+    var endLine: Int? = nil
+    var column: Int? = nil
+
+    var url: URL? {
+        var components = URLComponents()
+        components.scheme = "frange-file"
+        components.host = "preview"
+        var items = [URLQueryItem(name: "path", value: path)]
+        if let line { items.append(.init(name: "line", value: String(line))) }
+        if let endLine { items.append(.init(name: "endLine", value: String(endLine))) }
+        if let column { items.append(.init(name: "column", value: String(column))) }
+        components.queryItems = items
+        return components.url
+    }
+
+    static func from(_ url: URL) -> Self? {
+        guard url.scheme == "frange-file", url.host == "preview",
+              let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems else { return nil }
+        func value(_ name: String) -> String? { query.first { $0.name == name }?.value }
+        guard let path = value("path"), !path.isEmpty else { return nil }
+        return .init(path: path, line: value("line").flatMap { Int($0) },
+                     endLine: value("endLine").flatMap { Int($0) }, column: value("column").flatMap { Int($0) })
+    }
+}
+
+struct HostFilePreview: Decodable, Sendable {
+    let name: String
+    let displayPath: String
+    let content: String?
+    let truncated: Bool?
+    let fileRef: String?
+    let mimeType: String?
+    let size: Int?
+}
+
 struct BridgeClient: Sendable {
     let pairing: Pairing
     let recentHistory = RecentHistory()
@@ -166,6 +205,14 @@ struct BridgeClient: Sendable {
     }
 
     /// One tool output a history marked contentPending; nil when the bridge no longer has it.
+    func readFile(_ file: HostFilePosition, threadID: String) async throws -> HostFilePreview {
+        var body: [String: JSONValue] = ["path": .string(file.path), "threadId": .string(threadID)]
+        if let line = file.line { body["line"] = .number(Double(line)) }
+        if let endLine = file.endLine { body["endLine"] = .number(Double(endLine)) }
+        if let column = file.column { body["column"] = .number(Double(column)) }
+        return try await post("/api/files/read", body, timeout: 20)
+    }
+
     func toolResult(sessionId: String, toolCallId: String) async -> String? {
         let response: ToolResultResponse? = try? await get("/api/threads/tool-result", query: [
             .init(name: "sessionId", value: sessionId), .init(name: "toolCallId", value: toolCallId),

@@ -20,7 +20,7 @@ public enum SmartLinks {
     private static let tokenPattern =
         #"(https://[^\s<>()\[\]"'`]+)"# +
         #"|(file://[^\s<>()\[\]"'`]+)"# +
-        #"|"([A-Za-z]:[\\/][^"\r\n]+?\.[A-Za-z0-9]{1,8}(?:#L\d+(?:-L?\d+)?|:\d+(?::\d+)?)?)""# +
+        #"|"([^"\r\n<>|?*]+?\.[A-Za-z0-9]{1,8}(?:#[Ll]\d+(?:-[Ll]?\d+)?|:\d+(?::\d+)?)?)"((?:#[Ll]\d+(?:-[Ll]?\d+)?|:\d+(?::\d+)?))?"# +
         #"|([A-Za-z]:[\\/][^\s<>()\[\]"'`,;]+?\.[A-Za-z0-9]{1,8}(?:#L\d+(?:-L?\d+)?|:\d+(?::\d+)?)?)"# +
         #"|((?:/[A-Za-z0-9._-]+)+\.[A-Za-z0-9]{1,8}(?:#L\d+(?:-L?\d+)?|:\d+(?::\d+)?)?)"# +
         #"|((?:[A-Za-z0-9._-]+/)+[A-Za-z0-9._-]+\.[A-Za-z0-9]{1,8}(?:#L\d+(?:-L?\d+)?|:\d+(?::\d+)?)?)"# +
@@ -111,14 +111,16 @@ public enum SmartLinks {
                 pushText(trail)
             } else {
                 let quoted = m.range(at: 3).location != NSNotFound
-                let groupIdx = [3, 4, 5, 6, 7].first { m.range(at: $0).location != NSNotFound } ?? 0
+                let groupIdx = [3, 5, 6, 7, 8].first { m.range(at: $0).location != NSNotFound } ?? 0
                 let inner = ns.substring(with: m.range(at: groupIdx))
                 let (core, trail) = quoted ? (inner, "") : stripTrailing(inner)
-                let (p, l1, l2, col) = parseLineSpec(core)
+                let outside = quoted && m.range(at: 4).location != NSNotFound ? ns.substring(with: m.range(at: 4)) : nil
+                let parsed = parseLineSpec(core)
+                let (p, l1, l2, col) = outside.map { parseLineSpec(parsed.0 + $0) } ?? parsed
                 if !p.hasPrefix("\\\\"), !p.hasPrefix("//"), hasKnownExt(p) {
-                    if quoted { pushText("\"") }
-                    out.append(.file(text: core, path: p, line: l1, endLine: l2, column: col))
-                    if quoted { pushText("\"") }
+                    if quoted && outside == nil { pushText("\"") }
+                    out.append(.file(text: outside == nil ? core : full, path: p, line: l1, endLine: l2, column: col))
+                    if quoted && outside == nil { pushText("\"") }
                     pushText(trail)
                 } else {
                     pushText(full)

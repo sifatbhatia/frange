@@ -1,10 +1,12 @@
+import { FilePreviewPane } from './ui/FilePreviewPane.js'
+import type { FilePosition } from './data/index.js'
 import { useEffect, useGlobalProps, useInitData, useMemo, useReducer, useRef, useState } from '@lynx-js/react'
 import { Input } from '@lynx-js/lynx-ui'
 import type { InputRef } from '@lynx-js/lynx-ui'
 import { configStore, createBridgeClient, openWorkspace, scanPairingCodeNative, threadStore, verifyPairing, type BridgeConfig, type Destination } from './data/index.js'
 import { Workspace, type Section } from './ui/Workspace.js'
 import { AgentPrompt } from './ui/AgentPrompt.js'
-import { FormattedText, Notice, ToolRow } from './ui/Transcript.js'
+import { FormattedText, Notice, PathText, ToolRow } from './ui/Transcript.js'
 import { RichContent } from './ui/RichContent.js'
 import { dark, light, ink, ThemeContext, useTheme } from './ui/theme.js'
 import { appearance, modelPickerVisible, pickAttachment, type ModelInfo, type SessionRow, type UploadRef } from './data/index.js'
@@ -145,6 +147,12 @@ function Chat({ initialSection }: { initialSection: Section | null }) {
   const fusionConfirmLock = useRef(false)
   const [showModels, setShowModels] = useState(false)
   const [picker, setPicker] = useState(false)
+  const [activePreview, setActivePreview] = useState<{
+    client: ReturnType<typeof createBridgeClient>
+    destination: Destination
+    thread: string
+    file: FilePosition
+  } | null>(null)
   const [uploading, setUploading] = useState(false)
   const [uploads, setUploads] = useState<Record<string, UploadRef[]>>({})
   const uploadKey = `${destination.kind}:${destination.id}`
@@ -1151,6 +1159,15 @@ function Chat({ initialSection }: { initialSection: Section | null }) {
     void composerInputRef.current?.focus()
   }
 
+  useEffect(() => { setActivePreview(null) }, [client, destination, threadId])
+
+  const openPreview = activePreview?.client === client && activePreview?.destination === destination && activePreview.thread === threadId
+    ? activePreview : null
+  const openFile = client && threadId && !hydrating ? (file: FilePosition) => {
+    void composerInputRef.current?.blur()
+    setActivePreview({ client, destination, thread: threadId, file })
+  } : undefined
+
   const modelPicker = client && showModels && threadId ? <ModelPicker key={threadId} client={client}
     threadId={threadId} options={catalog} current={model} running={state.running || !online || recovering || hydrating} agent={agent}
     onUpdate={info => { setFusionTurn(null); setFusionChallenge(null); setModel(info) }}
@@ -1161,7 +1178,7 @@ function Chat({ initialSection }: { initialSection: Section | null }) {
     <view style={styles.screen}
       main-thread:bindtouchstart={drawer.start} main-thread:bindtouchmove={drawer.move}
       main-thread:bindtouchend={drawer.release} main-thread:bindtouchcancel={drawer.cancel}>
-      <view flatten={false} user-interaction-enabled={!modelPicker} style={{ position: 'absolute', top: '0px', left: '0px', right: '0px', bottom: '0px',
+      <view flatten={false} user-interaction-enabled={!modelPicker && !openPreview} style={{ position: 'absolute', top: '0px', left: '0px', right: '0px', bottom: '0px',
         visibility: modelPicker ? 'hidden' : 'visible', transform: modelPicker ? 'translateX(-110%)' : 'translateX(0%)' }}>
       <view id="chat-backdrop" flatten={false} style={styles.messages}>
         {state.segments.length === 0 ? (
@@ -1211,7 +1228,7 @@ function Chat({ initialSection }: { initialSection: Section | null }) {
               const content = segment.kind === 'work' ? (
                 <view style={{ width: '100%' }} bindlayoutchange={tailLayout}>
                 <WorkRow entries={segment.entries} client={threadId ? client : null} session={session.current}
-                  running={state.running} />
+                  running={state.running} openFile={openFile} />
                 </view>
               ) : segment.kind === 'message' ? (
                 <view style={styles.row} bindlayoutchange={tailLayout}>
@@ -1220,7 +1237,7 @@ function Chat({ initialSection }: { initialSection: Section | null }) {
                     {segment.text ? <view style={styles.userLine}
                       bindlongpress={() => { if (!segment.streaming) setActionMessage(segment.text) }}>
                       <text style={styles.userMarker}>›</text>
-                      <text style={styles.userText}>{segment.text}</text>
+                      <text style={styles.userText}><PathText value={segment.text} openFile={openFile} /></text>
                     </view> : null}
                     {segment.media ? <view style={styles.assistantWrap}>
                       <RichContent variant="media" payload={segment.media} />
@@ -1241,13 +1258,13 @@ function Chat({ initialSection }: { initialSection: Section | null }) {
                         }} />
                     </view>
                   ) : segment.role === 'notice' ? (
-                    <Notice summary={segment.text} detail={segment.detail} fusion={segment.fusion} />
+                    <Notice summary={segment.text} detail={segment.detail} fusion={segment.fusion} openFile={openFile} />
                   ) : (
                     <view style={styles.assistantWrap}
                       bindlongpress={() => { if (!segment.streaming) setActionMessage(segment.text) }}>
                       {!segment.streaming && /(?:frange-media:|```|[*_`#>|]|\]\(|^\s*(?:[-+]|\d+\.)\s)/m.test(segment.text)
                         ? <RichContent variant="markdown" payload={segment.text} />
-                        : <FormattedText value={segment.text} />}
+                        : <FormattedText value={segment.text} openFile={openFile} />}
                     </view>
                   )}
                   {segment.reactions?.length ? <text style={{ marginLeft: '18px', marginTop: '6px', fontSize: '17px', color: colors.text }}
@@ -1262,7 +1279,7 @@ function Chat({ initialSection }: { initialSection: Section | null }) {
                           if (currentClient.current === client && currentDestination.current === destination)
                             dispatch({ type: 'toolResult', id: segment.id, result: 'answered' })
                         }} />
-                    ) : client ? <ToolRow client={client} session={session.current} tool={segment} running={state.running} /> : null}
+                    ) : client ? <ToolRow client={client} session={session.current} tool={segment} running={state.running} openFile={openFile} /> : null}
                   </view>
                 </view>
               )
@@ -1403,6 +1420,8 @@ function Chat({ initialSection }: { initialSection: Section | null }) {
       </Sidebar>
       </view>
       {modelPicker}
+      {openPreview ? <FilePreviewPane client={openPreview.client} thread={openPreview.thread} file={openPreview.file}
+        close={() => setActivePreview(null)} /> : null}
     </view>
   )
 }
@@ -1426,9 +1445,10 @@ interface WorkProps {
   client: ReturnType<typeof createBridgeClient> | null
   session: string
   running: boolean
+  openFile?: (file: FilePosition) => void
 }
 
-function WorkRow({ entries, client, session, running }: WorkProps) {
+function WorkRow({ entries, client, session, running, openFile }: WorkProps) {
   const styles = useStyles()
   // Don't grow and collapse a long reasoning block as the first reply arrives.
   const [visible, setExpanded] = useState(false)
@@ -1440,8 +1460,8 @@ function WorkRow({ entries, client, session, running }: WorkProps) {
       <text style={styles.reasoning}>{`${visible ? '−' : '+'}  ${summary}`}</text>
     </view>
     {visible ? <view style={styles.workBody}>{entries.map(item => item.kind === 'message'
-      ? <FormattedText key={item.id} value={item.text} muted />
-      : client ? <ToolRow key={item.id} client={client} session={session} tool={item} running={running} /> : null)}</view> : null}
+      ? <FormattedText key={item.id} value={item.text} muted openFile={openFile} />
+      : client ? <ToolRow key={item.id} client={client} session={session} tool={item} running={running} openFile={openFile} /> : null)}</view> : null}
   </view>
 }
 

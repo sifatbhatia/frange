@@ -162,12 +162,30 @@ export interface EventHandlers {
   onError?: (error: BridgeError) => void
 }
 
+export interface FilePosition {
+  path: string
+  line?: number
+  endLine?: number
+  column?: number
+}
+
+export interface FilePreview {
+  name: string
+  displayPath: string
+  content?: string
+  truncated?: boolean
+  fileRef?: string
+  mimeType?: string
+  size?: number
+}
+
 export interface BridgeClient {
   readonly workspace?: PrivateWorkspace
   deleteSession(sessionId: string): Promise<void>
   previewThread?(sessionId: string): ThreadHistoryMessage[] | undefined
   suggestTitle(threadId: string, input: string): Promise<RenameFence>
   rename(fence: RenameFence): Promise<{ title: string }>
+  readFile(threadId: string, file: FilePosition, signal?: AbortSignal): Promise<FilePreview>
   toolResult(sessionId: string, toolCallId: string): Promise<{ content?: string }>
   health(signal?: AbortSignal): Promise<unknown>
   sessions(limit?: number, cursor?: string, query?: string): Promise<{ sessions: SessionRow[]; next_cursor?: string }>
@@ -587,6 +605,7 @@ export function createBridgeClient(config: BridgeConfig): BridgeClient {
       }
       return page
     },
+    readFile: (threadId, file, signal) => request('/api/files/read', 'POST', { ...file, threadId }, true, signal),
     toolResult: (sessionId, toolCallId) => request(`/api/threads/tool-result?sessionId=${encodeURIComponent(sessionId)}&toolCallId=${encodeURIComponent(toolCallId)}`),
     bots: signal => request('/api/bots', 'GET', undefined, true, signal),
     agents: () => request('/api/agents'),

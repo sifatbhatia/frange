@@ -19,6 +19,15 @@ final class ToolAndSmartLinkTests: XCTestCase {
         XCTAssertEqual(partial.first?.text, "Landscape")
     }
 
+    func testQuotedWindowsPathWithLineOutsideQuotes() {
+        let line = #"See "C:\My Project Notes\scene script.ts":2:7."#
+        let file = #"C:\My Project Notes\scene script.ts"#
+        let label = #""C:\My Project Notes\scene script.ts":2:7"#
+        XCTAssertEqual(SmartLinks.parse(line), [
+            .text("See "), .file(text: label, path: file, line: 2, endLine: nil, column: 7), .text("."),
+        ])
+    }
+
     func testSmartLinksRoundTripAndFalsePositiveRejection() {
         let text = #"See src/App.tsx:1526:8, ChatModel.swift#L821-L874, "C:\Program Files\App\note.md", and https://example.com/docs. Ratio 3:2 at 17:12:13."#
         let segs = SmartLinks.parse(text)
