@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text.Json.Nodes;
 
 namespace Hermes.Services;
 
@@ -33,13 +34,33 @@ public static class BridgeHost
     public static bool IsLocal(string baseUrl) =>
         Uri.TryCreate(baseUrl, UriKind.Absolute, out var uri) && (uri.IsLoopback || uri.Host.Equals("localhost", StringComparison.OrdinalIgnoreCase));
 
-    private static async Task<bool> HealthyAsync(string baseUrl)
+    internal static bool IsHealthyPayload(string json, string? expectedService = null)
+    {
+        try
+        {
+            if (JsonNode.Parse(json) is not JsonObject obj) return false;
+            if (obj["ok"]?.GetValue<bool>() != true) return false;
+            if (obj["gateway"]?.GetValue<bool>() != true) return false;
+            if (!string.IsNullOrEmpty(expectedService))
+            {
+                var service = obj["service"]?.GetValue<string>();
+                if (!string.Equals(service, expectedService, StringComparison.Ordinal)) return false;
+            }
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static async Task<bool> HealthyAsync(string baseUrl, string? expectedService = null)
     {
         try
         {
             using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(4) };
             var json = await http.GetStringAsync(Loopback(baseUrl).TrimEnd('/') + "/health");
-            return json.Contains("\"ok\":true", StringComparison.Ordinal);
+            return IsHealthyPayload(json, expectedService);
         }
         catch
         {
@@ -95,14 +116,20 @@ public static class BridgeHost
     public static async Task<bool> EnsureAsync(string baseUrl, int waitSeconds = 45)
     {
         var loopbackUrl = Loopback(baseUrl);
-        if (await HealthyAsync(loopbackUrl)) return true;
+        var port = Uri.TryCreate(loopbackUrl, UriKind.Absolute, out var uri) ? uri.Port : 8787;
+        var expectedService = port == 8788 ? "hermes-native-frange" : "hermes-edge";
+
+        if (await HealthyAsync(loopbackUrl, expectedService)) return true;
         if (!IsLocal(baseUrl)) return false;
 
-        var port = Uri.TryCreate(loopbackUrl, UriKind.Absolute, out var uri) ? uri.Port : 8787;
-
-        // Cold start ensures both the Python gateway (8788) and the Rust edge (8787) are available.
-        TryStartTask("Hermes_Gateway");
-        if (port != 8788)
+        // Cold start checks each service independently and only starts missing ones without duplicates.
+        var gatewayHealthy = await HealthyAsync("http://127.0.0.1:8788", "hermes-native-frange");
+        if (!gatewayHealthy)
+        {
+            TryStartTask("Hermes_Gateway");
+        }
+        var edgeHealthy = port == 8788 || await HealthyAsync(loopbackUrl, "hermes-edge");
+        if (!edgeHealthy)
         {
             TryStartTask("Hermes_Edge");
         }
@@ -111,9 +138,9 @@ public static class BridgeHost
         for (var i = 0; i < Math.Min(waitSeconds, 20); i++)
         {
             await Task.Delay(1000);
-            if (await HealthyAsync(loopbackUrl)) return true;
+            if (await HealthyAsync(loopbackUrl, expectedService)) return true;
             // If the scheduled edge task is absent or slow on cold start, start hermes-edge.exe directly once.
-            if (!edgeSpawned && port != 8788 && i == 3)
+            if (!edgeSpawned && port != 8788 && i == 3 && !await HealthyAsync(loopbackUrl, "hermes-edge"))
             {
                 edgeSpawned = true;
                 TryStartEdgeProcess(port);

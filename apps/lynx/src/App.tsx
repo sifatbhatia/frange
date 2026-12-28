@@ -1537,7 +1537,12 @@ function OnboardingScreen({ onConnected, pairingGeneration, invitation, linkedBr
       .catch(() => {
         if (mounted.current && generation === pairingGeneration.current) setError('Could not verify this bridge. Check the address, token and network.')
       })
-      .finally(() => { flight.current = false; if (mounted.current) setBusy(false) })
+      .finally(() => {
+        if (generation === pairingGeneration.current) {
+          flight.current = false
+          if (mounted.current) setBusy(false)
+        }
+      })
   }
 
   const scan = () => {
@@ -1593,7 +1598,12 @@ function OnboardingScreen({ onConnected, pairingGeneration, invitation, linkedBr
           <text style={{ ...styles.onboardNote, color: styles.pairLabel.color }}>{pendingLink.config.baseUrl}</text>
           <text style={styles.onboardNote}>{cancel ? 'Connecting replaces your saved bridge and clears unsent drafts. Only continue if you recognize this address.' : 'Only continue if you recognize this address. Your messages and attachments will be sent to this PC.'}</text>
           <view bindtap={() => {
-            if (pairingGeneration.current === pendingLink.id) connectCandidate(pendingLink.config)
+            // Keep retrying the same confirmed link after a failed verification: OnboardingScreen
+            // is keyed by linkedBridge.id so a newer link or cancel unmounts/replaces pendingLink,
+            // while connectCandidate bumps pairingGeneration to fence late completions.
+            if (!flight.current && linkedBridge && linkedBridge.id === pendingLink.id) {
+              connectCandidate(pendingLink.config)
+            }
           }} style={busy ? styles.connectButtonBusy : styles.connectButton}
             accessibility-element={true} accessibility-label="Connect to this PC">
             <text style={{ color: 'inherit', fontSize: '16px', fontWeight: '600', textAlign: 'center', lineHeight: '48px' }}>{busy ? 'Connecting…' : 'Connect to this PC'}</text>

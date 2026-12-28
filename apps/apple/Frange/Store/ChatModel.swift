@@ -820,21 +820,38 @@ final class ChatModel {
 
     private func redirect() async {
         guard let note = lastSteer else { return }
+        let originatingThread = threadID
+        let originatingDestination = currentDestination()
         let replacement = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard await stop(), !isRunning else { return }
+        guard await stop(),
+              !isRunning,
+              threadID == originatingThread,
+              currentDestination() == originatingDestination else { return }
         lastSteer = nil
         transcript.removeUser(id: note.itemID)
         draft = ""
         startRun(replacement.isEmpty ? note.text : replacement, files: [])
     }
 
-    /// Confirms the active turn is idle via a live statusOnly read before allowing a replacement send.
-    private func confirmIdle(forThread originatingThread: String) async -> Bool {
-        guard let destination = currentDestination() else { return !isRunning }
+    /// Confirms the active turn is idle via an authoritative online statusOnly read before allowing a replacement send.
+    private func confirmIdle(
+        forThread originatingThread: String,
+        destination originatingDestination: Destination?,
+        finishedRuns originatingFinishedRuns: Int
+    ) async -> Bool {
+        // Missing destination or offline status cannot prove idle.
+        guard let destination = originatingDestination,
+              threadID == originatingThread,
+              currentDestination() == destination else { return false }
         for attempt in 0..<8 {
             if attempt > 0 { try? await Task.sleep(for: .milliseconds(250)) }
-            guard threadID == originatingThread else { return false }
+            guard threadID == originatingThread,
+                  currentDestination() == destination,
+                  finishedRuns == originatingFinishedRuns else { return false }
             if let status = try? await fetch(destination, client: client, statusOnly: true),
+               threadID == originatingThread,
+               currentDestination() == destination,
+               finishedRuns == originatingFinishedRuns,
                status.offlineFallback != true,
                status.running == false {
                 return true
@@ -845,32 +862,43 @@ final class ChatModel {
 
     @discardableResult
     func stop() async -> Bool {
-        guard isRunning, !stopping else { return !isRunning }
+        guard isRunning, !stopping else { return false }
         let originatingThread = threadID
+        let originatingDestination = currentDestination()
         stopping = true
         #if os(iOS)
         endLiveActivity(phase: .stopped)
         #endif
         defer { stopping = false }
         settings.play(.stop)
-        lastSteer = nil
         steerExpiry?.cancel()
         do { try await client.interrupt(threadId: originatingThread) }
         catch {
             self.error = BridgeFailure.friendly(error, host: client.host)
             return false
         }
+        guard threadID == originatingThread, currentDestination() == originatingDestination else { return false }
         let task = runTask
         task?.cancel()
         remoteTask?.cancel()
         await task?.value
+        guard threadID == originatingThread, currentDestination() == originatingDestination else { return false }
         if remoteRunning {
             setWorkingSubagents([])
             remoteRunning = false
             transcript.endRun(at: .now)
             finishedRuns += 1
         }
-        return await confirmIdle(forThread: originatingThread)
+        let expectedFinished = finishedRuns
+        let confirmed = await confirmIdle(
+            forThread: originatingThread,
+            destination: originatingDestination,
+            finishedRuns: expectedFinished
+        )
+        if confirmed {
+            lastSteer = nil
+        }
+        return confirmed
     }
 
     func dispose() {

@@ -1,0 +1,37 @@
+import XCTest
+@testable import FrangeKit
+
+final class ToolAndSmartLinkTests: XCTestCase {
+    func testImageGenerateFormattingAndPartialJson() {
+        let args = #"{"aspect_ratio":"landscape","prompt":"WIDE HORIZONTAL LANDSCAPE comic panel, 3:2 aspect ratio\nParagraph two","references":["a.png","b.png"]}"#
+        let res = #"{"image_path":"C:\\Users\\sifat\\out.png"}"#
+        XCTAssertEqual(ToolPresentation.title(for: "hermes_image_generate"), "Generate image")
+        let lines = ToolPresentation.lines(name: "hermes_image_generate", args: args, result: res)
+        XCTAssertEqual(lines.count, 4)
+        XCTAssertEqual(lines[0].label, "Aspect ratio")
+        XCTAssertEqual(lines[0].text, "Landscape")
+        XCTAssertEqual(lines[1].label, "Prompt")
+        XCTAssertTrue(lines[1].fullText?.contains("Paragraph two") == true)
+        XCTAssertEqual(lines[2].text, "2 images")
+        XCTAssertEqual(lines[3].label, "Result")
+
+        let partial = ToolPresentation.lines(name: "image_generate", args: #"{"aspect_ratio":"landscape","prompt":"WIDE"#)
+        XCTAssertEqual(partial.first?.text, "Landscape")
+    }
+
+    func testSmartLinksRoundTripAndFalsePositiveRejection() {
+        let text = #"See src/App.tsx:1526:8, ChatModel.swift#L821-L874, "C:\Program Files\App\note.md", and https://example.com/docs. Ratio 3:2 at 17:12:13."#
+        let segs = SmartLinks.parse(text)
+        let files = segs.compactMap { seg -> (String, Int?, Int?)? in
+            if case .file(_, let p, let l1, let l2, _) = seg { return (p, l1, l2) }
+            return nil
+        }
+        XCTAssertEqual(files.count, 3)
+        XCTAssertEqual(files[0].0, "src/App.tsx")
+        XCTAssertEqual(files[0].1, 1526)
+        XCTAssertEqual(files[1].0, "ChatModel.swift")
+        XCTAssertEqual(files[1].1, 821)
+        XCTAssertEqual(files[1].2, 874)
+        XCTAssertEqual(files[2].0, #"C:\Program Files\App\note.md"#)
+    }
+}

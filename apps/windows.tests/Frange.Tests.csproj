@@ -15,6 +15,7 @@
     <Compile Include="..\windows\Models\ChatItems.cs" Link="Linked\ChatItems.cs" />
     <Compile Include="..\windows\Models\Comparison.cs" Link="Linked\Comparison.cs" />
     <Compile Include="..\windows\Models\ToolPresentation.cs" Link="Linked\ToolPresentation.cs" />
+    <Compile Include="..\windows\Models\SmartLinks.cs" Link="Linked\SmartLinks.cs" />
     <Compile Include="..\windows\Models\TranscriptWindow.cs" Link="Linked\TranscriptWindow.cs" />
     <Compile Include="..\windows\Models\RoomCadence.cs" Link="Linked\RoomCadence.cs" />
     <Compile Include="..\windows\Models\RoomModels.cs" Link="Linked\RoomModels.cs" />

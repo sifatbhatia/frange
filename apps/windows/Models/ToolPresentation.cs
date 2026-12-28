@@ -3,39 +3,95 @@ using System.Text.RegularExpressions;
 
 namespace Hermes.Models;
 
-public sealed record ToolLine(string Text, string Detail = "")
+public sealed record ToolLine(
+    string Text,
+    string Detail = "",
+    string Label = "",
+    string FullText = "",
+    string Kind = "field",
+    string FilePath = "",
+    int? Line = null,
+    int? EndLine = null)
 {
     public bool HasDetail => Detail.Length != 0;
+    public bool HasLabel => Label.Length != 0;
+    public bool HasFullText => FullText.Length > Text.Length;
+    public bool IsFile => FilePath.Length != 0;
 }
 
-/// <summary>Read-only excerpts. Keep the wire text on WorkEntry for inspection and copying.</summary>
+/// <summary>Read-only formatted tool presentation. Keeps wire text on WorkEntry for raw inspection and copying.</summary>
 internal static class ToolPresentation
 {
+    private static readonly Regex SecretKeyRe = new("(token|secret|password|passwd|api[_-]?key|authorization|cookie|private[_-]?key)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    private static readonly Regex PartialPairRe = new("\"([A-Za-z0-9_.-]+)\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"", RegexOptions.Compiled);
+    private static readonly Regex EscapedOnceRe = new(@"\\(r\n|n|r|t)", RegexOptions.Compiled);
+
     public static string Title(string name) => name switch
     {
         "web_search" => "Web search",
+        "web_extract" => "Read web page",
         "todo_list" => "Tasks",
         "skill_view" => "Read skill",
+        "image_generate" or "generate_image" or "create_image" => "Generate image",
+        "read_file" or "view_file" => "Read file",
+        "write_file" => "Write file",
+        "patch" or "edit_file" => "Edit file",
+        "terminal" or "run_command" => "Run command",
+        "search_files" or "grep" => "Search files",
         "delegated_agent" => "Delegated agent",
         _ => name.Length == 0 ? "Tool" : char.ToUpperInvariant(name[0]) + name[1..].Replace('_', ' ')
     };
 
-    private static JsonElement Parse(string? text)
+    public static string DecodeEscapedOnce(string value) =>
+        value.Contains('\\') ? EscapedOnceRe.Replace(value, m => m.Groups[1].Value == "t" ? "\t" : "\n") : value;
+
+    private static (JsonElement Obj, bool Partial, Dictionary<string, string> Fallback) Parse(string? text)
     {
-        if (text is not { Length: > 0 and <= 262144 } || !text.AsSpan().TrimStart().StartsWith("{")) return default;
-        try { return JsonSerializer.Deserialize<JsonElement>(text); }
-        catch (JsonException) { return default; }
+        var fallback = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (text is not { Length: > 0 and <= 262144 } || !text.AsSpan().TrimStart().StartsWith("{"))
+            return (default, false, fallback);
+        try
+        {
+            return (JsonSerializer.Deserialize<JsonElement>(text), false, fallback);
+        }
+        catch (JsonException)
+        {
+            foreach (Match m in PartialPairRe.Matches(text))
+            {
+                var k = m.Groups[1].Value;
+                var raw = m.Groups[2].Value;
+                try { fallback[k] = JsonSerializer.Deserialize<string>($"\"{raw}\"") ?? raw; }
+                catch { fallback[k] = raw; }
+            }
+            return (default, true, fallback);
+        }
     }
 
     private static JsonElement Field(JsonElement obj, string key) =>
         obj.ValueKind == JsonValueKind.Object && obj.TryGetProperty(key, out var value) ? value : default;
 
-    private static string Read(JsonElement obj, string key)
+    private static string Read(JsonElement obj, Dictionary<string, string> fallback, string key)
     {
-        if (Field(obj, key) is not { ValueKind: JsonValueKind.String } value) return "";
-        try { return value.GetString()!.Trim(); }
-        catch (InvalidOperationException) { return ""; } // Unpaired surrogate from a truncated tool response.
+        if (Field(obj, key) is { ValueKind: JsonValueKind.String } value)
+        {
+            try { return value.GetString()!.Trim(); }
+            catch (InvalidOperationException) { return ""; }
+        }
+        return fallback.TryGetValue(key, out var fb) ? fb.Trim() : "";
     }
+
+    private static string ReadRaw(JsonElement obj, Dictionary<string, string> fallback, string key)
+    {
+        if (Field(obj, key) is { ValueKind: JsonValueKind.String } value)
+        {
+            try { return value.GetString()!; }
+            catch (InvalidOperationException) { return ""; }
+        }
+        return fallback.TryGetValue(key, out var fb) ? fb : "";
+    }
+
+    private static int? ReadInt(JsonElement obj, string key) =>
+        Field(obj, key) is { ValueKind: JsonValueKind.Number } v && v.TryGetInt32(out var n) ? n : null;
 
     private static string Clip(string text, int limit = 240)
     {
@@ -49,35 +105,94 @@ internal static class ToolPresentation
 
     public static IReadOnlyList<ToolLine> Lines(string name, string args, string? result)
     {
-        var input = Parse(args);
-        var output = Parse(result);
+        var key = name.StartsWith("hermes_", StringComparison.Ordinal) ? name[7..] : name;
+        var (input, partial, inputFallback) = Parse(args);
+        var (output, _, outputFallback) = Parse(result);
         var rows = new List<ToolLine>();
-        var error = Read(output, "error");
+        var error = Read(output, outputFallback, "error");
         if (Field(output, "success").ValueKind == JsonValueKind.False || error.Length > 0)
-            return [new(error.Length > 0 ? Clip(error) : "Tool reported a failure", Clip(args))];
+            return [new(error.Length > 0 ? Clip(error) : "Tool reported a failure", Clip(args), Label: "Error", Kind: "error")];
 
-        if (name == "web_search")
+        if (key is "image_generate" or "generate_image" or "create_image")
         {
-            var query = Read(input, "query");
+            var aspect = Read(input, inputFallback, "aspect_ratio");
+            if (aspect.Length == 0) aspect = Read(input, inputFallback, "aspectRatio");
+            if (aspect.Length > 0)
+            {
+                var niceAspect = aspect.ToLowerInvariant() switch
+                {
+                    "landscape" => "Landscape", "portrait" => "Portrait", "square" => "Square",
+                    "wide" => "Wide", "tall" => "Tall", _ => aspect
+                };
+                rows.Add(new(niceAspect, Label: "Aspect ratio", Kind: "field"));
+            }
+            var rawPrompt = ReadRaw(input, inputFallback, "prompt");
+            if (rawPrompt.Trim().Length > 0)
+            {
+                var decoded = DecodeEscapedOnce(rawPrompt).Trim();
+                rows.Add(new(Clip(decoded, 220), Label: "Prompt", FullText: decoded, Kind: "prompt"));
+            }
+            var refsEl = Field(input, "references");
+            if (refsEl.ValueKind != JsonValueKind.Array) refsEl = Field(input, "reference_images");
+            if (refsEl.ValueKind != JsonValueKind.Array) refsEl = Field(input, "images");
+            if (refsEl.ValueKind == JsonValueKind.Array && refsEl.GetArrayLength() > 0)
+            {
+                var count = refsEl.GetArrayLength();
+                rows.Add(new($"{count} image{(count == 1 ? "" : "s")}", Label: "References", Kind: "references"));
+            }
+            var outPath = Read(output, outputFallback, "image_path");
+            if (outPath.Length == 0) outPath = Read(output, outputFallback, "path");
+            if (outPath.Length > 0) rows.Add(new(outPath, Label: "Result", Kind: "media", FilePath: outPath));
+            if (rows.Count > 0) return rows;
+        }
+        else if (key is "read_file" or "view_file" or "write_file" or "patch" or "edit_file")
+        {
+            var path = Read(input, inputFallback, "path");
+            if (path.Length == 0) path = Read(input, inputFallback, "file_path");
+            var startLine = ReadInt(input, "start_line") ?? ReadInt(input, "offset");
+            var endLine = ReadInt(input, "end_line");
+            if (path.Length > 0)
+            {
+                var suffix = startLine is int s ? (endLine is int e && e != s ? $":{s}-{e}" : $":{s}") : "";
+                rows.Add(new($"{path}{suffix}", Label: "File", Kind: "file", FilePath: path, Line: startLine, EndLine: endLine));
+            }
+            var diff = Read(output, outputFallback, "diff");
+            if (diff.Length == 0) diff = Read(output, outputFallback, "inline_diff");
+            if (diff.Length > 0) rows.Add(new(Clip(diff, 400), Label: "Diff", FullText: diff, Kind: "diff"));
+            if (rows.Count > 0) return rows;
+        }
+        else if (key is "terminal" or "run_command" or "bash" or "powershell")
+        {
+            var cmd = Read(input, inputFallback, "command");
+            if (cmd.Length == 0) cmd = Read(input, inputFallback, "cmd");
+            var cwd = Read(input, inputFallback, "workdir");
+            if (cwd.Length == 0) cwd = Read(input, inputFallback, "cwd");
+            if (cmd.Length > 0) rows.Add(new(Clip(cmd, 320), Label: "Command", FullText: cmd, Kind: "code"));
+            if (cwd.Length > 0) rows.Add(new(cwd, Label: "Directory", Kind: "field"));
+            if (ReadInt(output, "exit_code") is int exitCode) rows.Add(new(exitCode.ToString(), Label: "Exit status", Kind: "field"));
+            if (rows.Count > 0) return rows;
+        }
+        else if (key == "web_search")
+        {
+            var query = Read(input, inputFallback, "query");
             var hits = Field(Field(output, "data"), "web");
             if (query.Length > 0) rows.Add(new(Clip(query, 400)));
             if (hits.ValueKind == JsonValueKind.Array)
             {
                 foreach (var hit in hits.EnumerateArray().Take(4))
                 {
-                    var url = Read(hit, "url");
-                    var title = Read(hit, "title");
-                    var host = Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https"
-                        ? uri.Host : "";
+                    var url = Read(hit, outputFallback, "url");
+                    var title = Read(hit, outputFallback, "title");
+                    var host = Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https" ? uri.Host : "";
                     if (title.Length + host.Length > 0) rows.Add(new(Clip(title.Length > 0 ? title : host, 140),
-                        string.Join("  \u00b7  ", new[] { title.Length > 0 ? host : "", Excerpt(Read(hit, "description")) }.Where(s => s.Length > 0))));
+                        string.Join("  \u00b7  ", new[] { title.Length > 0 ? host : "", Excerpt(Read(hit, outputFallback, "description")) }.Where(s => s.Length > 0))));
                 }
                 if (hits.GetArrayLength() == 0) rows.Add(new("No results"));
                 if (hits.GetArrayLength() > 4) rows.Add(new($"{hits.GetArrayLength() - 4} more in raw details"));
                 if (rows.Count > (query.Length > 0 ? 1 : 0)) return rows;
             }
         }
-        else if (name == "todo_list")
+        else if (key == "todo_list")
         {
             var todos = Field(string.IsNullOrEmpty(result) ? input : output, "todos");
             if (todos.ValueKind == JsonValueKind.Array)
@@ -85,8 +200,8 @@ internal static class ToolPresentation
                 if (todos.GetArrayLength() == 0) return [new("No tasks")];
                 foreach (var todo in todos.EnumerateArray().Take(12))
                 {
-                    var task = Read(todo, "content");
-                    var status = Read(todo, "status") switch
+                    var task = Read(todo, outputFallback, "content");
+                    var status = Read(todo, outputFallback, "status") switch
                     {
                         "completed" => "Done", "in_progress" => "In progress", "pending" => "Pending",
                         "cancelled" or "canceled" => "Cancelled", var other => Clip(other, 40)
@@ -97,23 +212,32 @@ internal static class ToolPresentation
                 if (rows.Count > 0) return rows;
             }
         }
-        else if (name == "skill_view")
+        else if (key == "skill_view")
         {
-            var skill = Read(output, "name");
-            var file = Read(output, "file");
-            var content = Read(output, "content");
-            if (skill.Length == 0) skill = Read(input, "name");
-            if (file.Length == 0) file = Read(input, "file_path");
+            var skill = Read(output, outputFallback, "name");
+            var file = Read(output, outputFallback, "file");
+            var content = Read(output, outputFallback, "content");
+            if (skill.Length == 0) skill = Read(input, inputFallback, "name");
+            if (file.Length == 0) file = Read(input, inputFallback, "file_path");
             if (skill.Length + file.Length > 0) rows.Add(new(Clip(skill.Length > 0 ? skill : file), skill.Length > 0 ? Clip(file) : ""));
             if (content.Length > 0) { rows.Add(new(Excerpt(content))); return rows; }
         }
 
-        if (rows.Count == 0 && args.Trim() is not ("" or "{}"))
+        if (rows.Count == 0 && input.ValueKind == JsonValueKind.Object)
         {
-            var subject = new[] { "command", "path", "file_path", "query" }.Select(k => Read(input, k)).FirstOrDefault(s => s.Length > 0);
-            rows.Add(new(Clip(subject ?? args)));
+            foreach (var prop in input.EnumerateObject().Take(6))
+            {
+                var val = SecretKeyRe.IsMatch(prop.Name) ? "[REDACTED]"
+                    : prop.Value.ValueKind == JsonValueKind.String ? Clip(DecodeEscapedOnce(prop.Value.GetString() ?? ""), 200)
+                    : prop.Value.GetRawText();
+                if (val.Length > 0) rows.Add(new(val, Label: prop.Name.Replace('_', ' ')));
+            }
         }
-        if (!string.IsNullOrWhiteSpace(result)) rows.Add(new(Clip(result)));
+        else if (rows.Count == 0 && !partial && args.Trim() is not ("" or "{}"))
+        {
+            rows.Add(new(Clip(args)));
+        }
+        if (!string.IsNullOrWhiteSpace(result)) rows.Add(new(Clip(result), Label: "Result"));
         return rows;
     }
 }
