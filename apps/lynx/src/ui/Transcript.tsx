@@ -2,7 +2,7 @@ import { useState } from '@lynx-js/react'
 import type { BridgeClient } from '../data/index.js'
 import type { Segment } from './store.js'
 import { useTheme } from './theme.js'
-import { toolLines, toolTitle } from './toolPresentation.js'
+import { redactRawJson, toolLines, toolTitle } from './toolPresentation.js'
 
 function pretty(value: string) {
   if (!/^\s*[\[{]/.test(value)) return value
@@ -61,6 +61,7 @@ export function ToolRow({ tool, client, session, running }: ToolProps) {
   const { colors } = useTheme()
   const [open, setOpen] = useState(false)
   const [raw, setRaw] = useState(false)
+  const [expandedRows, setExpandedRows] = useState<Record<number, boolean>>({})
   const [output, setOutput] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(false)
@@ -86,15 +87,23 @@ export function ToolRow({ tool, client, session, running }: ToolProps) {
       <text style={caption}>{status}</text>
     </view>
     {open ? <view style={{ paddingLeft: '20px' }}>
-      {toolLines(tool.name, tool.args, result).map((row, i) => <view key={i} style={{ marginBottom: '9px' }}>
-        <text style={{ color: colors.text, fontSize: '14px', fontWeight: '500', lineHeight: '21px' }}>{row.text}</text>
-        {row.detail ? <text style={caption}>{row.detail}</text> : null}
-      </view>)}
+      {toolLines(tool.name, tool.args, result).map((row, i) => {
+        const isExpanded = Boolean(expandedRows[i])
+        const canExpand = Boolean(row.fullText && row.fullText.length > row.text.length)
+        const shownText = isExpanded && row.fullText ? row.fullText : row.text
+        return <view key={i} style={{ marginBottom: '9px' }}>
+          {row.label ? <text style={{ color: colors.dim, fontSize: '12px', fontWeight: '600', lineHeight: '18px' }}>{row.label}</text> : null}
+          <text style={{ color: colors.text, fontSize: '14px', fontWeight: '500', lineHeight: '21px' }}>{shownText}</text>
+          {row.detail ? <text style={caption}>{row.detail}</text> : null}
+          {canExpand ? <text style={{ color: colors.blue, fontSize: '13px', lineHeight: '34px' }}
+            bindtap={() => setExpandedRows(prev => ({ ...prev, [i]: !prev[i] }))}>{isExpanded ? 'Show less' : 'Show full prompt'}</text> : null}
+        </view>
+      })}
       {!result ? <text style={caption}>{loading ? 'Loading output…' : error ? 'Output unavailable. Reopen to retry.' : status === 'Running' ? 'Waiting for output…' : 'No output'}</text> : null}
       <text style={{ color: colors.blue, fontSize: '13px', lineHeight: '44px' }} bindtap={() => setRaw(!raw)}>{raw ? 'Hide raw details' : 'Show raw details'}</text>
       {raw ? <view><text style={caption}>{tool.name}</text>
-        {tool.args ? <Code value={tool.args} /> : null}
-        {result ? <Code value={result} /> : null}
+        {tool.args ? <Code value={redactRawJson(tool.args)} /> : null}
+        {result ? <Code value={redactRawJson(result)} /> : null}
       </view> : null}
     </view> : null}
   </view>

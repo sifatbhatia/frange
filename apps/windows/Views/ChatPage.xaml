@@ -162,6 +162,8 @@
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate x:DataType="models:ToolLine">
                                                     <StackPanel Margin="0,0,0,9" Spacing="2">
+                                                        <TextBlock FontFamily="{StaticResource FontSans}" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource HermesTextDim}"
+                                                                   Visibility="{x:Bind local:Ui.Show(HasLabel)}" Text="{x:Bind Label}" />
                                                         <TextBlock FontFamily="{StaticResource FontSans}" FontSize="13" FontWeight="Medium" LineHeight="19" Foreground="{StaticResource HermesText}"
                                                                    IsTextSelectionEnabled="True" Text="{x:Bind Text}" TextWrapping="Wrap" />
                                                         <TextBlock FontFamily="{StaticResource FontSans}" FontSize="12" FontWeight="Normal" LineHeight="18" Foreground="{StaticResource HermesTextDim}"

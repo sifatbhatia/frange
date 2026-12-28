@@ -34,4 +34,19 @@ final class ToolAndSmartLinkTests: XCTestCase {
         XCTAssertEqual(files[1].2, 874)
         XCTAssertEqual(files[2].0, #"C:\Program Files\App\note.md"#)
     }
+
+    func testStopRedirectFenceRejectsChatSwitchMissingDestinationAndOffline() {
+        let fence = TurnControlFence(threadID: "t-1", destinationKey: "session:s-1", finishedRuns: 2)
+        // Matching online idle -> allowed
+        XCTAssertTrue(fence.allowsReplacement(currentThreadID: "t-1", currentDestinationKey: "session:s-1", currentFinishedRuns: 2, offlineFallback: false, running: false))
+        // Switched chat during stop/redirect -> rejected
+        XCTAssertFalse(fence.allowsReplacement(currentThreadID: "t-2", currentDestinationKey: "session:s-2", currentFinishedRuns: 2, offlineFallback: false, running: false))
+        // Same threadID but different destination identity -> rejected
+        XCTAssertFalse(fence.allowsReplacement(currentThreadID: "t-1", currentDestinationKey: "bot:devon", currentFinishedRuns: 2, offlineFallback: false, running: false))
+        // Offline fallback cannot prove idle -> rejected
+        XCTAssertFalse(fence.allowsReplacement(currentThreadID: "t-1", currentDestinationKey: "session:s-1", currentFinishedRuns: 2, offlineFallback: true, running: false))
+        // Missing destination cannot prove idle -> rejected
+        let noDest = TurnControlFence(threadID: "t-1", destinationKey: nil, finishedRuns: 2)
+        XCTAssertFalse(noDest.allowsReplacement(currentThreadID: "t-1", currentDestinationKey: nil, currentFinishedRuns: 2, offlineFallback: false, running: false))
+    }
 }

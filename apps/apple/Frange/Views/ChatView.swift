@@ -584,29 +584,54 @@ private struct ToolWorkEntry: View {
     let name: String
     let model: ChatModel
     @State private var expanded = false
-    @State private var showAll = false
+    @State private var showRaw = false
+    @State private var expandedPrompts: Set<Int> = []
     @State private var fetched: String?
     @State private var fetchFailed = false
     @State private var fetching = false
 
     private var waiting: Bool { entry.pending && (entry.result ?? "").isEmpty && fetched == nil && !fetchFailed }
     private var output: String? { (entry.result ?? "").isEmpty ? fetched : entry.result }
-
-    private var longDetails: Bool {
-        entry.text.count > 600 || (entry.result?.count ?? 0) > 600 ||
-        entry.text.filter { $0 == "\n" }.count > 7 || (entry.result?.filter { $0 == "\n" }.count ?? 0) > 7
+    private var formattedLines: [ToolPresentationLine] {
+        ToolPresentation.lines(name: name, args: entry.text, result: output ?? "")
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 5) {
+        VStack(alignment: .leading, spacing: 6) {
             Button { expanded.toggle() } label: {
-                Label(name.hasPrefix("hermes_") ? String(name.dropFirst(7)) : name, systemImage: expanded ? "chevron.down" : "chevron.right")
+                Label(ToolPresentation.title(for: name), systemImage: expanded ? "chevron.down" : "chevron.right")
             }
             .buttonStyle(InterfrangeAction(tint: Theme.textBright))
             .accessibilityHint(expanded ? "Hide tool details" : "Show tool details")
             if expanded {
-                if !entry.text.isEmpty {
-                    Text(entry.text).lineLimit(showAll ? nil : 8).textSelection(.enabled)
+                ForEach(Array(formattedLines.enumerated()), id: \.offset) { idx, row in
+                    VStack(alignment: .leading, spacing: 2) {
+                        if let label = row.label, !label.isEmpty {
+                            Text(label)
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(Theme.textFaint)
+                        }
+                        let isFull = expandedPrompts.contains(idx)
+                        let shown = (isFull ? row.fullText : nil) ?? row.text
+                        Text(shown)
+                            .font(.subheadline)
+                            .foregroundStyle(Theme.text)
+                            .textSelection(.enabled)
+                        if let detail = row.detail, !detail.isEmpty {
+                            Text(detail)
+                                .font(.caption)
+                                .foregroundStyle(Theme.textFaint)
+                                .textSelection(.enabled)
+                        }
+                        if let full = row.fullText, full.count > row.text.count {
+                            Button(isFull ? "Show less" : "Show full prompt") {
+                                if isFull { expandedPrompts.remove(idx) } else { expandedPrompts.insert(idx) }
+                            }
+                            .font(.caption)
+                            .buttonStyle(InterfrangeAction(tint: Theme.accent))
+                        }
+                    }
+                    .padding(.bottom, 2)
                 }
                 if waiting || fetching {
                     Text("Loading output…").foregroundStyle(Theme.textFaint)
@@ -621,12 +646,16 @@ private struct ToolWorkEntry: View {
                     }
                     .buttonStyle(InterfrangeAction(tint: Theme.accent))
                 }
-                if let result = output, !result.isEmpty {
-                    Text(result).lineLimit(showAll ? nil : 8).textSelection(.enabled)
-                }
-                if longDetails {
-                    Button(showAll ? "Show less" : "Show full details") { showAll.toggle() }
-                        .buttonStyle(InterfrangeAction(tint: Theme.accent))
+                Button(showRaw ? "Hide raw details" : "Show raw details") { showRaw.toggle() }
+                    .font(.caption)
+                    .buttonStyle(InterfrangeAction(tint: Theme.accent))
+                if showRaw {
+                    if !entry.text.isEmpty {
+                        Text(entry.text).font(.system(.footnote, design: .monospaced)).textSelection(.enabled)
+                    }
+                    if let result = output, !result.isEmpty {
+                        Text(result).font(.system(.footnote, design: .monospaced)).textSelection(.enabled)
+                    }
                 }
             }
         }

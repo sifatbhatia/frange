@@ -91,11 +91,26 @@ final class ChatModel {
         let id = UUID()
     }
 
-    enum Destination {
+    enum Destination: Equatable {
         case session(id: String, title: String)
         case bot(profile: String, title: String)
         case agentThread(id: String, title: String, name: String?)
         case newAgent(id: String, name: String, project: String?)
+
+        /// Stable destination identity (ignores mutable display titles so a title refresh
+        /// during stop/redirect never invalidates the active conversation).
+        var identityKey: String {
+            switch self {
+            case let .session(id, _): return "session:\(id)"
+            case let .bot(profile, _): return "bot:\(profile)"
+            case let .agentThread(id, _, _): return "agentThread:\(id)"
+            case let .newAgent(id, _, project): return "newAgent:\(id):\(project ?? "")"
+            }
+        }
+
+        static func == (lhs: Destination, rhs: Destination) -> Bool {
+            lhs.identityKey == rhs.identityKey
+        }
     }
 
     private let client: BridgeClient
