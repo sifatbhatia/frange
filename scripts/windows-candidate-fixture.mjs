@@ -7,7 +7,7 @@ const pathText = '"' + file + '":2'
 const prompt = 'Copy this entire synthetic prompt, including the last line.\n' + 'Long text with Unicode café and 雪. '.repeat(14) + '\nEnd of prompt.'
 const args = JSON.stringify({ aspect_ratio: 'landscape', prompt })
 const image = String.raw`C:\My Project Notes\vision sample.png`
-const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aEz0AAAAASUVORK5CYII=', 'base64')
+const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNQbroGAAJHAXz7PJJxAAAAAElFTkSuQmCC', 'base64')
 const question = 'Describe this synthetic image.\n' + 'Keep this Unicode wording café and 雪. '.repeat(14) + '\nEnd of question.'
 const vision = {
   id: 'fixture-vision',

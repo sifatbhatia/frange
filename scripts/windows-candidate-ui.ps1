@@ -133,7 +133,7 @@ function Save-Window([string] $name) {
 }
 
 function Test-VisionCard([string] $screenshot) {
-    Invoke-Element (Wait-For 'vision tool card' { Find-Element name '^Analyze image' })
+    Invoke-Element (Wait-For 'vision tool card' { Find-Element name 'Analyze image' })
     $null = Wait-For 'rendered vision heading' { Find-Element name '^Image overview$' }
     $null = Wait-For 'rendered vision paragraph' { Find-Element name '^One synthetic pixel\.$' }
     Invoke-Element (Wait-For 'full question disclosure' { Find-Element name '^Show full question$' })
