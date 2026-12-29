@@ -152,7 +152,7 @@ function Test-VisionCard([string] $screenshot) {
         if ($copied -ceq $fixture.question) { $true }
     }
     Save-Window $screenshot
-    Click-Element (Wait-For 'vision image link' { Find-Element name '^vision sample\.png$' })
+    Invoke-Element (Wait-For 'vision image link' { Find-Element name '^vision sample\.png$' })
     # The title bar also exposes a Close button before the dialog opens.
     # MediaView adds its size caption only after decoding the image.
     $null = Wait-For 'decoded vision image' { Find-Element name '^vision sample\.png . [0-9]+' }
