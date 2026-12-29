@@ -110,9 +110,17 @@ function Click-Element($element) {
     [CandidatePointer]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
 }
 
+function Open-Sidebar {
+    $null = Wait-For 'open sidebar' {
+        $newChat = Find-Element id NewChatButton
+        if ($newChat -and !$newChat.Current.IsOffscreen) { return $true }
+        $toggle = Find-Element name '^Show sidebar$'
+        if ($toggle -and !$toggle.Current.IsOffscreen) { Invoke-Element $toggle }
+    }
+}
+
 function Open-FixtureHistory {
-    $toggle = Find-Element name '^Show sidebar$'
-    if ($toggle -and !$toggle.Current.IsOffscreen) { Invoke-Element $toggle }
+    Open-Sidebar
     $row = Wait-For 'visible history row' {
         $item = Find-Element name '^Fixture history$'
         if ($item -and !$item.Current.IsOffscreen) { $item }
@@ -146,6 +154,7 @@ function Test-VisionCard([string] $screenshot) {
     Save-Window $screenshot
     Click-Element (Wait-For 'vision image link' { Find-Element name '^vision sample\.png$' })
     Invoke-Element (Wait-For 'close vision image preview' { Find-PreviewClose })
+    Write-Output "Verified Vision analysis, question and image preview ($screenshot)."
 }
 
 function Test-HighlightPixels($editor) {
@@ -240,10 +249,10 @@ try {
     Save-Window 'candidate-expanded-prompt.png'
     Write-Output 'Native Windows preview highlighted line 2 and copied the complete tool prompt.'
     Test-VisionCard 'candidate-vision-live.png'
-    $toggle = Find-Element name '^Show sidebar$'
-    if ($toggle -and !$toggle.Current.IsOffscreen) { Invoke-Element $toggle }
+    Open-Sidebar
     Invoke-Element (Wait-For 'new chat' { Find-Element id NewChatButton })
     Open-FixtureHistory
+    Write-Output 'Reopened the synthetic conversation from history.'
     Invoke-Element (Wait-For 'stored work fold' { Find-Element name '^(Thought|Worked|Used)\b' })
     Click-Element (Wait-For 'stored quoted file link' { Find-Element name $linkName })
     $null = Wait-For 'reopened highlighted contents' { Find-Element id FilePreviewHighlight }
