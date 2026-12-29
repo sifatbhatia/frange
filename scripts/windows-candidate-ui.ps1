@@ -244,7 +244,7 @@ try {
     if ($toggle -and !$toggle.Current.IsOffscreen) { Invoke-Element $toggle }
     Invoke-Element (Wait-For 'new chat' { Find-Element id NewChatButton })
     Open-FixtureHistory
-    Invoke-Element (Wait-For 'stored work fold' { Find-Element name '^(Thought|Worked)\b' })
+    Invoke-Element (Wait-For 'stored work fold' { Find-Element name '^(Thought|Worked|Used)\b' })
     Click-Element (Wait-For 'stored quoted file link' { Find-Element name $linkName })
     $null = Wait-For 'reopened highlighted contents' { Find-Element id FilePreviewHighlight }
     Save-Window 'candidate-reopened-history.png'
