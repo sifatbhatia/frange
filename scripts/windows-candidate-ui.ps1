@@ -153,7 +153,14 @@ function Test-VisionCard([string] $screenshot) {
     }
     Save-Window $screenshot
     Click-Element (Wait-For 'vision image link' { Find-Element name '^vision sample\.png$' })
-    Invoke-Element (Wait-For 'close vision image preview' { Find-PreviewClose })
+    # The title bar also exposes a Close button before the dialog opens.
+    # MediaView adds its size caption only after decoding the image.
+    $null = Wait-For 'decoded vision image' { Find-Element name '^vision sample\.png . [0-9]+' }
+    Save-Window ($screenshot -replace '\.png$', '-preview.png')
+    [Windows.Forms.SendKeys]::SendWait('{ESC}')
+    $null = Wait-For 'dismissed image dialog' {
+        if (!(Find-Element name '^vision sample\.png . [0-9]+')) { Find-Element id Input }
+    }
     Write-Output "Verified Vision analysis, question and image preview ($screenshot)."
 }
 
